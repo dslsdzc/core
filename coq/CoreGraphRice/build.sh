@@ -61,6 +61,10 @@ FILES=(
   TMToExternal.v
   TMToBinary.v
   TMToSBTMBinary.v
+  SBTMToBSMOutput.v
+  BSMToMMOutput.v
+  MMToMMAOutput.v
+  MMAToLLOutput.v
   HaltTMToH10C.v
   UniversalRA.v
   GraphToH10C.v

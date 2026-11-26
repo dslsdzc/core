@@ -2,7 +2,7 @@
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
                                         GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
-                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary GraphToH10C
+                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
 
@@ -75,6 +75,10 @@ Check binary_universal_statement.
 Check tm_computes_iff_HaltsTM_output.
 Check tm_computes_to_bool_tm_output.
 Check bool_tm_to_sbtm_output.
+Check sbtm_to_bsm_output.
+Check bsm_to_mm_output.
+Check mm_to_mma2_output.
+Check mma_to_L_output.
 Check decode_sbtm_tape_encode.
 Check HaltTM_1_to_H10C_SAT.
 Check ra_mm_iff_mma2_halting.
@@ -133,6 +137,10 @@ Print Assumptions binary_universal_of_implementation.
 Print Assumptions tm_computes_iff_HaltsTM_output.
 Print Assumptions tm_computes_to_bool_tm_output.
 Print Assumptions bool_tm_to_sbtm_output.
+Print Assumptions sbtm_to_bsm_output.
+Print Assumptions bsm_to_mm_output.
+Print Assumptions mm_to_mma2_output.
+Print Assumptions mma_to_L_output.
 Print Assumptions decode_sbtm_tape_encode.
 Print Assumptions decode_program_prefix_sound.
 Print Assumptions universal_interpreter_computes_some.
