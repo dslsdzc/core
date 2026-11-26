@@ -77,6 +77,9 @@ FILES=(
   TMToUTMDecode.v
   GraphProgramOfTMOutput.v
   UniversalGraphProgramOutput.v
+  UniversalPrefix.v
+  UniversalPrefixComplete.v
+  UTMInputShape.v
   UTMDecode.v
   HaltTMToH10C.v
   UniversalRA.v

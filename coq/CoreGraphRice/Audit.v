@@ -2,7 +2,7 @@
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
                                         GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
-                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UTMDecode GraphToH10C
+                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UniversalPrefix UniversalPrefixComplete UTMInputShape UTMDecode GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
 
@@ -103,6 +103,10 @@ Check sbtm_tape_output_of_snapshot.
 Check binary_tm_to_UTM_output_decodes.
 Check graph_computes_snapshot_graph_program_of_tm.
 Check universal_graph_program_utm_output.
+Check universal_prefix_step.
+Check graph_computes_snapshot_same_tape_except_base.
+Check utm_input_left.
+Check utm_input_head.
 Check decode_sbtm_tape_encode.
 Check HaltTM_1_to_H10C_SAT.
 Check ra_mm_iff_mma2_halting.
@@ -188,6 +192,10 @@ Print Assumptions sbtm_tape_output_of_snapshot.
 Print Assumptions binary_tm_to_UTM_output_decodes.
 Print Assumptions graph_computes_snapshot_graph_program_of_tm.
 Print Assumptions universal_graph_program_utm_output.
+Print Assumptions universal_prefix_step.
+Print Assumptions graph_computes_snapshot_same_tape_except_base.
+Print Assumptions utm_input_left.
+Print Assumptions utm_input_head.
 Print Assumptions decode_sbtm_tape_encode.
 Print Assumptions decode_program_prefix_sound.
 Print Assumptions universal_interpreter_computes_some.
