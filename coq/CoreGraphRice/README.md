@@ -50,7 +50,7 @@ Rice 形式化 `RiceExternal.v`，因此
 | 构造路线输出层：SBTM → BSM → MM → MMA2 → L → UTM 输出保持 | **完成**：`SBTM_to_UTM_output`、`BSM_to_UTM_output`、`MM_to_UTM_output`、`MMA_to_UTM_output`，闭审计 |
 | 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
 | 输出层端到端：二进制 `tm` → SBTM → … → UTM → `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
-| 固定图程序（UTM 输入层） | **部分完成**：`universal_graph_program_utm` 从 UTM 输入 snapshot 输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
+| 固定图程序（UTM 输入层） | **完成**：`universal_graph_program_prefix_output` 用一步前缀把 `graph_initial` 接到 UTM 输入 snapshot，输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
 | 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **原义务不可满足**：`binary_compiler_obligation_unsatisfiable` 证明不存在同时满足 `implements` 和原始 `reflects` 的固定图程序；`binary_universal_of_implementation` 仍成立但前提为空 |
 | T2 强化：任意结构路径图的 `graph_step_preserves_valid` | **完成**：任意编号的结构路径图上保持合法性，无公理 |
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
