@@ -51,7 +51,7 @@ Rice 形式化 `RiceExternal.v`，因此
 | 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
 | 输出层端到端：二进制 `tm` → SBTM → … → UTM → `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
 | 固定图程序（UTM 输入层） | **部分完成**：`universal_graph_program_utm` 从 UTM 输入 snapshot 输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
-| 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **未完成**：固定图程序 `u` 仍未构造；`binary_compiler_obligation` 需要一个 Program→TM/图编译器 |
+| 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **部分修复**：原 `binary_program_reflects` 不可满足（`binary_program_reflects_old_unsatisfiable`）；已改为编码输出前缀形式。修复后的 `binary_compiler_obligation` 仍缺固定解释器/编译器 |
 | T2 强化：任意结构路径图的 `graph_step_preserves_valid` | **完成**：任意编号的结构路径图上保持合法性，无公理 |
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
 
@@ -803,3 +803,30 @@ universal_tm_ra_halts_iff_HaltTM_1 :
 剩余桥仍然是：固定图程序 `u` 的构造（`Program`/`tm` → `graph_program` 编译器），
 以及 H10C 见证 → 原输出 `y` 的解码。输出保持链和字面解码已经完成，但它们解的是
 SBTM→UTM 这一层的编码，不等同于构造 `binary_universal_statement` 所需的固定 `u`。
+
+### `binary_compiler_obligation` 原定义不可满足（已修复）
+
+`BinaryCompiler.v` 早期的 `binary_program_reflects` 是：
+
+```coq
+forall input output pad,
+  graph_computes u input (output ++ pad) ->
+  exists fuel, binary_univ_program input fuel = Some output
+```
+
+这个定义允许把 `u` 的任意停机输出拆成 `output ++ pad`。取 `output = []`、
+`pad = u` 的停机输出，就要求 `binary_univ_program` 返回 `Some []`；但
+`binary_univ_program` 的成功输出总是非空的 `encode_binary_output`。
+`binary_program_reflects_old_unsatisfiable` 证明了不存在同时满足
+`binary_program_implements` 和旧 `reflects` 的 `u`。
+
+现在的定义只对编码后的输出去 pad：
+
+```coq
+forall input y pad,
+  graph_computes u input (encode_binary_output y ++ pad) ->
+  exists fuel, binary_univ_program input fuel = Some (encode_binary_output y)
+```
+
+修复后的 `binary_universal_of_implementation` 仍然成立，`binary_compiler_obligation`
+也重新成为一个可满足的开放义务；它仍需要固定解释器/编译器才能关掉。
