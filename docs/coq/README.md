@@ -101,3 +101,37 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 
 - Rocq Prover 9.1.1（opam，`~/.opam/default/bin/coqc`）
 - 不使用 coqide，使用命令行 coqc 编译和编辑。
+
+## CoreGraphRice：图计算表达完备性（独立工程）
+
+`coq/CoreGraphRice/` 是另一个独立 Rocq 工程，形式化有限标号图上的图重写、
+图灵机编码、单步/多步双向模拟、停机对应、表达完备性，以及一个有限的发散
+图程序。它不依赖本文件的 `fmt_int.v`。
+
+构建：`cd coq/CoreGraphRice && ./external.sh && ./build.sh <rocq-9.2-coqc>`。
+阶段 2 依赖 `coq-library-undecidability` 的 `UTM`/`HaltTM_1_to_SBTM_HALT`
+子集，`external.sh` 负责拉取并编译。
+
+状态：T1–T3 已完成，并增加了有限字母表编码、任意编号结构路径图的
+`valid_graph` 接口，以及“有限标号路径图局部重写与图灵机等价”的精确定理。
+`graph_step` 已改成沿 `NextEdge` / 前驱边查找；旧规范坐标实现的反例见
+`PathCounterexample.v`。新实现的任意结构路径图函数级保持证明仍在
+`GraphStepPreservation.v` 中进行，尚未完成。T4 的 Rice 与经典停机不可判定
+已通过复用外部 Rice 形式化完成（`RiceExternal.v` / `GraphRice.v` /
+`GraphHalting.v`），依赖 `H10C_SAT_undec` 与经典选择。
+构造路线已完成阶段 1（SBTM → `tm` 编译与停机等价）、阶段 2（固定通用
+SBTM/`tm`，对库中 `HaltUTM` 停机等价，并得到合成停机不可判定）、阶段 3a
+（图程序 → `tm` 编译，证明 `graph_computes_iff_tm_computes`）和阶段 3b
+（图停机的合成不可判定性）以及阶段 3c-a（`Program` 模型中的固定通用
+解释器、可计算 `wait_then`，以及 `graph_program` 类型的经典 `wait_then`），
+这些阶段中前两者无公理，`graph_program` 版 `wait_then` 依赖经典选择。
+固定的 `universal_graph_interpreter` 与去 H10C 强 Rice 仍是阶段 3c-b。
+
+强度边界：任务书的 `rice_no_total_decider` 量化任意 Coq 函数
+`dec : graph_program -> bool`；库的合成不可判定性和 L Rice 只覆盖
+合成/L-可计算判定器。没有 Church–Turing 元定理/公理时，不能把 L Rice
+直接提升为任务书的强定理。当前强定理保留 `H10C_SAT_undec`；构造路线
+1/2/3a/3b 作为无 H10C 的合成结果独立保留。最终交付裁决：保留 H10C 版本
+作为任务书强定理的正式证明，不用较弱的 L Rice 版本替换。
+T5 的 Core HDFG 实现精化仍未完成，缺口见该目录 `README.md`。
+不要把 T1–T3 的抽象图定理当成 Core 实现的证明。

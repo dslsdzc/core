@@ -1,0 +1,144 @@
+(* 逻辑公理审计与关键定理签名。编译本文件会打印依赖。 *)
+From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
+                                        ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
+                                        GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
+                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary GraphToH10C
+                                        CoreHDFGRefinement.
+Set Printing Width 120.
+
+Check compile_sbtm.
+Check functional_code_code_of.
+Check find_instruction_of_some.
+Check find_instruction_of_none.
+Check tm_step_sbtm_rel.
+Check compile_tm_sbtm.
+Check sbtm_trans_of_snapshot.
+Check sbtm_step_of_tm_step.
+Check tm_step_none_iff_sbtm_step_none.
+Check tm_step_preserves_binary.
+Check sbtm_step_some_inv.
+Check sbtm_steps_correspond.
+Check tm_halts_implies_sbtm_halts.
+Check sbtm_halts_implies_tm_halts.
+Check sbtm_halts_iff_tm_halts_binary.
+Check sbtm_halts_iff_tm_halts.
+Check universal_sbtm_halts_iff_HaltUTM.
+Check universal_tm_halts_iff_HaltUTM.
+Check universal_tm_halt_synthetic_undec.
+Check decode_tm_encode.
+Check decode_tm_bits_encode.
+Check decode_config_encode.
+Check decode_config_bits_encode.
+Check tm_deterministic.
+Check decode_encode_nat.
+Check decode_nats_encode.
+Check one_step_simulation.
+Check one_step_reflection.
+Check tm_steps_simulate_graph.
+Check graph_steps_reflect_tm.
+Check graph_halts_iff_tm_halts.
+Check graph_tm_semantics_equiv.
+Check graph_computational_completeness.
+Check graph_step_preserves_canonical_valid.
+Check graph_step_preserves_valid_of_canonical.
+Check graph_step_preserves_valid.
+Check graph_step_mod_iso_preserves_valid.
+Check cex_fixed_step.
+Check cex_g_fixed_valid.
+Check graph_step_canonical_function_preserves_path_false.
+Check graph_iso_refl.
+Check encode_config_valid.
+Check path_graph_rewrite_turing_equivalent.
+Check diverge_never_returns.
+Check same_semantics_refl.
+Check same_semantics_sym.
+Check same_semantics_trans.
+Check same_semantics_iff_obs_equiv.
+Check graph_step_compile.
+Check graph_computes_iff_tm_computes.
+Check graph_halting_synthetic_undec.
+Check univ_program_correct.
+Check universal_interpreter_correct.
+Check ra_univ_halt_iff_universal_tm.
+Check ra_univ_halt_iff_universal_graph_snapshot.
+Check universal_tm_ra_halts_iff_HaltTM_1.
+Check graph_halts_on_iff_RA_UNIV_HALT.
+Check graph_halts_on_iff_universal_graph_snapshot.
+Check tm_halts_iff_HaltsTM.
+Check graph_steps_cell_count_ge.
+Check no_exact_output_universal.
+Check univ_program_encoded_output.
+Check decode_binary_output_encode.
+Check binary_univ_program_correct.
+Check binary_universal_of_implementation.
+Check binary_universal_statement.
+Check tm_computes_iff_HaltsTM_output.
+Check tm_computes_to_bool_tm_output.
+Check bool_tm_to_sbtm_output.
+Check decode_sbtm_tape_encode.
+Check HaltTM_1_to_H10C_SAT.
+Check ra_mm_iff_mma2_halting.
+Check ra_mma2_iff_haltTM2.
+Check decode_program_prefix_encode.
+Check decode_program_prefix_sound.
+Check universal_interpreter_statement.
+Check universal_interpreter_computes_some.
+Check universal_interpreter_reduces_halting.
+Check wait_then_program_correct.
+Check wait_then_graph_correct.
+Check rice_no_total_decider.
+Check encode_program.
+Check decode_program_encode.
+Check encode_program_injective.
+Check decode_program_bits_encode.
+Check graph_halts_on_iff_computes.
+Check halting_undecidable.
+Check core_to_formal_graph.
+Check RefinementObligations.
+Check core_to_formal_graph_preserves_data.
+Check core_to_formal_graph_preserves_regions.
+Check core_to_formal_graph_preserves_annotations.
+
+Print Assumptions graph_step_preserves_valid.
+Print Assumptions graph_step_mod_iso_preserves_valid.
+Print Assumptions graph_step_canonical_function_preserves_path_false.
+Print Assumptions path_graph_rewrite_turing_equivalent.
+Print Assumptions graph_computational_completeness.
+Print Assumptions graph_halts_iff_tm_halts.
+Print Assumptions diverge_never_returns.
+Print Assumptions rice_no_total_decider.
+Print Assumptions halting_undecidable.
+Print Assumptions same_semantics_iff_obs_equiv.
+Print Assumptions sbtm_halts_iff_tm_halts.
+Print Assumptions sbtm_step_of_tm_step.
+Print Assumptions tm_step_none_iff_sbtm_step_none.
+Print Assumptions sbtm_step_some_inv.
+Print Assumptions sbtm_halts_iff_tm_halts_binary.
+Print Assumptions graph_computes_iff_tm_computes.
+Print Assumptions graph_halting_synthetic_undec.
+Print Assumptions univ_program_correct.
+Print Assumptions universal_interpreter_correct.
+Print Assumptions ra_univ_halt_iff_universal_tm.
+Print Assumptions ra_univ_halt_iff_universal_graph_snapshot.
+Print Assumptions universal_tm_ra_halts_iff_HaltTM_1.
+Print Assumptions graph_halts_on_iff_RA_UNIV_HALT.
+Print Assumptions graph_halts_on_iff_universal_graph_snapshot.
+Print Assumptions tm_halts_iff_HaltsTM.
+Print Assumptions graph_steps_cell_count_ge.
+Print Assumptions no_exact_output_universal.
+Print Assumptions univ_program_encoded_output.
+Print Assumptions decode_binary_output_encode.
+Print Assumptions binary_univ_program_correct.
+Print Assumptions binary_universal_of_implementation.
+Print Assumptions tm_computes_iff_HaltsTM_output.
+Print Assumptions tm_computes_to_bool_tm_output.
+Print Assumptions bool_tm_to_sbtm_output.
+Print Assumptions decode_sbtm_tape_encode.
+Print Assumptions decode_program_prefix_sound.
+Print Assumptions universal_interpreter_computes_some.
+Print Assumptions wait_then_program_correct.
+Print Assumptions wait_then_graph_correct.
+
+Print Assumptions universal_sbtm_halts_iff_HaltUTM.
+Print Assumptions universal_tm_halts_iff_HaltUTM.
+Print Assumptions universal_tm_halt_synthetic_undec.
