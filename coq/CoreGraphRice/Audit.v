@@ -71,7 +71,7 @@ Check univ_program_encoded_output.
 Check decode_binary_output_encode.
 Check binary_univ_program_correct.
 Check binary_universal_of_implementation.
-Check binary_program_reflects_old_unsatisfiable.
+Check binary_compiler_obligation_unsatisfiable.
 Check binary_universal_statement.
 Check tm_computes_iff_HaltsTM_output.
 Check tm_computes_to_bool_tm_output.
@@ -158,7 +158,7 @@ Print Assumptions univ_program_encoded_output.
 Print Assumptions decode_binary_output_encode.
 Print Assumptions binary_univ_program_correct.
 Print Assumptions binary_universal_of_implementation.
-Print Assumptions binary_program_reflects_old_unsatisfiable.
+Print Assumptions binary_compiler_obligation_unsatisfiable.
 Print Assumptions tm_computes_iff_HaltsTM_output.
 Print Assumptions tm_computes_to_bool_tm_output.
 Print Assumptions bool_tm_to_sbtm_output.
