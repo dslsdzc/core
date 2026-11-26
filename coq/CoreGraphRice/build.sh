@@ -68,6 +68,9 @@ FILES=(
   KrivineMMAExact.v
   LToUTMOutput.v
   CPSDecode.v
+  RegsDecode.v
+  TapeDecode.v
+  UTMTapeDecode.v
   TMToBinaryDecode.v
   MMADecode.v
   ChainToUTM.v

@@ -2,7 +2,7 @@
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
                                         GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
-                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode TMToBinaryDecode MMADecode ChainToUTM UTMDecode GraphToH10C
+                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM UTMDecode GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
 
@@ -92,7 +92,12 @@ Check decode_utm_counters_encode.
 Check utm_final_spec_decode_counters.
 Check cps_decode.
 Check decode_utm_output_cbv_cbn.
+Check decode_regs_body_of_enc_regs.
+Check decode_utm_regs_cbv_cbn.
+Check decode_mma2_state_encode.
+Check decode_utm_tape_cbv_cbn.
 Check SBTM_to_UTM_output_decodes.
+Check SBTM_to_UTM_output_decodes_tape.
 Check decode_sbtm_tape_encode.
 Check HaltTM_1_to_H10C_SAT.
 Check ra_mm_iff_mma2_halting.
@@ -167,7 +172,12 @@ Print Assumptions decode_utm_counters_encode.
 Print Assumptions utm_final_spec_decode_counters.
 Print Assumptions cps_decode.
 Print Assumptions decode_utm_output_cbv_cbn.
+Print Assumptions decode_regs_body_of_enc_regs.
+Print Assumptions decode_utm_regs_cbv_cbn.
+Print Assumptions decode_mma2_state_encode.
+Print Assumptions decode_utm_tape_cbv_cbn.
 Print Assumptions SBTM_to_UTM_output_decodes.
+Print Assumptions SBTM_to_UTM_output_decodes_tape.
 Print Assumptions decode_sbtm_tape_encode.
 Print Assumptions decode_program_prefix_sound.
 Print Assumptions universal_interpreter_computes_some.

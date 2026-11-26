@@ -47,7 +47,9 @@ Rice 形式化 `RiceExternal.v`，因此
 | 构造路线阶段 3c-a：`Program` 模型中的通用解释器与 `wait_then` | **完成**：`univ_program_correct`、`wait_then_program_correct`，无公理 |
 | 构造路线阶段 3c-a2：`graph_program` 类型 `wait_then` | **完成**：`wait_then_graph_correct`，经典语义组合器（依赖 `classic`/`constructive_definite_description`） |
 | 构造路线阶段 3c-b1：`tm → SBTM` 二进制编译 | **完成**：编译、单步正向/反向、多步对应、停机双向等价；无公理 |
-| 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **未完成**；等待 3c-b1 的逆步/多步与通用输入编码 |
+| 构造路线输出层：SBTM → BSM → MM → MMA2 → L → UTM 输出保持 | **完成**：`SBTM_to_UTM_output`、`BSM_to_UTM_output`、`MM_to_UTM_output`、`MMA_to_UTM_output`，闭审计 |
+| 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
+| 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **未完成**：固定图程序 `u` 仍未构造；`binary_compiler_obligation` 需要一个 Program→TM/图编译器 |
 | T2 强化：任意结构路径图的 `graph_step_preserves_valid` | **完成**：任意编号的结构路径图上保持合法性，无公理 |
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
 
@@ -566,6 +568,18 @@ RiceExternal.H10C_SAT_undec
 | `GraphTMCompile.v` | 图程序规则表编译为 `tm`，语义双向等价（阶段 3a） |
 | `GraphHaltingSynthetic.v` | 图停机问题的合成不可判定性（阶段 3b） |
 | `UniversalProgram.v` | `Program` 模型中的通用图解释器与 `wait_then`（阶段 3c-a） |
+| `SBTMToBSMOutput.v` | SBTM 末带到 BSM 栈编码的输出保持 |
+| `BSMToMMOutput.v` | BSM 栈向量到 MM 寄存器的输出保持 |
+| `MMToMMAOutput.v` | MM 寄存器到 MMA2/FRACTRAN 状态的输出保持 |
+| `MMAToLLOutput.v` | MMA 末态到 L 正规形 `enc_regs w` |
+| `KrivineMMAExact.v` | Krivine 到 MMA 的精确末计数器模拟 |
+| `LToUTMOutput.v` | L 正规形到固定 UTM 末带的输出保持 |
+| `ChainToUTM.v` | SBTM→…→UTM 全链组合与输出解码定理 |
+| `TMToBinaryDecode.v` | `Arbitrary_to_Binary.encode_tape'` 的二进制末带解码 |
+| `MMADecode.v` / `UTMDecode.v` | 5 带与 MMA 计数器的解码 |
+| `CPSDecode.v` | `cbv_cbn` 左逆与 `lam (cbv_cbn body)` 解码 |
+| `RegsDecode.v` | `enc_regs w` 的 `body → w` 解码 |
+| `TapeDecode.v` / `UTMTapeDecode.v` | `encode_state`/`stack_enc`/`encode_tape` 逆向与 UTM→SBTM 末带解码 |
 | `FiniteAlphabet.v` | nat/list nat 到有限字母表 bool 的编码、解码与往返 |
 | `TM.v` | 图灵机、转移表函数性、单步/多步/停机/计算语义 |
 | `Graph.v` | 图结构、查找、编码/解码、图等价、`valid_canonical_graph` |
@@ -686,6 +700,51 @@ graph_encoded_universal_statement (u : graph_program) :=
 
 这三步是剩余工作；没有用 `Axiom`、`Admitted` 或 `Program` 别名冒充完成。
 
+
+### 输出保持链与字面解码
+
+输出层不复用“只保停机”的归约，而是把末态编码一路传下去：
+
+```text
+SBTM 末带 t'
+  -> BSM 栈向量 encode_tape t'
+  -> MM 寄存器 bsm_state_enc (encode_tape t')
+  -> MMA2 寄存器 [encode_state (j', 0##w'); 0]
+  -> L 正规形 enc_regs w
+  -> 固定 UTM 末带 utm_final_spec
+```
+
+对应定理为 `sbtm_to_bsm_output`、`bsm_to_mm_output`、`mm_to_mma2_output`、
+`mma_to_L_output`、`L_to_UTM_output`，组合为：
+
+```coq
+SBTM_to_UTM_output : ... exists w' j' p t_final ctx' t'0 body,
+  bsm_state_equiv (encode_tape t') w' /\
+  enc_regs [| encode_state (j', 0##w'); 0 |] = lam body /\
+  TM.eval UTM ... p [| t_final |] /\
+  flatten (closure ctx' (lam t'0)) = lam (cbv_cbn body) /\
+  utm_final_spec t_final [|0;0;0;enc_cs ctx';enc_term t'0|]
+```
+
+`SBTM_to_UTM_output` 及其闭审计的组合定理为 `Closed under the global context`。
+字面解码分三层：
+
+1. `TMToBinaryDecode.v` / `MMADecode.v` / `UTMDecode.v` 把 UTM 二进制末带解回
+   MMA 计数器，`utm_final_spec_decode_counters` 给出
+   `decode_utm_counters t_final = Some (to_list w)`。
+2. `CPSDecode.v` 给出 `cbv_cbn` 的左逆 `cps_decode`，把
+   `lam (cbv_cbn body)` 解回 `body`；`RegsDecode.v` 再把 `body` 解回
+   `enc_regs w` 的寄存器向量。对应
+   `SBTM_to_UTM_output_decodes`，仍为 `Closed under the global context`。
+3. `TapeDecode.v` / `UTMTapeDecode.v` 逆向 `encode_state`、`stack_enc`、
+   `encode_tape`，把寄存器解回 SBTM 末带。对应
+   `SBTM_to_UTM_output_decodes_tape`；这一步用标准经典选择
+   （`constructive_indefinite_description` / `classic`）从存在性中取逆，
+   不是自定义公理，也不影响上面闭审计的定理。
+
+第 3 层解码不改变“固定图程序 `u` 尚未构造”的事实：它解的是输出层的编码，
+不是把 `Program` 解释器编译成 `graph_program`。
+
 ### 外部 `HaltTM 1` 的通用性
 
 `HaltTMToH10C.v` 组合库中已有的无公理归约：
@@ -708,5 +767,6 @@ universal_tm_ra_halts_iff_HaltTM_1 :
 因此审计会显示这一个经典选择公理；固定机器 `universal_tm_ra` 本身和
 `ra_univ_halt_iff_universal_tm` 仍是无额外公理的。
 
-剩余桥仍然是：项目 `tm`/`graph_program` → 外部 `HaltTM 1` 的有限字母表翻译，
-以及 H10C 见证 → 原输出 `y` 的解码。
+剩余桥仍然是：固定图程序 `u` 的构造（`Program`/`tm` → `graph_program` 编译器），
+以及 H10C 见证 → 原输出 `y` 的解码。输出保持链和字面解码已经完成，但它们解的是
+SBTM→UTM 这一层的编码，不等同于构造 `binary_universal_statement` 所需的固定 `u`。

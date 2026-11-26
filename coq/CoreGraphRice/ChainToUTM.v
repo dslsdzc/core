@@ -29,7 +29,7 @@ From Undecidability.Shared.Libs.PSL.Vectors Require Import Vectors.
 Import VectorNotations2.
 Local Open Scope vector.
 From CoreGraphRice Require Import Base SBTMExternal KrivineMMAExact MMAToLLOutput
-  LToUTMOutput CPSDecode MMToMMAOutput BSMToMMOutput SBTMToBSMOutput MMADecode.
+  LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode MMToMMAOutput BSMToMMOutput SBTMToBSMOutput MMADecode.
 From Undecidability.StackMachines.Reductions Require Import SBTM_HALT_to_HaltBSM.
 Local Open Scope nat_scope.
 
@@ -256,6 +256,9 @@ Corollary SBTM_to_UTM_output_decodes : forall (M : SBTMExternal.SBTM)
       p [| t_final |] /\
     decode_utm_output (S (term_size body))
       (Krivine_facts.flatten (closure ctx' (lam t'0))) = Some body /\
+    decode_utm_regs (S (term_size body))
+      (Krivine_facts.flatten (closure ctx' (lam t'0))) =
+      Some [mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0] /\
     Vector.Forall2 MMA_TM.encodes_counter
       [|0; 0; 0; KM_MMA.enc_cs ctx'; KM_MMA.enc_term t'0|] ts5 /\
     t_final = Vector.hd (Arbitrary_to_Binary.ts' (mTM_to_TM.ts' ts5)) /\
@@ -269,12 +272,93 @@ Proof.
   destruct (@utm_final_spec_decodes t_final
     [|0; 0; 0; KM_MMA.enc_cs ctx'; KM_MMA.enc_term t'0|] Hspec)
     as [ts5 [Henc [Htf Hdec]]].
+  assert (Hregs : decode_regs_body body =
+    Some [mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0]).
+  { apply (@decode_regs_body_of_enc_regs 1
+      [| mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0 |] body).
+    exact Hbody. }
   exists w', j', p, t_final, ctx', t'0, body, ts5.
   split; [exact Heq|].
   split; [exact Hbody|].
   split; [exact Heval|].
   split; [rewrite Hflat; apply decode_utm_output_cbv_cbn|].
-  split; [exact Henc|].
-  split; [exact Htf|].
-  exact Hdec.
+  split.
+  - unfold decode_utm_regs. rewrite Hflat.
+    rewrite decode_utm_output_cbv_cbn. exact Hregs.
+  - split; [exact Henc|].
+    split; [exact Htf|].
+    exact Hdec.
+Qed.
+
+Corollary SBTM_to_UTM_output_decodes_tape : forall (M : SBTMExternal.SBTM)
+    (q0 : Fin.t (SBTMExternal.num_states M)) (shift : nat)
+    (q' : Fin.t (SBTMExternal.num_states M))
+    (t t' : list bool * bool * list bool) (k : nat),
+  SBTMExternal.steps M k (q0, t) = Some (q', t') ->
+  SBTMExternal.steps M (S k) (q0, t) = None ->
+  exists (w' : Vector.t nat (2 + 4)) (j' : nat)
+         (p : state UTM) (t_final : tape bool)
+         (ctx' : list eterm) (t'0 body : term)
+         (ts5 : Vector.t (tape bool) 5),
+    mm_comp.bsm_state_equiv
+      (SBTM_HALT_to_HaltBSM.encode_tape t') w' /\
+    (@MMA_HALTING_to_HaltLclosed.enc_regs 1
+       [| mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0 |]) = lam body /\
+    TM.eval UTM (start UTM)
+      [| mma2_utm_input
+           (mma2_program_of_mm
+              (mm_program_of_bsm shift
+                 (bsm_program_of_sbtm M q0 shift)))
+           [| prime_seq.str prime_seq.ps 1 * prime_seq.exp 1
+                (mm_comp.bsm_state_enc
+                   (SBTM_HALT_to_HaltBSM.encode_tape t)); 0 |] |]
+      p [| t_final |] /\
+    decode_utm_output (S (term_size body))
+      (Krivine_facts.flatten (closure ctx' (lam t'0))) = Some body /\
+    decode_utm_regs (S (term_size body))
+      (Krivine_facts.flatten (closure ctx' (lam t'0))) =
+      Some [mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0] /\
+    decode_utm_tape (S (term_size body))
+      (Krivine_facts.flatten (closure ctx' (lam t'0))) = Some t' /\
+    Vector.Forall2 MMA_TM.encodes_counter
+      [|0; 0; 0; KM_MMA.enc_cs ctx'; KM_MMA.enc_term t'0|] ts5 /\
+    t_final = Vector.hd (Arbitrary_to_Binary.ts' (mTM_to_TM.ts' ts5)) /\
+    decode_counters ts5
+      = [|0; 0; 0; KM_MMA.enc_cs ctx'; KM_MMA.enc_term t'0|].
+Proof.
+  intros M q0 shift q' t t' k Hsome Hnone.
+  destruct (@SBTM_to_UTM_output M q0 shift q' t t' k Hsome Hnone)
+    as [w' [j' [p [t_final [ctx' [t'0 [body
+        [Heq [Hbody [Heval [Hflat Hspec]]]]]]]]]]].
+  destruct (@utm_final_spec_decodes t_final
+    [|0; 0; 0; KM_MMA.enc_cs ctx'; KM_MMA.enc_term t'0|] Hspec)
+    as [ts5 [Henc [Htf Hdec]]].
+  assert (Hregs : decode_regs_body body =
+    Some [mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0]).
+  { apply (@decode_regs_body_of_enc_regs 1
+      [| mm_fractran.encode_state (j', Vector.cons nat 0 (2 + 4) w'); 0 |] body).
+    exact Hbody. }
+  assert (Hw' : w' = mm_comp.bsm_state_enc (m:=4)
+      (SBTM_HALT_to_HaltBSM.encode_tape t'))
+    by (apply (@bsm_state_equiv_eq 4
+      (SBTM_HALT_to_HaltBSM.encode_tape t') w'); exact Heq).
+  assert (Hbody_eq : body = mma2_body_of_bsm j' t').
+  { rewrite Hw' in Hbody.
+    rewrite enc_regs_eq in Hbody.
+    injection Hbody as Hb.
+    unfold mma2_body_of_bsm, mma2_regs_of_bsm.
+    symmetry. exact Hb. }
+  exists w', j', p, t_final, ctx', t'0, body, ts5.
+  split; [exact Heq|].
+  split; [exact Hbody|].
+  split; [exact Heval|].
+  split; [rewrite Hflat; apply decode_utm_output_cbv_cbn|].
+  split.
+  - unfold decode_utm_regs. rewrite Hflat.
+    rewrite decode_utm_output_cbv_cbn. exact Hregs.
+  - split.
+    + rewrite Hflat. rewrite Hbody_eq. apply decode_utm_tape_cbv_cbn.
+    + split; [exact Henc|].
+      split; [exact Htf|].
+      exact Hdec.
 Qed.
