@@ -75,6 +75,8 @@ FILES=(
   MMADecode.v
   ChainToUTM.v
   TMToUTMDecode.v
+  GraphProgramOfTMOutput.v
+  UniversalGraphProgramOutput.v
   UTMDecode.v
   HaltTMToH10C.v
   UniversalRA.v

@@ -50,6 +50,7 @@ Rice 形式化 `RiceExternal.v`，因此
 | 构造路线输出层：SBTM → BSM → MM → MMA2 → L → UTM 输出保持 | **完成**：`SBTM_to_UTM_output`、`BSM_to_UTM_output`、`MM_to_UTM_output`、`MMA_to_UTM_output`，闭审计 |
 | 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
 | 输出层端到端：二进制 `tm` → SBTM → … → UTM → `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
+| 固定图程序（UTM 输入层） | **部分完成**：`universal_graph_program_utm` 从 UTM 输入 snapshot 输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
 | 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **未完成**：固定图程序 `u` 仍未构造；`binary_compiler_obligation` 需要一个 Program→TM/图编译器 |
 | T2 强化：任意结构路径图的 `graph_step_preserves_valid` | **完成**：任意编号的结构路径图上保持合法性，无公理 |
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
@@ -582,6 +583,8 @@ RiceExternal.H10C_SAT_undec
 | `RegsDecode.v` | `enc_regs w` 的 `body → w` 解码 |
 | `TapeDecode.v` / `UTMTapeDecode.v` | `encode_state`/`stack_enc`/`encode_tape` 逆向与 UTM→SBTM 末带解码 |
 | `TMToUTMDecode.v` | 二进制 `tm` → SBTM → … → UTM 的端到端输出解码到 `y` |
+| `GraphProgramOfTMOutput.v` | `graph_program_of_tm` 从任意合法 snapshot 的输出保持 |
+| `UniversalGraphProgramOutput.v` | 固定图程序 `universal_graph_program_utm` 的 UTM 输入层输出保持 |
 | `FiniteAlphabet.v` | nat/list nat 到有限字母表 bool 的编码、解码与往返 |
 | `TM.v` | 图灵机、转移表函数性、单步/多步/停机/计算语义 |
 | `Graph.v` | 图结构、查找、编码/解码、图等价、`valid_canonical_graph` |
@@ -752,6 +755,28 @@ SBTM_to_UTM_output : ... exists w' j' p t_final ctx' t'0 body,
 不是把 `Program` 解释器编译成 `graph_program`。`binary_tm_to_UTM_output_decodes`
 的输入编码 `utm_input_for_tm` 是 SBTM 链的输入，不是 `binary_universal_statement`
 要求的 `encode_binary_input p x`。
+
+固定图程序方向已经有了第一个真实对象：
+
+```coq
+universal_graph_program_utm := graph_program_of_tm universal_tm
+
+universal_graph_program_utm_output :
+  TM.eval UTM ... t q t' ->
+  exists k q' t'',
+    steps universal_sbtm k ... = Some (q', t'') /\
+    steps universal_sbtm (S k) ... = None /\
+    graph_computes_snapshot universal_graph_program_utm
+      (snapshot_of_sbtm universal_start (encode_tape (Vector.hd t)))
+      (sbtm_tape_output t'')
+```
+
+`graph_computes_snapshot_graph_program_of_tm` 和
+`universal_graph_program_utm_output` 都是 `Closed under the global context`。
+它仍是“UTM 输入 snapshot → 输出”的固定图程序，不是
+`encode_binary_input p x → encode_binary_output y ++ pad` 的 `u`；
+缺口正是把 `(p, x)` 编码到该 snapshot、并把 `sbtm_tape_output` 编码成
+`encode_binary_output y` 的固定图程序层。
 
 ### 外部 `HaltTM 1` 的通用性
 
