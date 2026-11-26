@@ -74,6 +74,7 @@ FILES=(
   TMToBinaryDecode.v
   MMADecode.v
   ChainToUTM.v
+  TMToUTMDecode.v
   UTMDecode.v
   HaltTMToH10C.v
   UniversalRA.v

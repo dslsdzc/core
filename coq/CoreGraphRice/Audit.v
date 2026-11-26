@@ -2,7 +2,7 @@
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
                                         GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
-                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM UTMDecode GraphToH10C
+                                        TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode UTMDecode GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
 
@@ -98,6 +98,8 @@ Check decode_mma2_state_encode.
 Check decode_utm_tape_cbv_cbn.
 Check SBTM_to_UTM_output_decodes.
 Check SBTM_to_UTM_output_decodes_tape.
+Check sbtm_tape_output_of_snapshot.
+Check binary_tm_to_UTM_output_decodes.
 Check decode_sbtm_tape_encode.
 Check HaltTM_1_to_H10C_SAT.
 Check ra_mm_iff_mma2_halting.
@@ -178,6 +180,8 @@ Print Assumptions decode_mma2_state_encode.
 Print Assumptions decode_utm_tape_cbv_cbn.
 Print Assumptions SBTM_to_UTM_output_decodes.
 Print Assumptions SBTM_to_UTM_output_decodes_tape.
+Print Assumptions sbtm_tape_output_of_snapshot.
+Print Assumptions binary_tm_to_UTM_output_decodes.
 Print Assumptions decode_sbtm_tape_encode.
 Print Assumptions decode_program_prefix_sound.
 Print Assumptions universal_interpreter_computes_some.
