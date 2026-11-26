@@ -65,6 +65,13 @@ FILES=(
   BSMToMMOutput.v
   MMToMMAOutput.v
   MMAToLLOutput.v
+  KrivineMMAExact.v
+  LToUTMOutput.v
+  CPSDecode.v
+  TMToBinaryDecode.v
+  MMADecode.v
+  ChainToUTM.v
+  UTMDecode.v
   HaltTMToH10C.v
   UniversalRA.v
   GraphToH10C.v
