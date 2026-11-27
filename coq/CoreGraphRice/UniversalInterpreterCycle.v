@@ -18,7 +18,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice UniversalInterpreterReader.
+  GraphCompleteness GraphRice UniversalInterpreterReader UniversalInterpreterPair.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -603,3 +603,53 @@ Proof.
   unfold unary_cycle_program. simpl.
   unfold rule_result. simpl. reflexivity.
 Qed.
+
+Lemma cycle_skip_steps : forall k L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 1;
+         snap_right := repeat 1 k ++ 0 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 1;
+         snap_left := repeat 1 (k + 1) ++ L;
+         snap_head := 0;
+         snap_right := rest;
+         snap_base := (b + 2 * Z.of_nat (k + 1))%Z |}).
+Proof.
+  induction k as [| k' IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply cycle_rule_1_1. exact Hodd.
+    + constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 1 :: repeat 1 k' ++ 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 1;
+           snap_right := repeat 1 k' ++ 0 :: rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_1_1. exact Hodd. }
+    assert (Hrec := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (S k' + 1) with (S (k' + 1)) in * by lia.
+    replace (b + 2 + 2 * Z.of_nat (k' + 1))%Z
+      with (b + 2 * Z.of_nat (S (k' + 1)))%Z in Hrec by
+      (rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app].
+    exact Hrec.
+Qed.
+
+Lemma z_odd_add_two_mul : forall (b : Z) (k : nat),
+  Z.odd b = true ->
+  Z.odd (b + 2 + 2 * Z.of_nat k) = true.
+Proof.
+  intros b k H.
+  replace (b + 2 + 2 * Z.of_nat k)%Z
+    with (b + 2 * (1 + Z.of_nat k))%Z by ring.
+  rewrite Z.odd_add_mul_2.
+  exact H.
+Qed.
+
