@@ -1,0 +1,269 @@
+(* =====================================================================
+   UniversalInterpreterPair.v — 两段 unary 读取器
+
+   在 unary_reader_program 的基础上增加第二段的规则：
+     (2,1) -> (3,1,R)   开始读第二段
+     (2,0) -> (4,0,R)   第二段长度为 0，停机
+     (3,1) -> (3,1,R)   继续读第二段的 1
+     (3,0) -> (4,0,R)   第二段结束，停机
+
+   本文件证明：输入 1^n 0 1^m 0 rest 被读成两段，最终停在状态 4，
+   左带保留两段的 unary 计数。这是多段读取器的第一个拼接步骤。
+   ===================================================================== *)
+
+From Stdlib Require Import ZArith List Lia Bool PeanoNat.
+From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
+  GraphCompleteness GraphRice UniversalInterpreterReader.
+Import ListNotations.
+Local Open Scope nat_scope.
+
+Definition unary_pair_reader_program : graph_program :=
+  {| graph_start := 0;
+     graph_rules :=
+       [ {| rule_state := 0; rule_symbol := 0; rule_next_state := 1;
+            rule_write_symbol := 0; rule_direction := GoRight |};
+         {| rule_state := 1; rule_symbol := 1; rule_next_state := 1;
+            rule_write_symbol := 1; rule_direction := GoRight |};
+         {| rule_state := 1; rule_symbol := 0; rule_next_state := 2;
+            rule_write_symbol := 0; rule_direction := GoRight |};
+         {| rule_state := 2; rule_symbol := 1; rule_next_state := 3;
+            rule_write_symbol := 1; rule_direction := GoRight |};
+         {| rule_state := 2; rule_symbol := 0; rule_next_state := 4;
+            rule_write_symbol := 0; rule_direction := GoRight |};
+         {| rule_state := 3; rule_symbol := 1; rule_next_state := 3;
+            rule_write_symbol := 1; rule_direction := GoRight |};
+         {| rule_state := 3; rule_symbol := 0; rule_next_state := 4;
+            rule_write_symbol := 0; rule_direction := GoRight |} ] |}.
+
+Lemma pair_prefix_step : forall a rest,
+  graph_step unary_pair_reader_program
+    (graph_initial unary_pair_reader_program (a :: rest)) =
+  Some (encode_config
+    {| snap_state := 1;
+       snap_left := [0];
+       snap_head := a;
+       snap_right := rest;
+       snap_base := 3 |}).
+Proof.
+  intros a rest.
+  unfold graph_initial, unary_pair_reader_program. simpl.
+  rewrite graph_step_encode_rule_cases.
+  - simpl. reflexivity.
+  - unfold valid_tm_config. reflexivity.
+Qed.
+
+Lemma pair_first_one : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 1 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 1;
+       snap_left := 1 :: L;
+       snap_head := 1;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_first_one_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 0 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 1;
+       snap_left := 1 :: L;
+       snap_head := 0;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_first_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1;
+         snap_left := L;
+         snap_head := 0;
+         snap_right := rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 2;
+       snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_second_one : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 1 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3;
+       snap_left := 1 :: L;
+       snap_head := 1;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_second_one_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 0 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3;
+       snap_left := 1 :: L;
+       snap_head := 0;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_second_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := L;
+         snap_head := 0;
+         snap_right := rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 4;
+       snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_third_one : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 1 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3;
+       snap_left := 1 :: L;
+       snap_head := 1;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_third_one_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := 0 :: rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3;
+       snap_left := 1 :: L;
+       snap_head := 0;
+       snap_right := rest;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma pair_third_zero : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := L;
+         snap_head := 0;
+         snap_right := rest;
+         snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 4;
+       snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_pair_reader_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.

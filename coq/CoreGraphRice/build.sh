@@ -49,6 +49,7 @@ FILES=(
   OutputLength.v
   UniversalInterpreter.v
   UniversalInterpreterReader.v
+  UniversalInterpreterPair.v
   GraphRice.v
   GraphTMCompile.v
   GraphHaltingSynthetic.v
