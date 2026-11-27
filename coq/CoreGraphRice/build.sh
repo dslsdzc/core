@@ -53,6 +53,7 @@ FILES=(
   UniversalInterpreterCounter.v
   UniversalInterpreterLoop.v
   UniversalInterpreterCycle.v
+  UniversalInterpreterMover.v
   GraphRice.v
   GraphTMCompile.v
   GraphHaltingSynthetic.v
