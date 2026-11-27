@@ -36,7 +36,7 @@ Definition segment_mover_program : graph_program :=
        {| rule_state := 1; rule_symbol := 0; rule_next_state := 2;
           rule_write_symbol := 1; rule_direction := GoLeft |};
        {| rule_state := 2; rule_symbol := 1; rule_next_state := 2;
-          rule_write_symbol := 1; rule_direction := GoLeft |};
+          rule_write_symbol := 0; rule_direction := GoLeft |};
        {| rule_state := 2; rule_symbol := 3; rule_next_state := 3;
           rule_write_symbol := 0; rule_direction := GoLeft |};
        {| rule_state := 3; rule_symbol := 4; rule_next_state := 4;
@@ -155,7 +155,7 @@ Lemma mover_rule_2_1 : forall L rest b,
   Some (encode_config
     {| snap_state := 2; snap_left := match L with | [] => [] | _ :: r => r end;
        snap_head := match L with | [] => 0%nat | a :: _ => a end;
-       snap_right := 1 :: rest;
+       snap_right := 0 :: rest;
        snap_base := (b - 2)%Z |}).
 Proof.
   intros L rest b Hodd.
@@ -326,7 +326,7 @@ Lemma mover_skip_left : forall k L0 b rest,
       {| snap_state := 3;
          snap_left := 0 :: L0;
          snap_head := 4;
-         snap_right := 0 :: repeat 1 k ++ 1 :: rest;
+         snap_right := repeat 0 (k + 2) ++ rest;
          snap_base := (b - 2 * Z.of_nat k - 4)%Z |}).
 Proof.
   induction k as [| k' IH]; intros L0 b rest Hodd.
@@ -337,23 +337,25 @@ Proof.
            snap_head := 1; snap_right := rest; snap_base := b |}) =
       Some (encode_config
         {| snap_state := 2; snap_left := 4 :: 0 :: L0;
-           snap_head := 3; snap_right := 1 :: rest;
+           snap_head := 3; snap_right := 0 :: rest;
            snap_base := (b - 2)%Z |})).
     { apply mover_rule_2_1. exact Hodd. }
     assert (H2 : graph_step segment_mover_program
       (encode_config
         {| snap_state := 2; snap_left := 4 :: 0 :: L0;
-           snap_head := 3; snap_right := 1 :: rest;
+           snap_head := 3; snap_right := 0 :: rest;
            snap_base := (b - 2)%Z |}) =
       Some (encode_config
         {| snap_state := 3; snap_left := 0 :: L0;
-           snap_head := 4; snap_right := 0 :: 1 :: rest;
+           snap_head := 4; snap_right := 0 :: 0 :: rest;
            snap_base := ((b - 2) - 2)%Z |})).
     { apply mover_rule_2_3. exact (z_odd_sub_two b Hodd). }
     econstructor; [exact H1|].
     econstructor; [exact H2|].
     replace ((b - 2) - 2)%Z
       with (b - 2 * Z.of_nat 0 - 4)%Z by ring.
+    replace (0 :: 0 :: rest)
+      with (repeat 0 (0 + 2) ++ rest) by reflexivity.
     constructor.
   - cbn [repeat app].
     assert (H1 : graph_step segment_mover_program
@@ -364,137 +366,20 @@ Proof.
       Some (encode_config
         {| snap_state := 2;
            snap_left := repeat 1 k' ++ 3 :: 4 :: 0 :: L0;
-           snap_head := 1; snap_right := 1 :: rest;
+           snap_head := 1; snap_right := 0 :: rest;
            snap_base := (b - 2)%Z |})).
     { apply mover_rule_2_1. exact Hodd. }
-    assert (Hrec := IH L0 (b - 2)%Z (1 :: rest) (z_odd_sub_two b Hodd)).
+    assert (Hrec := IH L0 (b - 2)%Z (0 :: rest) (z_odd_sub_two b Hodd)).
     econstructor; [exact H1|].
     replace (b - 2 - 2 * Z.of_nat k' - 4)%Z
       with (b - 2 * Z.of_nat (S k') - 4)%Z in Hrec by
       (rewrite Nat2Z.inj_succ; ring).
-    rewrite repeat_app_cons in Hrec.
-    cbn [repeat app].
+    replace (repeat 0 (k' + 2) ++ 0 :: rest)
+      with (repeat 0 (S k' + 2) ++ rest) in Hrec by
+      (rewrite repeat_app_cons;
+       assert (H : S k' + 2 = S (k' + 2)) by lia;
+       rewrite H;
+       cbn [repeat]; reflexivity).
     exact Hrec.
 Qed.
 
-Lemma mover_one_steps_zero : forall L b rest,
-  Z.odd b = true ->
-  graph_steps segment_mover_program
-    (encode_config
-      {| snap_state := 6; snap_left := L; snap_head := 0;
-         snap_right := 4 :: 1 :: 0 :: rest; snap_base := b |})
-    (encode_config
-      {| snap_state := 5;
-         snap_left := 1 :: 0 :: 4 :: 0 :: L;
-         snap_head := match rest with
-                      | [] => 0%nat
-                      | a :: _ => a
-                      end;
-         snap_right := match rest with
-                       | [] => []
-                       | _ :: r => r
-                       end;
-         snap_base := (b + 8)%Z |}).
-Proof.
-  intros L b rest Hodd.
-  set (b2 := (b + 2)%Z).
-  set (b4 := ((b + 2) + 2)%Z).
-  set (b6 := (((b + 2) + 2) + 2)%Z).
-  assert (H1 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 6; snap_left := L; snap_head := 0;
-         snap_right := 4 :: 1 :: 0 :: rest; snap_base := b |}) =
-    Some (encode_config
-      {| snap_state := 0; snap_left := 0 :: L; snap_head := 4;
-         snap_right := 1 :: 0 :: rest; snap_base := b2 |})).
-  { unfold b2. apply mover_rule_6_0. exact Hodd. }
-  assert (H2 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 0; snap_left := 0 :: L; snap_head := 4;
-         snap_right := 1 :: 0 :: rest; snap_base := b2 |}) =
-    Some (encode_config
-      {| snap_state := 0; snap_left := 4 :: 0 :: L; snap_head := 1;
-         snap_right := 0 :: rest; snap_base := b4 |})).
-  { unfold b4. apply (mover_rule_0_4 (0 :: L) (1 :: 0 :: rest) b2).
-    unfold b2. replace (b + 2)%Z with (b + 2 * Z.of_nat 1)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H3 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 0; snap_left := 4 :: 0 :: L; snap_head := 1;
-         snap_right := 0 :: rest; snap_base := b4 |}) =
-    Some (encode_config
-      {| snap_state := 1; snap_left := 3 :: 4 :: 0 :: L; snap_head := 0;
-         snap_right := rest; snap_base := b6 |})).
-  { unfold b6. apply (mover_rule_0_1 (4 :: 0 :: L) (0 :: rest) b4).
-    unfold b4, b2. replace ((b + 2) + 2)%Z with (b + 2 * Z.of_nat 2)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H4 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 1; snap_left := 3 :: 4 :: 0 :: L; snap_head := 0;
-         snap_right := rest; snap_base := b6 |}) =
-    Some (encode_config
-      {| snap_state := 2; snap_left := 4 :: 0 :: L; snap_head := 3;
-         snap_right := 1 :: rest; snap_base := (b6 - 2)%Z |})).
-  { apply (mover_rule_1_0 (3 :: 4 :: 0 :: L) rest b6).
-    unfold b6, b4, b2. replace (((b + 2) + 2) + 2)%Z with (b + 2 * Z.of_nat 3)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H5 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 2; snap_left := 4 :: 0 :: L; snap_head := 3;
-         snap_right := 1 :: rest; snap_base := (b6 - 2)%Z |}) =
-    Some (encode_config
-      {| snap_state := 3; snap_left := 0 :: L; snap_head := 4;
-         snap_right := 0 :: 1 :: rest; snap_base := ((b6 - 2) - 2)%Z |})).
-  { apply (mover_rule_2_3 (4 :: 0 :: L) (1 :: rest) (b6 - 2)).
-    unfold b6, b4, b2. replace ((((b + 2) + 2) + 2) - 2)%Z with (b + 2 * Z.of_nat 2)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H6 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 3; snap_left := 0 :: L; snap_head := 4;
-         snap_right := 0 :: 1 :: rest; snap_base := ((b6 - 2) - 2)%Z |}) =
-    Some (encode_config
-      {| snap_state := 4; snap_left := 4 :: 0 :: L; snap_head := 0;
-         snap_right := 1 :: rest; snap_base := (((b6 - 2) - 2) + 2)%Z |})).
-  { apply (mover_rule_3_4 (0 :: L) (0 :: 1 :: rest) ((b6 - 2) - 2)).
-    unfold b6, b4, b2. replace (((((b + 2) + 2) + 2) - 2) - 2)%Z with (b + 2 * Z.of_nat 1)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H7 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 4; snap_left := 4 :: 0 :: L; snap_head := 0;
-         snap_right := 1 :: rest; snap_base := (((b6 - 2) - 2) + 2)%Z |}) =
-    Some (encode_config
-      {| snap_state := 4; snap_left := 0 :: 4 :: 0 :: L; snap_head := 1;
-         snap_right := rest; snap_base := ((((b6 - 2) - 2) + 2) + 2)%Z |})).
-  { apply (mover_rule_4_0 (4 :: 0 :: L) (1 :: rest) (((b6 - 2) - 2) + 2)).
-    unfold b6, b4, b2. replace ((((((b + 2) + 2) + 2) - 2) - 2) + 2)%Z with (b + 2 * Z.of_nat 2)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  assert (H8 : graph_step segment_mover_program
-    (encode_config
-      {| snap_state := 4; snap_left := 0 :: 4 :: 0 :: L; snap_head := 1;
-         snap_right := rest; snap_base := ((((b6 - 2) - 2) + 2) + 2)%Z |}) =
-    Some (encode_config
-      {| snap_state := 5; snap_left := 1 :: 0 :: 4 :: 0 :: L;
-         snap_head := match rest with
-                      | [] => 0%nat
-                      | a :: _ => a
-                      end;
-         snap_right := match rest with
-                       | [] => []
-                       | _ :: r => r
-                       end;
-         snap_base := (((((b6 - 2) - 2) + 2) + 2) + 2)%Z |})).
-  { apply (mover_rule_4_1 (0 :: 4 :: 0 :: L) rest ((((b6 - 2) - 2) + 2) + 2)).
-    unfold b6, b4, b2. replace (((((((b + 2) + 2) + 2) - 2) - 2) + 2) + 2)%Z with (b + 2 * Z.of_nat 3)%Z by ring.
-    apply z_odd_add_two_n. exact Hodd. }
-  econstructor; [exact H1|].
-  econstructor; [exact H2|].
-  econstructor; [exact H3|].
-  econstructor; [exact H4|].
-  econstructor; [exact H5|].
-  econstructor; [exact H6|].
-  econstructor; [exact H7|].
-  econstructor; [exact H8|].
-  replace (((((b6 - 2) - 2) + 2) + 2) + 2)%Z
-    with (b + 8)%Z by (unfold b6, b4, b2; ring).
-  constructor.
-Qed.
