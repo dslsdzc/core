@@ -82,6 +82,7 @@ FILES=(
   UniversalPrefixUMT.v
   UTMInputShape.v
   UniversalPrefixOutput.v
+  UniversalPrefixTerm.v
   UTMDecode.v
   HaltTMToH10C.v
   UniversalRA.v

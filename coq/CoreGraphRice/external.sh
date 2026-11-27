@@ -18,5 +18,20 @@ make -f Makefile.rocq \
   TM/UTM.vo \
   TM/UTM_undec.vo \
   TM/SBTM_undec.vo \
-  TM/Reductions/HaltTM_1_to_SBTM_HALT.vo
+  TM/Reductions/HaltTM_1_to_SBTM_HALT.vo \
+  FRACTRAN/Reductions/HaltTM_1_to_FRACTRAN_HALTING.vo \
+  H10/FRACTRAN_DIO.vo \
+  DiophantineConstraints/H10C.vo \
+  DiophantineConstraints/Reductions/FRACTRAN_to_H10C_SAT.vo \
+  Synthetic/ReducibilityFacts.vo \
+  Synthetic/Definitions.vo \
+  MuRec/Util/recalg.vo \
+  MuRec/Util/ra_simul.vo \
+  MuRec/Util/ra_univ.vo \
+  MuRec/Util/RA_UNIV_HALT.vo \
+  MuRec/Reductions/H10C_SAT_to_RA_UNIV_HALT.vo \
+  MinskyMachines/Reductions/MM_to_MMA2.vo \
+  TM/Reductions/MMA_HALTING_n_to_HaltTM_n.vo \
+  TM/Reductions/mTM_to_TM.vo \
+  TM/Reductions/Arbitrary_to_Binary.vo
 echo "external library ready: $(cd .. && pwd)"
