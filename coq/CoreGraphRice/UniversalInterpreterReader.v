@@ -15,7 +15,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice.
+  GraphCompleteness GraphRice FiniteAlphabet BinaryUniversal.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -195,3 +195,27 @@ Proof.
   - unfold valid_tm_config. reflexivity.
 Qed.
 
+
+Lemma nats_to_bits_repeat_one : forall n rest,
+  nats_to_bits (repeat 1 n ++ 0 :: rest) =
+  repeat true n ++ false :: nats_to_bits rest.
+Proof.
+  intros n rest.
+  induction n as [| k IH]; simpl.
+  - reflexivity.
+  - rewrite IH. reflexivity.
+Qed.
+
+Lemma unary_reader_decode : forall n rest,
+  decode_nat_rest (nats_to_bits (repeat 1 n ++ 0 :: rest)) =
+  Some (n, nats_to_bits rest).
+Proof.
+  intros n rest.
+  rewrite nats_to_bits_repeat_one.
+  replace (repeat true n ++ false :: nats_to_bits rest)
+    with ((repeat true n ++ [false]) ++ nats_to_bits rest).
+  - change (decode_nat_rest (encode_nat n ++ nats_to_bits rest) =
+            Some (n, nats_to_bits rest)).
+    apply decode_nat_rest_encode.
+  - rewrite <- app_assoc. simpl. reflexivity.
+Qed.

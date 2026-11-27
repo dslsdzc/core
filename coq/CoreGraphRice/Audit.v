@@ -122,6 +122,7 @@ Check decode_program_prefix_sound.
 Check universal_interpreter_statement.
 Check unary_reader_prefix_step_any.
 Check unary_reader_loop.
+Check unary_reader_decode.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.
