@@ -163,7 +163,7 @@ Check cycle_dec_steps_v2_nonempty.
 Check cycle_dec_steps_v2_empty.
 Check segment_mover_program.
 Check mover_rule_0_1.
-Check mover_rule_3_1.
+Check mover_rule_4_1.
 Check cycle_count_steps.
 Check cycle_dec_steps.
 Check cycle_seg_steps.

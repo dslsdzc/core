@@ -1,16 +1,18 @@
 (* =====================================================================
-   UniversalInterpreterMover.v — 段移动器的规则表（方案 2 的起点）
+   UniversalInterpreterMover.v — 双标记段移动器（方案 2）
 
-   方案 2 需要把段区 1^n 0 搬到独立的累积区，避免回退时经过段内容。
-   本文件先构造“移动一个 1 到段尾”的最小规则表：
+   段区布局：4 1^n 0 rest，其中 4 是段区左边界标记。
+   移动一个 1 的路径：
 
-     状态 0  读段首 1，写成 0，进入状态 1
+     状态 6  跳过初始空白
+     状态 0  跳过标记 4，读段首 1，写成 3，进入状态 1
      状态 1  右移找到段尾 0，把搬来的 1 写进去，左移
-     状态 2  左移回到左端
-     状态 3  跳过左端的 0 区，到达下一个原来的 1
-     状态 4  停机
+     状态 2  左移直到遇到标记 3，写回 0，左移
+     状态 3  读标记 4，右移
+     状态 4  跳过已搬的 0 区，到达下一个原来的 1，停机到状态 5
 
-   这是段移动器的单步骨架；完整的移动证明留作下一步。
+   标记 3 区分“已搬走的 1 的位置”和 left 中的旧 0；标记 4 区分段区
+   左边界和旧段内容。
    ===================================================================== *)
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
@@ -20,22 +22,64 @@ Import ListNotations.
 Local Open Scope nat_scope.
 
 Definition segment_mover_program : graph_program :=
-  {| graph_start := 0;
+  {| graph_start := 6;
      graph_rules :=
-       [        {| rule_state := 0; rule_symbol := 1; rule_next_state := 1;
+       [        {| rule_state := 6; rule_symbol := 0; rule_next_state := 0;
           rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 0; rule_symbol := 4; rule_next_state := 0;
+          rule_write_symbol := 4; rule_direction := GoRight |};
+       {| rule_state := 0; rule_symbol := 1; rule_next_state := 1;
+          rule_write_symbol := 3; rule_direction := GoRight |};
        {| rule_state := 1; rule_symbol := 1; rule_next_state := 1;
           rule_write_symbol := 1; rule_direction := GoRight |};
        {| rule_state := 1; rule_symbol := 0; rule_next_state := 2;
           rule_write_symbol := 1; rule_direction := GoLeft |};
        {| rule_state := 2; rule_symbol := 1; rule_next_state := 2;
           rule_write_symbol := 1; rule_direction := GoLeft |};
-       {| rule_state := 2; rule_symbol := 0; rule_next_state := 3;
+       {| rule_state := 2; rule_symbol := 3; rule_next_state := 3;
           rule_write_symbol := 0; rule_direction := GoLeft |};
-       {| rule_state := 3; rule_symbol := 0; rule_next_state := 3;
+       {| rule_state := 3; rule_symbol := 4; rule_next_state := 4;
+          rule_write_symbol := 4; rule_direction := GoRight |};
+       {| rule_state := 4; rule_symbol := 0; rule_next_state := 4;
           rule_write_symbol := 0; rule_direction := GoRight |};
-       {| rule_state := 3; rule_symbol := 1; rule_next_state := 4;
+       {| rule_state := 4; rule_symbol := 1; rule_next_state := 5;
           rule_write_symbol := 1; rule_direction := GoRight |} ] |}.
+
+Lemma mover_rule_6_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step segment_mover_program
+    (encode_config
+      {| snap_state := 6; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 0; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold segment_mover_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma mover_rule_0_4 : forall L rest b,
+  Z.odd b = true ->
+  graph_step segment_mover_program
+    (encode_config
+      {| snap_state := 0; snap_left := L; snap_head := 4;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 0; snap_left := 4 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold segment_mover_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
 
 Lemma mover_rule_0_1 : forall L rest b,
   Z.odd b = true ->
@@ -44,7 +88,7 @@ Lemma mover_rule_0_1 : forall L rest b,
       {| snap_state := 0; snap_left := L; snap_head := 1;
          snap_right := rest; snap_base := b |}) =
   Some (encode_config
-    {| snap_state := 1; snap_left := 0 :: L;
+    {| snap_state := 1; snap_left := 3 :: L;
        snap_head := match rest with | [] => 0%nat | a :: _ => a end;
        snap_right := match rest with | [] => [] | _ :: r => r end;
        snap_base := (b + 2)%Z |}).
@@ -109,11 +153,11 @@ Proof.
   unfold rule_result. simpl. reflexivity.
 Qed.
 
-Lemma mover_rule_2_0 : forall L rest b,
+Lemma mover_rule_2_3 : forall L rest b,
   Z.odd b = true ->
   graph_step segment_mover_program
     (encode_config
-      {| snap_state := 2; snap_left := L; snap_head := 0;
+      {| snap_state := 2; snap_left := L; snap_head := 3;
          snap_right := rest; snap_base := b |}) =
   Some (encode_config
     {| snap_state := 3; snap_left := match L with | [] => [] | _ :: r => r end;
@@ -127,14 +171,14 @@ Proof.
   unfold rule_result. simpl. reflexivity.
 Qed.
 
-Lemma mover_rule_3_0 : forall L rest b,
+Lemma mover_rule_3_4 : forall L rest b,
   Z.odd b = true ->
   graph_step segment_mover_program
     (encode_config
-      {| snap_state := 3; snap_left := L; snap_head := 0;
+      {| snap_state := 3; snap_left := L; snap_head := 4;
          snap_right := rest; snap_base := b |}) =
   Some (encode_config
-    {| snap_state := 3; snap_left := 0 :: L;
+    {| snap_state := 4; snap_left := 4 :: L;
        snap_head := match rest with | [] => 0%nat | a :: _ => a end;
        snap_right := match rest with | [] => [] | _ :: r => r end;
        snap_base := (b + 2)%Z |}).
@@ -145,14 +189,32 @@ Proof.
   unfold rule_result. simpl. reflexivity.
 Qed.
 
-Lemma mover_rule_3_1 : forall L rest b,
+Lemma mover_rule_4_0 : forall L rest b,
   Z.odd b = true ->
   graph_step segment_mover_program
     (encode_config
-      {| snap_state := 3; snap_left := L; snap_head := 1;
+      {| snap_state := 4; snap_left := L; snap_head := 0;
          snap_right := rest; snap_base := b |}) =
   Some (encode_config
-    {| snap_state := 4; snap_left := 1 :: L;
+    {| snap_state := 4; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold segment_mover_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma mover_rule_4_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step segment_mover_program
+    (encode_config
+      {| snap_state := 4; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 5; snap_left := 1 :: L;
        snap_head := match rest with | [] => 0%nat | a :: _ => a end;
        snap_right := match rest with | [] => [] | _ :: r => r end;
        snap_base := (b + 2)%Z |}).
