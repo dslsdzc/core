@@ -131,6 +131,9 @@ Check pair_third_steps.
 Check graph_steps_trans.
 Check pair_reader_steps_zero_zero.
 Check pair_reader_steps_zero_succ.
+Check pair_reader_steps_succ_zero.
+Check pair_reader_steps_succ_succ.
+Check pair_reader_steps.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.

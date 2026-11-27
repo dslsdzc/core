@@ -502,3 +502,150 @@ Proof.
   eapply graph_steps_trans; [exact Hfirst|exact Hsecond].
 Qed.
 
+
+Lemma z_odd_two_n_plus_seven : forall n : nat,
+  Z.odd (3 + 2 * Z.of_nat n + 4) = true.
+Proof.
+  intros n.
+  replace (3 + 2 * Z.of_nat n + 4)%Z
+    with (7 + 2 * Z.of_nat n)%Z by ring.
+  rewrite Z.odd_add_mul_2.
+  reflexivity.
+Qed.
+
+Lemma pair_reader_steps_succ_zero : forall n' rest,
+  graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (1 :: repeat 1 n' ++ 0 :: 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: 0 :: 1 :: repeat 1 n' ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat (S n') + 7)%Z |}).
+Proof.
+  intros n' rest.
+  assert (Hpre : graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (1 :: repeat 1 n' ++ 0 :: 0 :: rest))
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 1;
+         snap_right := repeat 1 n' ++ 0 :: 0 :: rest; snap_base := 3 |})).
+  { econstructor; [apply pair_prefix_step|constructor]. }
+  assert (Hfirst := pair_first_steps n' [0] 3 (0 :: rest) (eq_refl true)).
+  assert (Hstep : graph_step unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2; snap_left := 0 :: repeat 1 n' ++ [1; 0];
+         snap_head := 0; snap_right := rest;
+         snap_base := (3 + 2 * Z.of_nat n' + 4)%Z |})
+    = Some (encode_config
+      {| snap_state := 4; snap_left := 0 :: 0 :: repeat 1 n' ++ [1; 0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (3 + 2 * Z.of_nat n' + 4 + 2)%Z |})).
+  { apply pair_second_zero. exact (z_odd_two_n_plus_seven n'). }
+  assert (Hsecond : graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2; snap_left := 0 :: repeat 1 n' ++ [1; 0];
+         snap_head := 0; snap_right := rest;
+         snap_base := (3 + 2 * Z.of_nat n' + 4)%Z |})
+    (encode_config
+      {| snap_state := 4; snap_left := 0 :: 0 :: 1 :: repeat 1 n' ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (3 + 2 * Z.of_nat n' + 4 + 2)%Z |})).
+  { econstructor; [exact Hstep|].
+    rewrite repeat_app_cons. constructor. }
+  replace (3 + 2 * Z.of_nat n' + 4 + 2)%Z
+    with (2 * Z.of_nat (S n') + 7)%Z in Hsecond by
+    (rewrite Nat2Z.inj_succ; ring).
+  eapply graph_steps_trans; [exact Hpre|].
+  eapply graph_steps_trans; [exact Hfirst|exact Hsecond].
+Qed.
+
+Lemma pair_reader_steps_succ_succ : forall n' m' rest,
+  graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (1 :: repeat 1 n' ++ 0 :: 1 :: repeat 1 m' ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: 1 :: repeat 1 m' ++ 0 :: repeat 1 n' ++ [1; 0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat (S n') + 2 * Z.of_nat (S m') + 7)%Z |}).
+Proof.
+  intros n' m' rest.
+  assert (Hpre : graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (1 :: repeat 1 n' ++ 0 :: 1 :: repeat 1 m' ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 1;
+         snap_right := repeat 1 n' ++ 0 :: 1 :: repeat 1 m' ++ 0 :: rest;
+         snap_base := 3 |})).
+  { econstructor; [apply pair_prefix_step|constructor]. }
+  assert (Hfirst := pair_first_steps n' [0] 3
+                     (1 :: repeat 1 m' ++ 0 :: rest) (eq_refl true)).
+  assert (Hsecond := pair_second_steps m' (0 :: repeat 1 n' ++ [1; 0])
+                       (3 + 2 * Z.of_nat n' + 4) rest
+                       (z_odd_two_n_plus_seven n')).
+  replace (3 + 2 * Z.of_nat n' + 4 + 2 * Z.of_nat m' + 4)%Z
+    with (2 * Z.of_nat (S n') + 2 * Z.of_nat (S m') + 7)%Z in Hsecond by
+    (repeat rewrite Nat2Z.inj_succ; ring).
+  replace (m' + 1) with (S m') in Hsecond by lia.
+  cbn [repeat app] in Hsecond.
+  eapply graph_steps_trans; [exact Hpre|].
+  eapply graph_steps_trans; [exact Hfirst|exact Hsecond].
+Qed.
+
+Lemma pair_reader_steps : forall n m rest,
+  graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (repeat 1 n ++ 0 :: repeat 1 m ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: repeat 1 m ++ 0 :: repeat 1 n ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat n + 2 * Z.of_nat m + 7)%Z |}).
+Proof.
+  intros n m rest.
+  destruct n as [| n']; destruct m as [| m'].
+  - cbn [repeat app]. apply pair_reader_steps_zero_zero.
+  - cbn [repeat app]. apply pair_reader_steps_zero_succ.
+  - cbn [repeat app]. apply pair_reader_steps_succ_zero.
+  - cbn [repeat app].
+    replace (1 :: repeat 1 n' ++ [0])
+      with (repeat 1 n' ++ [1; 0]) by
+      (rewrite repeat_app_cons; reflexivity).
+    apply pair_reader_steps_succ_succ.
+Qed.
