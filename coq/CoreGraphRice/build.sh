@@ -51,6 +51,7 @@ FILES=(
   UniversalInterpreterReader.v
   UniversalInterpreterPair.v
   UniversalInterpreterCounter.v
+  UniversalInterpreterLoop.v
   GraphRice.v
   GraphTMCompile.v
   GraphHaltingSynthetic.v
