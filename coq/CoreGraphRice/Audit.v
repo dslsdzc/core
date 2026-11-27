@@ -125,6 +125,9 @@ Check unary_reader_loop.
 Check unary_reader_decode.
 Check pair_second_one.
 Check pair_third_zero.
+Check pair_first_steps.
+Check pair_second_steps.
+Check pair_third_steps.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.

@@ -267,3 +267,133 @@ Proof.
   unfold unary_pair_reader_program. simpl.
   unfold rule_result. simpl. reflexivity.
 Qed.
+
+Lemma pair_first_steps : forall n L b rest,
+  Z.odd b = true ->
+  graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := repeat 1 n ++ 0 :: rest;
+         snap_base := b |})
+    (encode_config
+      {| snap_state := 2;
+         snap_left := 0 :: repeat 1 n ++ 1 :: L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 2 * Z.of_nat n + 4)%Z |}).
+Proof.
+  induction n as [| k IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_first_one_zero. exact Hodd.
+    + econstructor.
+      * apply pair_first_zero. exact (z_odd_add_two b Hodd).
+      * replace (b + 2 + 2)%Z
+          with (b + 2 * Z.of_nat 0 + 4)%Z by ring.
+        constructor.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_first_one. exact Hodd.
+    + assert (HIH := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+      replace ((b + 2) + 2 * Z.of_nat k + 4)%Z
+        with (b + 2 * Z.of_nat (S k) + 4)%Z in HIH by
+        (rewrite Nat2Z.inj_succ; ring).
+      rewrite repeat_app_cons in HIH.
+      exact HIH.
+Qed.
+
+Lemma pair_third_steps : forall n L b rest,
+  Z.odd b = true ->
+  graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := repeat 1 n ++ 0 :: rest;
+         snap_base := b |})
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: repeat 1 n ++ 1 :: L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 2 * Z.of_nat n + 4)%Z |}).
+Proof.
+  induction n as [| k IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_third_one_zero. exact Hodd.
+    + econstructor.
+      * apply pair_third_zero. exact (z_odd_add_two b Hodd).
+      * replace (b + 2 + 2)%Z
+          with (b + 2 * Z.of_nat 0 + 4)%Z by ring.
+        constructor.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_third_one. exact Hodd.
+    + assert (HIH := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+      replace ((b + 2) + 2 * Z.of_nat k + 4)%Z
+        with (b + 2 * Z.of_nat (S k) + 4)%Z in HIH by
+        (rewrite Nat2Z.inj_succ; ring).
+      rewrite repeat_app_cons in HIH.
+      exact HIH.
+Qed.
+
+Lemma pair_second_steps : forall m L b rest,
+  Z.odd b = true ->
+  graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := L;
+         snap_head := 1;
+         snap_right := repeat 1 m ++ 0 :: rest;
+         snap_base := b |})
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: repeat 1 (m + 1) ++ L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 2 * Z.of_nat m + 4)%Z |}).
+Proof.
+  induction m as [| k IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_second_one_zero. exact Hodd.
+    + econstructor.
+      * apply pair_third_zero. exact (z_odd_add_two b Hodd).
+      * replace (b + 2 + 2)%Z
+          with (b + 2 * Z.of_nat 0 + 4)%Z by ring.
+        constructor.
+  - cbn [repeat app].
+    econstructor.
+    + apply pair_second_one. exact Hodd.
+    + assert (HIH := pair_third_steps k (1 :: L) (b + 2)%Z rest
+                     (z_odd_add_two b Hodd)).
+      replace ((b + 2) + 2 * Z.of_nat k + 4)%Z
+        with (b + 2 * Z.of_nat (S k) + 4)%Z in HIH by
+        (rewrite Nat2Z.inj_succ; ring).
+      rewrite repeat_app_cons in HIH.
+      rewrite repeat_app_cons in HIH.
+      replace (S k + 1) with (S (S k)) by lia.
+      cbn [repeat app].
+      exact HIH.
+Qed.
