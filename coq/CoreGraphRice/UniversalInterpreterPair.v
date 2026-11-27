@@ -397,3 +397,108 @@ Proof.
       cbn [repeat app].
       exact HIH.
 Qed.
+
+Lemma graph_steps_trans : forall p g1 g2 g3,
+  graph_steps p g1 g2 ->
+  graph_steps p g2 g3 ->
+  graph_steps p g1 g3.
+Proof.
+  intros p g1 g2 g3 H12 H23.
+  induction H12 as [g | g g1' g2' Hstep Hsteps IH].
+  - exact H23.
+  - econstructor; [exact Hstep | apply IH; exact H23].
+Qed.
+
+Lemma pair_reader_steps_zero_zero : forall rest,
+  graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program (0 :: 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := [0; 0; 0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := 7%Z |}).
+Proof.
+  intros rest.
+  assert (Hpre : graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program (0 :: 0 :: rest))
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 0;
+         snap_right := 0 :: rest; snap_base := 3 |})).
+  { econstructor; [apply pair_prefix_step|constructor]. }
+  assert (Hfirst : graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 0;
+         snap_right := 0 :: rest; snap_base := 3 |})
+    (encode_config
+      {| snap_state := 2; snap_left := [0; 0]; snap_head := 0;
+         snap_right := rest; snap_base := 5 |})).
+  { econstructor; [apply pair_first_zero; reflexivity|constructor]. }
+  assert (Hsecond : graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 2; snap_left := [0; 0]; snap_head := 0;
+         snap_right := rest; snap_base := 5 |})
+    (encode_config
+      {| snap_state := 4; snap_left := [0; 0; 0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := 7 |})).
+  { econstructor; [apply pair_second_zero; reflexivity|constructor]. }
+  eapply graph_steps_trans; [exact Hpre|].
+  eapply graph_steps_trans; [exact Hfirst|exact Hsecond].
+Qed.
+
+Lemma pair_reader_steps_zero_succ : forall m' rest,
+  graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (0 :: 1 :: repeat 1 m' ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: repeat 1 (S m') ++ 0 :: [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat (S m') + 7)%Z |}).
+Proof.
+  intros m' rest.
+  assert (Hpre : graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (0 :: 1 :: repeat 1 m' ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 0;
+         snap_right := 1 :: repeat 1 m' ++ 0 :: rest; snap_base := 3 |})).
+  { econstructor; [apply pair_prefix_step|constructor]. }
+  assert (Hfirst : graph_steps unary_pair_reader_program
+    (encode_config
+      {| snap_state := 1; snap_left := [0]; snap_head := 0;
+         snap_right := 1 :: repeat 1 m' ++ 0 :: rest; snap_base := 3 |})
+    (encode_config
+      {| snap_state := 2; snap_left := [0; 0]; snap_head := 1;
+         snap_right := repeat 1 m' ++ 0 :: rest; snap_base := 5 |})).
+  { econstructor; [apply pair_first_zero; reflexivity|constructor]. }
+  assert (Hsecond := pair_second_steps m' [0; 0] 5 rest (eq_refl true)).
+  replace (5 + 2 * Z.of_nat m' + 4)%Z
+    with (2 * Z.of_nat (S m') + 7)%Z in Hsecond by
+    (rewrite Nat2Z.inj_succ; ring).
+  replace (m' + 1) with (S m') in Hsecond by lia.
+  eapply graph_steps_trans; [exact Hpre|].
+  eapply graph_steps_trans; [exact Hfirst|exact Hsecond].
+Qed.
+
