@@ -505,3 +505,42 @@ Proof.
     with (b + 8)%Z by (unfold b6, b4, b2; ring).
   constructor.
 Qed.
+
+Lemma mover_skip_zeros : forall k L b rest,
+  Z.odd b = true ->
+  graph_steps segment_mover_program
+    (encode_config
+      {| snap_state := 4; snap_left := L; snap_head := 0;
+         snap_right := repeat 0 k ++ 1 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 4;
+         snap_left := repeat 0 (k + 1) ++ L;
+         snap_head := 1;
+         snap_right := rest;
+         snap_base := (b + 2 * Z.of_nat (k + 1))%Z |}).
+Proof.
+  induction k as [| k' IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply mover_rule_4_0. exact Hodd.
+    + constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step segment_mover_program
+      (encode_config
+        {| snap_state := 4; snap_left := L; snap_head := 0;
+           snap_right := 0 :: repeat 0 k' ++ 1 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 4; snap_left := 0 :: L; snap_head := 0;
+           snap_right := repeat 0 k' ++ 1 :: rest; snap_base := (b + 2)%Z |})).
+    { apply mover_rule_4_0. exact Hodd. }
+    assert (Hrec := IH (0 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat (k' + 1))%Z
+      with (b + 2 * Z.of_nat (S k' + 1))%Z in Hrec by
+      (replace (S k' + 1) with (S (k' + 1)) by lia;
+       rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app].
+    exact Hrec.
+Qed.
+
