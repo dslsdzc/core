@@ -64,7 +64,9 @@ Definition unary_cycle_program : graph_program :=
        {| rule_state := 8; rule_symbol := 2; rule_next_state := 9;
           rule_write_symbol := 2; rule_direction := GoRight |};
        {| rule_state := 2; rule_symbol := 0; rule_next_state := 2;
-          rule_write_symbol := 0; rule_direction := GoLeft |} ] |}.
+          rule_write_symbol := 0; rule_direction := GoLeft |};
+       {| rule_state := 3; rule_symbol := 0; rule_next_state := 3;
+          rule_write_symbol := 0; rule_direction := GoRight |} ] |}.
 
 Lemma cycle_rule_11_0 : forall L rest b,
   Z.odd b = true ->
@@ -651,5 +653,127 @@ Proof.
     with (b + 2 * (1 + Z.of_nat k))%Z by ring.
   rewrite Z.odd_add_mul_2.
   exact H.
+Qed.
+
+
+Lemma cycle_rule_3_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 3; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3; snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_count_steps_v2 : forall m L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 0;
+         snap_right := repeat 1 m ++ 0 :: 2 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 m ++ 0 :: L;
+         snap_head := 0;
+         snap_right := 2 :: rest;
+         snap_base := (b + 2 * Z.of_nat m + 2)%Z |}).
+Proof.
+  destruct m as [| k]; intros L b rest Hodd.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 0;
+           snap_right := 0 :: 2 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 0 :: L; snap_head := 0;
+           snap_right := 2 :: rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_1_0. exact Hodd. }
+    assert (H2 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := 0 :: L; snap_head := 0;
+           snap_right := 2 :: rest; snap_base := (b + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 0 :: 0 :: L; snap_head := 2;
+           snap_right := rest; snap_base := ((b + 2) + 2)%Z |})).
+    { apply cycle_rule_1_0. exact (z_odd_add_two b Hodd). }
+    assert (H3 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := 0 :: 0 :: L; snap_head := 2;
+           snap_right := rest; snap_base := ((b + 2) + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 2; snap_left := 0 :: L; snap_head := 0;
+           snap_right := 2 :: rest; snap_base := (((b + 2) + 2) - 2)%Z |})).
+    { apply cycle_rule_1_2.
+      exact (z_odd_add_two (b + 2) (z_odd_add_two b Hodd)). }
+    econstructor; [exact H1|].
+    econstructor; [exact H2|].
+    econstructor; [exact H3|].
+    replace (((b + 2) + 2) - 2)%Z with (b + 2)%Z by ring.
+    replace (b + 2)%Z
+      with (b + 2 * Z.of_nat 0 + 2)%Z by (simpl; ring).
+    constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 0;
+           snap_right := 1 :: repeat 1 k ++ 0 :: 2 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 0 :: L; snap_head := 1;
+           snap_right := repeat 1 k ++ 0 :: 2 :: rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_1_0. exact Hodd. }
+    assert (H2 := cycle_skip_steps k (0 :: L) (b + 2)%Z (2 :: rest)
+                     (z_odd_add_two b Hodd)).
+    assert (H3 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1;
+           snap_left := repeat 1 (k + 1) ++ 0 :: L; snap_head := 0;
+           snap_right := 2 :: rest;
+           snap_base := (b + 2 + 2 * Z.of_nat (k + 1))%Z |}) =
+      Some (encode_config
+        {| snap_state := 1;
+           snap_left := 0 :: repeat 1 (k + 1) ++ 0 :: L; snap_head := 2;
+           snap_right := rest;
+           snap_base := (b + 2 + 2 * Z.of_nat (k + 1) + 2)%Z |})).
+    { apply cycle_rule_1_0.
+      apply z_odd_add_two_mul. exact Hodd. }
+    assert (H4 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1;
+           snap_left := 0 :: repeat 1 (k + 1) ++ 0 :: L; snap_head := 2;
+           snap_right := rest;
+           snap_base := (b + 2 + 2 * Z.of_nat (k + 1) + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 2;
+           snap_left := repeat 1 (k + 1) ++ 0 :: L; snap_head := 0;
+           snap_right := 2 :: rest;
+           snap_base := ((b + 2 + 2 * Z.of_nat (k + 1) + 2) - 2)%Z |})).
+    { apply cycle_rule_1_2.
+      apply z_odd_add_two.
+      apply z_odd_add_two_mul. exact Hodd. }
+    econstructor; [exact H1|].
+    eapply graph_steps_trans; [exact H2|].
+    econstructor; [exact H3|].
+    econstructor; [exact H4|].
+    replace ((b + 2 + 2 * Z.of_nat (k + 1) + 2) - 2)%Z
+      with (b + 2 * Z.of_nat (S k) + 2)%Z by
+      (rewrite Nat2Z.inj_succ; lia).
+    replace (k + 1) with (S k) by lia.
+    cbn [repeat app].
+    constructor.
 Qed.
 

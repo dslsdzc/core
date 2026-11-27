@@ -156,6 +156,8 @@ Check cycle_rule_8_2.
 Check cycle_rule_2_0.
 Check cycle_skip_steps.
 Check z_odd_add_two_mul.
+Check cycle_rule_3_0.
+Check cycle_count_steps_v2.
 Check cycle_count_steps.
 Check cycle_dec_steps.
 Check cycle_seg_steps.
