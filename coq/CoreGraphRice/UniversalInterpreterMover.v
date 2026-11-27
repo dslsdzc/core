@@ -17,7 +17,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice.
+  GraphCompleteness GraphRice UniversalInterpreterReader.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -249,4 +249,58 @@ Proof.
   rewrite graph_step_encode_rule_cases; [|exact Hodd].
   unfold segment_mover_program. simpl.
   unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma mover_skip_right : forall k L b rest,
+  Z.odd b = true ->
+  graph_steps segment_mover_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 1;
+         snap_right := repeat 1 k ++ 0 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 k ++ L;
+         snap_head := 1;
+         snap_right := 1 :: rest;
+         snap_base := (b + 2 * Z.of_nat k)%Z |}).
+Proof.
+  induction k as [| k' IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    assert (H1 : graph_step segment_mover_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |})).
+    { apply mover_rule_1_1. exact Hodd. }
+    assert (H2 : graph_step segment_mover_program
+      (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 2; snap_left := L; snap_head := 1;
+           snap_right := 1 :: rest; snap_base := ((b + 2) - 2)%Z |})).
+    { apply mover_rule_1_0. exact (z_odd_add_two b Hodd). }
+    econstructor; [exact H1|].
+    econstructor; [exact H2|].
+    replace ((b + 2) - 2)%Z with (b + 2 * Z.of_nat 0)%Z by ring.
+    constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step segment_mover_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 1 :: repeat 1 k' ++ 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 1;
+           snap_right := repeat 1 k' ++ 0 :: rest; snap_base := (b + 2)%Z |})).
+    { apply mover_rule_1_1. exact Hodd. }
+    assert (Hrec := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat k')%Z
+      with (b + 2 * Z.of_nat (S k'))%Z in Hrec by
+      (rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app].
+    exact Hrec.
 Qed.
