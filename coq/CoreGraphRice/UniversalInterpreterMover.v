@@ -43,7 +43,9 @@ Definition segment_mover_program : graph_program :=
        {| rule_state := 4; rule_symbol := 0; rule_next_state := 4;
           rule_write_symbol := 0; rule_direction := GoRight |};
        {| rule_state := 4; rule_symbol := 1; rule_next_state := 5;
-          rule_write_symbol := 1; rule_direction := GoRight |} ] |}.
+          rule_write_symbol := 1; rule_direction := GoRight |};
+       {| rule_state := 0; rule_symbol := 0; rule_next_state := 5;
+          rule_write_symbol := 0; rule_direction := GoRight |} ] |}.
 
 Lemma mover_rule_6_0 : forall L rest b,
   Z.odd b = true ->
@@ -217,6 +219,30 @@ Lemma mover_rule_4_1 : forall L rest b,
     {| snap_state := 5; snap_left := 1 :: L;
        snap_head := match rest with | [] => 0%nat | a :: _ => a end;
        snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold segment_mover_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma mover_rule_0_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step segment_mover_program
+    (encode_config
+      {| snap_state := 0; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 5; snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
        snap_base := (b + 2)%Z |}).
 Proof.
   intros L rest b Hodd.
