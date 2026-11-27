@@ -1,0 +1,367 @@
+(* =====================================================================
+   UniversalInterpreterCycle.v — 计数器循环读取器
+
+   输入布局：2 1^k 2 1^n 0 rest
+     第一个 2 是区标记，1^k 是剩余段数计数器，第二个 2 分隔计数器
+     和段区，1^n 0 是一段。
+
+   一轮循环：
+     状态 0  跳过第一个 2
+     状态 1  读计数器 1^k，到第二个 2
+     状态 2  递减最后一个 1（写成 0）；计数器为空时进入停机状态 10
+     状态 3  跳过第二个 2
+     状态 4  读一段 1^n 0，把 1 累积到左带
+     状态 6/7/8/9  左移回第一个 2，再右移进入下一轮
+
+   本文件先给出规则表和每条规则的单步引理。
+   ===================================================================== *)
+
+From Stdlib Require Import ZArith List Lia Bool PeanoNat.
+From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
+  GraphCompleteness GraphRice.
+Import ListNotations.
+Local Open Scope nat_scope.
+
+Definition unary_cycle_program : graph_program :=
+  {| graph_start := 11;
+     graph_rules :=
+       [        {| rule_state := 11; rule_symbol := 0; rule_next_state := 0;
+          rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 0; rule_symbol := 2; rule_next_state := 1;
+          rule_write_symbol := 2; rule_direction := GoRight |};
+       {| rule_state := 1; rule_symbol := 1; rule_next_state := 1;
+          rule_write_symbol := 1; rule_direction := GoRight |};
+       {| rule_state := 1; rule_symbol := 2; rule_next_state := 2;
+          rule_write_symbol := 2; rule_direction := GoLeft |};
+       {| rule_state := 2; rule_symbol := 1; rule_next_state := 3;
+          rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 2; rule_symbol := 2; rule_next_state := 10;
+          rule_write_symbol := 2; rule_direction := GoRight |};
+       {| rule_state := 3; rule_symbol := 2; rule_next_state := 4;
+          rule_write_symbol := 2; rule_direction := GoRight |};
+       {| rule_state := 4; rule_symbol := 1; rule_next_state := 4;
+          rule_write_symbol := 1; rule_direction := GoRight |};
+       {| rule_state := 4; rule_symbol := 0; rule_next_state := 6;
+          rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 6; rule_symbol := 0; rule_next_state := 6;
+          rule_write_symbol := 0; rule_direction := GoLeft |};
+       {| rule_state := 6; rule_symbol := 1; rule_next_state := 6;
+          rule_write_symbol := 1; rule_direction := GoLeft |};
+       {| rule_state := 6; rule_symbol := 2; rule_next_state := 7;
+          rule_write_symbol := 2; rule_direction := GoLeft |};
+       {| rule_state := 7; rule_symbol := 0; rule_next_state := 7;
+          rule_write_symbol := 0; rule_direction := GoLeft |};
+       {| rule_state := 7; rule_symbol := 1; rule_next_state := 7;
+          rule_write_symbol := 1; rule_direction := GoLeft |};
+       {| rule_state := 7; rule_symbol := 2; rule_next_state := 8;
+          rule_write_symbol := 2; rule_direction := GoLeft |};
+       {| rule_state := 8; rule_symbol := 0; rule_next_state := 9;
+          rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 9; rule_symbol := 2; rule_next_state := 1;
+          rule_write_symbol := 2; rule_direction := GoRight |} ] |}.
+
+Lemma cycle_rule_11_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 11; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 0; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_0_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 0; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 1; snap_left := 2 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_1_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 1; snap_left := 1 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_1_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 2; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 2 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_2_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 3; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_2_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 10; snap_left := 2 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_3_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 3; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 4; snap_left := 2 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_4_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 4; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 4; snap_left := 1 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_4_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 4; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 6; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_6_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 6; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 6; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 0 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_6_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 6; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 6; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 1 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_6_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 6; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 7; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 2 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_7_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 7; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 7; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 0 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_7_1 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 7; snap_left := L; snap_head := 1;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 7; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 1 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_7_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 7; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 8; snap_left := match L with | [] => [] | _ :: r => r end;
+       snap_head := match L with | [] => 0%nat | a :: _ => a end;
+       snap_right := 2 :: rest;
+       snap_base := (b - 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_8_0 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 8; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 9; snap_left := 0 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_9_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 9; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 1; snap_left := 2 :: L;
+       snap_head := match rest with | [] => 0%nat | a :: _ => a end;
+       snap_right := match rest with | [] => [] | _ :: r => r end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
