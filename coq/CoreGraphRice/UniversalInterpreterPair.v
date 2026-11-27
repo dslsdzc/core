@@ -649,3 +649,74 @@ Proof.
       (rewrite repeat_app_cons; reflexivity).
     apply pair_reader_steps_succ_succ.
 Qed.
+
+Lemma z_odd_pair_base : forall n m : nat,
+  Z.odd (2 * Z.of_nat n + 2 * Z.of_nat m + 7) = true.
+Proof.
+  intros n m.
+  replace (2 * Z.of_nat n + 2 * Z.of_nat m + 7)%Z
+    with (7 + 2 * (Z.of_nat n + Z.of_nat m))%Z by ring.
+  rewrite Z.odd_add_mul_2.
+  reflexivity.
+Qed.
+
+Lemma pair_reader_step_none : forall s,
+  snap_state s = 4%nat ->
+  valid_tm_config s ->
+  graph_step unary_pair_reader_program (encode_config s) = None.
+Proof.
+  intros s Hq Hv.
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  unfold unary_pair_reader_program. simpl.
+  rewrite Hq. simpl. reflexivity.
+Qed.
+
+Theorem pair_reader_computes : forall n m rest,
+  graph_computes unary_pair_reader_program
+    (repeat 1 n ++ 0 :: repeat 1 m ++ 0 :: rest)
+    (tape_output
+      {| snap_state := 4;
+         snap_left := 0 :: repeat 1 m ++ 0 :: repeat 1 n ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat n + 2 * Z.of_nat m + 7)%Z |}).
+Proof.
+  intros n m rest.
+  set (s := {| snap_state := 4;
+               snap_left := 0 :: repeat 1 m ++ 0 :: repeat 1 n ++ [0];
+               snap_head := match rest with
+                            | [] => 0%nat
+                            | a :: _ => a
+                            end;
+               snap_right := match rest with
+                             | [] => []
+                             | _ :: r => r
+                             end;
+               snap_base := (2 * Z.of_nat n + 2 * Z.of_nat m + 7)%Z |}).
+  assert (Hsteps : graph_steps unary_pair_reader_program
+    (graph_initial unary_pair_reader_program
+       (repeat 1 n ++ 0 :: repeat 1 m ++ 0 :: rest))
+    (encode_config s)).
+  { unfold s. apply pair_reader_steps. }
+  assert (Hv : valid_tm_config s).
+  { unfold s, valid_tm_config. apply z_odd_pair_base. }
+  assert (Hnone : graph_step unary_pair_reader_program (encode_config s) = None).
+  { apply pair_reader_step_none.
+    - unfold s. reflexivity.
+    - exact Hv. }
+  destruct (graph_run_complete unary_pair_reader_program
+              (graph_initial unary_pair_reader_program
+                 (repeat 1 n ++ 0 :: repeat 1 m ++ 0 :: rest))
+              (encode_config s) Hsteps Hnone) as [fuel Hrun].
+  exists (encode_config s). split.
+  - apply graph_run_sound in Hrun. exact (proj1 Hrun).
+  - split.
+    + apply graph_run_sound in Hrun. exact (proj2 Hrun).
+    + apply decode_output_encode. exact Hv.
+Qed.
