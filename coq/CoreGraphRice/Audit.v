@@ -158,6 +158,9 @@ Check cycle_skip_steps.
 Check z_odd_add_two_mul.
 Check cycle_rule_3_0.
 Check cycle_count_steps_v2.
+Check z_odd_sub_two.
+Check cycle_dec_steps_v2_nonempty.
+Check cycle_dec_steps_v2_empty.
 Check cycle_count_steps.
 Check cycle_dec_steps.
 Check cycle_seg_steps.

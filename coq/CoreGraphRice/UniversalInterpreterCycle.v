@@ -777,3 +777,134 @@ Proof.
     constructor.
 Qed.
 
+
+Lemma z_odd_sub_two : forall b : Z,
+  Z.odd b = true -> Z.odd (b - 2) = true.
+Proof.
+  intros b H.
+  rewrite Z.odd_sub, H, Z.odd_2. reflexivity.
+Qed.
+
+Lemma cycle_dec_steps_v2_nonempty : forall k L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 (S k) ++ 0 :: L; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 2 :: 0 :: 0 :: repeat 1 k ++ 0 :: L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 4)%Z |}).
+Proof.
+  intros k L b rest Hodd.
+  assert (H1 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 (S k) ++ 0 :: L; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := b |}) =
+    Some (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 k ++ 0 :: L; snap_head := 1;
+         snap_right := 0 :: 2 :: rest; snap_base := (b - 2)%Z |})).
+  { apply cycle_rule_2_0. exact Hodd. }
+  assert (H2 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 k ++ 0 :: L; snap_head := 1;
+         snap_right := 0 :: 2 :: rest; snap_base := (b - 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 3;
+         snap_left := 0 :: repeat 1 k ++ 0 :: L; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := ((b - 2) + 2)%Z |})).
+  { apply cycle_rule_2_1. exact (z_odd_sub_two b Hodd). }
+  assert (H3 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := 0 :: repeat 1 k ++ 0 :: L; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := ((b - 2) + 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 3;
+         snap_left := 0 :: 0 :: repeat 1 k ++ 0 :: L; snap_head := 2;
+         snap_right := rest; snap_base := (((b - 2) + 2) + 2)%Z |})).
+  { apply cycle_rule_3_0.
+    replace ((b - 2) + 2)%Z with b by ring.
+    exact Hodd. }
+  assert (H4 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 3;
+         snap_left := 0 :: 0 :: repeat 1 k ++ 0 :: L; snap_head := 2;
+         snap_right := rest; snap_base := (((b - 2) + 2) + 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 4;
+         snap_left := 2 :: 0 :: 0 :: repeat 1 k ++ 0 :: L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := ((((b - 2) + 2) + 2) + 2)%Z |})).
+  { apply cycle_rule_3_2.
+    replace (((b - 2) + 2) + 2)%Z with (b + 2)%Z by ring.
+    apply z_odd_add_two. exact Hodd. }
+  econstructor; [exact H1|].
+  econstructor; [exact H2|].
+  econstructor; [exact H3|].
+  econstructor; [exact H4|].
+  replace ((((b - 2) + 2) + 2) + 2)%Z with (b + 4)%Z by ring.
+  constructor.
+Qed.
+
+Lemma cycle_dec_steps_v2_empty : forall L' b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := 0 :: 2 :: L'; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 10; snap_left := 2 :: L'; snap_head := 0;
+         snap_right := 0 :: 2 :: rest; snap_base := (b - 2)%Z |}).
+Proof.
+  intros L' b rest Hodd.
+  assert (H1 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := 0 :: 2 :: L'; snap_head := 0;
+         snap_right := 2 :: rest; snap_base := b |}) =
+    Some (encode_config
+      {| snap_state := 2; snap_left := 2 :: L'; snap_head := 0;
+         snap_right := 0 :: 2 :: rest; snap_base := (b - 2)%Z |})).
+  { apply cycle_rule_2_0. exact Hodd. }
+  assert (H2 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := 2 :: L'; snap_head := 0;
+         snap_right := 0 :: 2 :: rest; snap_base := (b - 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 2; snap_left := L'; snap_head := 2;
+         snap_right := 0 :: 0 :: 2 :: rest; snap_base := ((b - 2) - 2)%Z |})).
+  { apply cycle_rule_2_0. exact (z_odd_sub_two b Hodd). }
+  assert (H3 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := L'; snap_head := 2;
+         snap_right := 0 :: 0 :: 2 :: rest; snap_base := ((b - 2) - 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 10; snap_left := 2 :: L'; snap_head := 0;
+         snap_right := 0 :: 2 :: rest; snap_base := (((b - 2) - 2) + 2)%Z |})).
+  { apply cycle_rule_2_2.
+    exact (z_odd_sub_two (b - 2) (z_odd_sub_two b Hodd)). }
+  econstructor; [exact H1|].
+  econstructor; [exact H2|].
+  econstructor; [exact H3|].
+  replace (((b - 2) - 2) + 2)%Z with (b - 2)%Z by ring.
+  constructor.
+Qed.
