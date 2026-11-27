@@ -151,6 +151,9 @@ Check loop_reader_step_8.
 Check unary_cycle_program.
 Check cycle_rule_11_0.
 Check cycle_rule_9_2.
+Check cycle_count_steps.
+Check cycle_dec_steps.
+Check cycle_seg_steps.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.

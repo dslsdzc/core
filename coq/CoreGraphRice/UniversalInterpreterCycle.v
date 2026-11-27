@@ -18,7 +18,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice.
+  GraphCompleteness GraphRice UniversalInterpreterReader.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -364,4 +364,163 @@ Proof.
   rewrite graph_step_encode_rule_cases; [|exact Hodd].
   unfold unary_cycle_program. simpl.
   unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_count_steps : forall m L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 1;
+         snap_right := repeat 1 m ++ 2 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 m ++ L;
+         snap_head := 1;
+         snap_right := 2 :: rest;
+         snap_base := (b + 2 * Z.of_nat m)%Z |}).
+Proof.
+  induction m as [| m' IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    econstructor.
+    + apply cycle_rule_1_1. exact Hodd.
+    + econstructor.
+      * apply cycle_rule_1_2. exact (z_odd_add_two b Hodd).
+      * replace ((b + 2) - 2)%Z with (b + 2 * Z.of_nat 0)%Z by ring.
+        constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 1 :: repeat 1 m' ++ 2 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 1;
+           snap_right := repeat 1 m' ++ 2 :: rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_1_1. exact Hodd. }
+    assert (Hrec := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat m')%Z
+      with (b + 2 * Z.of_nat (S m'))%Z in Hrec by
+      (rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app] in Hrec.
+    exact Hrec.
+Qed.
+
+Lemma cycle_dec_steps : forall m L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := repeat 1 m ++ L; snap_head := 1;
+         snap_right := 2 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 2 :: 0 :: repeat 1 m ++ L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 4)%Z |}).
+Proof.
+  intros m L b rest Hodd.
+  assert (H1 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 2; snap_left := repeat 1 m ++ L; snap_head := 1;
+         snap_right := 2 :: rest; snap_base := b |}) =
+    Some (encode_config
+      {| snap_state := 3; snap_left := 0 :: repeat 1 m ++ L;
+         snap_head := 2; snap_right := rest; snap_base := (b + 2)%Z |})).
+  { apply cycle_rule_2_1. exact Hodd. }
+  assert (H2 : graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 3; snap_left := 0 :: repeat 1 m ++ L;
+         snap_head := 2; snap_right := rest; snap_base := (b + 2)%Z |}) =
+    Some (encode_config
+      {| snap_state := 4; snap_left := 2 :: 0 :: repeat 1 m ++ L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := ((b + 2) + 2)%Z |})).
+  { apply cycle_rule_3_2. exact (z_odd_add_two b Hodd). }
+  econstructor; [exact H1|].
+  econstructor; [exact H2|].
+  replace ((b + 2) + 2)%Z with (b + 4)%Z by ring.
+  constructor.
+Qed.
+
+Lemma cycle_seg_steps : forall n L b rest,
+  Z.odd b = true ->
+  graph_steps unary_cycle_program
+    (encode_config
+      {| snap_state := 4; snap_left := L; snap_head := 1;
+         snap_right := repeat 1 n ++ 0 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 6;
+         snap_left := 0 :: repeat 1 n ++ 1 :: L;
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (b + 2 * Z.of_nat n + 4)%Z |}).
+Proof.
+  induction n as [| k IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 4; snap_left := L; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 4; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_4_1. exact Hodd. }
+    assert (H2 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 4; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 6; snap_left := 0 :: 1 :: L;
+           snap_head := match rest with
+                        | [] => 0%nat
+                        | a :: _ => a
+                        end;
+           snap_right := match rest with
+                         | [] => []
+                         | _ :: r => r
+                         end;
+           snap_base := ((b + 2) + 2)%Z |})).
+    { apply cycle_rule_4_0. exact (z_odd_add_two b Hodd). }
+    econstructor; [exact H1|].
+    econstructor; [exact H2|].
+    replace ((b + 2) + 2)%Z
+      with (b + 2 * Z.of_nat 0 + 4)%Z by ring.
+    constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_program
+      (encode_config
+        {| snap_state := 4; snap_left := L; snap_head := 1;
+           snap_right := 1 :: repeat 1 k ++ 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 4; snap_left := 1 :: L; snap_head := 1;
+           snap_right := repeat 1 k ++ 0 :: rest; snap_base := (b + 2)%Z |})).
+    { apply cycle_rule_4_1. exact Hodd. }
+    assert (Hrec := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat k + 4)%Z
+      with (b + 2 * Z.of_nat (S k) + 4)%Z in Hrec by
+      (rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app] in Hrec.
+    exact Hrec.
 Qed.
