@@ -543,4 +543,3 @@ Proof.
     cbn [repeat app].
     exact Hrec.
 Qed.
-
