@@ -145,6 +145,9 @@ Check counter_steps.
 Check counter_computes.
 Check unary_loop_program.
 Check loop_counter_step.
+Check unary_reader_shifted_program.
+Check loop_reader_step_6.
+Check loop_reader_step_8.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.

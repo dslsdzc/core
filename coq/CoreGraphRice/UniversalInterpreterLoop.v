@@ -75,3 +75,97 @@ Proof.
   - simpl. reflexivity.
   - simpl. reflexivity.
 Qed.
+
+Definition unary_reader_shifted_program : graph_program :=
+  {| graph_start := 6;
+     graph_rules :=
+       [ {| rule_state := 6; rule_symbol := 0; rule_next_state := 7;
+            rule_write_symbol := 0; rule_direction := GoRight |};
+         {| rule_state := 7; rule_symbol := 1; rule_next_state := 7;
+            rule_write_symbol := 1; rule_direction := GoRight |};
+         {| rule_state := 7; rule_symbol := 0; rule_next_state := 8;
+            rule_write_symbol := 0; rule_direction := GoRight |} ] |}.
+
+Lemma find_rule_counter_none_6 : forall a,
+  find_rule (graph_rules unary_counter_program) 6 a = None.
+Proof.
+  intros a.
+  unfold unary_counter_program. simpl.
+  reflexivity.
+Qed.
+
+Lemma find_rule_counter_none_7 : forall a,
+  find_rule (graph_rules unary_counter_program) 7 a = None.
+Proof.
+  intros a.
+  unfold unary_counter_program. simpl.
+  reflexivity.
+Qed.
+
+Lemma find_rule_counter_none_8 : forall a,
+  find_rule (graph_rules unary_counter_program) 8 a = None.
+Proof.
+  intros a.
+  unfold unary_counter_program. simpl.
+  reflexivity.
+Qed.
+
+Lemma find_rule_reader_shifted_none_8 : forall a,
+  find_rule (graph_rules unary_reader_shifted_program) 8 a = None.
+Proof.
+  intros a.
+  unfold unary_reader_shifted_program. simpl.
+  reflexivity.
+Qed.
+
+Lemma loop_reader_step_6 : forall s,
+  snap_state s = 6%nat ->
+  valid_tm_config s ->
+  graph_step unary_loop_program (encode_config s) =
+  graph_step unary_reader_shifted_program (encode_config s).
+Proof.
+  intros s Hq Hv.
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  unfold unary_loop_program, unary_reader_shifted_program.
+  cbn [graph_rules].
+  rewrite find_rule_app.
+  rewrite Hq.
+  rewrite find_rule_counter_none_6.
+  simpl. reflexivity.
+Qed.
+
+Lemma loop_reader_step_7 : forall s,
+  snap_state s = 7%nat ->
+  valid_tm_config s ->
+  graph_step unary_loop_program (encode_config s) =
+  graph_step unary_reader_shifted_program (encode_config s).
+Proof.
+  intros s Hq Hv.
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  unfold unary_loop_program, unary_reader_shifted_program.
+  cbn [graph_rules].
+  rewrite find_rule_app.
+  rewrite Hq.
+  rewrite find_rule_counter_none_7.
+  simpl. reflexivity.
+Qed.
+
+Lemma loop_reader_step_8 : forall s,
+  snap_state s = 8%nat ->
+  valid_tm_config s ->
+  graph_step unary_loop_program (encode_config s) =
+  graph_step unary_reader_shifted_program (encode_config s).
+Proof.
+  intros s Hq Hv.
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  unfold unary_loop_program, unary_reader_shifted_program.
+  cbn [graph_rules].
+  rewrite find_rule_app.
+  rewrite Hq.
+  rewrite find_rule_counter_none_8.
+  rewrite find_rule_reader_shifted_none_8.
+  simpl. reflexivity.
+Qed.
