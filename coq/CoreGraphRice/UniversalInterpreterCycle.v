@@ -60,7 +60,9 @@ Definition unary_cycle_program : graph_program :=
        {| rule_state := 9; rule_symbol := 2; rule_next_state := 1;
           rule_write_symbol := 2; rule_direction := GoRight |};
        {| rule_state := 1; rule_symbol := 0; rule_next_state := 1;
-          rule_write_symbol := 0; rule_direction := GoRight |} ] |}.
+          rule_write_symbol := 0; rule_direction := GoRight |};
+       {| rule_state := 8; rule_symbol := 2; rule_next_state := 9;
+          rule_write_symbol := 2; rule_direction := GoRight |} ] |}.
 
 Lemma cycle_rule_11_0 : forall L rest b,
   Z.odd b = true ->
@@ -535,6 +537,30 @@ Lemma cycle_rule_1_0 : forall L rest b,
          snap_right := rest; snap_base := b |}) =
   Some (encode_config
     {| snap_state := 1; snap_left := 0 :: L;
+       snap_head := match rest with
+                    | [] => 0%nat
+                    | a :: _ => a
+                    end;
+       snap_right := match rest with
+                     | [] => []
+                     | _ :: r => r
+                     end;
+       snap_base := (b + 2)%Z |}).
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  unfold unary_cycle_program. simpl.
+  unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma cycle_rule_8_2 : forall L rest b,
+  Z.odd b = true ->
+  graph_step unary_cycle_program
+    (encode_config
+      {| snap_state := 8; snap_left := L; snap_head := 2;
+         snap_right := rest; snap_base := b |}) =
+  Some (encode_config
+    {| snap_state := 9; snap_left := 2 :: L;
        snap_head := match rest with
                     | [] => 0%nat
                     | a :: _ => a
