@@ -16,7 +16,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice.
+  GraphCompleteness GraphRice UniversalInterpreterReader UniversalInterpreterPair.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -181,4 +181,263 @@ Proof.
   rewrite graph_step_encode_rule_cases; [|exact Hodd].
   unfold unary_counter_program. simpl.
   unfold rule_result. simpl. reflexivity.
+Qed.
+
+Lemma counter_skip_steps_one : forall k L b rest,
+  Z.odd b = true ->
+  graph_steps unary_counter_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 1;
+         snap_right := repeat 1 k ++ 0 :: rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 2;
+         snap_left := repeat 1 k ++ L;
+         snap_head := 1;
+         snap_right := 0 :: rest;
+         snap_base := (b + 2 * Z.of_nat k)%Z |}).
+Proof.
+  induction k as [| k' IH]; intros L b rest Hodd.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |})).
+    { apply counter_skip_one_zero. exact Hodd. }
+    assert (H2 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 0;
+           snap_right := rest; snap_base := (b + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 2; snap_left := L; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := ((b + 2) - 2)%Z |})).
+    { apply counter_skip_zero. exact (z_odd_add_two b Hodd). }
+    econstructor; [exact H1|].
+    econstructor; [exact H2|].
+    replace ((b + 2) - 2)%Z with (b + 2 * Z.of_nat 0)%Z by ring.
+    constructor.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 1;
+           snap_right := 1 :: repeat 1 k' ++ 0 :: rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: L; snap_head := 1;
+           snap_right := repeat 1 k' ++ 0 :: rest; snap_base := (b + 2)%Z |})).
+    { apply counter_skip_one. exact Hodd. }
+    assert (Hrec := IH (1 :: L) (b + 2)%Z rest (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat k')%Z
+      with (b + 2 * Z.of_nat (S k'))%Z in Hrec by
+      (rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app] in Hrec.
+    exact Hrec.
+Qed.
+
+Lemma z_odd_five_plus_two : forall k : nat,
+  Z.odd (5 + 2 * Z.of_nat k) = true.
+Proof.
+  intros k. rewrite Z.odd_add_mul_2. reflexivity.
+Qed.
+
+Lemma z_odd_seven_plus_two : forall k : nat,
+  Z.odd (7 + 2 * Z.of_nat k) = true.
+Proof.
+  intros k. rewrite Z.odd_add_mul_2. reflexivity.
+Qed.
+
+Lemma counter_steps : forall k rest,
+  graph_steps unary_counter_program
+    (graph_initial unary_counter_program (repeat 1 (S k) ++ 0 :: rest))
+    (encode_config
+      {| snap_state := 4;
+         snap_left := 0 :: 0 :: repeat 1 k ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat k + 7)%Z |}).
+Proof.
+  destruct k as [| k']; intros rest.
+  - cbn [repeat app].
+    assert (Hpre : graph_steps unary_counter_program
+      (graph_initial unary_counter_program (1 :: 0 :: rest))
+      (encode_config
+        {| snap_state := 0; snap_left := [0]; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := 3 |})).
+    { econstructor; [apply counter_prefix|constructor]. }
+    assert (H1 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 0; snap_left := [0]; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := 3 |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: [0]; snap_head := 0;
+           snap_right := rest; snap_base := 5 |})).
+    { apply counter_first_one_zero. reflexivity. }
+    assert (H2 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 1; snap_left := 1 :: [0]; snap_head := 0;
+           snap_right := rest; snap_base := 5 |}) =
+      Some (encode_config
+        {| snap_state := 2; snap_left := [0]; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := 3 |})).
+    { apply counter_skip_zero. reflexivity. }
+    assert (H3 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 2; snap_left := [0]; snap_head := 1;
+           snap_right := 0 :: rest; snap_base := 3 |}) =
+      Some (encode_config
+        {| snap_state := 3; snap_left := 0 :: [0]; snap_head := 0;
+           snap_right := rest; snap_base := 5 |})).
+    { apply counter_write_zero. reflexivity. }
+    assert (H4 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 3; snap_left := 0 :: [0]; snap_head := 0;
+           snap_right := rest; snap_base := 5 |}) =
+      Some (encode_config
+        {| snap_state := 4; snap_left := 0 :: 0 :: [0];
+           snap_head := match rest with
+                        | [] => 0%nat
+                        | a :: _ => a
+                        end;
+           snap_right := match rest with
+                         | [] => []
+                         | _ :: r => r
+                         end;
+           snap_base := 7 |})).
+    { apply counter_finish. reflexivity. }
+    eapply graph_steps_trans; [exact Hpre|].
+    econstructor; [exact H1|].
+    econstructor; [exact H2|].
+    econstructor; [exact H3|].
+    econstructor; [exact H4|].
+    replace (2 * Z.of_nat 0 + 7)%Z with 7%Z by ring.
+    constructor.
+  - cbn [repeat app].
+    assert (Hpre : graph_steps unary_counter_program
+      (graph_initial unary_counter_program
+         (1 :: 1 :: repeat 1 k' ++ 0 :: rest))
+      (encode_config
+        {| snap_state := 0; snap_left := [0]; snap_head := 1;
+           snap_right := 1 :: repeat 1 k' ++ 0 :: rest; snap_base := 3 |})).
+    { econstructor; [apply counter_prefix|constructor]. }
+    assert (H1 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 0; snap_left := [0]; snap_head := 1;
+           snap_right := 1 :: repeat 1 k' ++ 0 :: rest; snap_base := 3 |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 1 :: [0]; snap_head := 1;
+           snap_right := repeat 1 k' ++ 0 :: rest; snap_base := 5 |})).
+    { apply counter_first_one. reflexivity. }
+    assert (H2 := counter_skip_steps_one k' (1 :: [0]) 5 rest (eq_refl true)).
+    assert (H3 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 2; snap_left := repeat 1 k' ++ 1 :: [0];
+           snap_head := 1; snap_right := 0 :: rest;
+           snap_base := (5 + 2 * Z.of_nat k')%Z |}) =
+      Some (encode_config
+        {| snap_state := 3; snap_left := 0 :: repeat 1 k' ++ 1 :: [0];
+           snap_head := 0; snap_right := rest;
+           snap_base := (5 + 2 * Z.of_nat k' + 2)%Z |})).
+    { apply counter_write_zero. exact (z_odd_five_plus_two k'). }
+    assert (H4 : graph_step unary_counter_program
+      (encode_config
+        {| snap_state := 3; snap_left := 0 :: repeat 1 k' ++ 1 :: [0];
+           snap_head := 0; snap_right := rest;
+           snap_base := (5 + 2 * Z.of_nat k' + 2)%Z |}) =
+      Some (encode_config
+        {| snap_state := 4; snap_left := 0 :: 0 :: repeat 1 k' ++ 1 :: [0];
+           snap_head := match rest with
+                        | [] => 0%nat
+                        | a :: _ => a
+                        end;
+           snap_right := match rest with
+                         | [] => []
+                         | _ :: r => r
+                         end;
+           snap_base := (5 + 2 * Z.of_nat k' + 2 + 2)%Z |})).
+    { apply counter_finish.
+      replace (5 + 2 * Z.of_nat k' + 2)%Z
+        with (7 + 2 * Z.of_nat k')%Z by ring.
+      exact (z_odd_seven_plus_two k'). }
+    eapply graph_steps_trans; [exact Hpre|].
+    econstructor; [exact H1|].
+    eapply graph_steps_trans; [exact H2|].
+    econstructor; [exact H3|].
+    econstructor; [exact H4|].
+    rewrite repeat_app_cons.
+    replace (5 + 2 * Z.of_nat k' + 2 + 2)%Z
+      with (2 * Z.of_nat (S k') + 7)%Z by
+      (rewrite Nat2Z.inj_succ; ring).
+    constructor.
+Qed.
+
+Lemma counter_step_none : forall s,
+  snap_state s = 4%nat ->
+  valid_tm_config s ->
+  graph_step unary_counter_program (encode_config s) = None.
+Proof.
+  intros s Hq Hv.
+  rewrite graph_step_encode_rule_cases; [|exact Hv].
+  unfold unary_counter_program. simpl.
+  rewrite Hq. simpl. reflexivity.
+Qed.
+
+Theorem counter_computes : forall k rest,
+  graph_computes unary_counter_program
+    (repeat 1 (S k) ++ 0 :: rest)
+    (tape_output
+      {| snap_state := 4;
+         snap_left := 0 :: 0 :: repeat 1 k ++ [0];
+         snap_head := match rest with
+                      | [] => 0%nat
+                      | a :: _ => a
+                      end;
+         snap_right := match rest with
+                       | [] => []
+                       | _ :: r => r
+                       end;
+         snap_base := (2 * Z.of_nat k + 7)%Z |}).
+Proof.
+  intros k rest.
+  set (s := {| snap_state := 4;
+               snap_left := 0 :: 0 :: repeat 1 k ++ [0];
+               snap_head := match rest with
+                            | [] => 0%nat
+                            | a :: _ => a
+                            end;
+               snap_right := match rest with
+                             | [] => []
+                             | _ :: r => r
+                             end;
+               snap_base := (2 * Z.of_nat k + 7)%Z |}).
+  assert (Hsteps : graph_steps unary_counter_program
+    (graph_initial unary_counter_program (repeat 1 (S k) ++ 0 :: rest))
+    (encode_config s)).
+  { unfold s. apply counter_steps. }
+  assert (Hv : valid_tm_config s).
+  { unfold s, valid_tm_config.
+    replace (2 * Z.of_nat k + 7)%Z
+      with (7 + 2 * Z.of_nat k)%Z by ring.
+    exact (z_odd_seven_plus_two k). }
+  assert (Hnone : graph_step unary_counter_program (encode_config s) = None).
+  { apply counter_step_none.
+    - unfold s. reflexivity.
+    - exact Hv. }
+  destruct (graph_run_complete unary_counter_program
+              (graph_initial unary_counter_program
+                 (repeat 1 (S k) ++ 0 :: rest))
+              (encode_config s) Hsteps Hnone) as [fuel Hrun].
+  exists (encode_config s). split.
+  - apply graph_run_sound in Hrun. exact (proj1 Hrun).
+  - split.
+    + apply graph_run_sound in Hrun. exact (proj2 Hrun).
+    + apply decode_output_encode. exact Hv.
 Qed.

@@ -140,6 +140,9 @@ Check pair_reader_computes.
 Check counter_prefix.
 Check counter_skip_zero.
 Check counter_finish.
+Check counter_skip_steps_one.
+Check counter_steps.
+Check counter_computes.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.
