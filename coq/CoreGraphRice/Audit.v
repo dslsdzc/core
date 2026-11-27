@@ -167,6 +167,7 @@ Check mover_rule_4_1.
 Check mover_rule_0_0.
 Check mover_skip_right.
 Check mover_skip_left.
+Check mover_one_steps_zero.
 Check z_odd_add_two_n.
 Check cycle_count_steps.
 Check cycle_dec_steps.
