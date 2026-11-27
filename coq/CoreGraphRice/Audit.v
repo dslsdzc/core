@@ -1,7 +1,7 @@
 (* 逻辑公理审计与关键定理签名。编译本文件会打印依赖。 *)
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
-                                        GraphCompleteness OutputLength UniversalInterpreter GraphRice GraphTMCompile GraphHaltingSynthetic
+                                        GraphCompleteness OutputLength UniversalInterpreter UniversalInterpreterReader GraphRice GraphTMCompile GraphHaltingSynthetic
                                         TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UniversalPrefix UniversalPrefixComplete UniversalPrefixUMT UTMInputShape UniversalPrefixOutput UniversalPrefixTerm UTMDecode GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
@@ -120,6 +120,8 @@ Check ra_mma2_iff_haltTM2.
 Check decode_program_prefix_encode.
 Check decode_program_prefix_sound.
 Check universal_interpreter_statement.
+Check unary_reader_prefix_step_any.
+Check unary_reader_loop.
 Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.
