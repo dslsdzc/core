@@ -168,6 +168,10 @@ Check cycle_steps_mover.
 Check cycle_first_steps.
 Check cycle_loop_step.
 Check cycle_next_steps.
+Check segments.
+Check segments_tail.
+Check cycle_tail_segments.
+Check cycle_all_segments.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.

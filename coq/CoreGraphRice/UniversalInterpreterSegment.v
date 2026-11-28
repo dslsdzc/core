@@ -418,3 +418,151 @@ Proof.
     rewrite Hleft.
     constructor.
 Qed.
+
+(* ---------------------------------------------------------------------
+   7. 多段组合：从状态 5、头在分界标记 4 上开始，处理整条段列表
+   --------------------------------------------------------------------- *)
+
+Definition block_first (n : nat) (L : list nat) : list nat :=
+  (match n with 0%nat => 0 | _ => 1 end) :: repeat 0 n ++ 4 :: 0 :: L.
+
+Fixpoint segments (ns : list nat) : list nat :=
+  match ns with
+  | [] => []
+  | n :: ns' => 4 :: repeat 1 n ++ 0 :: segments ns'
+  end.
+
+Definition segments_tail (ns : list nat) : list nat :=
+  match ns with
+  | [] => []
+  | n :: ns' => repeat 1 n ++ 0 :: segments ns'
+  end.
+
+Fixpoint tail_left (ns : list nat) (L : list nat) : list nat :=
+  match ns with
+  | [] => L
+  | n :: ns' => tail_left ns' (segment_next_block n ++ L)
+  end.
+
+Fixpoint tail_cost (ns : list nat) : Z :=
+  match ns with
+  | [] => 0
+  | n :: ns' => (2 * Z.of_nat n + 4) + tail_cost ns'
+  end.
+
+Lemma cycle_tail_segments : forall ns L b,
+  Z.odd b = true ->
+  ns <> [] ->
+  graph_steps segment_cycle_program
+    (encode_config
+      {| snap_state := 5; snap_left := L; snap_head := 4;
+         snap_right := segments_tail ns; snap_base := b |})
+    (encode_config
+      {| snap_state := 5;
+         snap_left := tail_left ns L;
+         snap_head := 0;
+         snap_right := [];
+         snap_base := (b + tail_cost ns)%Z |}).
+Proof.
+  induction ns as [| n1 ns' IH]; intros L b Hodd Hne.
+  - exfalso. apply Hne. reflexivity.
+  - destruct ns' as [| n2 ns''].
+    + cbn [segments_tail tail_left tail_cost].
+      replace (b + ((2 * Z.of_nat n1 + 4) + 0))%Z
+        with (b + 2 * Z.of_nat n1 + 4)%Z by ring.
+      apply (cycle_next_steps n1 L [] b Hodd).
+    + cbn [segments_tail tail_left tail_cost].
+      assert (Hodd2 : Z.odd (b + 2 * Z.of_nat n1 + 4) = true).
+      { replace (b + 2 * Z.of_nat n1 + 4)%Z
+          with (b + 2 * Z.of_nat (n1 + 2))%Z by
+          (rewrite Nat2Z.inj_add; ring).
+        apply z_odd_add_two_n. exact Hodd. }
+      assert (H1 : graph_steps segment_cycle_program
+        (encode_config
+          {| snap_state := 5; snap_left := L; snap_head := 4;
+             snap_right := repeat 1 n1 ++ 0 ::
+                           4 :: repeat 1 n2 ++ 0 :: segments ns'';
+             snap_base := b |})
+        (encode_config
+          {| snap_state := 5;
+             snap_left := segment_next_block n1 ++ L;
+             snap_head := 4;
+             snap_right := repeat 1 n2 ++ 0 :: segments ns'';
+             snap_base := (b + 2 * Z.of_nat n1 + 4)%Z |})).
+      { apply (cycle_next_steps n1 L
+                 (4 :: repeat 1 n2 ++ 0 :: segments ns'') b Hodd). }
+      assert (H2 := IH (segment_next_block n1 ++ L)
+                       (b + 2 * Z.of_nat n1 + 4)%Z Hodd2
+                       (fun Hnil => match Hnil with end)).
+      eapply graph_steps_trans; [exact H1|].
+      eapply graph_steps_trans; [exact H2|].
+      replace ((b + 2 * Z.of_nat n1 + 4) + tail_cost (n2 :: ns''))%Z
+        with (b + ((2 * Z.of_nat n1 + 4) + tail_cost (n2 :: ns'')))%Z by ring.
+      constructor.
+Qed.
+
+Definition all_left (n : nat) (ns : list nat) (L : list nat) : list nat :=
+  match ns with
+  | [] => block_first n L
+  | _ => tail_left ns (block_first n L)
+  end.
+
+Definition all_cost (n : nat) (ns : list nat) : Z :=
+  match ns with
+  | [] => 2 * Z.of_nat n + 6
+  | _ => 2 * Z.of_nat n + 6 + tail_cost ns
+  end.
+
+Lemma cycle_all_segments : forall n ns L b,
+  Z.odd b = true ->
+  graph_steps segment_cycle_program
+    (encode_config
+      {| snap_state := 6; snap_left := L; snap_head := 0;
+         snap_right := segments (n :: ns); snap_base := b |})
+    (encode_config
+      {| snap_state := 5;
+         snap_left := all_left n ns L;
+         snap_head := 0;
+         snap_right := [];
+         snap_base := (b + all_cost n ns)%Z |}).
+Proof.
+  intros n ns L b Hodd.
+  destruct ns as [| n2 ns'].
+  - unfold all_left, all_cost, block_first.
+    cbn [segments].
+    replace (b + (2 * Z.of_nat n + 6))%Z
+      with (b + 2 * Z.of_nat n + 6)%Z by ring.
+    apply (cycle_first_steps n L b [] Hodd).
+  - unfold all_left, all_cost, block_first.
+    cbn [segments].
+    assert (Hodd2 : Z.odd (b + 2 * Z.of_nat n + 6) = true).
+    { replace (b + 2 * Z.of_nat n + 6)%Z
+        with (b + 2 * Z.of_nat (n + 3))%Z by
+        (rewrite Nat2Z.inj_add; ring).
+      apply z_odd_add_two_n. exact Hodd. }
+    assert (H1 : graph_steps segment_cycle_program
+      (encode_config
+        {| snap_state := 6; snap_left := L; snap_head := 0;
+           snap_right := 4 :: repeat 1 n ++ 0 ::
+                         4 :: repeat 1 n2 ++ 0 :: segments ns';
+           snap_base := b |})
+      (encode_config
+        {| snap_state := 5;
+           snap_left := (match n with 0%nat => 0 | _ => 1 end)
+                        :: repeat 0 n ++ 4 :: 0 :: L;
+           snap_head := 4;
+           snap_right := repeat 1 n2 ++ 0 :: segments ns';
+           snap_base := (b + 2 * Z.of_nat n + 6)%Z |})).
+    { apply (cycle_first_steps n L b
+               (4 :: repeat 1 n2 ++ 0 :: segments ns') Hodd). }
+    assert (H2 := cycle_tail_segments (n2 :: ns')
+                     ((match n with 0%nat => 0 | _ => 1 end)
+                      :: repeat 0 n ++ 4 :: 0 :: L)
+                     (b + 2 * Z.of_nat n + 6)%Z Hodd2
+                     (fun Hnil => match Hnil with end)).
+    eapply graph_steps_trans; [exact H1|].
+    eapply graph_steps_trans; [exact H2|].
+    replace ((b + 2 * Z.of_nat n + 6) + tail_cost (n2 :: ns'))%Z
+      with (b + (2 * Z.of_nat n + 6 + tail_cost (n2 :: ns')))%Z by ring.
+    constructor.
+Qed.
