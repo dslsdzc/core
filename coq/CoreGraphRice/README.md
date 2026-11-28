@@ -857,9 +857,19 @@ round_count_steps_zeros   (* 读 1^m 0^j 2，跳过 0^j 后进入递减 *)
 round_dec_steps_zeros     (* 递减 1^m 并跳过 0^(j+1) 回到段 *)
 ```
 
-因此每轮递减后 0 的个数增加 1 不再阻塞计数器读取。多轮循环还差把这些
-参数化引理接上回程（`round_skip_left6/7`）并做对轮数的归纳。当前没有用
-公理或 `Admitted` 掩盖剩余部分。
+因此每轮递减后 0 的个数增加 1 不再阻塞计数器读取。
+
+回程一侧已经补了列表计算引理：
+
+```coq
+in_repeat_zero / in_repeat_one   (* repeat 的 In 消去 *)
+repeat_succ_app                  (* repeat a (S n) = repeat a n ++ [a] *)
+rev_xs1 / rev_xs7                (* 回程左带映射的 rev 计算 *)
+```
+
+回程定理（25 → 6 → 7 → 8 → 9 → 1）还需要把 `round_skip_left6/7` 的
+`rev` 结果与下一轮 `count` 的输入形式对齐，并做对轮数的归纳。这一步是
+纯列表顺序对齐，没有设计缺口；当前没有用公理或 `Admitted` 掩盖它。
 
 
 ### `binary_compiler_obligation` 原定义不可满足
