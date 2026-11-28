@@ -54,6 +54,7 @@ FILES=(
   UniversalInterpreterLoop.v
   UniversalInterpreterCycle.v
   UniversalInterpreterMover.v
+  UniversalInterpreterSegment.v
   GraphRice.v
   GraphTMCompile.v
   GraphHaltingSynthetic.v
