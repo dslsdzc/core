@@ -582,3 +582,79 @@ Proof.
   apply (cycle_all_segments n ns [] 1).
   reflexivity.
 Qed.
+
+(* ---------------------------------------------------------------------
+   8. 段列表处理完后的停机
+   --------------------------------------------------------------------- *)
+
+Lemma tail_cost_even : forall ns,
+  exists m : nat, tail_cost ns = (2 * Z.of_nat m)%Z.
+Proof.
+  induction ns as [| n ns' IH].
+  - exists 0%nat. reflexivity.
+  - destruct IH as [m Hm].
+    exists (n + 2 + m)%nat.
+    cbn [tail_cost].
+    rewrite Hm.
+    rewrite Nat2Z.inj_add.
+    rewrite Nat2Z.inj_add.
+    ring.
+Qed.
+
+Lemma all_cost_even : forall n ns,
+  exists m : nat, all_cost n ns = (2 * Z.of_nat m)%Z.
+Proof.
+  intros n ns.
+  destruct ns as [| n2 ns'].
+  - exists (n + 3)%nat.
+    unfold all_cost.
+    rewrite Nat2Z.inj_add.
+    ring.
+  - unfold all_cost.
+    destruct (tail_cost_even (n2 :: ns')) as [m Hm].
+    exists (n + 3 + m)%nat.
+    rewrite Hm.
+    rewrite Nat2Z.inj_add.
+    rewrite Nat2Z.inj_add.
+    ring.
+Qed.
+
+Lemma z_odd_one_add_even : forall m : nat,
+  Z.odd (1 + 2 * Z.of_nat m)%Z = true.
+Proof.
+  intros m.
+  apply z_odd_add_two_n.
+  reflexivity.
+Qed.
+
+Lemma cycle_state5_head0_step_none : forall L rest b,
+  Z.odd b = true ->
+  graph_step segment_cycle_program
+    (encode_config
+      {| snap_state := 5; snap_left := L; snap_head := 0;
+         snap_right := rest; snap_base := b |}) = None.
+Proof.
+  intros L rest b Hodd.
+  rewrite graph_step_encode_rule_cases; [|exact Hodd].
+  cbn [graph_rules find_rule rule_matches rule_result
+       segment_cycle_program segment_loop_rule].
+  reflexivity.
+Qed.
+
+Theorem cycle_segments_halts : forall n ns,
+  graph_halts segment_cycle_program
+    (graph_initial segment_cycle_program (segments (n :: ns))).
+Proof.
+  intros n ns.
+  destruct (all_cost_even n ns) as [m Hm].
+  exists (encode_config
+    {| snap_state := 5;
+       snap_left := all_left n ns [];
+       snap_head := 0;
+       snap_right := [];
+       snap_base := (1 + all_cost n ns)%Z |}).
+  split.
+  - apply cycle_all_segments_initial.
+  - apply cycle_state5_head0_step_none.
+    rewrite Hm. apply z_odd_one_add_even.
+Qed.

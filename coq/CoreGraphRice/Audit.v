@@ -172,6 +172,8 @@ Check segments.
 Check segments_tail.
 Check cycle_tail_segments.
 Check cycle_all_segments.
+Check cycle_all_segments_initial.
+Check cycle_segments_halts.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
