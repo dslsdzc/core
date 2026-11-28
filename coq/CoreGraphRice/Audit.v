@@ -182,7 +182,6 @@ Check round_segment_succ_bare.
 Check round_count_steps.
 Check round_dec_steps_nonempty.
 Check round_segment_steps.
-Check round_skip_left6.
 Check round_skip_left7.
 Check round_skip_zeros_state1.
 Check round_skip_zeros_left2.
@@ -199,6 +198,8 @@ Check length_xs1.
 Check length_xs7.
 Check round_return_zero_4.
 Check round_return_two_2.
+Check round_skip_zeros_to4.
+Check round_skip_segment_map.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
