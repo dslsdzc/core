@@ -1176,7 +1176,7 @@ Proof.
     replace (S k' + 1) with (S (k' + 1)) in * by lia.
     replace (b + 2 + 2 * Z.of_nat (k' + 1))%Z
       with (b + 2 * Z.of_nat (S (k' + 1)))%Z in Hrec by
-      (rewrite Nat2Z.inj_succ; ring).
+      (cbn [Nat.add]; rewrite Nat2Z.inj_succ; ring).
     rewrite repeat_app_cons in Hrec.
     cbn [repeat app].
     exact Hrec.
@@ -1874,4 +1874,46 @@ Proof.
         with (b - 2 * Z.of_nat (length (1%nat :: y :: ys) + 1))%Z in Hrec by
         (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
       exact Hrec.
+Qed.
+
+(* ---------------------------------------------------------------------
+   6. 状态 1 跳过任意多个 0（递减累积的 0 与终止 0 一起跳过）
+   --------------------------------------------------------------------- *)
+
+Lemma round_skip_zeros_state1 : forall j L rest b,
+  Z.odd b = true ->
+  graph_steps unary_cycle_segment_program
+    (encode_config
+      {| snap_state := 1; snap_left := L; snap_head := 0;
+         snap_right := repeat 0 j ++ rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 1;
+         snap_left := repeat 0 (j + 1) ++ L;
+         snap_head := match rest with [] => 0%nat | a :: _ => a end;
+         snap_right := match rest with [] => [] | _ :: r => r end;
+         snap_base := (b + 2 * Z.of_nat (j + 1))%Z |}).
+Proof.
+  induction j as [| j' IH]; intros L rest b Hodd.
+  - cbn [repeat app].
+    eapply graph_steps_one.
+    apply round_rule_1_0.
+    exact Hodd.
+  - cbn [repeat app].
+    assert (H1 : graph_step unary_cycle_segment_program
+      (encode_config
+        {| snap_state := 1; snap_left := L; snap_head := 0;
+           snap_right := 0 :: repeat 0 j' ++ rest; snap_base := b |}) =
+      Some (encode_config
+        {| snap_state := 1; snap_left := 0 :: L; snap_head := 0;
+           snap_right := repeat 0 j' ++ rest;
+           snap_base := (b + 2)%Z |})).
+    { apply round_rule_1_0. exact Hodd. }
+    assert (Hrec := IH (0 :: L) rest (b + 2)%Z (z_odd_add_two b Hodd)).
+    econstructor; [exact H1|].
+    replace (b + 2 + 2 * Z.of_nat (j' + 1))%Z
+      with (b + 2 * Z.of_nat (S j' + 1))%Z in Hrec by
+      (cbn [Nat.add]; rewrite Nat2Z.inj_succ; ring).
+    rewrite repeat_app_cons in Hrec.
+    cbn [repeat app].
+    exact Hrec.
 Qed.

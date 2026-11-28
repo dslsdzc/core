@@ -184,6 +184,7 @@ Check round_dec_steps_nonempty.
 Check round_segment_steps.
 Check round_skip_left6.
 Check round_skip_left7.
+Check round_skip_zeros_state1.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
