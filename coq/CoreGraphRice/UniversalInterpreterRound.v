@@ -1585,3 +1585,293 @@ Proof.
       (rewrite !Nat2Z.inj_succ; ring).
     constructor.
 Qed.
+
+(* ---------------------------------------------------------------------
+   5. 回程左跳：状态 6 跳过段映射，状态 7 跳过计数器区域
+   --------------------------------------------------------------------- *)
+
+
+Lemma round_skip_left6 : forall x xs L rest b,
+  (forall y, In y (x :: xs) -> y = 0%nat \/ y = 1%nat \/ y = 4%nat) ->
+  Z.odd b = true ->
+  graph_steps unary_cycle_segment_program
+    (encode_config
+      {| snap_state := 6; snap_left := xs ++ 2 :: L; snap_head := x;
+         snap_right := rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 7;
+         snap_left := match L with [] => [] | _ :: r => r end;
+         snap_head := match L with [] => 0%nat | a :: _ => a end;
+         snap_right := 2 :: rev (x :: xs) ++ rest;
+         snap_base := (b - 2 * Z.of_nat (length (x :: xs) + 1))%Z |}).
+Proof.
+  intros x xs.
+  revert x.
+  induction xs as [| y ys IH]; intros x L rest b Hin Hodd.
+  - cbn [rev app].
+    assert (Hx : x = 0%nat \/ x = 1%nat \/ x = 4%nat).
+    { apply Hin. left. reflexivity. }
+    destruct Hx as [-> | [-> | ->]].
+    + (* x = 0 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := 2 :: L; snap_head := 0;
+             snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 0 :: rest; snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_0. exact Hodd. }
+      assert (H2 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 0 :: rest; snap_base := (b - 2)%Z |}) =
+        Some (encode_config
+          {| snap_state := 7;
+             snap_left := match L with [] => [] | _ :: r => r end;
+             snap_head := match L with [] => 0%nat | a :: _ => a end;
+             snap_right := 2 :: 0 :: rest;
+             snap_base := ((b - 2) - 2)%Z |})).
+      { apply round_rule_6_2. apply z_odd_sub_two. exact Hodd. }
+      econstructor; [exact H1|].
+      econstructor; [exact H2|].
+      replace ((b - 2) - 2)%Z
+        with (b - 2 * Z.of_nat (length (0 :: []) + 1))%Z by
+        (cbn [length]; replace (Z.of_nat 2) with 2%Z by reflexivity; lia).
+      constructor.
+    + (* x = 1 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := 2 :: L; snap_head := 1;
+             snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 1 :: rest; snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_1. exact Hodd. }
+      assert (H2 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 1 :: rest; snap_base := (b - 2)%Z |}) =
+        Some (encode_config
+          {| snap_state := 7;
+             snap_left := match L with [] => [] | _ :: r => r end;
+             snap_head := match L with [] => 0%nat | a :: _ => a end;
+             snap_right := 2 :: 1 :: rest;
+             snap_base := ((b - 2) - 2)%Z |})).
+      { apply round_rule_6_2. apply z_odd_sub_two. exact Hodd. }
+      econstructor; [exact H1|].
+      econstructor; [exact H2|].
+      replace ((b - 2) - 2)%Z
+        with (b - 2 * Z.of_nat (length (1 :: []) + 1))%Z by
+        (cbn [length]; replace (Z.of_nat 2) with 2%Z by reflexivity; lia).
+      constructor.
+    + (* x = 4 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := 2 :: L; snap_head := 4;
+             snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 4 :: rest; snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_4. exact Hodd. }
+      assert (H2 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := L; snap_head := 2%nat;
+             snap_right := 4 :: rest; snap_base := (b - 2)%Z |}) =
+        Some (encode_config
+          {| snap_state := 7;
+             snap_left := match L with [] => [] | _ :: r => r end;
+             snap_head := match L with [] => 0%nat | a :: _ => a end;
+             snap_right := 2 :: 4 :: rest;
+             snap_base := ((b - 2) - 2)%Z |})).
+      { apply round_rule_6_2. apply z_odd_sub_two. exact Hodd. }
+      econstructor; [exact H1|].
+      econstructor; [exact H2|].
+      replace ((b - 2) - 2)%Z
+        with (b - 2 * Z.of_nat (length (4 :: []) + 1))%Z by
+        (cbn [length]; replace (Z.of_nat 2) with 2%Z by reflexivity; lia).
+      constructor.
+  - cbn [rev app].
+    assert (Hx : x = 0%nat \/ x = 1%nat \/ x = 4%nat).
+    { apply Hin. left. reflexivity. }
+    destruct Hx as [-> | [-> | ->]].
+    + (* x = 0 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := y :: ys ++ 2 :: L;
+             snap_head := 0; snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := ys ++ 2 :: L;
+             snap_head := y; snap_right := 0 :: rest;
+             snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_0. exact Hodd. }
+      assert (Hrec := IH y L (0 :: rest) (b - 2)%Z
+        (fun z Hz => Hin z (or_intror Hz)) (z_odd_sub_two b Hodd)).
+      econstructor; [exact H1|].
+      replace (2 :: rev (y :: ys) ++ 0 :: rest)
+        with (2 :: rev (0%nat :: y :: ys) ++ rest) in Hrec by
+        (cbn [rev]; rewrite <- app_assoc; cbn [app]; reflexivity).
+      replace ((b - 2) - 2 * Z.of_nat (length (y :: ys) + 1))%Z
+        with (b - 2 * Z.of_nat (length (0%nat :: y :: ys) + 1))%Z in Hrec by
+        (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
+      exact Hrec.
+    + (* x = 1 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := y :: ys ++ 2 :: L;
+             snap_head := 1; snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := ys ++ 2 :: L;
+             snap_head := y; snap_right := 1 :: rest;
+             snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_1. exact Hodd. }
+      assert (Hrec := IH y L (1 :: rest) (b - 2)%Z
+        (fun z Hz => Hin z (or_intror Hz)) (z_odd_sub_two b Hodd)).
+      econstructor; [exact H1|].
+      replace (2 :: rev (y :: ys) ++ 1 :: rest)
+        with (2 :: rev (1%nat :: y :: ys) ++ rest) in Hrec by
+        (cbn [rev]; rewrite <- app_assoc; cbn [app]; reflexivity).
+      replace ((b - 2) - 2 * Z.of_nat (length (y :: ys) + 1))%Z
+        with (b - 2 * Z.of_nat (length (1%nat :: y :: ys) + 1))%Z in Hrec by
+        (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
+      exact Hrec.
+    + (* x = 4 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 6; snap_left := y :: ys ++ 2 :: L;
+             snap_head := 4; snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 6; snap_left := ys ++ 2 :: L;
+             snap_head := y; snap_right := 4 :: rest;
+             snap_base := (b - 2)%Z |})).
+      { apply round_rule_6_4. exact Hodd. }
+      assert (Hrec := IH y L (4 :: rest) (b - 2)%Z
+        (fun z Hz => Hin z (or_intror Hz)) (z_odd_sub_two b Hodd)).
+      econstructor; [exact H1|].
+      replace (2 :: rev (y :: ys) ++ 4 :: rest)
+        with (2 :: rev (4%nat :: y :: ys) ++ rest) in Hrec by
+        (cbn [rev]; rewrite <- app_assoc; cbn [app]; reflexivity).
+      replace ((b - 2) - 2 * Z.of_nat (length (y :: ys) + 1))%Z
+        with (b - 2 * Z.of_nat (length (4%nat :: y :: ys) + 1))%Z in Hrec by
+        (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
+      exact Hrec.
+Qed.
+
+
+Lemma round_skip_left7 : forall x xs L rest b,
+  (forall y, In y (x :: xs) -> y = 0%nat \/ y = 1%nat) ->
+  Z.odd b = true ->
+  graph_steps unary_cycle_segment_program
+    (encode_config
+      {| snap_state := 7; snap_left := xs ++ 2 :: L; snap_head := x;
+         snap_right := rest; snap_base := b |})
+    (encode_config
+      {| snap_state := 8;
+         snap_left := match L with [] => [] | _ :: r => r end;
+         snap_head := match L with [] => 0%nat | a :: _ => a end;
+         snap_right := 2 :: rev (x :: xs) ++ rest;
+         snap_base := (b - 2 * Z.of_nat (length (x :: xs) + 1))%Z |}).
+Proof.
+  intros x xs.
+  revert x.
+  induction xs as [| y ys IH]; intros x L rest b Hin Hodd.
+  - cbn [rev app].
+    assert (Hx : x = 0%nat \/ x = 1%nat).
+    { apply Hin. left. reflexivity. }
+    destruct Hx as [-> | ->].
+    + (* x = 0 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := 2 :: L; snap_head := 0;
+             snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 7; snap_left := L; snap_head := 2%nat;
+             snap_right := 0 :: rest; snap_base := (b - 2)%Z |})).
+      { apply round_rule_7_0. exact Hodd. }
+      assert (H2 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := L; snap_head := 2%nat;
+             snap_right := 0 :: rest; snap_base := (b - 2)%Z |}) =
+        Some (encode_config
+          {| snap_state := 8;
+             snap_left := match L with [] => [] | _ :: r => r end;
+             snap_head := match L with [] => 0%nat | a :: _ => a end;
+             snap_right := 2 :: 0 :: rest;
+             snap_base := ((b - 2) - 2)%Z |})).
+      { apply round_rule_7_2. apply z_odd_sub_two. exact Hodd. }
+      econstructor; [exact H1|].
+      econstructor; [exact H2|].
+      replace ((b - 2) - 2)%Z
+        with (b - 2 * Z.of_nat (length (0 :: []) + 1))%Z by
+        (cbn [length]; replace (Z.of_nat 2) with 2%Z by reflexivity; lia).
+      constructor.
+    + (* x = 1 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := 2 :: L; snap_head := 1;
+             snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 7; snap_left := L; snap_head := 2%nat;
+             snap_right := 1 :: rest; snap_base := (b - 2)%Z |})).
+      { apply round_rule_7_1. exact Hodd. }
+      assert (H2 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := L; snap_head := 2%nat;
+             snap_right := 1 :: rest; snap_base := (b - 2)%Z |}) =
+        Some (encode_config
+          {| snap_state := 8;
+             snap_left := match L with [] => [] | _ :: r => r end;
+             snap_head := match L with [] => 0%nat | a :: _ => a end;
+             snap_right := 2 :: 1 :: rest;
+             snap_base := ((b - 2) - 2)%Z |})).
+      { apply round_rule_7_2. apply z_odd_sub_two. exact Hodd. }
+      econstructor; [exact H1|].
+      econstructor; [exact H2|].
+      replace ((b - 2) - 2)%Z
+        with (b - 2 * Z.of_nat (length (1 :: []) + 1))%Z by
+        (cbn [length]; replace (Z.of_nat 2) with 2%Z by reflexivity; lia).
+      constructor.
+  - cbn [rev app].
+    assert (Hx : x = 0%nat \/ x = 1%nat).
+    { apply Hin. left. reflexivity. }
+    destruct Hx as [-> | ->].
+    + (* x = 0 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := y :: ys ++ 2 :: L;
+             snap_head := 0; snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 7; snap_left := ys ++ 2 :: L;
+             snap_head := y; snap_right := 0 :: rest;
+             snap_base := (b - 2)%Z |})).
+      { apply round_rule_7_0. exact Hodd. }
+      assert (Hrec := IH y L (0 :: rest) (b - 2)%Z
+        (fun z Hz => Hin z (or_intror Hz)) (z_odd_sub_two b Hodd)).
+      econstructor; [exact H1|].
+      replace (2 :: rev (y :: ys) ++ 0 :: rest)
+        with (2 :: rev (0%nat :: y :: ys) ++ rest) in Hrec by
+        (cbn [rev]; rewrite <- app_assoc; cbn [app]; reflexivity).
+      replace ((b - 2) - 2 * Z.of_nat (length (y :: ys) + 1))%Z
+        with (b - 2 * Z.of_nat (length (0%nat :: y :: ys) + 1))%Z in Hrec by
+        (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
+      exact Hrec.
+    + (* x = 1 *)
+      assert (H1 : graph_step unary_cycle_segment_program
+        (encode_config
+          {| snap_state := 7; snap_left := y :: ys ++ 2 :: L;
+             snap_head := 1; snap_right := rest; snap_base := b |}) =
+        Some (encode_config
+          {| snap_state := 7; snap_left := ys ++ 2 :: L;
+             snap_head := y; snap_right := 1 :: rest;
+             snap_base := (b - 2)%Z |})).
+      { apply round_rule_7_1. exact Hodd. }
+      assert (Hrec := IH y L (1 :: rest) (b - 2)%Z
+        (fun z Hz => Hin z (or_intror Hz)) (z_odd_sub_two b Hodd)).
+      econstructor; [exact H1|].
+      replace (2 :: rev (y :: ys) ++ 1 :: rest)
+        with (2 :: rev (1%nat :: y :: ys) ++ rest) in Hrec by
+        (cbn [rev]; rewrite <- app_assoc; cbn [app]; reflexivity).
+      replace ((b - 2) - 2 * Z.of_nat (length (y :: ys) + 1))%Z
+        with (b - 2 * Z.of_nat (length (1%nat :: y :: ys) + 1))%Z in Hrec by
+        (cbn [length Nat.add]; rewrite !Nat2Z.inj_succ; ring).
+      exact Hrec.
+Qed.
