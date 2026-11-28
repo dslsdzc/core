@@ -836,6 +836,20 @@ cycle_segments_halts    (* 段列表处理完后停机 *)
 
 这些定理不依赖额外公理。规则表读取（程序区/规则查找）与 UTM 模拟还没有
 接入，因此它们不是 `binary_universal_statement` 的完整实例化。
+`UniversalInterpreterRound.v` 把方案 1 的 cycle 控制流（区域标记 `2`、
+计数器、回程状态 6-9）与平移后的段移动器（状态 20-25）合并成
+`unary_cycle_segment_program`。已完成的接口：
+
+```coq
+round_segment_steps   (* 一轮：计数器递减 + 搬一个段，终点状态 25 *)
+round_skip_left6      (* 回程：状态 6 跳过段映射，读第二个 2 *)
+round_skip_left7      (* 回程：状态 7 跳过计数器区域，读第一个 2 *)
+```
+
+多轮循环还差最后一段：递减会把 1 写成 0，这些 0 会累积在计数器区域，
+下一轮读取计数器时需要先跳过任意多个 0。这个“0 累积”问题需要在布局
+或规则表层面解决，当前没有用公理或 `Admitted` 掩盖它。
+
 
 ### `binary_compiler_obligation` 原定义不可满足
 
