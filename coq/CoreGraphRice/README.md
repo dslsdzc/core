@@ -51,6 +51,7 @@ Rice 形式化 `RiceExternal.v`，因此
 | 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
 | 输出层端到端：二进制 `tm` → SBTM → … → UTM → `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
 | 固定图程序（UTM 输入层） | **完成**：`universal_graph_program_prefix_output` 用一步前缀把 `graph_initial` 接到 UTM 输入 snapshot，输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
+| 图级解释器构造（方案 2）：段移动器与段循环 | **进行中**：`mover_all_steps`、`cycle_all_segments_initial`、`cycle_segments_halts` 完成；规则表读取与 UTM 模拟尚未接入 |
 | 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **原义务不可满足**：`binary_compiler_obligation_unsatisfiable` 证明不存在同时满足 `implements` 和原始 `reflects` 的固定图程序；`binary_universal_of_implementation` 仍成立但前提为空 |
 | T2 强化：任意结构路径图的 `graph_step_preserves_valid` | **完成**：任意编号的结构路径图上保持合法性，无公理 |
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
@@ -803,6 +804,38 @@ universal_tm_ra_halts_iff_HaltTM_1 :
 剩余桥仍然是：固定图程序 `u` 的构造（`Program`/`tm` → `graph_program` 编译器），
 以及 H10C 见证 → 原输出 `y` 的解码。输出保持链和字面解码已经完成，但它们解的是
 SBTM→UTM 这一层的编码，不等同于构造 `binary_universal_statement` 所需的固定 `u`。
+
+### 图级解释器构造：方案 2 段移动器与段循环
+
+构图级通用解释器时，右带的段写成 `4 1^n 0`（`4` 是段左边界，
+`1^n` 是 unary 数，`0` 是段终止）。`UniversalInterpreterMover.v` 给出
+双标记段移动器 `segment_mover_program`：标记 `3` 记录已搬走的 1，
+标记 `4` 区分段边界和旧段内容。
+
+已经导出并审计的关键接口：
+
+```coq
+mover_one_steps_zero / mover_one_steps_succ   (* 段长 1 / >= 2 的完整搬移 *)
+mover_all_steps                                (* 任意段长，base 增量 2n+6 *)
+mover_skip_left_bare                           (* 4 后没有额外 0 的左跳 *)
+mover_segment_one_bare / mover_segment_succ_bare
+```
+
+`UniversalInterpreterSegment.v` 在规则表末尾追加循环规则
+`(5,4) -> (0,4,R)`，得到 `segment_cycle_program`。状态 5 读到下一段的
+分界标记 `4` 时回到状态 0 继续搬段；读到其他符号仍然没有规则，因此在
+段列表处理完时自然停机。对应定理：
+
+```coq
+cycle_next_steps        (* 一段接一段，段长 0/1/>=2 三分支 *)
+cycle_tail_segments     (* 从状态 5、头在 4 上处理整条非空段列表 *)
+cycle_all_segments      (* 从状态 6 处理整条段列表 *)
+cycle_all_segments_initial  (* 从 graph_initial 出发 *)
+cycle_segments_halts    (* 段列表处理完后停机 *)
+```
+
+这些定理不依赖额外公理。规则表读取（程序区/规则查找）与 UTM 模拟还没有
+接入，因此它们不是 `binary_universal_statement` 的完整实例化。
 
 ### `binary_compiler_obligation` 原定义不可满足
 
