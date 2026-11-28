@@ -1,7 +1,7 @@
 (* 逻辑公理审计与关键定理签名。编译本文件会打印依赖。 *)
 From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet TM SBTMToTM SBTMToTMSim SBTMOutput TMToSBTM UniversalSBTM UniversalUndecidable TMCode UTMEncoding Graph GraphFacts GraphRewrite
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
-                                        GraphCompleteness OutputLength UniversalInterpreter UniversalInterpreterReader UniversalInterpreterPair UniversalInterpreterCounter UniversalInterpreterLoop UniversalInterpreterCycle UniversalInterpreterMover UniversalInterpreterSegment GraphRice GraphTMCompile GraphHaltingSynthetic
+                                        GraphCompleteness OutputLength UniversalInterpreter UniversalInterpreterReader UniversalInterpreterPair UniversalInterpreterCounter UniversalInterpreterLoop UniversalInterpreterCycle UniversalInterpreterMover UniversalInterpreterSegment UniversalInterpreterRound GraphRice GraphTMCompile GraphHaltingSynthetic
                                         TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UniversalPrefix UniversalPrefixComplete UniversalPrefixUMT UTMInputShape UniversalPrefixOutput UniversalPrefixTerm UTMDecode GraphToH10C
                                         CoreHDFGRefinement.
 Set Printing Width 120.
@@ -174,6 +174,14 @@ Check cycle_tail_segments.
 Check cycle_all_segments.
 Check cycle_all_segments_initial.
 Check cycle_segments_halts.
+Check unary_cycle_segment_program.
+Check round_rule_0_2.
+Check round_rule_20_4.
+Check round_segment_one_bare.
+Check round_segment_succ_bare.
+Check round_count_steps.
+Check round_dec_steps_nonempty.
+Check round_segment_steps.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
