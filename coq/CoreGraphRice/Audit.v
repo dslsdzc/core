@@ -185,6 +185,11 @@ Check round_segment_steps.
 Check round_skip_left6.
 Check round_skip_left7.
 Check round_skip_zeros_state1.
+Check round_skip_zeros_left2.
+Check round_skip_zeros_state3.
+Check round_count_steps_zeros.
+Check round_dec_steps_zeros.
+Check z_odd_sub_two_n.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
