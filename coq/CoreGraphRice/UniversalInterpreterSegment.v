@@ -566,3 +566,19 @@ Proof.
       with (b + (2 * Z.of_nat n + 6 + tail_cost (n2 :: ns')))%Z by ring.
     constructor.
 Qed.
+
+Corollary cycle_all_segments_initial : forall n ns,
+  graph_steps segment_cycle_program
+    (graph_initial segment_cycle_program (segments (n :: ns)))
+    (encode_config
+      {| snap_state := 5;
+         snap_left := all_left n ns [];
+         snap_head := 0;
+         snap_right := [];
+         snap_base := (1 + all_cost n ns)%Z |}).
+Proof.
+  intros n ns.
+  unfold graph_initial.
+  apply (cycle_all_segments n ns [] 1).
+  reflexivity.
+Qed.
