@@ -195,6 +195,9 @@ Check in_repeat_one.
 Check repeat_succ_app.
 Check rev_xs1.
 Check rev_xs7.
+Check length_xs1.
+Check length_xs7.
+Check round_return_zero_4.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.
