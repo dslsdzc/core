@@ -198,6 +198,10 @@ Check length_xs1.
 Check length_xs7.
 Check round_return_zero_4.
 Check round_return_two_2.
+Check round_skip_old_map30.
+Check round_skip_old_map.
+Check round_skip_zeros_to4.
+Check two_rounds_progress.
 Check round_skip_zeros_to4.
 Check round_skip_segment_map.
 Check mover_rule_0_1.
