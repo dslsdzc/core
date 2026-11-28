@@ -190,6 +190,11 @@ Check round_skip_zeros_state3.
 Check round_count_steps_zeros.
 Check round_dec_steps_zeros.
 Check z_odd_sub_two_n.
+Check in_repeat_zero.
+Check in_repeat_one.
+Check repeat_succ_app.
+Check rev_xs1.
+Check rev_xs7.
 Check mover_rule_0_1.
 Check mover_rule_4_1.
 Check mover_rule_0_0.

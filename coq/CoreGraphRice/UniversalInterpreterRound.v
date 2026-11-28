@@ -2174,3 +2174,63 @@ Proof.
      rewrite repeat_app_cons; cbn [repeat app]; reflexivity).
   constructor.
 Qed.
+
+(* ---------------------------------------------------------------------
+   10. 回程：状态 25 经 6/7/8/9 回到状态 1（L 首为 0，rest 首为 4）
+   --------------------------------------------------------------------- *)
+
+Lemma in_repeat_zero : forall x n, In x (repeat 0 n) -> x = 0%nat.
+Proof.
+  intros x n. induction n as [| n' IH]; intros H.
+  - inversion H.
+  - cbn [repeat] in H. destruct H as [-> | H].
+    + reflexivity.
+    + apply IH. exact H.
+Qed.
+
+Lemma in_repeat_one : forall x n, In x (repeat 1 n) -> x = 1%nat.
+Proof.
+  intros x n. induction n as [| n' IH]; intros H.
+  - inversion H.
+  - cbn [repeat] in H. destruct H as [-> | H].
+    + reflexivity.
+    + apply IH. exact H.
+Qed.
+
+Lemma repeat_succ_app : forall (a : nat) n,
+  repeat a (S n) = repeat a n ++ [a].
+Proof.
+  intros a n. induction n as [| n' IH].
+  - reflexivity.
+  - change (a :: repeat a (S n') = a :: (repeat a n' ++ [a])).
+    rewrite IH. reflexivity.
+Qed.
+
+Lemma rev_xs1 : forall nS,
+  rev (1 :: repeat 0 nS ++ [4]) = 4 :: repeat 0 nS ++ [1].
+Proof.
+  intros nS.
+  cbn [rev].
+  rewrite rev_app_distr.
+  rewrite rev_repeat.
+  cbn [rev].
+  reflexivity.
+Qed.
+
+Lemma rev_xs7 : forall j m,
+  rev (0 :: repeat 0 j ++ repeat 1 (m - 1) ++ [0])
+  = 0 :: repeat 1 (m - 1) ++ repeat 0 (j + 1).
+Proof.
+  intros j m.
+  cbn [rev].
+  rewrite rev_app_distr.
+  rewrite rev_app_distr.
+  rewrite rev_repeat.
+  rewrite rev_repeat.
+  cbn [rev app].
+  replace (j + 1) with (S j) by lia.
+  rewrite repeat_succ_app.
+  cbn [app].
+  rewrite <- app_assoc.
+  reflexivity.
+Qed.
