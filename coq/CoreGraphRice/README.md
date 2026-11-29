@@ -890,6 +890,24 @@ two_rounds_progress    (* 两轮验证：第二轮越过旧映射到达下一段
 回程、第二轮计数与递减，在第二轮的旧映射处用状态 30 跳过，最终停在下一
 段的边界上。没有用公理或 `Admitted` 掩盖。
 
+在此之上，k 轮归纳已经完成。`round_start ps remaining L0 b` 是处理完
+`ps` 之后、还剩 `remaining` 时的统一形态：计数器 `1^|remaining|`、旧记录
+`round_records ps`、剩余段 `round_segments remaining`。核心接口：
+
+```coq
+round_records / round_segments / round_start
+round_step_nil          (* 第一轮：无旧记录，搬 n 并留下记录 5 0^n 0 *)
+round_step_cons         (* 后续轮：跳过旧记录，搬 n 并追加记录 *)
+round_step              (* 两种情况合并 *)
+round_process           (* 对 remaining 归纳：处理任意多轮 *)
+round_finish_halts      (* 计数器归零后读 2、左跳到第一个 2、状态 10 停机 *)
+round_segments_halts    (* 主定理：从 graph_initial 的 2 0 1^k 0 2 段表出发停机 *)
+```
+
+`round_process` 的每一轮净位移为 0，因此归纳过程中 base 始终不变；
+`round_finish_halts` 给出停机见证（状态 10 没有规则）。这些定理同样不依赖
+额外公理，`Audit.v` 中有对应的 `Check` 和 `Print Assumptions`。
+
 
 ### `binary_compiler_obligation` 原定义不可满足
 

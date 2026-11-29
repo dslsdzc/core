@@ -202,6 +202,25 @@ Check round_skip_zeros30.
 Check round_skip_old_map.
 Check round_skip_zeros_to4.
 Check two_rounds_progress.
+Check round_skip_records30.
+Check round_skip_records20.
+Check round_skip_left6_gen.
+Check round_skip_zeros_to4_gen.
+Check round_skip_segment_map_gen.
+Check round_return_gen.
+Check round_return_gen0.
+Check round_records.
+Check round_segments.
+Check round_start.
+Check round_records_ok.
+Check round_step_nil.
+Check round_step_cons.
+Check round_step.
+Check round_segments_exists.
+Check round_process.
+Check round_state10_no_step.
+Check round_finish_halts.
+Check round_segments_halts.
 Check round_skip_zeros_to4.
 Check round_skip_segment_map.
 Check mover_rule_0_1.
@@ -313,6 +332,7 @@ Print Assumptions decode_program_prefix_sound.
 Print Assumptions universal_interpreter_computes_some.
 Print Assumptions wait_then_program_correct.
 Print Assumptions wait_then_graph_correct.
+Print Assumptions round_segments_halts.
 
 Print Assumptions universal_sbtm_halts_iff_HaltUTM.
 Print Assumptions universal_tm_halts_iff_HaltUTM.
