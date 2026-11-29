@@ -321,17 +321,96 @@ class Parser:
     # 走 parse_stmt→parse_expr）⇒ **不入白名单**（在声明前导位出现即响亮报错）。
     _LEAD_AT_NAMES = ('hotpatch', 'ffi', 'preferredDomain', 'executionDomain')
 
-    def _skip_leading_at_annotations(self):
-        """消费顶层声明的**前导 `@` 注解链**（一至多条，各自独占一行；v4 §13 的声明前导形）。
+    # V6 函数标签名（@[] 的标签命名空间）。bootstrap M0 只落实 pub/flow 的语义，
+    # 其余标签接受语法但不产生语义（语义由自举前端实现）。
+    _V6_LABELS = (
+        'pub', 'extern', 'flow', 'comptime', 'lazy', 'apx', 'ffi',
+        'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe',
+    )
+    # 标签名与关键字共用一个 token 的情形（V6：标签名不占全局关键字，但 v4
+    # 前端里这些词仍是关键字 token）。
+    _V6_LABEL_KEYWORDS = {
+        TokenType.PUB: 'pub',
+        TokenType.EXTERN: 'extern',
+        TokenType.FLOW: 'flow',
+        TokenType.SPEC: 'spec',
+        TokenType.UNSAFE: 'unsafe',
+    }
 
-        **语义面 = 接受并跳过**：bootstrap 侧没有 hotpatch 版本表 / FFI 语言槽 / 执行域数据面
-        （自源侧的 `@hotpatch` 版本进 `EXPR_FN` 的 iv 槽、`@ffi` 进 `ffi_lang_ni`）⇒ 本侧只保证
-        「能词法化、不报错、不影响产物」，与既有 `_skip_spec_annotations` 同规则。
-        **不知名名字**与**未闭合括号**一律响亮报错 —— 「放宽 = 吞错」是静默面
-        （`@hotpach(ver=1)` 的笔误若不报，注解就被静默丢弃）。
+    def _parse_label_group(self, public: bool, flow: bool):
+        """解析 V6 函数标签组 `@[TagItem, ...]`。
+
+        形式：`@` `[` `[!][-]` IDENT `[(args)]` (`,` ...)* `]`。
+        标签组必须位于单行；组后要求行边界。当前只把 pub/flow 映射到既有声明字段，
+        其它 V6 标签接受语法、暂不实现语义（自举前端负责）。
         """
+        at = self.cur()
+        self.advance()                      # '@'
+        self.expect(TokenType.LBRACK)
+        group_line = at.line
+        if not self.check(TokenType.RBRACK):
+            while True:
+                force = False
+                negative = False
+                if self.check(TokenType.BANG):
+                    force = True
+                    self.advance()
+                if self.check(TokenType.MINUS):
+                    negative = True
+                    self.advance()
+                tok = self.cur()
+                if tok.type == TokenType.IDENT:
+                    name = tok.lexeme
+                    self.advance()
+                elif tok.type in self._V6_LABEL_KEYWORDS:
+                    name = self._V6_LABEL_KEYWORDS[tok.type]
+                    self.advance()
+                else:
+                    self.error(f"expected function label name, got '{tok.lexeme}'")
+                if name not in self._V6_LABELS:
+                    self.error(f"unknown function label '{name}'")
+                if self.check(TokenType.LPAREN):
+                    depth = 1
+                    self.advance()
+                    while depth > 0:
+                        if self.check(TokenType.EOF):
+                            self.error("unterminated function label arguments")
+                        if self.check(TokenType.LPAREN):
+                            depth += 1
+                        elif self.check(TokenType.RPAREN):
+                            depth -= 1
+                        self.advance()
+                # 方向与强度：`!` 在 `-` 之前；`!-X` 是强制禁用。
+                # 语义实现见下（只在 pub/flow 上落；其它标签留给自举前端）。
+                if name == 'pub':
+                    if negative:
+                        self.error("label 'pub' does not support a negative form")
+                    public = True
+                elif name == 'flow':
+                    flow = not negative
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        rbr = self.expect(TokenType.RBRACK)
+        if rbr.line != group_line:
+            self.error("function label group must be on a single line")
+        self._end_decl()
+        return public, flow
+
+    def _skip_leading_at_annotations(self):
+        """消费顶层声明前导 `@` 注解。
+
+        V6 的 `@[...]` 标签组映射到 (public, flow)；v4 的 `@hotpatch(...)` 等旧形继续
+        接受并跳过。返回值只覆盖本次调用读到的标签组。
+        """
+        public = False
+        flow = False
         while self.check(TokenType.AT):
-            self.advance()                      # '@'
+            if self.peek().type == TokenType.LBRACK:
+                public, flow = self._parse_label_group(public, flow)
+                continue
+            self.advance()                      # legacy '@'
             if not self.check(TokenType.IDENT):
                 self.error("expected annotation name after '@'")
             name = self.advance().lexeme
@@ -349,24 +428,31 @@ class Parser:
                     elif self.check(TokenType.RPAREN):
                         depth -= 1
                     self.advance()
-            self._consume_newlines()            # 注解之间可换行（文档形）
+            self._consume_newlines()
+        return public, flow
 
     def parse_top_level_decl(self):
-        self._skip_leading_at_annotations()
+        label_public, label_flow = self._skip_leading_at_annotations()
         is_pub = False
         if self.check(TokenType.PUB):
             is_pub = True
             self.advance()
         if self.check(TokenType.FN):
-            return self.parse_function_decl(is_pub)
+            return self.parse_function_decl(is_pub or label_public, is_flow=label_flow)
         elif self.check(TokenType.FLOW):
             self.advance()
-            return self.parse_function_decl(is_pub, is_flow=True)
+            return self.parse_function_decl(is_pub or label_public, is_flow=True)
         elif self.check(TokenType.STRUCT):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_struct_decl(is_pub)
         elif self.check(TokenType.ENUM):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_enum_decl(is_pub)
         elif self.check(TokenType.INTERFACE):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_interface_decl(is_pub)
         elif self.check(TokenType.IMPL):
             return self.parse_impl_decl()
