@@ -29,6 +29,7 @@
 - 存储语义：[materialization-space.md](maintainer/design/materialization-space.md)（层定义是存在格，Materialization Space）、[memory-model.md](maintainer/design/memory-model.md)（总览）、[cache-semantics.md](academic/cache-semantics.md)（规则 1 到 7 以该文为准。缓存映射是该层的一类实例）、[existence-structure.md](maintainer/design/existence-structure.md)（v6 表示）、[region-model.md](maintainer/design/region-model.md)（经典映射）
 - 指针与验证 pass：[pointer-model.md](maintainer/design/pointer-model.md)、[regalloc-cache-mapping.md](maintainer/design/regalloc-cache-mapping.md)
 - 规约系统：[spec-design.md](maintainer/design/spec-design.md)。IR 操作语义：[ir-op-semantics.md](maintainer/design/ir-op-semantics.md)。corelsp：[corelsp.md](maintainer/design/corelsp.md)。已废弃：[crasm.md](maintainer/design/crasm.md)。
+- 语言 V6：[core-v6-architecture.md](maintainer/design/core-v6-architecture.md)（V6 编译器架构与语义状态分类；语言规范版本 V6，与 .ccr v11 格式版本区分）。实施计划：[2026-11-29-core-v6-t0-implementation.md](superpowers/plans/2026-11-29-core-v6-t0-implementation.md)
 
 决策记录：[adr/](maintainer/adr/README.md)，ADR-0001 起
 
