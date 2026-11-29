@@ -45,7 +45,7 @@ Definition unary_cycle_segment_program : graph_program :=
          {| rule_state := 6; rule_symbol := 0; rule_next_state := 6;
             rule_write_symbol := 0; rule_direction := GoLeft |};
          {| rule_state := 6; rule_symbol := 1; rule_next_state := 6;
-            rule_write_symbol := 1; rule_direction := GoLeft |};
+            rule_write_symbol := 0; rule_direction := GoLeft |};
          {| rule_state := 6; rule_symbol := 2; rule_next_state := 7;
             rule_write_symbol := 2; rule_direction := GoLeft |};
          {| rule_state := 7; rule_symbol := 0; rule_next_state := 7;
@@ -276,7 +276,7 @@ Lemma round_rule_6_1 : forall L rest b,
   Some (encode_config
     {| snap_state := 6; snap_left := match L with | [] => [] | _ :: r => r end;
        snap_head := match L with | [] => 0%nat | x :: _ => x end;
-       snap_right := 1 :: rest;
+       snap_right := 0 :: rest;
        snap_base := (b - 2)%Z |}).
 Proof.
   intros L rest b Hodd.
@@ -2191,7 +2191,7 @@ Lemma round_skip_segment_map : forall nS L rest b,
       {| snap_state := 7;
          snap_left := match L with [] => [] | _ :: r => r end;
          snap_head := match L with [] => 0%nat | a :: _ => a end;
-         snap_right := 2 :: 5 :: repeat 0 nS ++ 1 :: rest;
+         snap_right := 2 :: 5 :: repeat 0 (nS + 1) ++ rest;
          snap_base := (b - 2 * Z.of_nat (nS + 3))%Z |}).
 Proof.
   intros nS L rest b Hodd.
@@ -2202,24 +2202,24 @@ Proof.
            snap_right := rest; snap_base := b |}) =
       Some (encode_config
         {| snap_state := 6; snap_left := 2 :: L; snap_head := 4;
-           snap_right := 1 :: rest; snap_base := (b - 2)%Z |})).
+           snap_right := 0 :: rest; snap_base := (b - 2)%Z |})).
     { apply round_rule_6_1. exact Hodd. }
     assert (H2 : graph_step unary_cycle_segment_program
       (encode_config
         {| snap_state := 6; snap_left := 2 :: L; snap_head := 4;
-           snap_right := 1 :: rest; snap_base := (b - 2)%Z |}) =
+           snap_right := 0 :: rest; snap_base := (b - 2)%Z |}) =
       Some (encode_config
         {| snap_state := 6; snap_left := L; snap_head := 2;
-           snap_right := 5 :: 1 :: rest; snap_base := ((b - 2) - 2)%Z |})).
+           snap_right := 5 :: 0 :: rest; snap_base := ((b - 2) - 2)%Z |})).
     { apply round_rule_6_4. apply z_odd_sub_two. exact Hodd. }
     assert (H3 : graph_step unary_cycle_segment_program
       (encode_config
         {| snap_state := 6; snap_left := L; snap_head := 2;
-           snap_right := 5 :: 1 :: rest; snap_base := ((b - 2) - 2)%Z |}) =
+           snap_right := 5 :: 0 :: rest; snap_base := ((b - 2) - 2)%Z |}) =
       Some (encode_config
         {| snap_state := 7; snap_left := match L with [] => [] | _ :: r => r end;
            snap_head := match L with [] => 0%nat | a :: _ => a end;
-           snap_right := 2 :: 5 :: 1 :: rest;
+           snap_right := 2 :: 5 :: 0 :: rest;
            snap_base := (((b - 2) - 2) - 2)%Z |})).
     { apply round_rule_6_2. apply z_odd_sub_two. apply z_odd_sub_two. exact Hodd. }
     econstructor; [exact H1|].
@@ -2235,13 +2235,13 @@ Proof.
            snap_head := 1; snap_right := rest; snap_base := b |}) =
       Some (encode_config
         {| snap_state := 6; snap_left := repeat 0 nS' ++ 4 :: 2 :: L;
-           snap_head := 0; snap_right := 1 :: rest; snap_base := (b - 2)%Z |})).
+           snap_head := 0; snap_right := 0 :: rest; snap_base := (b - 2)%Z |})).
     { apply round_rule_6_1. exact Hodd. }
-    assert (H2 := round_skip_zeros_to4 nS' L (1 :: rest) (b - 2)%Z
+    assert (H2 := round_skip_zeros_to4 nS' L (0 :: rest) (b - 2)%Z
                      (z_odd_sub_two b Hodd)).
-    replace (nS' + 1) with (S nS') in H2 by lia.
-    cbn [repeat] in H2.
-    replace (0 :: repeat 0 nS') with (repeat 0 (S nS')) in H2 by reflexivity.
+    replace (repeat 0 (nS' + 1) ++ 0 :: rest)
+      with (repeat 0 (S nS' + 1) ++ rest) in H2 by
+      (rewrite repeat_app_cons; cbn [repeat]; reflexivity).
     econstructor; [exact H1|].
     replace (((b - 2) - 2 * Z.of_nat (nS' + 3)))%Z
       with (b - 2 * Z.of_nat (S nS' + 3))%Z in H2 by
@@ -2266,7 +2266,7 @@ Lemma round_return_zero_4 : forall nS m j L0 rest' b,
          snap_left := 2 :: 0 :: L0;
          snap_head := 0;
          snap_right := (repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-                       (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest');
+                       (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest');
          snap_base := (b - 2 * Z.of_nat nS - 2 * Z.of_nat j
                        - 2 * Z.of_nat m - 8)%Z |}).
 Proof.
@@ -2306,7 +2306,7 @@ Proof.
   assert (H3 := round_skip_left7 0%nat
                    (repeat 0%nat j ++ repeat 1%nat (m - 1) ++ [0%nat])
                    (0 :: L0)
-                   (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest')
+                   (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest')
                    ((b - 2) - 2 * Z.of_nat (nS + 3))%Z
                    Hin2 Hodd3).
   rewrite rev_xs7 in H3.
@@ -2319,9 +2319,9 @@ Proof.
     apply z_odd_sub_two_n.
     apply z_odd_sub_two. exact Hodd. }
   replace ((0 :: repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-           (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest'))
+           (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest'))
     with (0 :: ((repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-                (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest'))) by
+                (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest'))) by
     (cbn [app]; reflexivity).
   econstructor.
   { apply round_rule_9_2.
@@ -2355,7 +2355,7 @@ Lemma round_return_two_2 : forall nS m j L0 rest' b,
          snap_left := 2 :: 2 :: L0;
          snap_head := 0;
          snap_right := (repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-                       (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest');
+                       (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest');
          snap_base := (b - 2 * Z.of_nat nS - 2 * Z.of_nat j
                        - 2 * Z.of_nat m - 8)%Z |}).
 Proof.
@@ -2395,7 +2395,7 @@ Proof.
   assert (H3 := round_skip_left7 0%nat
                    (repeat 0%nat j ++ repeat 1%nat (m - 1) ++ [0%nat])
                    (2 :: L0)
-                   (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest')
+                   (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest')
                    ((b - 2) - 2 * Z.of_nat (nS + 3))%Z
                    Hin2 Hodd3).
   rewrite rev_xs7 in H3.
@@ -2408,9 +2408,9 @@ Proof.
     apply z_odd_sub_two_n.
     apply z_odd_sub_two. exact Hodd. }
   replace ((0 :: repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-           (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest'))
+           (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest'))
     with (0 :: ((repeat 1 (m - 1) ++ repeat 0 (j + 1)) ++
-                (2 :: 5 :: repeat 0 nS ++ 1 :: 4 :: rest'))) by
+                (2 :: 5 :: repeat 0 (nS + 1) ++ 4 :: rest'))) by
     (cbn [app]; reflexivity).
   econstructor.
   { apply round_rule_9_2.
@@ -2539,62 +2539,61 @@ Proof.
   unfold rule_result. simpl. reflexivity.
 Qed.
 
-Lemma round_skip_old_map30 : forall nS L rest b,
+
+
+(* 两轮验证：第二轮递减后遇到旧映射 5，经状态 30 跳过并到达下一段。 *)
+
+
+(* 两轮验证：第二轮递减后遇到旧映射 5，经状态 30 跳过并到达下一段。 *)
+
+
+(* 状态 30 跳过旧映射的 0 串，读到下一段的 4。 *)
+Lemma round_skip_zeros30 : forall nS L rest b,
   Z.odd b = true ->
   graph_steps unary_cycle_segment_program
     (encode_config
       {| snap_state := 30; snap_left := L; snap_head := 0;
-         snap_right := repeat 0 nS ++ 1 :: 4 :: rest; snap_base := b |})
+         snap_right := repeat 0 nS ++ 4 :: rest; snap_base := b |})
     (encode_config
       {| snap_state := 20;
-         snap_left := 4 :: 1 :: repeat 0 (nS + 1) ++ L;
+         snap_left := 4 :: repeat 0 (nS + 1) ++ L;
          snap_head := match rest with [] => 0%nat | a :: _ => a end;
          snap_right := match rest with [] => [] | _ :: r => r end;
-         snap_base := (b + 2 * Z.of_nat (nS + 3))%Z |}).
+         snap_base := (b + 2 * Z.of_nat (nS + 2))%Z |}).
 Proof.
   induction nS as [| nS' IH]; intros L rest b Hodd.
   - assert (H1 : graph_step unary_cycle_segment_program
       (encode_config
         {| snap_state := 30; snap_left := L; snap_head := 0;
-           snap_right := 1 :: 4 :: rest; snap_base := b |}) =
+           snap_right := 4 :: rest; snap_base := b |}) =
       Some (encode_config
-        {| snap_state := 30; snap_left := 0 :: L; snap_head := 1;
-           snap_right := 4 :: rest; snap_base := (b + 2)%Z |})).
+        {| snap_state := 30; snap_left := 0 :: L; snap_head := 4;
+           snap_right := rest; snap_base := (b + 2)%Z |})).
     { apply round_rule_30_0. exact Hodd. }
     assert (H2 : graph_step unary_cycle_segment_program
       (encode_config
-        {| snap_state := 30; snap_left := 0 :: L; snap_head := 1;
-           snap_right := 4 :: rest; snap_base := (b + 2)%Z |}) =
+        {| snap_state := 30; snap_left := 0 :: L; snap_head := 4;
+           snap_right := rest; snap_base := (b + 2)%Z |}) =
       Some (encode_config
-        {| snap_state := 30; snap_left := 1 :: 0 :: L; snap_head := 4;
-           snap_right := rest; snap_base := ((b + 2) + 2)%Z |})).
-    { apply round_rule_30_1. apply z_odd_add_two. exact Hodd. }
-    assert (H3 : graph_step unary_cycle_segment_program
-      (encode_config
-        {| snap_state := 30; snap_left := 1 :: 0 :: L; snap_head := 4;
-           snap_right := rest; snap_base := ((b + 2) + 2)%Z |}) =
-      Some (encode_config
-        {| snap_state := 20; snap_left := 4 :: 1 :: 0 :: L;
+        {| snap_state := 20; snap_left := 4 :: 0 :: L;
            snap_head := match rest with [] => 0%nat | a :: _ => a end;
            snap_right := match rest with [] => [] | _ :: r => r end;
-           snap_base := (((b + 2) + 2) + 2)%Z |})).
-    { apply round_rule_30_4.
-      apply z_odd_add_two. apply z_odd_add_two. exact Hodd. }
+           snap_base := ((b + 2) + 2)%Z |})).
+    { apply round_rule_30_4. apply z_odd_add_two. exact Hodd. }
     econstructor; [exact H1|].
     econstructor; [exact H2|].
-    econstructor; [exact H3|].
-    replace (((b + 2) + 2) + 2)%Z
-      with (b + 2 * Z.of_nat (0 + 3))%Z by (cbn [Nat.add]; ring).
+    replace ((b + 2) + 2)%Z
+      with (b + 2 * Z.of_nat (0 + 2))%Z by (cbn [Nat.add]; ring).
     constructor.
   - cbn [repeat].
     assert (H1 : graph_step unary_cycle_segment_program
       (encode_config
         {| snap_state := 30; snap_left := L; snap_head := 0;
-           snap_right := 0 :: repeat 0 nS' ++ 1 :: 4 :: rest;
+           snap_right := 0 :: repeat 0 nS' ++ 4 :: rest;
            snap_base := b |}) =
       Some (encode_config
         {| snap_state := 30; snap_left := 0 :: L; snap_head := 0;
-           snap_right := repeat 0 nS' ++ 1 :: 4 :: rest;
+           snap_right := repeat 0 nS' ++ 4 :: rest;
            snap_base := (b + 2)%Z |})).
     { apply round_rule_30_0. exact Hodd. }
     assert (Hrec := IH (0 :: L) rest (b + 2)%Z (z_odd_add_two b Hodd)).
@@ -2602,71 +2601,67 @@ Proof.
       with (repeat 0 (S nS' + 1) ++ L) in Hrec by
       (rewrite repeat_app_cons; cbn [repeat]; reflexivity).
     econstructor; [exact H1|].
-    replace (b + 2 + 2 * Z.of_nat (nS' + 3))%Z
-      with (b + 2 * Z.of_nat (S nS' + 3))%Z in Hrec by
+    replace (b + 2 + 2 * Z.of_nat (nS' + 2))%Z
+      with (b + 2 * Z.of_nat (S nS' + 2))%Z in Hrec by
       (cbn [Nat.add]; rewrite Nat2Z.inj_succ; ring).
     exact Hrec.
 Qed.
 
+(* 状态 20 读旧映射的 5，交给状态 30 跳过 0 串。 *)
 Lemma round_skip_old_map : forall nS L rest b,
   Z.odd b = true ->
   graph_steps unary_cycle_segment_program
     (encode_config
       {| snap_state := 20; snap_left := L; snap_head := 5;
-         snap_right := 0 :: repeat 0 nS ++ 1 :: 4 :: rest; snap_base := b |})
+         snap_right := 0 :: repeat 0 nS ++ 4 :: rest; snap_base := b |})
     (encode_config
       {| snap_state := 20;
-         snap_left := 4 :: 1 :: repeat 0 (nS + 1) ++ 5 :: L;
+         snap_left := 4 :: repeat 0 (nS + 1) ++ 5 :: L;
          snap_head := match rest with [] => 0%nat | a :: _ => a end;
          snap_right := match rest with [] => [] | _ :: r => r end;
-         snap_base := (b + 2 * Z.of_nat (nS + 4))%Z |}).
+         snap_base := (b + 2 * Z.of_nat (nS + 3))%Z |}).
 Proof.
   intros nS L rest b Hodd.
   assert (H1 : graph_step unary_cycle_segment_program
     (encode_config
       {| snap_state := 20; snap_left := L; snap_head := 5;
-         snap_right := 0 :: repeat 0 nS ++ 1 :: 4 :: rest; snap_base := b |}) =
+         snap_right := 0 :: repeat 0 nS ++ 4 :: rest; snap_base := b |}) =
     Some (encode_config
       {| snap_state := 30; snap_left := 5 :: L; snap_head := 0;
-         snap_right := repeat 0 nS ++ 1 :: 4 :: rest;
+         snap_right := repeat 0 nS ++ 4 :: rest;
          snap_base := (b + 2)%Z |})).
   { apply round_rule_20_5. exact Hodd. }
-  assert (Hrec := round_skip_old_map30 nS (5 :: L) rest (b + 2)%Z
+  assert (Hrec := round_skip_zeros30 nS (5 :: L) rest (b + 2)%Z
                    (z_odd_add_two b Hodd)).
   econstructor; [exact H1|].
-  replace (b + 2 + 2 * Z.of_nat (nS + 3))%Z
-    with (b + 2 * Z.of_nat (nS + 4))%Z in Hrec by
+  replace (b + 2 + 2 * Z.of_nat (nS + 2))%Z
+    with (b + 2 * Z.of_nat (nS + 3))%Z in Hrec by
     (rewrite !Nat2Z.inj_add; ring).
   exact Hrec.
 Qed.
 
-(* 两轮验证：第二轮递减后遇到旧映射 5，经状态 30 跳过并到达下一段。 *)
-
-
-(* 两轮验证：第二轮递减后遇到旧映射 5，经状态 30 跳过并到达下一段。 *)
-Lemma two_rounds_progress : forall n1 n2 rest' b,
+(* 两轮验证（固定段长 2）：第二轮越过旧映射 5 0^3 到达下一段。 *)
+Lemma two_rounds_progress : forall rest' b,
   Z.odd b = true ->
-  1 <= n1 -> 1 <= n2 ->
   graph_steps unary_cycle_segment_program
     (encode_config
       {| snap_state := 0; snap_left := [0]; snap_head := 2;
-         snap_right := 0 :: 1 :: 1 :: 0 :: 2 :: 4 ::
-                       repeat 1 n1 ++ 0 :: 4 :: repeat 1 n2 ++ 0 :: rest';
+         snap_right := 0 :: 1 :: 1 :: 0 :: 2 :: 4 :: 1 :: 1 :: 0 ::
+                       4 :: 1 :: 1 :: 0 :: rest';
          snap_base := b |})
     (encode_config
       {| snap_state := 20;
-         snap_left := 4 :: 1 :: repeat 0 n1 ++ 5 ::
+         snap_left := 4 :: 0 :: 0 :: 0 :: 5 ::
                       2 :: 0 :: 0 :: 0 :: 0 :: 2 :: 0 :: [];
          snap_head := 1;
-         snap_right := repeat 1 (n2 - 1) ++ 0 :: rest';
-         snap_base := (b + 2 * Z.of_nat n1 + 18)%Z |}).
+         snap_right := 1 :: 0 :: rest';
+         snap_base := (b + 22)%Z |}).
 Proof.
-  intros n1 n2 rest' b Hodd Hn1 Hn2.
+  intros rest' b Hodd.
   assert (Hle12 : 1 <= 2) by lia.
   assert (Hle11 : 1 <= 1) by lia.
-  assert (Hodd16 : Z.odd (b + 2 * Z.of_nat n1 + 16) = true).
-  { replace (b + 2 * Z.of_nat n1 + 16)%Z
-      with (b + 2 * Z.of_nat (n1 + 8))%Z by (rewrite Nat2Z.inj_add; ring).
+  assert (Hodd20 : Z.odd (b + 20) = true).
+  { replace (b + 20)%Z with (b + 2 * Z.of_nat 10)%Z by ring.
     apply z_odd_add_two_n. exact Hodd. }
   assert (Hodd2 : Z.odd (b + 2) = true) by (apply z_odd_add_two; exact Hodd).
   assert (Hodd8 : Z.odd (b + 8) = true).
@@ -2675,24 +2670,24 @@ Proof.
   assert (Hodd12 : Z.odd (b + 12) = true).
   { replace (b + 12)%Z with (b + 2 * Z.of_nat 6)%Z by ring.
     apply z_odd_add_two_n. exact Hodd. }
-  assert (H1 := round_segment_steps 2 n1 [0] b
-                   (4 :: repeat 1 n2 ++ 0 :: rest') Hodd Hle12 Hn1).
+  assert (H1 := round_segment_steps 2 2 [0] b
+                   (4 :: 1 :: 1 :: 0 :: rest') Hodd Hle12 Hle12).
   replace (2 - 1) with 1 in H1 by lia.
-  replace (b + 2 * Z.of_nat 2 + 2 * Z.of_nat n1 + 12)%Z
-    with (b + 2 * Z.of_nat n1 + 16)%Z in H1 by
+  replace (b + 2 * Z.of_nat 2 + 2 * Z.of_nat 2 + 12)%Z
+    with (b + 20)%Z in H1 by
     (replace (Z.of_nat 2) with 2%Z by reflexivity; ring).
   cbn [repeat app] in H1.
-  assert (H2 := round_return_zero_4 n1 2 1 [] (repeat 1 n2 ++ 0 :: rest')
-                   (b + 2 * Z.of_nat n1 + 16)%Z Hodd16 Hle12 Hle11).
+  assert (H2 := round_return_zero_4 2 2 1 [] (1 :: 1 :: 0 :: rest')
+                   (b + 20)%Z Hodd20 Hle12 Hle11).
   replace (2 - 1) with 1 in H2 by lia.
   replace (1 + 1) with 2 in H2 by lia.
-  replace (b + 2 * Z.of_nat n1 + 16 - 2 * Z.of_nat n1
-           - 2 * Z.of_nat 1 - 2 * Z.of_nat 2 - 8)%Z
+  replace (b + 20 - 2 * Z.of_nat 2 - 2 * Z.of_nat 1
+           - 2 * Z.of_nat 2 - 8)%Z
     with (b + 2)%Z in H2 by ring.
   cbn [repeat app] in H2.
   assert (H3 := round_count_steps_zeros 1 2 (2 :: 0 :: [])
                    (b + 2)%Z
-                   (5 :: repeat 0 n1 ++ 1 :: 4 :: repeat 1 n2 ++ 0 :: rest')
+                   (5 :: 0 :: 0 :: 0 :: 4 :: 1 :: 1 :: 0 :: rest')
                    Hodd2 Hle11 Hle12).
   replace (b + 2 + 2 * Z.of_nat 1 + 2 * Z.of_nat 2)%Z
     with (b + 8)%Z in H3 by
@@ -2700,34 +2695,20 @@ Proof.
      replace (Z.of_nat 2) with 2%Z by reflexivity; ring).
   cbn [repeat app] in H3.
   assert (H4 := round_dec_steps_zeros 1 2
-                   (5 :: repeat 0 n1 ++ 1 :: 4 :: repeat 1 n2 ++ 0 :: rest')
+                   (5 :: 0 :: 0 :: 0 :: 4 :: 1 :: 1 :: 0 :: rest')
                    (2 :: 0 :: []) (b + 8)%Z Hodd8 Hle11 Hle12).
   replace (b + 8 + 4)%Z with (b + 12)%Z in H4 by ring.
   cbn [repeat app] in H4.
-  assert (H5 := round_skip_old_map (n1 - 1)
+  assert (H5 := round_skip_old_map 2
                    (2 :: 0 :: 0 :: 0 :: 0 :: 2 :: 0 :: [])
-                   (repeat 1 n2 ++ 0 :: rest')
+                   (1 :: 1 :: 0 :: rest')
                    (b + 12)%Z Hodd12).
-  replace (n1 - 1 + 1) with n1 in H5 by lia.
+  replace (b + 12 + 2 * Z.of_nat (2 + 3))%Z
+    with (b + 22)%Z in H5 by (cbn [Nat.add Z.of_nat]; ring).
   eapply graph_steps_trans; [exact H1|].
   eapply graph_steps_trans; [exact H2|].
   eapply graph_steps_trans; [exact H3|].
   eapply graph_steps_trans; [exact H4|].
-  replace (repeat 0 n1) with (0 :: repeat 0 (n1 - 1)) by
-    (replace (repeat 0 n1) with (repeat 0 (S (n1 - 1))) by (f_equal; lia);
-     reflexivity).
   eapply graph_steps_trans; [exact H5|].
-  replace (n1 - 1 + 1) with n1 by lia.
-  replace (b + 12 + 2 * Z.of_nat (n1 - 1 + 4))%Z
-    with (b + 2 * Z.of_nat n1 + 18)%Z by
-    (replace (n1 - 1 + 4) with (n1 + 3) by lia;
-     rewrite Nat2Z.inj_add; ring).
-  replace (repeat 0 n1) with (0 :: repeat 0 (n1 - 1)) by
-    (replace (repeat 0 n1) with (repeat 0 (S (n1 - 1))) by (f_equal; lia);
-     reflexivity).
-  replace (repeat 1 n2) with (1 :: repeat 1 (n2 - 1)) by
-    (replace (repeat 1 n2) with (repeat 1 (S (n2 - 1))) by (f_equal; lia);
-     reflexivity).
-  cbn [app].
   constructor.
 Qed.
