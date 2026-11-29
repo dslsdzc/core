@@ -11,7 +11,7 @@
 - [quickstart.md](developer/quickstart.md)：快速开始（构建、第一个程序）
 - [tutorial.md](developer/tutorial.md)：渐进学习顺序
 - [concepts.md](developer/concepts.md)：核心概念（分篇：[graph](developer/concepts/graph.md)、[memory](developer/concepts/memory.md)、[deploy](developer/concepts/deploy.md)、[spec](developer/concepts/spec.md)）
-- [syntax.md](developer/syntax.md)：语言语法参考
+- [syntax.md](developer/syntax.md)：V6 语言语法规范（唯一权威语法文档）
 - [examples.md](developer/examples.md)：示例集
 - [faq.md](developer/faq.md)：常见问题
 - [errors.md](developer/errors.md)：错误码参考
@@ -50,7 +50,7 @@
 
 ## 档案与工具链目录（不属于受众分类）
 
-- archive/（任务产物）：[compcert-reference.md](archive/compcert-reference.md)、[compcert-round4-findings.md](archive/compcert-round4-findings.md)、[numeric-migration-inventory.md](archive/numeric-migration-inventory.md)、[memory-model-capability-lattice.md](archive/memory-model-capability-lattice.md)
+- archive/（任务产物）：[compcert-reference.md](archive/compcert-reference.md)、[compcert-round4-findings.md](archive/compcert-round4-findings.md)、[numeric-migration-inventory.md](archive/numeric-migration-inventory.md)、[memory-model-capability-lattice.md](archive/memory-model-capability-lattice.md)、[syntax-v4.md](archive/syntax-v4.md)（历史 v4 语法）
 - [superpowers/](superpowers/)（specs、plans 和 implementation 工作目录。2026-09-16 新增：[compile-time-theorems](superpowers/specs/2026-09-16-compile-time-theorems.md)、[verification-slice](superpowers/plans/2026-09-16-verification-slice.md)、[preexisting-bug-ledger](superpowers/implementation/2026-09-16-preexisting-bug-ledger.md)）
 - [implementation/](superpowers/implementation/README.md)：计划的实施记录
 - 10K 以上 Markdown 清单与处理分类：[implementation/2026-10-23-md-over-10k-inventory.md](superpowers/implementation/2026-10-23-md-over-10k-inventory.md)
