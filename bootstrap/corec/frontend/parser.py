@@ -743,11 +743,24 @@ class Parser:
     def parse_assignment(self):
         # `move` 已退役（计划 §一.5：bootstrap − v4 差集含 `move`）⇒ 原 MOVE 分支删除。
         # v4 下 `move x = e` 会响亮报错（`move` 落 T_IDENT ⇒ 变成两条语句/未知名），不静默。
-        left = self.parse_logical_or()
+        left = self.parse_pipeline()
         if self.check(TokenType.EQ):
             self.advance()
             right = self._want_value_expr()   # 赋值右值 = 表达式位（规则 ②）
             return BinaryOp(left, "=", right)
+        return left
+
+    def parse_pipeline(self):
+        """V6 `|>` 数据流管线：`a |> f` 降低为 `f(a)`，左结合。
+
+        优先级位于赋值之下、`||` 之上（V6 §9.1）。M0 只做语法降低；HDFG 阶段的
+        pipeline 关系与动态目标由自举前端/M1 处理。
+        """
+        left = self.parse_logical_or()
+        while self.check(TokenType.PIPE_GT):
+            self.advance()
+            right = self.parse_logical_or()
+            left = Call(right, [left])
         return left
 
     def parse_logical_or(self):

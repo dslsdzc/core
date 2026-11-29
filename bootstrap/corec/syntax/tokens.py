@@ -73,6 +73,7 @@ class TokenType(Enum):
     AND_AND = auto()
     PIPE = auto()
     PIPE_PIPE = auto()
+    PIPE_GT = auto()
     BANG = auto()
     EQ = auto()
     ARROW = auto()

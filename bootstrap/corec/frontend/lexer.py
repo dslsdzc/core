@@ -357,6 +357,9 @@ class Lexer:
                 if self.current() == '|':
                     self.advance()
                     self.tokens.append(Token(TokenType.PIPE_PIPE, '||', start_line, start_col))
+                elif self.current() == '>':
+                    self.advance()
+                    self.tokens.append(Token(TokenType.PIPE_GT, '|>', start_line, start_col))
                 else:
                     self.tokens.append(Token(TokenType.PIPE, '|', start_line, start_col))
                 continue
