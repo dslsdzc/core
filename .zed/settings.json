@@ -1,4 +1,5 @@
 {
+  "enable_language_server": true,
   "lsp": {
     "corelsp": {
       "binary": { "path": "build/corelsp" }

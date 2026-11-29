@@ -1,0 +1,21 @@
+-R . CoreGraphRice
+
+Base.v
+FiniteAlphabet.v
+TM.v
+TMCode.v
+UTMEncoding.v
+Graph.v
+GraphFacts.v
+GraphRewrite.v
+Encoding.v
+Simulation.v
+PathValidity.v
+GraphStepPreservation.v
+PathCounterexample.v
+GraphCompleteness.v
+TuringEquivalence.v
+Diverge.v
+Examples.v
+CoreHDFGRefinement.v
+Audit.v

@@ -101,3 +101,19 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 
 - Rocq Prover 9.1.1（opam，`~/.opam/default/bin/coqc`）
 - 不使用 coqide，使用命令行 coqc 编译和编辑。
+
+## CoreGraphRice：图计算表达完备性（独立工程）
+
+`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应、表达完备性与 Rice 不可判定性。
+
+构建：`cd coq/CoreGraphRice && ./external.sh && ./build.sh <rocq-9.2-coqc>`。`external.sh` 固定外部库 commit `c7257b736763d7b2bc3bd25ac47d5fb7ce749c9c`；`audit.sh <coqc>` 编译 `Audit.v` 并检查依赖公理是否在允许清单内。
+
+状态入口以 `coq/CoreGraphRice/README.md` 为准。要点：
+
+- T1–T3 完成，无自定义公理；T2 已强化为任意结构路径图的合法性保持。
+- T4 的 Rice 与停机不可判定是**条件完成**：`RiceExternal.v` 的 `H10C_SAT_undec` 是本地显式强假设，不是外部导入定理；外部库只证明弱形式（可判定性推出 `SBTM_HALT` 补集可枚举），强形式桥接未完成。
+- 构造路线阶段 1、2、2b、3a、3b、3c-a 与输出层已完成；固定通用图解释器仍未构造，k 轮归纳是其中一个子问题。
+- T5 Core HDFG 精化：接口完成、义务未完成；marking 不变量还需要加强。
+- Coq 构建尚未接入 CI。本文件不再维护独立的进度描述，避免与 `coq/CoreGraphRice/README.md` 冲突。
+
+不要把 T1–T3 的抽象图定理，或 T4 的条件结果，当成 Core 编译器已得到形式化验证。
