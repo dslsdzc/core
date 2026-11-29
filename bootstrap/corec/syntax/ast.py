@@ -10,6 +10,8 @@ class PathType(Type): path: List[str]
 @dataclass
 class RefType(Type): mutable: bool; inner: Type
 @dataclass
+class NamedRelationType(Type): fields: List[tuple]
+@dataclass
 class OptionalType(Type): inner: Type
 @dataclass
 class TupleType(Type): types: List[Type]
@@ -51,6 +53,8 @@ class ArrayLit(Expr):
     elements: List[Expr]
     element_type: Optional[Type] = None
 
+@dataclass
+class NamedRelationLit(Expr): fields: List[tuple]
 @dataclass
 class StructLit(Expr): path: List[str]; fields: List[tuple]
 @dataclass

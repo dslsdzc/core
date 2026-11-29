@@ -33,10 +33,13 @@ def _str_to_scaled(s: str) -> int:
     return -v if neg else v
 
 class Parser:
-    def __init__(self, tokens: list):
+    def __init__(self, tokens: list, filename: str = "<unknown>"):
         self.tokens = tokens
         self.pos = 0
+        self.filename = filename
         self.const_values = {}
+        # 具名关系成员值的顶层 `>`/`>=` 是关系结束符；括号内恢复普通比较。
+        self._stop_gt = False
         # `want_value` = **位置语义**标志（v4 权威依据 `docs/developer/syntax.md`
         # §7.4「函数没有 implicit tail return」+ §4.1「region 作声明右值取尾值」）。
         #
@@ -263,21 +266,46 @@ class Parser:
                 break
             if self.check(TokenType.DEDENT):
                 self.error("unexpected dedent at top level")
+            if self.check(TokenType.FILEID) or self.check(TokenType.MOD) or self.check(TokenType.IMPORT):
+                self.error("fileid/mod/import must appear in the file header before declarations")
             declarations.append(self.parse_top_level_decl())
         return CompilationUnit(modules, imports, declarations, fileid)
+
+    @staticmethod
+    def _is_v6_identifier(name: str) -> bool:
+        if not name:
+            return False
+        first = name[0]
+        if not (first.isalpha() or first == '_'):
+            return False
+        return all(c.isalnum() or c in "_'" for c in name)
 
     def _parse_fileid(self):
         if self.check(TokenType.FILEID):
             self.advance()
             name = self.expect(TokenType.STRING_LIT).lexeme
+            if not self._is_v6_identifier(name):
+                self.error(f"fileid must be a valid identifier, got '{name}'")
             self._end_decl()
             return name
+        # S12：缺省 fileid 取文件名去 .cr。只有调用方给了文件名才生成默认值；
+        # 既有 module_loader 仍按自己的文本扫描路径处理，不受影响。
+        if self.filename not in ("<unknown>", "", None):
+            base = self.filename.replace('\\', '/').rsplit('/', 1)[-1]
+            if base.endswith('.cr'):
+                base = base[:-3]
+            if base:
+                return base
         return None
 
     def _parse_module_and_imports(self):
         modules, imports = [], []
+        seen_mod = False
         while self.check(TokenType.MOD) or self.check(TokenType.IMPORT):
             if self.check(TokenType.MOD):
+                if seen_mod:
+                    self.error("duplicate 'mod' declaration")
+                seen_mod = True
                 modules.append(self.parse_module_decl())
             else:
                 imports.append(self.parse_import_decl())
@@ -633,6 +661,8 @@ class Parser:
         return (name, typ)
 
     def parse_type(self):
+        if self.check(TokenType.LT):
+            return self.parse_named_relation_type()
         if self.check(TokenType.LBRACK):
             self.advance()
             inner = self.parse_type()
@@ -800,7 +830,8 @@ class Parser:
 
     def parse_comparison(self):
         left = self.parse_addition()
-        while self.check(TokenType.LT) or self.check(TokenType.GT) or self.check(TokenType.LT_EQ) or self.check(TokenType.GT_EQ):
+        while (self.check(TokenType.LT) or self.check(TokenType.LT_EQ) or
+               (not self._stop_gt and (self.check(TokenType.GT) or self.check(TokenType.GT_EQ)))):
             op = self.advance().lexeme
             left = BinaryOp(left, op, self.parse_addition())
         return left
@@ -885,6 +916,49 @@ class Parser:
                 break
         return node
 
+    def parse_named_relation_expr(self) -> Expr:
+        """V6 具名关系字面量 `<name: value, ...>` / `<>` / `<name>`。
+
+        仅出现在表达式 primary 位置；已有表达式之后的 `<` 仍走比较运算符。
+        成员值用 parse_pipeline（不含比较），因为顶层裸 `>` 结束关系，
+        比较必须写括号。Layout 多行成员留到后续切片。
+        """
+        self.expect(TokenType.LT)
+        fields = []
+        if not self.check(TokenType.GT):
+            while True:
+                name = self.expect(TokenType.IDENT).lexeme
+                if self.check(TokenType.COLON_DECL):
+                    self.advance()
+                    saved = self._stop_gt
+                    self._stop_gt = True
+                    value = self.parse_pipeline()
+                    self._stop_gt = saved
+                else:
+                    value = Ident(name)
+                fields.append((name, value))
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        self.expect(TokenType.GT)
+        return NamedRelationLit(fields)
+
+    def parse_named_relation_type(self):
+        self.expect(TokenType.LT)
+        fields = []
+        if not self.check(TokenType.GT):
+            while True:
+                name = self.expect(TokenType.IDENT).lexeme
+                self.expect(TokenType.COLON_DECL)
+                fields.append((name, self.parse_type()))
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        self.expect(TokenType.GT)
+        return NamedRelationType(fields)
+
     def parse_primary(self) -> Expr:
         if self.check(TokenType.FN):
             # `fn.name` is a subgraph reference in the self-hosted frontend.
@@ -930,6 +1004,8 @@ class Parser:
             return EnumConstructor(['None'], [])
         if self.check(TokenType.SELF):
             return Ident(self.advance().lexeme)
+        if self.check(TokenType.LT):
+            return self.parse_named_relation_expr()
         if self.check(TokenType.INT_LIT):
             return Literal(int(self.advance().lexeme), 'int')
         if self.check(TokenType.FLOAT_LIT):
@@ -988,7 +1064,10 @@ class Parser:
             return ArrayLit(elements)
         if self.check(TokenType.LPAREN):
             self.advance()
+            saved_stop_gt = self._stop_gt
+            self._stop_gt = False
             e = self._want_value_expr()   # 括号内 = 表达式位（规则 ②）
+            self._stop_gt = saved_stop_gt
             self.expect(TokenType.RPAREN)
             return e
         if self.check(TokenType.LBRACE):

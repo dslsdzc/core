@@ -94,6 +94,8 @@ case "$CI_JOB_NAME" in
     python3 tests/bootstrap/test_pipeline.py
     python3 tests/bootstrap/test_v6_labels.py
     python3 tests/bootstrap/test_v6_expr.py
+    python3 tests/bootstrap/test_v6_modules.py
+    python3 tests/bootstrap/test_v6_named.py
     python3 tests/bootstrap/test_borrow.py
     # TODO #2026-09-11-7：硬性规则 #2 机械执行钩子的加固检查（BLOCK 19 + ALLOW 11；纯 python，无需编译器）
     python3 tests/harness/test_block_git.py
