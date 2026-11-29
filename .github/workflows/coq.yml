@@ -1,0 +1,49 @@
+name: Coq / Rocq proofs
+
+on:
+  pull_request:
+    paths:
+      - "coq/CoreGraphRice/**"
+      - ".github/workflows/coq.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "coq/CoreGraphRice/**"
+      - ".github/workflows/coq.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-audit:
+    name: build / audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: opam and pinned Rocq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev opam
+          opam init --disable-sandboxing -y --bare
+          opam switch create rocq 5.4.1 -y
+          opam install --switch=rocq -y coq.9.2.0
+          opam exec --switch=rocq -- coqc --version
+      - name: external library (pinned commit)
+        run: |
+          cd coq/CoreGraphRice
+          opam exec --switch=rocq -- ./external.sh
+      - name: clean build
+        run: |
+          cd coq/CoreGraphRice
+          opam exec --switch=rocq -- ./build.sh "$(opam exec --switch=rocq -- which coqc)"
+      - name: axiom audit
+        run: |
+          cd coq/CoreGraphRice
+          opam exec --switch=rocq -- ./audit.sh "$(opam exec --switch=rocq -- which coqc)"
