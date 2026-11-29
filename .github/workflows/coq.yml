@@ -1,0 +1,60 @@
+name: Coq / Rocq proofs
+
+on:
+  pull_request:
+    paths:
+      - "coq/CoreGraphRice/**"
+      - ".github/workflows/coq.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "coq/CoreGraphRice/**"
+      - ".github/workflows/coq.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-audit:
+    name: build / audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev
+
+      - name: OCaml / opam
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.4.1
+          dune-cache: false
+
+      - name: pinned Rocq 9.2
+        run: |
+          opam install -y coq.9.2.0
+          opam exec -- coqc --version
+
+      - name: external library (pinned commit)
+        run: |
+          cd coq/CoreGraphRice
+          opam exec -- ./external.sh
+
+      - name: clean build
+        run: |
+          cd coq/CoreGraphRice
+          opam exec -- ./build.sh "$(opam exec -- which coqc)"
+
+      - name: axiom audit
+        run: |
+          cd coq/CoreGraphRice
+          opam exec -- ./audit.sh "$(opam exec -- which coqc)"
