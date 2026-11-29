@@ -4,12 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 COQC="${1:-coqc}"
+# make/coq_makefile 会调用同目录的 rocq；把它放进 PATH。
+export PATH="$(dirname "$COQC"):$PATH"
 # coq-library-undecidability 的 theories 目录。
 # 可用 EXTERNAL=/path/to/coq-library-undecidability/theories ./build.sh 覆盖。
 if [ -z "${EXTERNAL:-}" ]; then
   for candidate in \
-    "$(pwd)/external/coq-library-undecidability/theories" \
-    "/home/DslsDZC/data/tmp/opencode/clu/theories"; do
+    "$(pwd)/external/coq-library-undecidability/theories"; do
     if [ -f "$candidate/TM/UTM.vo" ] && [ -f "$candidate/TM/UTM_undec.vo" ] && [ -f "$candidate/TM/SBTM_undec.vo" ]; then
       EXTERNAL="$candidate"
       break
@@ -21,86 +22,14 @@ if [ -z "${EXTERNAL:-}" ] || [ ! -f "$EXTERNAL/TM/UTM.vo" ] || [ ! -f "$EXTERNAL
   echo "run ./external.sh first, or set EXTERNAL=/path/to/coq-library-undecidability/theories" >&2
   exit 1
 fi
-COQFLAGS=(-R "$EXTERNAL" Undecidability -R . CoreGraphRice)
-FILES=(
-  Base.v
-  RiceExternal.v
-  SBTMExternal.v
-  FiniteAlphabet.v
-  TM.v
-  SBTMToTM.v
-  SBTMToTMSim.v
-  SBTMOutput.v
-  TMToSBTM.v
-  UniversalSBTM.v
-  UniversalUndecidable.v
-  TMCode.v
-  UTMEncoding.v
-  Graph.v
-  GraphFacts.v
-  GraphRewrite.v
-  ProgramEncoding.v
-  Encoding.v
-  Simulation.v
-  PathValidity.v
-  GraphStepPreservation.v
-  PathCounterexample.v
-  GraphCompleteness.v
-  OutputLength.v
-  UniversalInterpreter.v
-  UniversalInterpreterReader.v
-  UniversalInterpreterPair.v
-  UniversalInterpreterCounter.v
-  UniversalInterpreterLoop.v
-  UniversalInterpreterCycle.v
-  UniversalInterpreterMover.v
-  UniversalInterpreterSegment.v
-  UniversalInterpreterRound.v
-  GraphRice.v
-  GraphTMCompile.v
-  GraphHaltingSynthetic.v
-  TuringEquivalence.v
-  Diverge.v
-  GraphHalting.v
-  UniversalProgram.v
-  EncodedOutput.v
-  BinaryUniversal.v
-  BinaryCompiler.v
-  TMToExternal.v
-  TMToBinary.v
-  TMToSBTMBinary.v
-  SBTMToBSMOutput.v
-  BSMToMMOutput.v
-  MMToMMAOutput.v
-  MMAToLLOutput.v
-  KrivineMMAExact.v
-  LToUTMOutput.v
-  CPSDecode.v
-  RegsDecode.v
-  TapeDecode.v
-  UTMTapeDecode.v
-  TMToBinaryDecode.v
-  MMADecode.v
-  ChainToUTM.v
-  TMToUTMDecode.v
-  GraphProgramOfTMOutput.v
-  UniversalGraphProgramOutput.v
-  UniversalPrefix.v
-  UniversalPrefixComplete.v
-  UniversalPrefixUMT.v
-  UTMInputShape.v
-  UniversalPrefixOutput.v
-  UniversalPrefixTerm.v
-  UTMDecode.v
-  HaltTMToH10C.v
-  UniversalRA.v
-  GraphToH10C.v
-  Examples.v
-  CoreHDFGRefinement.v
-  Audit.v
-)
-for f in "${FILES[@]}"; do
-  echo "== $f"
-  "$COQC" "${COQFLAGS[@]}" "$f"
-done
+# 依赖顺序由 coq_makefile/coqdep 计算，避免手写 FILES 列表的顺序漂移。
+# 2026-11-29 修复：旧的手写列表把 GraphRice.v 放在依赖它的文件之后，
+# 干净检出上会因 .vo 不一致而失败。
+COQ_MAKEFILE="$(dirname "$COQC")/coq_makefile"
+if [ ! -x "$COQ_MAKEFILE" ]; then
+  COQ_MAKEFILE="$(command -v coq_makefile)"
+fi
+"$COQ_MAKEFILE" -R "$EXTERNAL" Undecidability -R . CoreGraphRice \
+  -o Makefile.coq $(ls -1 *.v)
+make -f Makefile.coq COQC="$COQC"
 echo "all done"

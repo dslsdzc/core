@@ -6,3 +6,6 @@
 .lia.cache
 
 *.bak
+Makefile.coq*
+.audit.log
+.Makefile.coq*

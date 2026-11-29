@@ -5,9 +5,11 @@
    via Hilbert's Tenth Problem", https://github.com/endrazine/rice-constructive
    文件 rice.v，CC BY 4.0。
 
-   本文件原样包装为 Module RiceExternal，未修改证明内容。
-   唯一公理：H10C_SAT_undec（H10C 不可判定性，来自 MRDP/coq-library-undecidability）。
-   本模块的 Rice_Theorem 还需要 MRDP_from_LW 作为参数；MRDP_from_LW 依赖该公理。
+   本文件把该证明结构包装为 Module RiceExternal。
+   本地公理：H10C_SAT_undec，声明的是强形式（不存在 H10C 判定器）。
+   注意（2026-11-29 审查）：它不是从 coq-library-undecidability 导入的定理。
+   外部库只证明弱形式 undecidable H10C_SAT（可判定性推出 SBTM_HALT 补集可枚举）；
+   强形式与弱形式不等价，导入桥接尚未完成。T4 的 Rice 与停机结论因此依赖本地显式强假设。
    ===================================================================== *)
 (** * A Constructive Proof of Rice's Theorem via Hilbert's Tenth Problem
     Author: Jonathan Brossard <jonathan.brossard@moabi.com>
@@ -16,11 +18,12 @@
     the paper of the same title.
 
     AXIOMS:
-    - H10C_SAT_undec: undecidability of H10C (from coq-library-undecidability,
-      proved via FRACTRAN -> Minsky Machines -> Halting -> MRDP chain)
+    - H10C_SAT_undec: local strong assumption (no decider for H10C).
+      The external library only provides the weak synthetic form
+      (decidable -> co-enumerable SBTM_HALT); the bridge is not formalized here.
 
     THEOREM HIERARCHY:
-    - H10C_SAT_undec   (axiom: from coq-library-undecidability)
+    - H10C_SAT_undec   (axiom: local strong form; external weak form not bridged)
         --> bridge: H10C_SAT <= H10c_sat
     - LW_H10c_undec    (proved: 0 admits)
         --> poly_encode_correct (proved: 0 axioms)
@@ -279,10 +282,10 @@ Section Rice_Theorem.
   (*                                                                   *)
   (* The four lemmas in Section 6.1 require NO axioms and are fully   *)
   (* constructive.  Section 6.2 proves poly_encode_correct (zero axioms). *)
-  (* (an arithmetic encoding of our Poly type into their h10c format   *)
-  (* and the import of their theorem) as explicit Axioms, and proves   *)
-  (* MRDP_undecidable from them.  Once those Axioms are replaced by    *)
-  (* proved lemmas, MRDP_undecidable below becomes axiom-free.        *)
+  (* (an arithmetic encoding of our Poly type into their h10c format)  *)
+  (* as explicit Axioms, and proves MRDP_undecidable from them.        *)
+  (* 2026-11-29 审查：外部库的 H10C 定理是弱形式，无法直接导入以去掉     *)
+  (* 本地强假设；强假设仍在，MRDP_undecidable 不是 axiom-free。        *)
   (* ================================================================ *)
 
   (* ---------------------------------------------------------------- *)
@@ -697,8 +700,9 @@ Section Rice_Theorem.
   Qed.
 
 
-  (** Larchey-Wendling's undecidability theorem for h10c
-      (replace with: Import from coq-library-undecidability). *)
+  (** H10C undecidability, strong form.
+      2026-11-29 审查：外部库只提供弱形式（undecidable = 可判定性推出补集可枚举），
+      不能直接替换本假设；下面的强形式是本地显式假设，桥接未完成。 *)
   (* ==============================================================  *)
   (* 6.bridge  BRIDGE: H10C_SAT -> H10c_sat (replaces LW axiom)     *)
   (* ==============================================================  *)

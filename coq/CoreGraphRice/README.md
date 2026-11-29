@@ -20,13 +20,32 @@ cd coq/CoreGraphRice
 
 如果外部库已存在，可用
 `EXTERNAL=/path/to/coq-library-undecidability/theories ./build.sh ...`
-覆盖路径。全部文件编译通过。T1–T3 的
+覆盖路径。公理审计：`./audit.sh <coqc>` 会编译 `Audit.v` 并检查依赖公理
+是否在允许清单内。全部文件编译通过。T1–T3 的
 关键定理为 `Closed under the global context`，没有 `Admitted`，也没有
-自定义公理；T5 目前只有投影保留定理，精化义务仍未完成。T4 采用外部
-Rice 形式化 `RiceExternal.v`，因此
-`rice_no_total_decider` 与 `halting_undecidable` 依赖单一外部公理
-`H10C_SAT_undec` 以及经典选择原则；精确审计见下文。不要把 T4 的
-公理依赖误读成整个开发无公理。
+自定义公理；T5 目前只有投影保留定理，精化义务仍未完成。T4 使用本地
+Rice 形式化 `RiceExternal.v`，其 `H10C_SAT_undec` 是本地显式强假设
+（不存在 H10C 判定器），不是从外部库导入的定理。外部库只证明弱形式
+`undecidable H10C_SAT`（可判定性推出 `SBTM_HALT` 补集可枚举），强形式
+桥接未完成。因此 `rice_no_total_decider` 与 `halting_undecidable` 依赖
+该本地假设与经典选择，不能宣称已从外部形式化闭环。精确审计见下文。
+
+## 已知缺口（2026-11-29 审查）
+
+1. T4 强 H10C 假设：`RiceExternal.v` 的 `H10C_SAT_undec` 是本地 `Axiom`，
+   不是外部导入定理。外部 `H10C_undec.v` 证明的是弱形式
+   `undecidable H10C_SAT`（`decidable -> enumerable (complement SBTM_HALT)`）；
+   本地需要“不存在判定器”的强形式，二者不等价。关闭方式需要裁决：
+   改为弱形式定理、补 `~ enumerable (complement SBTM_HALT)` 的证明或导入、
+   或把 T4 标为条件结果。当前不把 T4 宣称为已闭环。
+2. T5 marking 不变量不足：`fragment_marking_wellformed` 只检查端点属于
+   cell 集合，没有要求唯一前驱/后继、连续路径与 `valid_graph`。
+   `CoreHDFGRefinement.v` 的接口需要加强后才能承载精化证明。
+3. Coq 未进入 CI：本工程不在 `src/ci/run.sh` 与 GitHub Actions 判定面内；
+   `audit.sh` 提供本地公理审计，CI 接入待定。
+4. 通用解释器范围：k 轮归纳与段循环是固定通用图解释器的子问题；
+   `universal_interpreter_exists` 仍未构造出满足规格的 `u`，规则表读取与
+   UTM 模拟未接入。
 
 ## 当前状态（T1–T5）
 
@@ -35,8 +54,8 @@ Rice 形式化 `RiceExternal.v`，因此
 | T1 图灵机到图程序编码 | 完成，无公理 |
 | T2 单步/多步双向模拟、停机对应 | 完成（规范编码图），无公理 |
 | T3 图计算表达完备性 | 完成，无公理 |
-| T4 图程序 Rice 定理 | 完成（复用外部 Rice 形式化；依赖 `H10C_SAT_undec` + 经典选择） |
-| T4 图停机不可判定 | 完成（Rice 的推论，同上依赖） |
+| T4 图程序 Rice 定理 | **条件完成**：本地 Rice 形式化；依赖本地显式强假设 `H10C_SAT_undec` 与经典选择；外部弱形式桥接未完成 |
+| T4 图停机不可判定 | **条件完成**：Rice 的推论，同上依赖 |
 | T4 程序编码 `encode_program` | 完成，无公理 |
 | T4 通用图解释器 / `wait_then` 构造路线 | **未构造**；当前 Rice 证明不需要它们 |
 | 构造路线阶段 1：SBTM → `tm` 编译与停机等价 | **完成**：规则表编译、单步模拟、多步/停机双向等价，无公理 |
@@ -57,8 +76,9 @@ Rice 形式化 `RiceExternal.v`，因此
 | T5 Core HDFG 精化 | **接口完成，义务未完成**；缺实际编译器 step 语义 |
 
 “完成”指对应 Coq 定理已编译通过；“未完成”不是用 `Admitted` 或
-`Hypothesis` 伪造的，而是明确留作后续义务。最终 Rice/停机定理链已经
-闭合；未完成项是更强的结构定理、替代构造路线和实际编译器精化。
+`Hypothesis` 伪造的，而是明确留作后续义务。T4 的强 Rice/停机链依赖
+本地显式假设，尚未从外部库闭合；未完成项还包括更强的结构定理、替代
+构造路线和实际编译器精化。
 
 ## 已完成：T1–T3
 

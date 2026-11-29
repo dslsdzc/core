@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
-# Fetch and build the subset of coq-library-undecidability needed by phase 2.
+# Fetch and build the pinned subset of coq-library-undecidability needed by phase 2.
 # Usage: ./external.sh [destination]
 set -euo pipefail
 cd "$(dirname "$0")"
 DEST="${1:-external/coq-library-undecidability}"
-if [ ! -d "$DEST" ]; then
-  git clone --depth 1 --branch rocq-9.2 \
-    https://github.com/uds-psl/coq-library-undecidability.git "$DEST"
+EXT_REPO="https://github.com/uds-psl/coq-library-undecidability.git"
+# 与 2026-11-29 的证明构建一致；升级外部库时同步改这里并重新审计。
+EXT_COMMIT="c7257b736763d7b2bc3bd25ac47d5fb7ce749c9c"
+
+if [ ! -d "$DEST/.git" ]; then
+  git clone --no-checkout "$EXT_REPO" "$DEST"
 fi
+
+current="$(git -C "$DEST" rev-parse HEAD 2>/dev/null || true)"
+if [ "$current" != "$EXT_COMMIT" ]; then
+  git -C "$DEST" fetch --depth 1 origin "$EXT_COMMIT"
+  git -C "$DEST" checkout --detach FETCH_HEAD
+fi
+
 cd "$DEST/theories"
 # Make sure `rocq` (not only `coqc`) is visible.
 if command -v coqc >/dev/null 2>&1; then
@@ -34,4 +44,4 @@ make -f Makefile.rocq \
   TM/Reductions/MMA_HALTING_n_to_HaltTM_n.vo \
   TM/Reductions/mTM_to_TM.vo \
   TM/Reductions/Arbitrary_to_Binary.vo
-echo "external library ready: $(cd .. && pwd)"
+echo "external library ready: $(cd .. && pwd) at $EXT_COMMIT"
