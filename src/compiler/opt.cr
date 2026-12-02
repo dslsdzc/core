@@ -267,12 +267,12 @@ fn pass_cse():
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         ic := cell_load(g_ir_func_instr_count, fi * 8)
         ist := cell_load(g_ir_func_instr_start, fi * 8)
         if ic <= 0:
             fi = fi + 1
-            continue
+            next
 
         // Track seen (op, s1, s2, dest) expressions. A linear scan is sufficient
         // at O1.
@@ -296,55 +296,55 @@ fn pass_cse():
             // Skip side-effecting and annotation opcodes.
             if op == IR_ARENA_NEW:
                 ii = ii + 1
-                continue
+                next
             if op == IR_ARENA_RESET:
                 ii = ii + 1
-                continue
+                next
             if op == IR_INLINE:
                 ii = ii + 1
-                continue
+                next
             if op == IR_NO_BOUNDS_CHECK:
                 ii = ii + 1
-                continue
+                next
             if op == IR_FAST:
                 ii = ii + 1
-                continue
+                next
             if op == IR_UNROLL:
                 ii = ii + 1
-                continue
+                next
             if op == IR_APPROX:
                 ii = ii + 1
-                continue
+                next
             if op == IR_SECTION:
                 ii = ii + 1
-                continue
+                next
             if op == IR_HOTPATCH_ROUTE:
                 ii = ii + 1
-                continue
+                next
             if op == IR_DYN_TAG:
                 ii = ii + 1
-                continue
+                next
             if op == IR_DYN_VAL:
                 ii = ii + 1
-                continue
+                next
             if op == IR_DYN_PACK:
                 ii = ii + 1
-                continue
+                next
             if op == IR_DYN_DISPATCH:
                 ii = ii + 1
-                continue
+                next
             if op == IR_CALL_EXTERN:
                 ii = ii + 1
-                continue
+                next
             if op == IR_LAZY_THUNK:
                 ii = ii + 1
-                continue
+                next
             if op == IR_LAZY_FORCE:
                 ii = ii + 1
-                continue
+                next
             if op == IR_FNADDR:
                 ii = ii + 1
-                continue
+                next
 
             // Eliminate only pure computations: binary and unary operations.
             if (op == IR_BINARY || op == IR_UNARY) && d >= 0:

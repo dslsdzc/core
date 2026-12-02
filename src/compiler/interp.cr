@@ -120,8 +120,7 @@ fn ir_interp_arena_reset(ai_var: int):
     cfi := ir_interp_find_func("arena_reset")
     if cfi < 0:
         return
-    cell_store(g_ir_vals, g_interp_scratch * 8,
-               cell_load(g_ir_vals, ai_var * 8))
+    cell_store(g_ir_vals, g_interp_scratch * 8, cell_load(g_ir_vals, ai_var * 8))
     ir_interp_run_fn(cfi, g_interp_scratch, 1)
 
 fn ir_interp_arena_clear(ai_var: int):
@@ -133,8 +132,7 @@ fn ir_interp_arena_clear(ai_var: int):
     cfi := ir_interp_find_func("arena_clear")
     if cfi < 0:
         return
-    cell_store(g_ir_vals, g_interp_scratch * 8,
-               cell_load(g_ir_vals, ai_var * 8))
+    cell_store(g_ir_vals, g_interp_scratch * 8, cell_load(g_ir_vals, ai_var * 8))
     ir_interp_run_fn(cfi, g_interp_scratch, 1)
 
 // Call dispatch and inline callee execution. This is the only implementation for
@@ -641,13 +639,10 @@ fn ir_interp_call(d: int, s1: int, s2: int, s3: int):
         if d >= 0 && s2 >= 2:
             // The result is an int: tag it under BigInt mode like every other
             // interpreter-int production.
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(ir_interp_str_eq_idx(
-                cell_load(g_ir_vals, s1 * 8),
-                cell_load(g_ir_vals, (s1 + 1) * 8))))
+            cell_store(g_ir_vals, d * 8, ir_interp_tag(ir_interp_str_eq_idx( cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, (s1 + 1) * 8))))
     if ir_interp_name_is(fn_ni, "concat") != 0:
         if d >= 0 && s2 >= 2:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_concat(
-                    cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, (s1 + 1) * 8)))
+            cell_store(g_ir_vals, d * 8, ir_interp_str_concat( cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, (s1 + 1) * 8)))
     if ir_interp_name_is(fn_ni, "int_str") != 0:
         if d >= 0 && s2 >= 1:
             if g_interp_big != 0:
@@ -659,15 +654,10 @@ fn ir_interp_call(d: int, s1: int, s2: int, s3: int):
             cell_store(g_ir_vals, d * 8, str_intern(chr(ir_interp_word(cell_load(g_ir_vals, s1 * 8)))))
     if ir_interp_name_is(fn_ni, "get_char") != 0:
         if d >= 0 && s2 >= 2:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_char(
-                cell_load(g_ir_vals, s1 * 8),
-                ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))))
+            cell_store(g_ir_vals, d * 8, ir_interp_str_char( cell_load(g_ir_vals, s1 * 8), ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))))
     if ir_interp_name_is(fn_ni, "str_sub") != 0:
         if d >= 0 && s2 >= 3:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_sub(
-                cell_load(g_ir_vals, s1 * 8),
-                ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8)),
-                ir_interp_word(cell_load(g_ir_vals, (s1 + 2) * 8))))
+            cell_store(g_ir_vals, d * 8, ir_interp_str_sub( cell_load(g_ir_vals, s1 * 8), ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8)), ir_interp_word(cell_load(g_ir_vals, (s1 + 2) * 8))))
     if ir_interp_name_is(fn_ni, "load8") != 0:
         if d >= 0 && s2 >= 2:
             base8 := cell_load(g_ir_vals, s1 * 8)
@@ -751,7 +741,7 @@ fn interp_match_target(scrutinee: int, scrutinee_ti: int, case_start: int, case_
     loop:
         if ci >= case_count:
             break
-        base := (case_start + ci) * CCR_V11_CASE_DISK
+        base := (case_start + ci) * CCR_V12_CASE_DISK
         kind := cell_load32(g_ccr_case, base + CCR_CASE_KIND)
         val := cell_load(g_ccr_case, base + CCR_CASE_VALUE)
         target := cell_load_i32(g_ccr_case, base + CCR_CASE_TARGET)
@@ -875,8 +865,7 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
         // Derived code, not a slot. After the single-slot change, slot 40 holds a
         // type-term reference. ir_interp_binary does not consume this argument
         // today; the operation code in s3 selects the operation.
-        t4 := sh_dfn_code_of_slots(cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_TK),
-            cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_AUX))
+        t4 := sh_dfn_code_of_slots(cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_AUX))
         if op2 == 1 && d2 >= 0:
             cell_store(g_ir_vals, d2 * 8, ir_interp_const(t4, t1))
         if op2 == 40 && d2 >= 0 && t1 >= 0:
@@ -1125,10 +1114,18 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
                     cell_store(g_ir_vals, d2 * 8, bi_to_uword_checked(cell_load(g_ir_vals, t1 * 8)))
                 else:
                     cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
-        // IR_FNADDR: no real addresses in the interpreter; store 0.
+        // IR_FNADDR: no real addresses in the interpreter; the value is the
+        // function-name index so indirect calls can resolve the target.
         if op2 == 48:
             if d2 >= 0:
-                cell_store(g_ir_vals, d2 * 8, 0)
+                cell_store(g_ir_vals, d2 * 8, t1)
+        // IR_CALL_IND: the code slot holds the function-name index.
+        if op2 == 57:
+            if t1 >= 0:
+                tgt := cell_load(g_ir_vals, t1 * 8)
+                ir_interp_call(d2, t2, t3, tgt)
+                if g_interp_abort != 0:
+                    return g_interp_abort
         // IR_APPROX is a pure annotation; skip it.
 
         // IR_DYN_PACK: a dyn value uses two slots, value at d and tag at d+1.
@@ -1343,8 +1340,7 @@ fn ir_interpret() -> int:
         s2 := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S2)
         s3 := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S3)
         // Derived code as above; passed to IR_BINARY and currently unused.
-        ti := sh_dfn_code_of_slots(cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_TK),
-            cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_AUX))
+        ti := sh_dfn_code_of_slots(cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_AUX))
 
         if op == 1:
             if d >= 0:
@@ -1595,15 +1591,24 @@ fn ir_interpret() -> int:
                 else:
                     cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
 
-        // IR_FNADDR: the interpreter has no real addresses; store 0.
+        // IR_FNADDR: the interpreter has no real addresses; the value is the
+        // function-name index so indirect calls can resolve the target.
         if op == 48:
             if d >= 0:
-                cell_store(g_ir_vals, d * 8, 0)
+                cell_store(g_ir_vals, d * 8, s1)
+
+        // IR_CALL_IND: the code slot holds the function-name index.
+        if op == 57:
+            if s1 >= 0:
+                tgt := cell_load(g_ir_vals, s1 * 8)
+                ir_interp_call(d, s2, s3, tgt)
+                if g_interp_abort != 0:
+                    return g_interp_abort
 
         // IR_APPROX is a pure annotation; skip it.
         if op == 51:
             ip = ip + 1
-            continue
+            next
 
         // IR_I2F and IR_F2I convert between int and binary64. The interpreter has
         // no binary64 semantics. Report an error instead of skipping: a skipped
@@ -1674,7 +1679,7 @@ fn ir_interpret() -> int:
                 if s3 >= 0 && s3 < g_label_count:
                     ip = cell_load(g_label_poses, s3 * 8)
             if ip < node_count:
-                continue
+                next
             else:
                 break
         if op == 20:
@@ -1709,7 +1714,7 @@ fn ir_interpret() -> int:
             else:
                 ip = ip + 1
             if ip < node_count:
-                continue
+                next
             else:
                 break
         // v10 IR_MATCH: the CASE table selects a LABEL node and control jumps
@@ -1724,7 +1729,7 @@ fn ir_interpret() -> int:
                 g_interp_abort = -1
                 return -1
             ip = mt - node_start
-            continue
+            next
         // IR_LABEL: no operation.
 
         // IR_AWAIT

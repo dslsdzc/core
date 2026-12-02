@@ -35,12 +35,29 @@ fn read_project_dir(dir: string) -> string:
 fn is_decl_stmt(s: string) -> int:
     slen := str_len(s)
     i : ., mut = 0
+    // Skip leading whitespace and V6 function label groups `@[...]` (repeated).
     loop:
         if i >= slen:
             return 0
         cb := cell_load_byte(s, i)
         if cb == 32 || cb == 9 || cb == 10 || cb == 13:
             i = i + 1
+        else if cb == 64 && i + 1 < slen && cell_load_byte(s, i + 1) == 91:
+            j2 : ., mut = i + 2
+            depth : ., mut = 1
+            loop:
+                if j2 >= slen:
+                    return 0
+                ch2 := cell_load_byte(s, j2)
+                if ch2 == 91:
+                    depth = depth + 1
+                else if ch2 == 93:
+                    depth = depth - 1
+                    if depth == 0:
+                        j2 = j2 + 1
+                        break
+                j2 = j2 + 1
+            i = j2
         else:
             break
     if i < slen:
@@ -53,10 +70,38 @@ fn is_decl_stmt(s: string) -> int:
                 c2b := cell_load_byte(s, j)
                 if c2b == 32 || c2b == 9 || c2b == 10 || c2b == 13:
                     j = j + 1
-                else if c2b == 58:
-                    return 1
                 else if (c2b >= 97 && c2b <= 122) || (c2b >= 65 && c2b <= 90) || (c2b >= 48 && c2b <= 57) || c2b == 95:
                     j = j + 1
+                else:
+                    break
+            word : ., mut = str_sub(s, i, j - i)
+            // Trim trailing whitespace from the word slice.
+            wl : ., mut = str_len(word)
+            loop:
+                if wl <= 0:
+                    break
+                wc := cell_load_byte(word, wl - 1)
+                if wc == 32 || wc == 9 || wc == 10 || wc == 13:
+                    wl = wl - 1
+                else:
+                    break
+            word = str_sub(word, 0, wl)
+            if str_eq(word, "fn") == 0 || str_eq(word, "type") == 0 || str_eq(word, "enum") == 0:
+                return 1
+            if str_eq(word, "interface") == 0 || str_eq(word, "impl") == 0 || str_eq(word, "fileid") == 0:
+                return 1
+            if str_eq(word, "mod") == 0 || str_eq(word, "import") == 0 || str_eq(word, "const") == 0:
+                return 1
+            // Existing variable declaration form: `name : Type ...`.
+            k : ., mut = j
+            loop:
+                if k >= slen:
+                    return 0
+                kc := cell_load_byte(s, k)
+                if kc == 32 || kc == 9 || kc == 10 || kc == 13:
+                    k = k + 1
+                else if kc == 58:
+                    return 1
                 else:
                     return 0
     return 0
@@ -72,7 +117,7 @@ fn detect_imports(src: string) -> int:
         if cell_load_byte(src,i) == 105 && cell_load_byte(src,i+1) == 109 && cell_load_byte(src,i+2) == 112 && cell_load_byte(src,i+3) == 111 && cell_load_byte(src,i+4) == 114 && cell_load_byte(src,i+5) == 116:
             cnt = cnt + 1
             i = i + 6
-            continue
+            next
         i = i + 1
     return cnt
 
@@ -90,6 +135,7 @@ fn read_source_or_project(src_path: string) -> int:
     if g_is_project_mode != 0:
         g_source = read_project_dir(src_path)
         if str_len(g_source) > 0:
+            platform_regions_load(g_source_dir)
             return 0
         g_is_project_mode = 0
         g_source = read_file(src_path)
@@ -98,6 +144,7 @@ fn read_source_or_project(src_path: string) -> int:
             println(src_path)
             return 1
         g_source_dir = dirname(src_path)
+        platform_regions_load(g_source_dir)
         return 0
 
     g_source = read_file(src_path)
@@ -106,6 +153,7 @@ fn read_source_or_project(src_path: string) -> int:
         println(src_path)
         return 1
     g_source_dir = dirname(src_path)
+    platform_regions_load(g_source_dir)
     return 0
 
 fn read_static_runtime_source() -> string:
@@ -124,6 +172,11 @@ fn read_static_runtime_source() -> string:
 // Returns 0 on success, 1 on error.
 fn run_frontend(source_name: string) -> int:
     g_error_count = 0  // 会话起点清词法/语法错误（tokenize 多轮累积，见 lexer.cr）
+    // V6 M3: the per-VC HDFG table starts empty for every frontend run; only the
+    // build path allocates and fills it. The check path must still read a valid
+    // empty string, so clear both here instead of relying on BSS zero inits.
+    g_vc_df_start = ""
+    g_vc_df_count = ""
     g_source_name = source_name
     sm_reset()
     g_source_path = source_name
@@ -162,6 +215,14 @@ fn run_frontend(source_name: string) -> int:
     // listed. The dump only prints; it does not change rc or output.
     if cli_has("dump-vcs") != 0:
         print(vcs_dump())
+    // V6 M3 sidecar channel: write CSR1 binary on the check path. The HDFG is
+    // not built on this path, so PROV carries hdfg=pending; the build path with
+    // -s writes the HDFG-annotated file after IR generation.
+    csr_out0 := cli_get("csr-out")
+    if str_len(csr_out0) > 0:
+        if csr1_write(csr_out0) != 0:
+            println("error: could not write .csr")
+            return 1
     // Type-check diagnostics are fail-closed: by default they block the build.
     // Only diagnostics in the exemption table in diag.cr are allowed through.
     // The check subcommand uses its own count > 0 rule and does not consult this
@@ -264,6 +325,77 @@ fn timing_now_ms() -> int:
         return 0
     return cell_load(ts, 0) * 1000 + cell_load(ts, 8) / 1000000
 
+// Λ0: `corec run` wraps inline fragments into a function. The wrapper must be
+// V6 Layout (no braces), so every fragment line is indented four spaces.
+fn v6_indent4(code: string) -> string:
+    out : ., mut = "    "
+    i : ., mut = 0
+    n := str_len(code)
+    loop:
+        if i >= n:
+            break
+        c := cell_load_byte(code, i)
+        if c == 10:
+            out = out + "\n    "
+        else:
+            out = out + get_char(code, i)
+        i = i + 1
+    return out
+
+fn v6_wrap_stmts(imports: string, code: string) -> string:
+    return imports + "fn main() -> int:\n" + v6_indent4(v6_split_semis(code)) + "\n    return 0\n"
+
+// `corec run` fragments may separate statements with `;` (v4 spelling). V6
+// statements end at line boundaries, so split top-level semicolons into
+// newlines while leaving string/char literals alone.
+fn v6_split_semis(code: string) -> string:
+    out : ., mut = ""
+    i : ., mut = 0
+    n := str_len(code)
+    in_str : ., mut = 0
+    in_chr : ., mut = 0
+    loop:
+        if i >= n:
+            break
+        c := cell_load_byte(code, i)
+        if in_str != 0:
+            out = out + get_char(code, i)
+            if c == 92:
+                i = i + 1
+                if i < n:
+                    out = out + get_char(code, i)
+            else if c == 34:
+                in_str = 0
+        else if in_chr != 0:
+            out = out + get_char(code, i)
+            if c == 92:
+                i = i + 1
+                if i < n:
+                    out = out + get_char(code, i)
+            else if c == 39:
+                in_chr = 0
+        else if c == 34:
+            in_str = 1
+            out = out + get_char(code, i)
+        else if c == 39:
+            in_chr = 1
+            out = out + get_char(code, i)
+        else if c == 59:
+            out = out + "\n    "
+        else:
+            out = out + get_char(code, i)
+        i = i + 1
+    return out
+
+fn v6_wrap_expr(imports: string, code: string) -> string:
+    return imports + "fn main() -> int:\n    return " + code + "\n"
+
+// A fragment that is itself a declaration must stay at top level: wrapping it
+// in `fn main` turns it into a nested function and hides its own diagnostics
+// (e.g. an unknown function tag). Append an empty main instead.
+fn v6_wrap_decls(imports: string, code: string) -> string:
+    return imports + code + "\n\nfn main() -> int:\n    return 0\n"
+
 fn timing_mark(name: string):
     if cli_has("timing") != 0:
         now := timing_now_ms()
@@ -280,6 +412,9 @@ fn corec_main() -> int:
     cli_init("corec", "Core compiler frontend")
     cli_cmd("build", "Compile .cr or directory to ELF binary")
     cli_cmd("check", "Type-check only, no output")
+    cli_cmd("vc-stats", "Report spec VC SMT theory classification (read-only)")
+    cli_cmd("vc-smt", "Export spec VCs to SMT-LIB 2.7 (-o OUT.smt2; no solver)")
+    cli_flag("single", "", "vc-smt: aggregate all VCs into one SMT-LIB file")
     cli_cmd("cir",   "Output dataflow graph (.cir)")
     cli_cmd("ccr",   "Output linear CFG (.ccr)")
     cli_cmd("conc-plan", "Emit target-neutral concurrency plan (.plan)")
@@ -287,20 +422,42 @@ fn corec_main() -> int:
     cli_cmd("clean-cache", "Delete incremental compilation cache")
     cli_cmd("selftest-types", "Run type-engine self tests (R2 P0)")
     cli_cmd("selftest-purity", "Run effect-purity self tests (Task 1)")
+    cli_cmd("pc-selftest", "Build finite-lattice PC obligations and CSR1 CERT (-o FILE.csr)")
+    cli_cmd("pc-verify", "Verify an internal .pc constraint spec and emit CSR1 (-o FILE.csr)")
+    cli_cmd("pc-verify-source", "Recognise a finite bool fixed-point loop in source and emit CSR1 (-o FILE.csr)")
     cli_cmd("selftest-stub-regalloc", "Run runtime-stub register allocation self tests")
     cli_cmd("selftest-source", "Run SourceManager self tests")
     cli_cmd("selftest-lib", "Run LibManager self tests")
+    // V6 M0 syntax face: accept V6 source and dump the flat AST. This is a
+    // syntax-only channel; it does not run name resolution, type checking, IR
+    // generation, or the backend (those are M1+ work).
+    cli_cmd("parse-v6", "Parse V6 (M0) syntax and dump the flat AST")
     cli_flag("output", "o", "Output path")
     cli_flag_bool("static", "", "Static linking (embed runtime)")
+    cli_flag_bool("require-kernel", "", "Require external csr_check --require-kernel (pc-verify)")
+    cli_flag("receipt", "", "Write/read a .pcr proof receipt for pc-verify-source/check")
+    cli_flag("pc-receipt", "", "Validate a .pcr proof receipt in check")
+    // V6 M3: write the verification-obligation sidecar next to the output path.
+    // No .csr is written unless this flag is present, so existing artifacts stay
+    // byte-identical.
+    cli_flag_bool("emit-csr", "s", "Write V6 verification sidecar (.csr)")
+    // With `check`, `--v6` selects the V6 lexer/parser and stops after parsing.
+    cli_flag_bool("v6", "", "Parse V6 (M0) syntax; with 'check' this is syntax-only")
     cli_flag_bool("arena-zero-on-reset", "", "Zero each arena slot's used prefix on reset (V2.4; default off)")
     cli_flag("region-plan-max-nodes", "", "Skip V2 region planning above this IR node count (0 = unlimited; default 200000)")
     cli_flag("opt-level", "O", "Optimization level (0,1,2,3; default=1). O1 CSE runs in corec; O2 register allocation runs in corearch")
+    // M4 compile-time resource policy. Defaults are derived deterministically
+    // from the expression/function sizes; these flags are explicit overrides and
+    // participate in the incremental-cache identity.
+    cli_flag("comptime-fuel", "", "Compile-time @comptime step budget: N or 'unbounded' (default: derived)")
+    cli_flag("comptime-max-depth", "", "Compile-time @comptime call-depth limit (default: derived from fuel)")
     // Debug channels are printed in their own help group.
     cli_flag_bool_debug("inject-var-shift", "", "Debug hook: shift func0 var decl block left by 1")
     cli_flag_bool_debug("inject-cir-skip-journal", "", "Debug hook: skip .cir journal replay at load")
     cli_flag_bool_debug("dump-types", "", "Debug: dump TYPE segment")
     cli_flag_bool_debug("dump-ifaces", "", "Debug: dump IFACE segment")
     cli_flag_bool_debug("dump-tk-terms", "", "Debug: dump per-DFNode type terms")
+    cli_flag_bool_debug("dump-classification", "", "Debug: dump HDFG four-dimensional classification (with cir)")
     cli_flag_bool_debug("dump-case-model", "", "Debug: report semantic CASE model vs derived wire counts")
     cli_flag_bool_debug("dump-region-plan", "", "Debug: report V2 split plan SG indices")
     cli_flag_bool_debug("dump-ir-text", "", "Debug: print IR text after the safety passes")
@@ -308,15 +465,36 @@ fn corec_main() -> int:
     // switch and always goes through the engine.
     cli_flag_bool_debug("verify-named-dedup", "", "Debug: verify type side-table consistency")
     cli_flag_bool_debug("verify-evp-nodes", "", "Debug: verify enum payload type nodes")
+    cli_flag_bool_debug("v6-trace", "", "Debug: trace V6 parser list collection")
     cli_flag_bool_debug("diag-gate-report", "", "Debug: report fail-closed gate verdicts")
     cli_flag_bool_debug("dump-vcs", "", "Debug: dump spec VC list")
+    cli_flag("csr-out", "", "Write V6 verification sidecar (CSR1 .csr) to path")
     cli_flag_bool_debug("dump-params", "", "Debug: dump parameter slot types")
     cli_flag_bool_debug("timing", "", "Debug: print pass timing markers")
 
     if cli_parse() != 0:
         return 1
+    ctf := cli_get("comptime-fuel")
+    if str_len(ctf) > 0:
+        if str_eq(ctf, "unbounded") != 0:
+            g_ct_fuel_override = -1
+        else:
+            fv := str_int(ctf)
+            if fv <= 0:
+                println("error: --comptime-fuel must be a positive integer or 'unbounded'")
+                return 1
+            g_ct_fuel_override = fv
+    ctd := cli_get("comptime-max-depth")
+    if str_len(ctd) > 0:
+        dv := str_int(ctd)
+        if dv <= 0:
+            println("error: --comptime-max-depth must be a positive integer")
+            return 1
+        g_ct_depth_override = dv
     if cli_has("dump-params") != 0:
         g_dump_params_on = 1
+    if cli_has("v6-trace") != 0:
+        g_v6_trace = 1
     g_cfg_arena_zero_on_reset = 0
     if cli_has("arena-zero-on-reset") != 0:
         g_cfg_arena_zero_on_reset = 1
@@ -395,7 +573,7 @@ fn corec_main() -> int:
                             ij = ij + 1
                         imports = imports + str_sub(g_source, ii, ij - ii)
                         ii = ij
-                        continue
+                        next
                 src2 = src2 + get_char(g_source, ii)
                 ii = ii + 1
             g_source = src2
@@ -419,11 +597,10 @@ fn corec_main() -> int:
                         last_semi = ls
                     ls = ls + 1
                 if last_semi >= 0:
-                    last_expr := str_sub(g_source, last_semi + 1,
-                        str_len(g_source) - last_semi - 1)
+                    last_expr := str_sub(g_source, last_semi + 1, str_len(g_source) - last_semi - 1)
                     body := str_sub(g_source, 0, last_semi + 1)
                     if is_decl_stmt(last_expr) != 0:
-                        g_source = imports + "fn main() -> int {\n" + body + "\n" + last_expr + ";\nreturn 0;\n}\n"
+                        g_source = v6_wrap_stmts(imports, body + "\n" + last_expr)
                     else:
                         has_lcall : ., mut = 0
                         lci : ., mut = 0
@@ -436,14 +613,14 @@ fn corec_main() -> int:
                                 break
                             lci = lci + 1
                         if has_lcall != 0:
-                            g_source = imports + "fn main() -> int {\n" + body + last_expr + ";\nreturn 0;\n}\n"
+                            g_source = v6_wrap_stmts(imports, body + last_expr)
                         else:
-                            g_source = imports + "fn main() -> int {\n" + body + "\nreturn " + last_expr + ";\n}\n"
+                            g_source = imports + "fn main() -> int:\n" + v6_indent4(v6_split_semis(body)) + "\n    return " + last_expr + "\n"
                 else:
-                    g_source = imports + "fn main() -> int {\n" + g_source + ";\nreturn 0;\n}\n"
+                    g_source = v6_wrap_stmts(imports, g_source)
             else:
                 if is_decl_stmt(g_source) != 0:
-                    g_source = imports + "fn main() -> int {\n" + g_source + ";\nreturn 0;\n}\n"
+                    g_source = v6_wrap_decls(imports, g_source)
                 else:
                     has_call : ., mut = 0
                     ci3 : ., mut = 0
@@ -456,10 +633,12 @@ fn corec_main() -> int:
                             break
                         ci3 = ci3 + 1
                     if has_call != 0:
-                        g_source = imports + "fn main() -> int {\n" + g_source + ";\nreturn 0;\n}\n"
+                        g_source = v6_wrap_stmts(imports, g_source)
                     else:
-                        g_source = imports + "fn main() -> int {\nreturn " + g_source + ";\n}\n"
+                        g_source = v6_wrap_expr(imports, g_source)
 
+        // Λ0: inline user code is V6 text; imported libraries are V6 too.
+        g_v6_mode = 1
         run_rc := run_frontend("<inline>")
         if run_rc != 0:
             return 1
@@ -490,6 +669,17 @@ fn corec_main() -> int:
     // === selftest-purity: effect-purity self tests with inline source and full frontend/IR ===
     if cli_eq(cmd, "selftest-purity"):
         return purity_selftest_run()
+
+    // === pc-selftest: finite-lattice Proof-Carrying obligations + CSR1 CERT ===
+    if cli_eq(cmd, "pc-selftest"):
+        return pc_selftest_run(cli_get("output"))
+
+    // === pc-verify: internal .pc constraint input -> CSR1 + CertifiedClassification ===
+    if cli_eq(cmd, "pc-verify"):
+        rk : ., mut = 0
+        if cli_has("require-kernel") != 0:
+            rk = 1
+        return pc_verify_run(cli_arg(0), cli_get("output"), rk)
 
     // === selftest-stub-regalloc: runtime-stub register assignment cases; no artifact ===
     if cli_eq(cmd, "selftest-stub-regalloc"):
@@ -531,11 +721,46 @@ fn corec_main() -> int:
     if cli_eq(cmd, "conc-plan"):
         _conc_emit_remove(conc_plan_output_path(src_path))
 
+    // V6 M0 syntax face. `parse-v6` dumps the flat AST; `check --v6` accepts or
+    // rejects the syntax and nothing else. Both set g_v6_mode before tokenizing
+    // and restore it afterwards, so the v4 path is untouched.
+    if cli_eq(cmd, "parse-v6") || (cli_eq(cmd, "check") && cli_has("v6") != 0):
+        g_v6_mode = 1
+        v6_dump : ., mut = 0
+        if cli_eq(cmd, "parse-v6"):
+            v6_dump = 1
+        rc := run_v6_frontend(src_path, v6_dump)
+        g_v6_mode = 0
+        return rc
+
+    // Λ0：自举源是 V6 文本，构建/检查/解释路径统一按 V6 读取（lexer 布局 +
+    // 构建前端）。`parse-v6` / `check --v6` 仍走完整 V6 语法面。
+    g_v6_mode = 1
     fe_rc := run_frontend(src_path)
     if fe_rc != 0:
         return 1
 
+    // === pc-verify-source: ordinary source -> PC producer (check stays UNKNOWN) ===
+    if cli_eq(cmd, "pc-verify-source"):
+        rk : ., mut = 0
+        if cli_has("require-kernel") != 0:
+            rk = 1
+        return pc_verify_source_run(src_path, cli_get("output"), rk, cli_get("receipt"))
+
+    // === check --pc-receipt: validate a proof receipt before the normal check ===
+    if cli_eq(cmd, "check") && str_len(cli_get("pc-receipt")) > 0:
+        if pc_receipt_check(cli_get("pc-receipt"), src_path) != 0:
+            return 1
+
     // === check: type-check only ===
+    if cli_eq(cmd, "vc-stats"):
+        return vc_stats_run()
+    if cli_eq(cmd, "vc-smt"):
+        single := cli_get("single")
+        if str_len(single) > 0:
+            return vc_smt_run(single)
+        return vc_smt_dir_run(cli_get("output"))
+
     if cli_eq(cmd, "check"):
         // The check command returns non-zero when there are diagnostics. Without
         // diagnostics it prints "ok" and returns 0.
@@ -594,6 +819,20 @@ fn corec_main() -> int:
     if cli_has("inject-cir-skip-journal") != 0:
         g_cir_skip_journal = 1
 
+    // V6 M3: allocate the per-VC HDFG identity table before IR generation. Rows
+    // are filled by vc_record_hdfg after each function's graph is built, so the
+    // .csr written with -s carries a node interval instead of "pending".
+    if g_spec_count > 0:
+        g_vc_df_start = alloc((g_spec_count + 1) * 8)
+        g_vc_df_count = alloc((g_spec_count + 1) * 8)
+        vci : ., mut = 0
+        loop:
+            if vci > g_spec_count:
+                break
+            cell_store(g_vc_df_start, vci * 8, -1)
+            cell_store(g_vc_df_count, vci * 8, 0)
+            vci = vci + 1
+
     // Generate IR for each function, checking cache first
     ir_diag_base := g_diag_count
     fi : ., mut = 0
@@ -604,7 +843,19 @@ fn corec_main() -> int:
         // Skip generic functions; they are monomorphized at call sites.
         if fi_generic_count(fi) > 0:
             fi = fi + 1
-            continue
+            next
+
+        // M4 batch 4: inactive generated declarations are hidden; active ones
+        // are materialized only when referenced or exported (§17.4).
+        if fi_hidden(fi) != 0:
+            fi = fi + 1
+            next
+        if gen_is_generated(fi) != 0:
+            // Methods of an activated generated impl are materialized as a
+            // group; other generated declarations need a reference or export.
+            if gen_keep(fi) == 0 && gen_impl_materialized(fi) == 0:
+                fi = fi + 1
+                next
 
         if cli_has("timing") != 0 && fi % 250 == 0:
             print("[irprog] func ")
@@ -636,10 +887,21 @@ fn corec_main() -> int:
             // witness tests; imported stdlib functions below use content
             // identity so fresh temp-directory tests can share entries.
             func_id = src_path + "::" + name
+            // The platform configuration is a compile-time input (S13). Mixing
+            // its content hash into the user cache key makes a mapping change
+            // invalidate cached IR instead of reusing the old base/capacity.
+            if g_plat_config_hash != 0:
+                func_id = func_id + "_cfg" + int_str(g_plat_config_hash)
         else:
             fp := func_fingerprint(fn_node)
             sfp := sig_fingerprint(fn_node)
             func_id = name + "_" + int_str(fp) + "_" + int_str(sfp)
+
+        // M4 compile-time budget overrides are compile inputs: a changed
+        // --comptime-fuel / --comptime-max-depth must not reuse cached bodies.
+        ctsfx := ct_budget_cache_suffix()
+        if str_len(ctsfx) > 0:
+            func_id = func_id + ctsfx
 
         // Sanitize func_id for filesystem: replace / with _
         cache_path : ., mut = ".core/cache/cir/"
@@ -709,6 +971,11 @@ fn corec_main() -> int:
                 if g_type_count == tc0 && g_gen_instance_count == gen0:
                     save_cir_cache(cache_path, fi, ir_func_idx)
 
+        // V6 M3: after df_end_func, the function's HDFG node interval is final
+        // (cold path emitted it, warm path restored the same node sequence).
+        if g_spec_count > 0:
+            vc_record_hdfg(fi, ir_func_idx)
+
         fi = fi + 1
 
     // IR generation may add diagnostics (for example, monomorph instance
@@ -727,6 +994,14 @@ fn corec_main() -> int:
     df_state_finalize()
     compute_usage_counts()
     ir_dce_reachable()
+    // M4 batch 5: build-face reflection over the now-existing HDFG. The same
+    // blocks ran on the check face with explicit Unknown facts; here @graphInfo
+    // observes the node/edge/region counts. Fail closed on new diagnostics.
+    graph_diag_base := g_diag_count
+    ct_run_graph_decls()
+    if g_diag_count > graph_diag_base:
+        print_diagnostics()
+        return 1
     timing_mark("state_finalize")
 
     // Hidden contract channel: report the semantic CASE model and the derived
@@ -759,6 +1034,11 @@ fn corec_main() -> int:
         // including cache-hit restores. It only reads and produces no artifact.
         if cli_has("dump-tk-terms") != 0:
             print(df_tk_term_dump())
+        // V6 M1 classification channel: four-dimensional profile per Region.
+        // Read-only and artifact-free; requires the IR/DF tables and raw label
+        // slots, so it lives on the `cir` path before lower_to_ccr.
+        if cli_has("dump-classification") != 0:
+            print(classification_dump())
         return 0
 
     // === Pointer analysis + safety passes (always run, even at opt_level 0) ===
@@ -890,6 +1170,7 @@ fn corec_main() -> int:
             ccr_type_selftest_dump()
         if cli_has("dump-ifaces") != 0:
             ccr_iface_selftest_dump()
+        prepare_existence_fields()
         r := save_ccr(out)
         if r != 0:
             print("error: could not write ")
@@ -917,10 +1198,21 @@ fn corec_main() -> int:
     if ccr_seg_prepare_save() != 0:
         println("error: could not build TYPE/IFACE segments")
         return 1
+    prepare_existence_fields()
     r := save_ccr(ccr_path)
     if r != 0:
         println("error: could not write .ccr")
         return 1
+    // V6 M3: write the verification-obligation sidecar before the backend runs.
+    // A failed .csr write fails closed before any ELF exists; if the backend
+    // then fails, the sidecar is removed with the .ccr.
+    csr_path : ., mut = ""
+    if cli_has("emit-csr") != 0:
+        csr_path = out_path + ".csr"
+        if csr1_write(csr_path) != 0:
+            println("error: could not write .csr")
+            system("rm -f \"" + ccr_path + "\"")
+            return 1
     timing_mark("save_ccr")
     println("generate ELF...")
     // The target owns the backend name, ELF flag, link mode, and output flag.
@@ -948,10 +1240,15 @@ fn corec_main() -> int:
         // Fail closed with no artifact: if corearch fails, delete the .ccr written
         // by this run. Do not delete an existing output ELF.
         system("rm -f \"" + ccr_path + "\"")
+        if str_len(csr_path) > 0:
+            system("rm -f \"" + csr_path + "\"")
     return exit_code
 
 // Full compilation: source -> assembly (used by tests and programmatic API)
 fn compile_source(source: string) -> string:
+    // No platform configuration is attached to a programmatic source string;
+    // `allocat` must fail closed instead of reusing a previous project's table.
+    platform_regions_reset()
     g_source = source
     sm_reset()
     g_source_path = "<compile_source>"
@@ -977,4 +1274,7 @@ fn compile_source(source: string) -> string:
 
 // Entry point
 fn compiler_main() -> int:
+    g_legacy_mode = 0
+    if str_eq(get_env("CORE_LEGACY"), "1") != 0:
+        g_legacy_mode = 1
     return corec_main()

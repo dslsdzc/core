@@ -66,24 +66,27 @@ fn print_source_line(line: int, col: int, annotation: string):
 
 fn error_cat_prefix(cat: int) -> string:
     return match cat:
-        1 => "P"
-        2 => "N"
-        3 => "I"
-        4 => "TA"
-        5 => "TF"
-        6 => "TB"
-        7 => "TU"
-        8 => "TC"
-        9 => "TM"
-        10 => "TK"
-        11 => "TS"
-        12 => "TG"
-        13 => "B"
-        14 => "R"
-        15 => "E"
-        16 => "ICE"
-        17 => "V"   // 规约语法与校验
-        _ => "E"
+        | 1 => "P"
+        | 2 => "N"
+        | 3 => "I"
+        | 4 => "TA"
+        | 5 => "TF"
+        | 6 => "TB"
+        | 7 => "TU"
+        | 8 => "TC"
+        | 9 => "TM"
+        | 10 => "TK"
+        | 11 => "TS"
+        | 12 => "TG"
+        | 13 => "B"
+        | 14 => "R"
+        | 15 => "E"
+        | 16 => "ICE"
+        | 17 => "V"   // 规约语法与校验
+        | 18 => "CT"  // 编译期求值（@comptime）
+        | 19 => "SX"  // 语法扩展规则
+        | 20 => "ED"  // 执行域标签规则
+        | _ => "E"
 
 fn pad_diag_num(num: int) -> string:
     s : ., mut = int_str(num)

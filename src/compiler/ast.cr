@@ -127,6 +127,9 @@ T_COLON_DECL : int = 107
 T_NEVER : int = 108
 T_CATCH : int = 109
 T_FAIL : int = 110
+// T_SPEC (111) is retained for stable token numbering. The lexer no longer emits
+// it: §1.3.2 makes `spec` a context name (function label `@[spec]` / proof
+// namespace root `spec.name`), not a global keyword, so it stays T_IDENT.
 T_SPEC : int = 111
 // T_PIPE is the single vertical bar used as a match arm prefix or alternative.
 // It must be a real token to be recognized; `||` still uses T_PIPEPIPE.
@@ -134,6 +137,24 @@ T_PIPE : int = 112
 // Function/graph composition `>|`. The lexer must distinguish it from `>` so
 // the parser can build EXPR_COMPOSE without lookahead.
 T_COMPOSE : int = 114
+
+// ── V6 M0 token kinds ───────────────────────────────────────────────────────
+// These are emitted **only** when the lexer runs in v6 mode (g_v6_mode != 0).
+// The v4 path never produces them, so v4 behaviour is unchanged by their
+// existence. Judgement source = docs/developer/syntax.md §1.3.1 / §1.5.
+// `next` replaces v4 `continue` as the loop-tail keyword (v6 keeps `continue`
+// as a keyword too, so v6 mode accepts the union).
+T_NEXT : int = 115
+// `|>` Pipeline stage link (§9.6). Distinct from `>|` (T_COMPOSE).
+T_PIPE_GT : int = 116
+// `==>` specification implication (§1.5), right associative.
+T_IMPLIES : int = 117
+// `?.` optional member access (§1.5 / §9.4).
+T_QUESTION_DOT : int = 118
+// `??` null coalescing (§1.5 / §9.4).
+T_QUESTION_QUESTION : int = 119
+// `..=` closed range (§1.5 / §10.4). Longest match beats `..`.
+T_DOTDOT_EQ : int = 120
 
 
 // W_I8..W_F64 (1..10) were width-annotation values for the removed width-suffix
@@ -157,35 +178,38 @@ MAX_GENERICS : int = 4      // max generic params per declaration (language limi
 // layout source is dyn_arr.cr's OFF_SI_*/OFF_EI_* constants and side-table accessors.
 
 // Token struct
-struct Token:
-    kind: int,
-    lexeme: string,
-    int_val: int,
-    line: int,
-    col: int,
+type Token = <
+    kind: int
+    lexeme: string
+    int_val: int
+    line: int
+    col: int
+>
 
 // The old FuncInfo, StructInfo, EnumInfo, and EnumVariant mirror structs had no
 // type users and no longer matched the runtime layout. They were removed. The
 // layout source is dyn_arr.cr's ESZ_*/OFF_* constants and side-table accessors.
 // Loop context (for break/continue)
-struct LoopInfo:
-    start_label: string,
-    end_label: string,
+type LoopInfo = <
+    start_label: string
+    end_label: string
+>
 
 // Block statement index storage: sequential statement indices for each block
 // EXPR_BLOCK uses a=start_idx_into_g_block_stmts, b=stmt_count
 
 // Flat AST node - representation varies by kind
-struct ASTNode:
-    kind: int,
-    a: int,       // child/index slot 1
-    b: int,       // child/index slot 2
-    c: int,       // child/index slot 3
-    int_val: int, // integer literal or string table ref
-    type_val: int, // resolved type (TY_*)
-    data: int,     // extra data (mutable flag, etc.)
-    line: int,
-    col: int,
+type ASTNode = <
+    kind: int
+    a: int // child/index slot 1
+    b: int // child/index slot 2
+    c: int // child/index slot 3
+    int_val: int // integer literal or string table ref
+    type_val: int // resolved type (TY_*)
+    data: int // extra data (mutable flag, etc.)
+    line: int
+    col: int
+>
 
 // AST node kind constants
 EXPR_NONE : int = 0
@@ -204,6 +228,7 @@ CALL_FLAG_INLINE : int = 2
 // "T.m" string. During instantiation, monomorph resolves the method through
 // iface_find_method using the concrete type.
 CALL_FLAG_IFACE_METHOD : int = 4
+CALL_FLAG_FNVAL : int = 8
 // EXPR_LET type_val marker: the binding is a compile-time graph/function alias,
 // not a runtime variable. IR generation skips the whole node.
 LET_FLAG_FN_ALIAS : int = 1
@@ -267,13 +292,155 @@ EXPR_FNREF : int = 54        // `fn.name`: a=function name ni
 EXPR_LAMBDA : int = 55       // `fn(params) => expr` or `fn(params) -> T: block`: a=first param, b=param count, c=body, data=return type node (-1 = infer)
 EXPR_COMPOSE : int = 56      // `left >| right`: a=left graph expr, b=right graph expr
 
+// ── V6 M0 AST kinds ─────────────────────────────────────────────────────────
+// Judgement source = docs/developer/syntax.md (V6 is the only normative syntax
+// document). These kinds are produced only by the v6 parser path (parse-v6 /
+// check --v6); the v4 parser never allocates them, so every existing v4 node
+// keeps its number and behaviour. Numbers are allocated above 199 to keep the
+// two families visibly disjoint.
+//
+// M0 boundary: the v6 path only accepts syntax and builds this AST. Type
+// checking, relation semantics, exhaustiveness, error-set inference and
+// execution mapping belong to M1+ and are **not** implemented here.
+//
+// List convention: every list is a contiguous run of child nodes addressed by a
+// single V6_LIST node (a = first child index, b = count). A value of -1 means
+// "absent".
+V6_UNIT : int = 200            // a=list of top-level items, b=fileid ni (-1 = default)
+V6_IMPORT : int = 201          // iv=file id ni, a=alias ni (-1), b=project ni (-1)
+V6_LIST : int = 202            // a=first child, b=count (generic child run)
+V6_RELATION_LIT : int = 203    // `<a: 1, b: 2>`: a=list of entries (V6_PAIR/V6_REL_SPREAD)
+V6_PAIR : int = 204            // iv=name ni, a=value node (relation member / type member)
+V6_REL_SPREAD : int = 205      // `...expr` inside a constructed relation: a=value
+V6_DYN_RELATION : int = 206    // `{...}`: a=list of V6_DYN_* entries
+V6_DYN_NAMED : int = 207       // iv=name ni, a=value
+V6_DYN_STATIC : int = 208      // a=literal key node, b=value
+V6_DYN_COMPUTED : int = 209    // a=key expr, b=value
+V6_DYN_SPREAD : int = 210      // `...expr` entry: a=value
+V6_RELATION_UPDATE : int = 211 // `base... { ... }`: a=base, b=list of entries
+V6_PROJECTION : int = 212      // `expr.{a, b}`: a=object, b=list of EXPR_STRING names
+V6_SAFE_FIELD : int = 213      // `expr?.field`: a=object, iv=field ni
+V6_SAFE_INDEX : int = 214      // `expr?[i]`: a=object, b=index
+V6_NAMED_ARG : int = 215       // `f(port: 8080)`: iv=label ni, a=value
+V6_SPREAD : int = 216          // sequence spread element: a=value
+V6_RELATIVE_CTOR : int = 217   // `.Variant(args)`: iv=name ni, a=list of args
+V6_INTERP_STRING : int = 218   // a=list of parts (EXPR_STRING text or V6_HOLE)
+V6_HOLE : int = 219            // a=expr, iv=format spec ni (-1 = none)
+V6_PATH : int = 220            // `a::b`: a=list of EXPR_STRING path segments
+V6_IF_EXPR : int = 221         // result-form if: a=cond, b=then, c=else (-1)
+V6_COND_BINDING : int = 222    // `if Pattern := expr`: a=pattern, b=expr
+V6_CATCH_EXPR : int = 223      // a=inner expr, b=list of arms
+V6_RETURN_EXPR : int = 224     // `return` in result position: a=value (-1)
+V6_COMPTIME_BLOCK : int = 225  // `@comptime:` expression: a=body block
+V6_COMPTIME_DECL : int = 226   // top-level `@comptime:`: a=body block
+V6_MATCH : int = 227           // a=scrutinee, b=list of arms, iv=partial, c=form (0 result,1 process)
+V6_ARM : int = 228             // a=pattern, b=body (-1 for guard groups), iv=form
+V6_GUARD_ARM : int = 229       // a=condition, b=body, iv=form
+V6_GUARD_GROUP : int = 230     // pattern guard group: a=pattern, b=list of V6_GUARD_ARM, iv=form
+V6_LET : int = 231             // a=list of V6_NAME, b=list of values, c=type (-1), iv=pattern (-1)
+V6_NAME : int = 232            // iv=name ni, a=tag mask (1 mut, 2 apx, 4 pub)
+V6_DIRECTIVE : int = 233       // `#check(...)`: iv=name ni, a=list of V6_RAW args
+V6_RAW : int = 234             // iv=raw lexeme ni (M0 keeps the original text only)
+V6_LOCAL_FN : int = 235        // block-level function declaration: a=V6_FN_DECL
+V6_ANNOTATED : int = 236       // a=list of V6_ANNOT, b=inner statement (-1)
+V6_ANNOT : int = 237           // iv=name ni, a=list args, b=force flag
+V6_CATCH_STMT : int = 238      // `catch` after a non-expression statement: a=stmt, b=list arms
+V6_PARAM : int = 239           // a=pattern, b=type (-1), c=default (-1)
+V6_LABELS : int = 240          // a=list of V6_LABEL, iv=flags (1 pub, 2 extern, 4 forced extern, 8 flow)
+V6_LABEL : int = 241           // iv=name ni, a=force, b=negative, c=list of raw args
+V6_FN_DECL : int = 242         // iv=name ni, a=list params, b=labels node (-1), c=ret type, data=body (-1)
+V6_TYPE_ALIAS : int = 243      // iv=name ni, a=type
+V6_ENUM_DECL : int = 244       // iv=name ni, a=list of V6_VARIANT
+V6_VARIANT : int = 245         // iv=name ni, a=list of payload types
+V6_INTERFACE_DECL : int = 246  // iv=name ni, a=list of V6_METHOD
+V6_METHOD : int = 247          // iv=name ni, a=list params, c=ret type
+V6_IMPL_DECL : int = 248       // a=trait path (-1 = inherent), b=for-type path, c=list of methods
+V6_PATH_TYPE : int = 249       // a=list of EXPR_STRING segments
+V6_BASE_TYPE : int = 250       // iv=name ni (int/dex/bool/string/unit/never/dyn/none/char)
+V6_SLICE_TYPE : int = 251      // `[T]`: a=inner
+V6_ARRAY_TYPE : int = 252      // `[T; N]`: a=inner, iv=size, b=constant name ni (-1)
+V6_TUPLE_TYPE : int = 253      // `(A, B)`: a=list of types
+V6_REF_TYPE : int = 254        // `&T` / `&mut T`: a=inner, iv=mut flag
+V6_PTR_TYPE : int = 255        // `*T` / `*mut T`: a=inner, iv=mut flag
+V6_FN_TYPE : int = 256         // `fn(A) -> B`: a=list params, b=ret
+V6_OPTIONAL_TYPE : int = 257   // `T?`: a=inner
+V6_INFERRED_TYPE : int = 258   // `.` inference placeholder
+V6_GENERIC_TYPE : int = 259    // `Name[A, B]`: a=list segments, b=list args
+V6_NAMED_RELATION_TYPE : int = 260 // `<a: A, b: B>`: a=list of V6_PAIR (name, type node)
+V6_NONE_PATTERN : int = 261    // `none` pattern
+V6_RANGE_PATTERN : int = 262   // `1..=5`: a=start literal, b=end literal, iv=inclusive
+V6_LIST_PATTERN : int = 263    // `[a, b, ...rest]`: a=list patterns, iv=rest name ni (-1)
+V6_RELATION_PATTERN : int = 264 // `<a: p, ...rest>`: a=list of V6_PAIR, iv=rest name ni (-1)
+V6_MAPPING_PATTERN : int = 265 // `{"k": p, ...rest}`: a=list of V6_PAIR, iv=rest name ni (-1)
+V6_TYPE_PATTERN : int = 266    // `p: Type`: a=pattern, b=type
+V6_ALIAS_PATTERN : int = 267   // `p as name`: a=pattern, iv=name ni
+V6_OR_PATTERN : int = 268      // `p | q`: a=list patterns
+V6_REST_PATTERN : int = 269    // `..name` / `..`: iv=name ni (-1)
+V6_GUARD_PATTERN : int = 270   // `p if cond`: a=pattern, b=condition
+V6_TUPLE_PATTERN : int = 271   // `(p, q)`: a=list patterns
+V6_ENUM_PATTERN : int = 272    // `Path.Variant(args)`: a=list segments, b=list args (-1)
+V6_IDENT_PATTERN : int = 273   // binding pattern: iv=name ni
+V6_TUPLE_LIT : int = 274       // `(a, b)`: a=list elements
+V6_LIST_LIT : int = 275        // `[a, b]`: a=list elements
+V6_NONE_LIT : int = 276        // `none` value
+V6_UNIT_LIT : int = 277        // `()`
+V6_LAMBDA : int = 278          // `fn(params) -> R: body`: a=list params, b=body, c=ret (-1)
+V6_CTOR : int = 279            // `Path::Variant` / `Err e` construction: a=list segments, b=list args (-1)
+V6_MOD_DECL : int = 280        // `mod a::b`: a=list of EXPR_STRING path segments
+
+// ── M4 batch 2: `@comptime:` block / top-level declaration ──────────────────
+// These are build-path nodes (legacy parser shape, not V6 AST): the body is a
+// normal EXPR_BLOCK. The checker executes them at compile time and either folds
+// the block to a literal (expression form) or runs the declaration once
+// (top-level form). Numbers stay above the V6 range to keep families disjoint.
+EXPR_COMPTIME_BLOCK : int = 300 // `@comptime:` in statement/expression position: a=body EXPR_BLOCK
+EXPR_COMPTIME_DECL : int = 301  // top-level `@comptime:`: a=body EXPR_BLOCK
+EXPR_COMPTIME_FN   : int = 302  // generated declaration marker: a=FuncInfo index, iv=name ni
+EXPR_COMPTIME_ENUM : int = 303  // generated enum marker: a=EnumInfo index, iv=name ni
+EXPR_COMPTIME_TYPE : int = 304  // generated type marker: a=index, iv=name ni, data=0 struct/1 alias
+EXPR_COMPTIME_IFACE : int = 305 // generated interface marker: a=IfaceInfo index, iv=name ni
+EXPR_COMPTIME_IMPL : int = 306  // generated impl marker: a=first FuncInfo, b=method count
+// V6 M3 spec-expression quantifier (`forall(i: int): P` / `exists(i: int): P`).
+// Only the spec-expression parser produces this node; ordinary source cannot.
+// a = bound name ni, b = type node, c = body spec expression, int_val = 0 forall
+// / 1 exists. It is a proposition (bool), never a runtime value.
+EXPR_QUANT : int = 281
+// `old(expr)` in a postcondition (§13.1): value of expr at function entry.
+// a = inner spec expression. Only meaningful in #ensure; V08 rejects it
+// elsewhere. Checking uses the inner expression's type; entry-value semantics
+// and path-sensitive postconditions are later M3 work.
+EXPR_OLD : int = 282
+// Spec-layer `match result:` completion-state postcondition (§13.1):
+// a = Ok branch expression, b = Err branch expression, c = Ok binding name ni,
+// int_val = Err binding name ni. Only produced inside #ensure; the checker binds
+// Ok's payload to the declared return type and Err's payload to dyn (error
+// payload types are not tracked yet).
+EXPR_SPEC_MATCH : int = 283
+
+// V6 binary operator codes. The arithmetic/comparison/logical codes are shared
+// with the v4 family (OP_ADD..OP_OR); only the v6-only operators get new codes.
+OP_IMPLIES : int = 23
+OP_NULL_COALESCE : int = 24
+
+// Tag bit mask stored in V6_NAME.a
+V6_TAG_MUT : int = 1
+V6_TAG_APX : int = 2
+V6_TAG_PUB : int = 4
+
+// V6 label flags stored in V6_LABELS.iv
+V6_LABEL_PUB : int = 1
+V6_LABEL_EXTERN : int = 2
+V6_LABEL_FORCED_EXTERN : int = 4
+V6_LABEL_FLOW : int = 8
+
 // Field representation in struct literal: two consecutive AST nodes
 // (name_idx, value_idx, line=line, col=col)
-struct FieldPair:
-    name_idx: int,
-    value_idx: int,
-    line: int,
-    col: int,
+type FieldPair = <
+    name_idx: int
+    value_idx: int
+    line: int
+    col: int
+>
 
 // Binary operator codes
 OP_ADD : int = 1
@@ -569,19 +736,63 @@ EC_V_ANN_SYNTAX   : int = 17003 // V03  malformed annotation: missing ( or )
 EC_V_RESULT_SHADOW : int = 17004 // V04  #ensure result binding conflicts with a parameter or scope name; hard error
 EC_V_NOT_BOOL     : int = 17005 // V05  annotation expression type is not bool
 EC_V_CALL_BANNED  : int = 17006 // V06  annotation expression calls a function; calls are not allowed
+EC_V_VARIANT_INT  : int = 17007 // V07  #variant expression type is not int
+EC_V_OLD_CONTEXT  : int = 17008 // V08  old(expr) appears outside #ensure
+EC_V_RESULT_CTX   : int = 17009 // V09  match result appears outside #ensure
+EC_V_SPEC_CALL    : int = 17010 // V10  proof function called from runtime code
+EC_V_TACTIC_CTX   : int = 17011 // V11  proof tactic outside @[spec]
+EC_V_TACTIC_UNSUP : int = 17012 // V12  unsupported proof tactic
+
+// CT0xx: compile-time evaluation (`@comptime`). §17.1 / §17.8.2.
+// A `@comptime` expression either evaluates to a value at compile time or the
+// build fails. There is no runtime fallback: a failed evaluation is a
+// diagnostic, never "compile the expression and run it later".
+EC_CT_NOT_EVALUABLE : int = 18001 // CT01  expression is outside the deterministic compile-time subset
+EC_CT_BUDGET        : int = 18002 // CT02  compile-time step or recursion budget exceeded
+EC_CT_FORBIDDEN     : int = 18003 // CT03  expression reads runtime state / calls an external boundary
+EC_CT_REFLECT       : int = 18004 // CT04  invalid reflection query, scope or schema result
+EC_CT_GENERATED     : int = 18005 // CT05  generated declaration is invalid/conflicting
+
+// SX0xx: syntax-extension rules (§17.5, §17.8). Minimal expression-rule subset:
+// string-literal pattern items plus `Identifier` captures and an `=>` expansion.
+EC_SX_RULE          : int = 19001 // SX01  malformed/unsupported rule declaration
+EC_SX_CONFLICT      : int = 19002 // SX02  two rules match the same call site
+EC_SX_BUDGET        : int = 19003 // SX03  expansion budget/depth exceeded
+EC_SX_EXPANSION     : int = 19004 // SX04  expansion uses an unsupported construct
+
+// ED0xx: execution-domain function labels (§16.7, S21). These are policy
+// diagnostics: an unregistered forced target, a conflicting directive pair, or
+// a forbidden target that leaves no legal domain.
+EC_ED_UNKNOWN       : int = 20001 // ED01  forced/preferred domain is not provided by the deployment
+EC_ED_CONFLICT      : int = 20002 // ED02  conflicting execution-domain directives on one function
+EC_ED_UNSATISFIABLE : int = 20003 // ED03  forbidden target leaves no legal execution domain
+EC_ED_UNKNOWN_ALIAS : int = 20004 // ED04  unknown execution-domain alias
+EC_ED_CONFIG        : int = 20005 // ED05  invalid execution-domain configuration
+EC_ED_BACKEND       : int = 20006 // ED06  domain backend cannot execute on the target backend
 
 // Spec annotation status. Yellow and green appear only in --dump-vcs; red is a
 // diagnostic.
+// Obligation kinds. #invariant/#variant are split at parse time, so one source
+// annotation produces several rows. CSR1 OBLG kind numbers follow these values
+// (2..6) directly.
+SPEC_KIND_CHECK               : int = 0
+SPEC_KIND_ENSURE              : int = 1
+SPEC_KIND_INVARIANT_INIT      : int = 2
+SPEC_KIND_INVARIANT_PRESERVE  : int = 3
+SPEC_KIND_INVARIANT_EXIT      : int = 4
+SPEC_KIND_VARIANT_WELLFOUNDED : int = 5
+SPEC_KIND_VARIANT_DECREASE    : int = 6
 SPEC_ST_YELLOW : int = 0   // unproved (default; does not block compilation)
 SPEC_ST_GREEN  : int = 1   // constant-folds to true
-SPEC_ST_RED    : int = 2   // hard error (V01/V04/V05/V06); sticky
+SPEC_ST_RED    : int = 2   // hard error (V01/V04/V05/V06/V07/V08/V09/V10/V11/V12); sticky
 
 // Diagnostic entry
-struct Diag:
-    code: int,
-    msg: string,
-    line: int,
-    col: int,
+type Diag = <
+    code: int
+    msg: string
+    line: int
+    col: int
+>
 
 // Symbol kinds for checker
 SYM_FN : int = 0
@@ -665,42 +876,47 @@ IR_STR_OF : int = 53  // dest=same string var, s1=same int var; view/convert mat
 IR_MATCH : int = 54   // src1=scrutinee var, src2=CASE table start, src3=case count; multi-way dispatch
 IR_ALLOC_AT : int = 55 // dest=pointer, s1=fixed address, s2=size bytes, s3=align bytes, tk=element type
 IR_ARENA_CLEAR : int = 56 // s1=arena var; clear cursors/classes/extents, keep arena live
+IR_CALL_IND : int = 57   // dest=result, s1=code var, s2=first arg (env first), s3=arg count
 
 // Resolution flag for BRANCH/JUMP (stored in type_kind field after label resolution)
 IR_RESOLVED : int = 1
 
 // IR variable
-struct IRVar:
-    name: string,
-    id: int,
-    type_kind: int,
+type IRVar = <
+    name: string
+    id: int
+    type_kind: int
+>
 
 // IR instruction (flat representation)
-struct IRInstr:
-    opcode: int,
-    dest: int,      // destination var index
-    src1: int,      // source var/val 1
-    src2: int,      // source var/val 2
-    src3: int,      // extra data (label, field name, etc.)
-    type_kind: int, // type info
+type IRInstr = <
+    opcode: int
+    dest: int // destination var index
+    src1: int // source var/val 1
+    src2: int // source var/val 2
+    src3: int // extra data (label, field name, etc.)
+    type_kind: int // type info
+>
 
 // === Dataflow Graph (.cir) structures ===
 
-struct DFNode:
-    opcode: int,
-    dest_var: int,   // IR var this node defines (-1 if none)
-    src1: int,       // original operands (same semantics as IRInstr)
-    src2: int,
-    src3: int,
-    type_kind: int,
-    first_edge: int, // index of first outgoing edge into g_df_edges (-1 = none)
-    edge_count: int, // number of outgoing edges
+type DFNode = <
+    opcode: int
+    dest_var: int // IR var this node defines (-1 if none)
+    src1: int // original operands (same semantics as IRInstr)
+    src2: int
+    src3: int
+    type_kind: int
+    first_edge: int // index of first outgoing edge into g_df_edges (-1 = none)
+    edge_count: int // number of outgoing edges
+>
 
-struct DFEdge:
-    from_node: int,
-    to_node: int,
-    next_out: int,   // next edge from same source (-1 = none)
-    kind: int,       // 0=data (def-use), 1=state (ordering/termination)
+type DFEdge = <
+    from_node: int
+    to_node: int
+    next_out: int // next edge from same source (-1 = none)
+    kind: int // 0=data (def-use), 1=state (ordering/termination)
+>
 
 // Dataflow graph arrays
 g_df_nodes : string, mut

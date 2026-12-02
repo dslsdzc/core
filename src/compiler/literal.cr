@@ -38,7 +38,7 @@ fn str_to_f64_bits(s: string) -> int:
         if c == 46:
             sd = 1
             i = i + 1
-            continue
+            next
         if c < 48 || c > 57:
             break
         if sd != 0:

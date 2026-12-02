@@ -35,10 +35,11 @@ g_sm_file_lib_count : int, mut
 g_sm_file_lib_cap : int, mut
 g_sm_byte_total : int, mut
 
-struct Span:
+type Span = <
     file: int
     lo: int
     hi: int
+>
 
 fn sm_reset():
     g_sm_file_count = 0
@@ -251,7 +252,7 @@ fn sm_line_text(id: int, line: int) -> string:
     return str_sub(text, start, end - start)
 
 fn sm_span(file: int, lo: int, hi: int) -> Span:
-    return Span { file = file, lo = lo, hi = hi }
+    return <file: file, lo: lo, hi: hi>
 
 // Byte-offset axis. Files are registered in order and each owns
 // [byte_base, byte_base + len), so a global offset identifies its file by
