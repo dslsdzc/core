@@ -1,0 +1,8 @@
+name = "exec_default"
+
+[execution]
+default = "gpu"
+
+[execution.domain.gpu]
+backend = "cuda"
+device = "0"
