@@ -172,6 +172,7 @@ fn read_static_runtime_source() -> string:
 // Returns 0 on success, 1 on error.
 fn run_frontend(source_name: string) -> int:
     g_error_count = 0  // 会话起点清词法/语法错误（tokenize 多轮累积，见 lexer.cr）
+    g_diag_hard_count = 0
     // V6 M3: the per-VC HDFG table starts empty for every frontend run; only the
     // build path allocates and fills it. The check path must still read a valid
     // empty string, so clear both here instead of relying on BSS zero inits.
@@ -236,13 +237,15 @@ fn run_frontend(source_name: string) -> int:
             if di >= g_diag_count:
                 break
             ec := cell_load(g_diags, di * DIAG_REC_SIZE)
-            // A diagnostic outside the exemption table is blocking.
-            if diag_gate_exempt(ec, GATE_SCOPE_BUILD) == 0:
-                hard = 1
-                n_block = n_block + 1
-                if str_len(rep) > 0:
-                    rep = rep + ","
-                rep = rep + error_cat_prefix(ec / 1000) + pad_diag_num(ec % 1000)
+            sev := cell_load(g_diags, di * DIAG_REC_SIZE + 64)
+            // Warnings never block; a hard diagnostic outside an exemption blocks.
+            if sev == 0:
+                if diag_gate_exempt(ec, GATE_SCOPE_BUILD) == 0:
+                    hard = 1
+                    n_block = n_block + 1
+                    if str_len(rep) > 0:
+                        rep = rep + ","
+                    rep = rep + error_cat_prefix(ec / 1000) + pad_diag_num(ec % 1000)
             di = di + 1
         // --diag-gate-report is a read-only hidden channel: list the blocked
         // codes and their count. It does not change rc or output.
@@ -762,9 +765,8 @@ fn corec_main() -> int:
         return vc_smt_dir_run(cli_get("output"))
 
     if cli_eq(cmd, "check"):
-        // The check command returns non-zero when there are diagnostics. Without
-        // diagnostics it prints "ok" and returns 0.
-        if g_diag_count > 0:
+        // Warnings do not fail check; only hard diagnostics do.
+        if g_diag_hard_count > 0:
             return 1
         println("ok")
         return 0

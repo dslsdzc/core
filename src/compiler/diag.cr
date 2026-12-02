@@ -141,7 +141,11 @@ fn print_diagnostics():
                     attributed = 1
         cat : ., mut = ec / 1000
         num : ., mut = ec % 1000
-        print("error[")
+        sev := cell_load(g_diags, di * DIAG_REC_SIZE + 64)
+        if sev != 0:
+            print("warning[")
+        else:
+            print("error[")
         print(error_cat_prefix(cat))
         print(pad_diag_num(num))
         print("]: ")
@@ -187,24 +191,6 @@ fn diag_gate_exempt(code: int, scope: int) -> int:
     // TF01 is not exempt. The conflict was a real type mismatch: alloc returns
     // string, while chan, goroutine, and sched declared handle returns as int. The
     // standard library now matches the type model, and a real TF01 still blocks.
-    // TF07: EC_TF_ARG_TYPE is raised only at the @raw_int builtin, not at the
-    // call site. Remove this exemption when call-site reporting is implemented.
-    if scope == GATE_SCOPE_BUILD && code == EC_TF_ARG_TYPE:
-        return 1
-    if scope == GATE_SCOPE_BUILD && code == EC_TF_ARG_TYPE:
-        return 1
-    // TB01 is a cascade code. The ANY check reports only when both sides are
-    // non-int and non-dex, and TI_NEVER propagation reaches the check first. It
-    // disappears with the root-cause fixes. Real type errors still block.
-    if scope == GATE_SCOPE_BUILD && code == EC_TB_ADD:
-        return 1
-    // TM04 is a redundant match arm, a soft diagnostic similar to Rust's
-    // unreachable-pattern warning. Exempt until a warning channel exists.
-    if scope == GATE_SCOPE_BUILD && code == EC_TM_REDUNDANT:
-        return 1
-    // TK01 is a soft interface-index fallback diagnostic. Exempt until the policy changes.
-    if scope == GATE_SCOPE_BUILD && code == EC_TK_INDEX:
-        return 1
     // B04: borrows end only when the scope exits; there is no last-use shrink.
     // Exempt until block wrapping or borrow shrinking is implemented.
     if scope == GATE_SCOPE_BUILD && code == EC_B_USE_WHILE_BORROWED:

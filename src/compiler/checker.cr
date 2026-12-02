@@ -1337,6 +1337,22 @@ fn check_error_span(code: int, msg: string, line: int, col: int, file: int, lo: 
     cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 40, file)
     cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 48, lo)
     cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 56, hi)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 64, 0)
+    g_diag_count = g_diag_count + 1
+    g_diag_hard_count = g_diag_hard_count + 1
+
+// Warning diagnostics share the record shape but never block build/check.
+fn check_warning_span(code: int, msg: string, line: int, col: int, file: int, lo: int, hi: int):
+    grow_diags(g_diag_count + 1)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE, code)
+    cell_store_str(g_diags, g_diag_count * DIAG_REC_SIZE + 8, msg)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 16, line)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 24, col)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 32, diag_fileid_for_line(line))
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 40, file)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 48, lo)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 56, hi)
+    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 64, 1)
     g_diag_count = g_diag_count + 1
 
 // Bridge for existing call sites: (line, col) indexes the source most recently
@@ -1360,6 +1376,22 @@ fn check_error(code: int, msg: string, line: int, col: int):
             lo = sm_line_start(sm, local_line) + c - 1
             hi = lo + 1
     check_error_span(code, msg, line, col, file, lo, hi)
+
+fn check_warning(code: int, msg: string, line: int, col: int):
+    file : ., mut = -1
+    lo : ., mut = 0
+    hi : ., mut = 0
+    if line > 0:
+        c : ., mut = col
+        if c < 1:
+            c = 1
+        sm := file_sm_id(diag_fileid_for_line(line))
+        if sm >= 0:
+            local_line := line - sm_file_line_base(sm)
+            file = sm
+            lo = sm_line_start(sm, local_line) + c - 1
+            hi = lo + 1
+    check_warning_span(code, msg, line, col, file, lo, hi)
 
 // --- Borrow checking ---
 
@@ -7159,7 +7191,8 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
         return 1
     if ati == ti_error() || ati == TI_NEVER:
         return 1
-    if pti == TI_DYN:
+    // dyn = ⊤ on either side: an unknown/dynamic actual is not a proven mismatch.
+    if ati == TI_DYN || pti == TI_DYN:
         return 1
     // 既有 int/bool 惯用法（与 return 位同一豁免）：bool 表达式的 0/1 语义流入
     // int 形参，以及反向写法，不视为类型族不匹配。
@@ -7184,6 +7217,12 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
             return 1
         if get_type_kind(pti) == TYP_REF && get_type_data(pti) == ati:
             return 1
+        // `&T` may be passed where `*T` is expected: a reference is a
+        // non-null raw pointer with the same pointee. The reverse direction is
+        // not implied because `*T` carries no liveness/non-null guarantee.
+        if get_type_kind(ati) == TYP_REF && get_type_kind(pti) == TYP_PTR:
+            if get_type_data(ati) == get_type_data(pti):
+                return 1
     pk := get_type_kind(pti)
     if pk == TYP_GENERIC_PARAM || pk == TYP_GENERIC_APPLY:
         return 1
@@ -10712,7 +10751,7 @@ fn infer_expr(node: int) -> int:
                     msg = msg + ": missing variant '" + istr_get(ei_variant_name(ea, mi)) + "'"
             check_error(EC_TM_EXHAUST, msg, ast_line(node), ast_col(node))
         if m_dup >= 0:
-            check_error(EC_TM_REDUNDANT, "Redundant match arm", ast_line(m_dup), ast_col(m_dup))
+            check_warning(EC_TM_REDUNDANT, "Redundant match arm", ast_line(m_dup), ast_col(m_dup))
         mc_end(mc_save)   // 容量阶段 T3：覆盖位图出栈（清零本层位 + 回退长度）
         // Cache the inferred scrutinee type on the MATCH node for IR lowering.
         // +1 keeps 0 as the "absent" sentinel because TI_INT itself is 0.
@@ -12959,6 +12998,7 @@ fn check_all():
     g_scope_depth = 0
     g_scope_bounds_cap = 0
     g_diag_count = 0
+    g_diag_hard_count = 0
     g_diag_cap = 0
     g_gen_map_count = 0
     g_gen_map_cap = 0

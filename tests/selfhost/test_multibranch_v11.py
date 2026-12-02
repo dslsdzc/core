@@ -2737,9 +2737,9 @@ def test_duplicate_literal_patterns_are_redundant():
             tmp,
             MATCH_DUPLICATE_STRING_CHAR_SOURCE,
             "duplicate_literals",
-            ["error[TM04]", "Redundant match arm"],
+            ["warning[TM04]", "Redundant match arm"],
         )
-        assert text.count("error[TM04]") >= 2, text
+        assert text.count("warning[TM04]") >= 2, text
 
 
 def test_interpolated_string_pattern_rejected():
