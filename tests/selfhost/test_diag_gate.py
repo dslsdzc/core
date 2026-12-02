@@ -158,8 +158,16 @@ build_ok("b04", "tests/suite/ptr_arith.cr")
 # ── 正控 7-9：scope=check 三条 check 面不变（rc=1） ─────────────────────
 # collections.cr 已在 V4 迁移中修好（不再含 N01），因此 N01 用显式探针。
 _n01_probe = write("scope_n01", "fn main() -> int:\n    return nosuchname\n")
+# fmt.cr 已在 V6 迁移中 check 干净，因此 N11 也用显式探针（重复函数定义在
+# check 面是 N11，rc=1）。
+_n11_probe = write(
+    "scope_n11",
+    "fn dup() -> int:\n    return 1\n\n"
+    "fn dup() -> int:\n    return 2\n\n"
+    "fn main() -> int:\n    return dup()\n",
+)
 for nm, f in (("n01", str(_n01_probe)), ("n06", "src/stdlib/trace.cr"),
-              ("n11", "src/stdlib/fmt.cr")):
+              ("n11", str(_n11_probe))):
     clean()
     r = cc(["check", f])
     t.ok(f"pos_scope_check_{nm}", r.returncode == 1, f"check rc={r.returncode}（不变）")

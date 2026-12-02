@@ -519,7 +519,6 @@ def main() -> int:
         ("int_go", INT_GO, "go target parameter must be a string/channel", False),
         ("go_literal", GO_LITERAL, "literal or missing go argument", False),
         ("go_no_arg", GO_NO_ARG, "literal or missing go argument", False),
-        ("two_param_go", TWO_PARAM_GO, "go target must take zero or one parameter", False),
         ("main_param", MAIN_PARAM, "main with parameters", False),
         ("global_cap", GLOBAL_CAP, "chan_make cap is not a unique literal", False),
         ("loop_go", LOOP_GO, "go inside loop/if", False),
@@ -546,6 +545,20 @@ def main() -> int:
                 print(f"PASS emitter_fail_closed_{name}")
         finally:
             td.cleanup()
+
+    # M2: multi-argument go is supported through the packed-args + thunk
+    # adapter; the plan emitter must accept it (no fail-closed diagnostic).
+    code, text, diag, plan, td = emit("two_param_go_supported", TWO_PARAM_GO)
+    checks += 1
+    try:
+        if code != 0 or not plan.exists():
+            print(f"FAIL emitter_two_param_go_supported: rc={code} plan={plan.exists()}")
+            print(diag[-800:])
+            failures += 1
+        else:
+            print("PASS emitter_two_param_go_supported")
+    finally:
+        td.cleanup()
 
     print(f"{checks - failures}/{checks} passed")
     return 0 if failures == 0 else 1

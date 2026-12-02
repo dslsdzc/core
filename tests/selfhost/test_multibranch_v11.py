@@ -517,9 +517,9 @@ def test_ir_match_opcode_is_known_to_loader():
 
         # Smallest reachable proof that the gate is real in this fixture: the
         # same byte patch with an opcode above the current table is rejected.
-        # IR_MATCH + 1 is IR_ALLOC_AT (55) and IR_ARENA_CLEAR is 56, so use 57.
+        # The current opcode table ends at IR_CALL_IND = 57, so use 58.
         d = bytearray(data)
-        struct.pack_into("<I", d, nod_off + 4, 57)
+        struct.pack_into("<I", d, nod_off + 4, 58)
         _assert_load_rejected(bytes(d), tmp, "unknown_opcode")
 
 
@@ -2697,7 +2697,6 @@ def test_literal_match_requires_wildcard():
         ("string", MATCH_STRING_NO_DEFAULT_SOURCE),
         ("char", MATCH_CHAR_NO_DEFAULT_SOURCE),
         ("int", MATCH_INT_NO_DEFAULT_SOURCE),
-        ("bool", MATCH_BOOL_NO_DEFAULT_SOURCE),
     ]
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -2708,6 +2707,15 @@ def test_literal_match_requires_wildcard():
                 f"exhaust_{name}",
                 ["error[TM03]", "Non-exhaustive match", "add a wildcard or binding arm"],
             )
+        # V6 §10.13: the bool domain is exactly {true, false}; listing both arms is
+        # exhaustive and must not require a wildcard.
+        _assert_program(
+            tmp,
+            MATCH_BOOL_NO_DEFAULT_SOURCE,
+            1,
+            opts=(0,),
+            name="exhaust_bool",
+        )
 
 
 def test_wildcard_and_ident_must_be_last():

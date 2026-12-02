@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v11 `.ccr` wire-format oracle.
+"""`.ccr` v12 wire-format oracle (file name keeps the historical v11 name).
 
 Implements only the physical carrier (spec §3): a 16-byte header, a fixed
 8 x 12-byte segment table, and eight contiguous segment bodies in canonical
@@ -8,7 +8,7 @@ order. It deliberately knows nothing about NOD/ENT/EDG semantics.
 Wire layout (little-endian throughout):
 
     offset 0   magic      u32 = 0x31524343 ("CCR1")
-    offset 4   version    u32 = 0x000B0000
+    offset 4   version    u32 = 0x000C0000
     offset 8   seg_count  u32 = 8
     offset 12  flags      u32 (bit 3+ reserved, must be 0)
     offset 16  table      8 x {tag u32, offset u32, size u32}
@@ -25,7 +25,7 @@ Invariants enforced by `validate`:
 import struct
 
 MAGIC = 0x31524343  # "CCR1" little-endian
-VERSION = 0x000B0000
+VERSION = 0x000C0000
 SEG_COUNT = 8
 
 HEADER_SIZE = 16

@@ -45,13 +45,13 @@ fn main() -> int:
         return 4
     if conc_plan_edge_channel(p, 0) != 0:
         return 5
-    if conc_plan_edge_kind(p, 0) != CONC_EDGE_SEND:
+    if conc_plan_edge_kind(p, 0) != concEdgeSend():
         return 10
-    if conc_plan_edge_kind(p, 1) != CONC_EDGE_RECV:
+    if conc_plan_edge_kind(p, 1) != concEdgeRecv():
         return 11
     if conc_plan_edge_channel(p, 2) != -1:
         return 12
-    if conc_plan_edge_kind(p, 2) != CONC_EDGE_SPAWN:
+    if conc_plan_edge_kind(p, 2) != concEdgeSpawn():
         return 13
     if conc_plan_bind_count(p) != 1:
         return 14
