@@ -198,6 +198,8 @@ fn lsp_publish_diags():
 
 // Run the check pipeline without run_frontend, whose progress output would corrupt the protocol stream.
 fn lsp_check_file(path: string, src: string):
+    // Λ0: the language default is V6 text; the LSP build face reads V6.
+    g_v6_mode = 1
     g_lsp_snapshot_path = path
     g_source = src
     g_source_name = path

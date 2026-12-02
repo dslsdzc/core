@@ -1039,7 +1039,7 @@ fn analysis_completion(line: int, col: int) -> string:
                 break
             if sym_visible(i) == 0:
                 i = i + 1
-                continue
+                next
             kk : ., mut = analysis_sym_item_kind(sym_kind(i))
             // SYM_TYPE covers structs, enums, and interfaces. Distinguish enums by
             // name and emit Enum=13; otherwise emit Struct=22.
@@ -1053,7 +1053,7 @@ fn analysis_completion(line: int, col: int) -> string:
                 break
             if func_visible(i) == 0:
                 i = i + 1
-                continue
+                next
             cnt = cnt + analysis_cand_add(cand, cnt, fi_name(i), 3)
             i = i + 1
         i = 0
@@ -1311,11 +1311,11 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
                         break
                     if sc == 92:
                         p = p + 2
-                        continue
+                        next
                     p = p + 1
                     if sc == 34:
                         break
-                continue
+                next
             if c == 123:
                 depth = depth + 1
             if c == 125:
