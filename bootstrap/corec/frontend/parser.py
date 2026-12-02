@@ -33,10 +33,13 @@ def _str_to_scaled(s: str) -> int:
     return -v if neg else v
 
 class Parser:
-    def __init__(self, tokens: list, filename: str = "<unknown>"):
+    def __init__(self, tokens: list, filename: str = "<unknown>", v6: bool = False):
         self.tokens = tokens
         self.pos = 0
         self.filename = filename
+        # v6=True 时把整份语法交给 `parser_v6.V6Parser`（docs/developer/syntax.md 的
+        # V6 M0 语法面）。默认 False = v4 路径，行为与本次改动前完全一致。
+        self.v6 = bool(v6)
         self.const_values = {}
         # 具名关系成员值的顶层 `>`/`>=` 是关系结束符；括号内恢复普通比较。
         self._stop_gt = False
@@ -256,6 +259,9 @@ class Parser:
 
     # ─── 顶层 ───
     def parse_compilation_unit(self) -> CompilationUnit:
+        if self.v6:
+            from corec.frontend.parser_v6 import V6Parser
+            return V6Parser(self.tokens, filename=self.filename).parse_compilation_unit()
         self._scan_constants()
         fileid = self._parse_fileid()
         modules, imports = self._parse_module_and_imports()
