@@ -198,15 +198,18 @@ recipe 无法判定          => 不可移除
 
 | 字段 | 状态 | 说明 |
 |---|---|---|
-| `recipe` | 字段预留，语义未实现 | ENT 的 flags bit0 在 schema 中预留为无方法，但两个写侧都硬编码 0，没有生产者，也没有消费者 |
-| `identity` | 部分实现 | 使用 `var_id` 和 `version` 作为 Entry 键。“身份等于产生节点”的等价和去重尚未实现 |
-| `version` | 部分实现 | 文件格式有 `version` 字段，内存表没有。版本在写入时按同变量定值顺序派生 |
-| `authority` | 无实现 | 源码和设计文档都没有对应物 |
-| `location` | 部分实现 | `home` 字段存在但恒为 -1，真实分配结果在实例侧旁路表中 |
-| `persistence` | 无独立字段 | 义务目前由“需要 home，移除前写回”这句话承担 |
-| `replicability` | 无实现 | 有两套设计：消息标签 `{COPY, MOVE, SHARE}` 和并发原语 `{MOVE, LOAN, SPLIT, FILL, COPY}`，尚未统一 |
+| `recipe` | v12 落盘，生产者 = 条目生成 + 外部边界 | `def_nod = -1`、`IR_CALL_EXTERN`/`IR_CALL_IND`/`IR_HOTPATCH_ROUTE`、`IR_YIELD`/`IR_AWAIT`、自由指针/平台区域上的 `IR_DEREF` 写 `unrecomputable`；其余写 `recomputable` |
+| `identity` | v12 落盘 | 变量身份（kind=0）用于变量条目；字符串/int 常量（kind=1）与非恒定表达式结果节点（kind=2）物化为匿名行，id=产生节点，相等值不合并；loader 校验尾块与 kind/NOD 一致性。条目去重尚未实现 |
+| `version` | v12 落盘 | 盘上 `version` 字段按同变量定值顺序派生；内存表不存（组内序可推） |
+| `authority` | v12 落盘，分析来源 | 只读平台区域与字符串常量写 `shared-readonly`；图内单一权威写 `single`；分布式协商 `unresolved` 仍属 runtime/治理层 |
+| `location` | v12 落盘，逻辑值 | `location_kind/location_ref` 存逻辑位置类与逻辑序数（frame/shared-cell/device/external）；物理地址与栈偏移仍归 mapper |
+| `persistence` | v12 落盘，由 recipe/来源推导 | `unrecomputable` 按来源写 `externally-owned`（全局/外部/平台）或 `transfer-required`（参数/调度接收）；可重算写 `free` |
+| `replicability` | v12 落盘，分析来源 | 普通值 `free`；只读平台区域/字符串常量 `readonly-share`；可写平台区域 `forbidden`（失败关闭） |
 
-`recipe` 的位已经预留，但语义没有实现。边界和执行标注还没有进入 `.ccr`，因此当前没有条目会被标记为无方法。这不是现存缺陷，但生产者实现时和移除规则同阶段完成；分开实现时，这类条目一旦进入 IR 就会在不报错的情况下被丢弃。
+`home` 仍是物化层的 mapper 状态：v12 不落盘，loader 置 -1，载入后由分配器重建。
+物理位置因此不会从编译器产物里被当成语义输入。七字段的写侧基线与字段关系由 loader
+机械校验（`recipe = unrecomputable => persistence != free`；`replicability =
+forbidden => authority = single`），违反即拒收。
 
 ## 未决问题
 
@@ -215,7 +218,7 @@ recipe 无法判定          => 不可移除
 | 1 | `location` 是否进入格层 | 现行实现故意把 `home` 恒为 -1，放置决策属于 mapper。如果格层要陈述当前位置，会与现行边界冲突 | 不入。格层只承认存在多份物化这一事实 |
 | 2 | `replicability` 与两套活跃设计的关系 | `{COPY, MOVE, SHARE}` 和 `{MOVE, LOAN, SPLIT, FILL, COPY}` 未收敛 | 字段不取代标签。字段是格层陈述，标签是跨边界决策，需要对齐表 |
 | 3 | `version` 是存储字段还是派生字段 | 现行实现是写入时派生，内存表不存 | 派生。由图坐标唯一决定，属于格层，但不必占存储 |
-| 4 | 七个字段的 `.ccr` 表示 | `location` 不能打包，ENT 没有空槽；v11 已删除 REG。真正施工需要提升 `.ccr` 版本 | 单独立项，先对齐段位和布局 |
+| 4 | 七个字段的 `.ccr` 表示 | 已解决（S26/E2）：`.ccr v12` 把 ENT 扩到 56B，七字段全部落盘；无独立 sidecar，v11 拒收并重建 | 已实现，见 existence-structure.md 与 ir-schema |
 | 5 | `recipe` 的生产者和消费者何时实现 | 当前 flags bit0 恒为 0 | 和移除规则同阶段实现，不与文档修订混阶段 |
 | 6 | “物化”一词与 `so_materialize` 冲突 | `so_materialize` 指模块系统把符号索引写入 SYM 表，含义不同 | 改名或加限定语 |
 
