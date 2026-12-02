@@ -5,13 +5,13 @@
 // parameters. All bit work rides on internal/word.cr (no new IR opcodes), and
 // byte access goes through internal/bytes.cr so the raw load8/store8 names stay
 // out of user symbol tables.
-import internal::word
-import internal::bytes
+import word_ops
+import byte_ops
 
 // CRC-32/ISO-HDLC: reflected polynomial, init/xorout all-ones.
-CRC32_POLY_ISO_HDLC : int, pub = 3988292384
-CRC32_INIT_ISO_HDLC : int, pub = 4294967295
-CRC32_XOROUT_ISO_HDLC : int, pub = 4294967295
+CRC32_POLY_ISO_HDLC : int = 3988292384
+CRC32_INIT_ISO_HDLC : int = 4294967295
+CRC32_XOROUT_ISO_HDLC : int = 4294967295
 
 // Concatenate two strings into a newly allocated byte buffer with a trailing
 // NUL.
@@ -82,11 +82,13 @@ fn crc32Byte(state: int, b: int, poly: int) -> int:
         i = i + 1
     return c
 
-fn crc32Init(seed: int) -> int, pub:
+@[!pub]
+fn crc32Init(seed: int) -> int:
     return seed
 
 // Feed each byte of data through crc32Byte in order.
-fn crc32Update(state: int, data: string, poly: int) -> int, pub:
+@[!pub]
+fn crc32Update(state: int, data: string, poly: int) -> int:
     c : ., mut = state
     i : ., mut = 0
     loop:
@@ -97,18 +99,22 @@ fn crc32Update(state: int, data: string, poly: int) -> int, pub:
     return c
 
 // Apply the ISO-HDLC final XOR to the running state.
-fn crc32Final(state: int) -> int, pub:
+@[!pub]
+fn crc32Final(state: int) -> int:
     return wordXor(state, CRC32_XOROUT_ISO_HDLC, 32)
 
 // Default entry point uses the ISO-HDLC init value and polynomial; crc32With
 // exposes both parameters.
-fn crc32(data: string) -> int, pub:
+@[!pub]
+fn crc32(data: string) -> int:
     return crc32With(data, CRC32_INIT_ISO_HDLC, CRC32_POLY_ISO_HDLC)
 
-fn crc32With(data: string, init: int, poly: int) -> int, pub:
+@[!pub]
+fn crc32With(data: string, init: int, poly: int) -> int:
     return crc32Final(crc32Update(crc32Init(init), data, poly))
 
-fn crc32Hex(data: string) -> string, pub:
+@[!pub]
+fn crc32Hex(data: string) -> string:
     return hashHex(hashU32BE(crc32(data)))
 
 // ── SHA-256 ─────────────────────────────────────────────────────────────────
@@ -173,7 +179,8 @@ fn sha256Compress(state: [int; 8], block: string, off: int):
 
 // Hash data with SHA-256. The padded tail is 64 or 128 bytes depending on
 // whether the 9-byte padding fits; the output is a 32-byte digest plus a NUL.
-fn sha256(data: string) -> string, pub:
+@[!pub]
+fn sha256(data: string) -> string:
     state : [int; 8] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
     slen := str_len(data)
     full := slen / 64
@@ -210,14 +217,16 @@ fn sha256(data: string) -> string, pub:
     byteStore(out, 32, 0)
     return out
 
-fn sha256Hex(data: string) -> string, pub:
+@[!pub]
+fn sha256Hex(data: string) -> string:
     return hashHex(sha256(data))
 
 // ── HMAC-SHA-256 ────────────────────────────────────────────────────────────
 
 // HMAC-SHA-256 with a 64-byte block. Keys longer than the block are hashed
 // first; shorter keys are zero-padded.
-fn hmacSha256(key: string, msg: string) -> string, pub:
+@[!pub]
+fn hmacSha256(key: string, msg: string) -> string:
     block : ., mut = 64
     k : ., mut = alloc(block + 1)
     i : ., mut = 0
@@ -245,19 +254,22 @@ fn hmacSha256(key: string, msg: string) -> string, pub:
     inner := sha256(hashConcat2(ipad, msg))
     return sha256(hashConcat2(opad, inner))
 
-fn hmacSha256Hex(key: string, msg: string) -> string, pub:
+@[!pub]
+fn hmacSha256Hex(key: string, msg: string) -> string:
     return hashHex(hmacSha256(key, msg))
 
 // ── HKDF-SHA-256 (RFC 5869) ─────────────────────────────────────────────────
 
 // RFC 5869 extract step: HMAC-SHA-256 with salt as the key and ikm as the
 // message.
-fn hkdfSha256Extract(ikm: string, salt: string) -> string, pub:
+@[!pub]
+fn hkdfSha256Extract(ikm: string, salt: string) -> string:
     return hmacSha256(salt, ikm)
 
 // RFC 5869 expand step: emit length bytes by chaining HMAC blocks. Each block
 // covers the previous output T, the info string, and a one-byte counter.
-fn hkdfSha256Expand(prk: string, info: string, length: int) -> string, pub:
+@[!pub]
+fn hkdfSha256Expand(prk: string, info: string, length: int) -> string:
     out := alloc(length + 1)
     t : ., mut = ""
     pos : ., mut = 0
@@ -275,17 +287,20 @@ fn hkdfSha256Expand(prk: string, info: string, length: int) -> string, pub:
     byteStore(out, length, 0)
     return out
 
-fn hkdfSha256(ikm: string, salt: string, info: string, length: int) -> string, pub:
+@[!pub]
+fn hkdfSha256(ikm: string, salt: string, info: string, length: int) -> string:
     return hkdfSha256Expand(hkdfSha256Extract(ikm, salt), info, length)
 
-fn hkdfSha256Hex(ikm: string, salt: string, info: string, length: int) -> string, pub:
+@[!pub]
+fn hkdfSha256Hex(ikm: string, salt: string, info: string, length: int) -> string:
     return hashHex(hkdfSha256(ikm, salt, info, length))
 
 // ── PBKDF2-HMAC-SHA-256 (RFC 8018) ──────────────────────────────────────────
 
 // PBKDF2-HMAC-SHA-256 (RFC 8018). Each output block starts from
 // salt||block_index and iterates the HMAC; the XOR of all U values forms T.
-fn pbkdf2Sha256(password: string, salt: string, iterations: int, length: int) -> string, pub:
+@[!pub]
+fn pbkdf2Sha256(password: string, salt: string, iterations: int, length: int) -> string:
     out := alloc(length + 1)
     blocks := (length + 31) / 32
     bi : ., mut = 1
@@ -318,5 +333,6 @@ fn pbkdf2Sha256(password: string, salt: string, iterations: int, length: int) ->
     byteStore(out, length, 0)
     return out
 
-fn pbkdf2Sha256Hex(password: string, salt: string, iterations: int, length: int) -> string, pub:
+@[!pub]
+fn pbkdf2Sha256Hex(password: string, salt: string, iterations: int, length: int) -> string:
     return hashHex(pbkdf2Sha256(password, salt, iterations, length))

@@ -60,7 +60,8 @@ fn _next_line_start(content: string, pos: int) -> int:
 
 // Extract a string value: name = "value"
 // Returns empty string if not found.
-fn toml_get_str(content: string, key: string) -> string, pub:
+@[!pub]
+fn toml_get_str(content: string, key: string) -> string:
     slen := str_len(content)
     klen := str_len(key)
     pos : ., mut = 0
@@ -69,7 +70,7 @@ fn toml_get_str(content: string, key: string) -> string, pub:
             return ""
         if !_is_at_line_start(content, pos):
             pos = _next_line_start(content, pos)
-            continue
+            next
         spos := _skip_whitespace(content, pos)
         npos : ., mut = 0
         tlen : ., mut = 0
@@ -98,7 +99,8 @@ fn toml_get_str(content: string, key: string) -> string, pub:
 
 // Extract an integer value: key = 123
 // Returns 0 if not found or invalid.
-fn toml_get_int(content: string, key: string) -> int, pub:
+@[!pub]
+fn toml_get_int(content: string, key: string) -> int:
     slen := str_len(content)
     klen := str_len(key)
     pos : ., mut = 0
@@ -107,7 +109,7 @@ fn toml_get_int(content: string, key: string) -> int, pub:
             return 0
         if !_is_at_line_start(content, pos):
             pos = _next_line_start(content, pos)
-            continue
+            next
         spos := _skip_whitespace(content, pos)
         if spos + klen <= slen:
             sub := str_sub(content, spos, klen)
@@ -138,7 +140,8 @@ fn toml_get_int(content: string, key: string) -> int, pub:
     return 0
 
 // Extract project name (shorthand for toml_get_str(content, "name"))
-fn extract_toml_name(content: string) -> string, pub:
+@[!pub]
+fn extract_toml_name(content: string) -> string:
     return toml_get_str(content, "name")
 
 // Hex digit value (0-15), -1 if not a hex digit.
@@ -159,7 +162,8 @@ fn _toml_hex_digit(c: int) -> int:
 // Returns the item count when the list ends at ']'. Returns -1 when the key is
 // absent, the value is not an array, an item is malformed, or the item count
 // exceeds max_items. It never truncates.
-fn toml_get_int_list(content: string, key: string, out: string, max_items: int) -> int, pub:
+@[!pub]
+fn toml_get_int_list(content: string, key: string, out: string, max_items: int) -> int:
     slen := str_len(content)
     klen := str_len(key)
     pos : ., mut = 0
@@ -168,25 +172,25 @@ fn toml_get_int_list(content: string, key: string, out: string, max_items: int) 
             return -1
         if !_is_at_line_start(content, pos):
             pos = _next_line_start(content, pos)
-            continue
+            next
         spos := _skip_whitespace(content, pos)
         if spos + klen > slen:
             pos = _next_line_start(content, pos)
-            continue
+            next
         sub := str_sub(content, spos, klen)
         if str_eq(sub, key) == 0:
             pos = _next_line_start(content, pos)
-            continue
+            next
         eq_pos := _skip_whitespace(content, spos + klen)
         if load8(content, eq_pos) != 61:
             // A line without '=' does not match.
             pos = _next_line_start(content, pos)
-            continue
+            next
         val_pos := _skip_whitespace(content, eq_pos + 1)
         if load8(content, val_pos) != 91:
             // The value is not an array; continue with the next line.
             pos = _next_line_start(content, pos)
-            continue
+            next
         // Parse list items
         p : ., mut = val_pos + 1
         n : ., mut = 0
@@ -208,7 +212,7 @@ fn toml_get_int_list(content: string, key: string, out: string, max_items: int) 
             // ']' ends the list.
             if ch == 44:
                 p = p + 1
-                continue
+                next
             // Skip commas tolerantly.
             if n >= max_items:
                 return -1
@@ -260,16 +264,18 @@ fn toml_get_int_list(content: string, key: string, out: string, max_items: int) 
     return -1
 
 // Memory layout configuration
-struct MemLayout, pub:
-    stack_size: int, pub,
-    heap_size: int, pub,
-    text_base: int, pub,
-    data_base: int, pub,
+type MemLayout = <
+    stack_size: int
+    heap_size: int
+    text_base: int
+    data_base: int
+>
 
-fn toml_read_memlayout(content: string) -> MemLayout, pub:
-    return MemLayout {
-        stack_size = toml_get_int(content, "stack_size"),
-        heap_size = toml_get_int(content, "heap_size"),
-        text_base = toml_get_int(content, "text_base"),
-        data_base = toml_get_int(content, "data_base"),
-        }
+@[!pub]
+fn toml_read_memlayout(content: string) -> MemLayout:
+    return <
+        stack_size: toml_get_int(content, "stack_size")
+        heap_size: toml_get_int(content, "heap_size")
+        text_base: toml_get_int(content, "text_base")
+        data_base: toml_get_int(content, "data_base")
+    >

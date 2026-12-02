@@ -32,7 +32,8 @@
 // operations.
 
 // Convert a scaled integer to decimal text and remove trailing zeros.
-fn dex_str(v: dex) -> string, pub:
+@[!pub]
+fn dex_str(v: dex) -> string:
     n : ., mut = @raw_int(v)    // scaled integer value
     neg : int, mut = 0
     if n < 0:
