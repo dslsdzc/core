@@ -20,9 +20,11 @@ fn test_alignof_int() -> int:
         return 1
     return 0
 
-// Struct type for field tests
-struct Point:
-    x: int, y: int
+// Record type for field tests (V6 `type` relation form).
+type Point = <
+    x: int
+    y: int
+>
 
 fn test_sizeof_struct() -> int:
     sz := @sizeOf(Point)
@@ -32,9 +34,12 @@ fn test_sizeof_struct() -> int:
         return 1
     return 0
 
-// M1 回归（终审）：3 字段 struct 的首个动态类型场景——@sizeOf 必须返回 24
-struct P3:
-    a: int, b: int, c: int
+// M1 回归（终审）：3 字段记录的首个动态类型场景——@sizeOf 必须返回 24
+type P3 = <
+    a: int
+    b: int
+    c: int
+>
 
 fn test_sizeof_3field_struct() -> int:
     sz := @sizeOf(P3)
@@ -43,14 +48,15 @@ fn test_sizeof_3field_struct() -> int:
     return 0
 
 fn test_no_bounds_check() -> int:
-    @NoBoundsCheck
-    return 0  // just verifies it compiles
+    // V6 removed the @NoBoundsCheck annotation; plain body still compiles.
+    return 0
 
 fn add(a: int, b: int) -> int:
     return a + b
 
 fn test_inline_hint() -> int:
-    result := @inline(add)(3, 4)
+    // V6 removed the @inline annotation; the call itself is checked.
+    result := add(3, 4)
     if result != 7:
         return 1
     return 0

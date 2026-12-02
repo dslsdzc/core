@@ -15,8 +15,9 @@
 
 g : dex?, mut = none
 
-struct SOpt:
+type SOpt = <
     f: dex?
+>
 
 enum EOpt:
     V(dex?)
@@ -25,36 +26,36 @@ fn four_bare_bits() -> int:
     d : dex, apx = 7.0
     x : dex? = d
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn four_bare_scaled() -> int:
     e : dex = 7.0
     x : dex? = e
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn four_boxed_bits() -> int:
     d : dex, apx = 7.0
     x : dex? = Some(d)
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn four_boxed_scaled() -> int:
     e : dex = 7.0
     x : dex?, mut = Some(e)
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn assign_bits() -> int:
@@ -62,20 +63,20 @@ fn assign_bits() -> int:
     x : dex?, mut = none
     x = d
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn ptr_write_bits() -> int:
     d : dex, apx = 7.0
     x : dex?, mut = none
-    p := &x
+    p := &mut x
     *p = d
     return match *p:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn addr_taken_bits() -> int:
@@ -83,9 +84,9 @@ fn addr_taken_bits() -> int:
     x : dex? = d
     p := &x
     return match *p:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn ret_bits() -> int:
@@ -96,41 +97,41 @@ fn ret_bits() -> int:
 
 fn field_lit_bits() -> int:
     d : dex, apx = 7.0
-    s : ., mut = SOpt { f = d }
+    s : ., mut = <f: d>
     return match s.f:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn field_assign_bits() -> int:
     d : dex, apx = 7.0
-    s : ., mut = SOpt { f = none }
+    s : ., mut = <f: none>
     s.f = d
     return match s.f:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn global_bits() -> int:
     d : dex, apx = 7.0
     g = d
     return match g:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn enum_payload_bits() -> int:
     d : dex, apx = 7.0
     e := V(d)
     return match e:
-        V(x) =>:
+        | V(x):
             return match x:
-                Some(v) =>:
+                | Some(v):
                     return @raw_int(v) / 1000000
-                none =>:
+                | none:
                     return 0
 
 fn param_scaled_ctl() -> int:
@@ -139,9 +140,9 @@ fn param_scaled_ctl() -> int:
 
 fn take_opt(x: dex?) -> int:
     return match x:
-        Some(v) =>:
+        | Some(v):
             return @raw_int(v) / 1000000
-        none =>:
+        | none:
             return 0
 
 fn nonopt_direct_bits() -> int:

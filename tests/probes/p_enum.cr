@@ -3,4 +3,4 @@ enum Color:
 fn main() -> int:
     x := Green()
     return match x:
-        Red => 0, Green => 1, Blue => 2,
+        | Red => 0, Green => 1, Blue => 2,
