@@ -294,6 +294,7 @@ g_out : string, mut
 
 flow fn yielder(x: int) -> int:
     yield 1
+    conc_yield()
     chan_send(g_sig, 1)
     loop:
         if conc_cancelled(g_tok) != 0:
@@ -333,6 +334,38 @@ fn main() -> int:
     if cell_load(g_out, 0) != 1:
         return 20
     conc_cancel_free(g_tok)
+    return 0
+"""
+
+NESTED_FLOW = """\
+import sched
+import chan
+
+flow fn inner(x: int) -> int:
+    yield x
+    yield x + 1
+    return 0
+
+flow fn outer(x: int) -> int:
+    yield 0
+    inner(x)
+    yield 3
+    return 0
+
+fn main() -> int:
+    sched_init()
+    out := alloc(32 * 8)
+    n := conc_flow_run(fn.outer, 10, out)
+    if n != 4:
+        return 10 + n
+    if cell_load(out, 0) != 0:
+        return 20
+    if cell_load(out, 8) != 10:
+        return 30
+    if cell_load(out, 16) != 11:
+        return 40
+    if cell_load(out, 24) != 3:
+        return 50
     return 0
 """
 
@@ -381,6 +414,7 @@ def main() -> int:
         ("flow_multi_yield", MULTI),
         ("flow_token_interleave", TOKEN_INTERLEAVE),
         ("flow_cancel_after_yield", CANCEL_AFTER_YIELD),
+        ("flow_nested_call", NESTED_FLOW),
     ]
     ok = True
     for name, source in cases:

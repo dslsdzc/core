@@ -106,6 +106,7 @@ g_conc_now_ts_m : string, mut
 g_conc_preempt_pending_ms : int, mut = 0
 g_conc_preempt_latency_max : int, mut = 0
 g_conc_flow_ych : string, mut
+g_conc_flow_seq : string, mut
 g_conc_flow_rch : string, mut
 g_conc_cancel_used : string, mut
 g_conc_cancel_flags : string, mut
@@ -1272,6 +1273,7 @@ fn conc_sched_init():
     g_conc_cancel_b = _conc_sched_alloc(64 * 8)
     g_conc_cancel_n = _conc_sched_alloc(64 * 8)
     g_conc_cancel_mode = _conc_sched_alloc(64 * 8)
+    g_conc_flow_seq = _conc_sched_alloc(64 * 8)
     cell_store(g_conc_timespec, 0, 0)
     cell_store(g_conc_timespec, 8, 50000)
     _conc_preempt_install()
@@ -1288,6 +1290,7 @@ fn conc_sched_init():
         cell_store(g_conc_cancel_b, iq * 8, 0)
         cell_store(g_conc_cancel_n, iq * 8, 0)
         cell_store(g_conc_cancel_mode, iq * 8, 0)
+        cell_store(g_conc_flow_seq, iq * 8, 0)
         cell_store(g_conc_seq_m, iq * 8, 0)
         iq = iq + 1
     g_conc_inited = 1
@@ -1393,7 +1396,7 @@ fn _conc_act_init(id: int, a: string, entry: int, arg: int, result_ch: string, y
     cell_store(a, 40, arg)
     store_str_ptr(a, 48, result_ch)
     store_str_ptr(a, 112, yield_ch)
-    cell_store(a, 144, 0)
+    cell_store(g_conc_flow_seq, id * 8, 0)
     cell_store(a, 56, -1)
     cell_store(a, 64, -1)
     cell_store(a, 72, 0)
@@ -2671,7 +2674,7 @@ fn conc_flow_yield(v: int):
         return
     if _conc_word(ych) != 0:
         conc_sched_send_int(ych, v)
-        cell_store(a, 144, cell_load(a, 144) + 1)
+        cell_store(g_conc_flow_seq, id * 8, cell_load(g_conc_flow_seq, id * 8) + 1)
     conc_yield()
 
 // Treat an invalid channel as closed, then read the registered close flag under
@@ -2705,14 +2708,13 @@ fn conc_flow_run(entry: int, arg: int, out: string) -> int:
     if id < 0:
         return -1
     n : ., mut = 0
-    a := _conc_act_at(id)
     loop:
         v := conc_sched_recv_int(ych)
         if g_conc_flow_cancel != 0:
             conc_sched_close(ych)
             conc_sched_close(rch)
             return CONC_RESULT_CANCELLED
-        if conc_sched_is_closed(ych) != 0 && n >= cell_load(a, 144):
+        if conc_sched_is_closed(ych) != 0 && n >= cell_load(g_conc_flow_seq, id * 8):
             break
         cell_store(out, n * 8, v)
         n = n + 1
@@ -2739,14 +2741,13 @@ fn conc_flow_run_token(entry: int, arg: int, out: string, token: int) -> int:
     if id < 0:
         return -1
     n : ., mut = 0
-    a := _conc_act_at(id)
     loop:
         v := conc_sched_recv_int(ych)
         if conc_cancelled(token) != 0:
             conc_sched_close(ych)
             conc_sched_close(rch)
             return CONC_RESULT_CANCELLED
-        if conc_sched_is_closed(ych) != 0 && n >= cell_load(a, 144):
+        if conc_sched_is_closed(ych) != 0 && n >= cell_load(g_conc_flow_seq, id * 8):
             break
         cell_store(out, n * 8, v)
         n = n + 1
