@@ -7198,6 +7198,10 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
     // int 形参，以及反向写法，不视为类型族不匹配。
     if (ati == TI_BOOL && pti == TI_INT) || (ati == TI_INT && pti == TI_BOOL):
         return 1
+    // A char literal is a Unicode scalar value; accepting it at an int
+    // parameter matches the established `f42('}')` corpus.
+    if ati == TI_CHAR && pti == TI_INT:
+        return 1
     // Runtime handle ABI: raw-word loads are the channel/scheduler handle
     // model (typed int at the producer, string at the runtime parameter).
     // Keep this narrow: ordinary user int/string mismatches still fail.
@@ -7217,6 +7221,11 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
             return 1
         if get_type_kind(pti) == TYP_REF && get_type_data(pti) == ati:
             return 1
+        // Nested references: `&&T` vs `&&T` can differ only in the outer
+        // mutability flag; compare the pointee types structurally.
+        if get_type_kind(ati) == TYP_REF && get_type_kind(pti) == TYP_REF:
+            if type_equal(get_type_data(ati), get_type_data(pti)):
+                return 1
         // `&T` may be passed where `*T` is expected: a reference is a
         // non-null raw pointer with the same pointee. The reverse direction is
         // not implied because `*T` carries no liveness/non-null guarantee.

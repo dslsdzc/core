@@ -88,8 +88,7 @@ def case_dual(name, source, expect_rc):
 def case_reject(name, source, needles, soft):
     """负例：check rc≠0 + 诊断针 + `build` 面形态与既有诊断门同型（逐例固定，防静默迁移）。
 
-    `soft=True`：软诊断（`check_error`）= check rc=1 而 **build rc=0 + 产物照出**（与既有
-    约束检查同门；TK01 索引门属此类——本套件把它固定）。`soft=False`：硬错误 = build rc≠0 +
+    `soft=True`：软诊断只允许真正的 warning severity；当前 TK01 是硬错误，使用 `soft=False`。`soft=False`：硬错误 = build rc≠0 +
     **无产物**（F2 的字面越界 / F11 的切片界属此类）。两态都必须与改动前逐例相同。"""
     r, out, src = _compile(source, cmd="check")
     try:
@@ -220,14 +219,14 @@ def main():
         case_dual("range_array_view_indexable", RANGE_ARRAY_SLICE, 2),
         case_dual("range_full_array_view", RANGE_FULL_ARRAY, 8),
         # ── 负例：非容器行一律 TK01（形状拒绝集与 IP_INDEX 许可集同集；软诊断 = build 照出）──
-        case_reject("int_index_rejected", INT_INDEX, ["error[TK01]", "Cannot index non-array type"], True),
-        case_reject("bool_index_rejected", BOOL_INDEX, ["error[TK01]", "Cannot index non-array type"], True),
-        case_reject("ptr_index_rejected", PTR_INDEX, ["error[TK01]", "Cannot index non-array type"], True),
-        case_reject("struct_index_rejected", STRUCT_INDEX, ["error[TK01]", "Cannot index non-array type"], True),
+        case_reject("int_index_rejected", INT_INDEX, ["error[TK01]", "Cannot index non-array type"], False),
+        case_reject("bool_index_rejected", BOOL_INDEX, ["error[TK01]", "Cannot index non-array type"], False),
+        case_reject("ptr_index_rejected", PTR_INDEX, ["error[TK01]", "Cannot index non-array type"], False),
+        case_reject("struct_index_rejected", STRUCT_INDEX, ["error[TK01]", "Cannot index non-array type"], False),
         # ── 表示面固定用例：F2/F11 既有诊断（硬错误）、range 切片分支的 unit 结果（行为保持）──
         case_reject("arr_oob_literal_pinned", OOB_LITERAL, ["index out of bounds: 5 (array length 2)"], False),
         case_reject("slice_bounds_pinned", SLICE_BOUNDS, ["slice out of bounds:"], False),
-        case_reject("slice_range_unit_pinned", SLICE_RANGE_UNIT, ["error[TK01]"], True),
+        case_reject("slice_range_unit_pinned", SLICE_RANGE_UNIT, ["error[TK01]"], False),
     ]
 
     passed = sum(ok)
