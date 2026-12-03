@@ -1,12 +1,24 @@
 # 执行映射设计
 
-> 定位：受众 = 维护者（执行映射、后端与部署配置实现者）；状态 = 设计态（定稿，尚未实现）；出处 = 本页与 [2026-09-20 审计](../../superpowers/implementation/2026-09-20-execution-mapping-audit.md)。
+> 定位：受众 = 维护者（执行映射、后端与部署配置实现者）；状态 = 设计定稿，M4 已实现 placement/映射骨架（非 cpu 执行未实现）；出处 = 本页与 [2026-09-20 审计](../../superpowers/implementation/2026-09-20-execution-mapping-audit.md)。
 
 ## 概述
 
 Core 程序只描述计算。执行映射决定计算在哪个执行域发生，跨域的数据如何物化和迁移。任何没有指定或无法优化的计算，始终存在通用下降路径。
 
-设计状态：定稿，尚未实现。原始 30 节展开、字段级核对、冲突登记和未核实清单见 `docs/superpowers/implementation/2026-09-20-execution-mapping-audit.md`。
+设计状态：定稿。原始 30 节展开、字段级核对、冲突登记和未核实清单见
+`docs/superpowers/implementation/2026-09-20-execution-mapping-audit.md`。
+
+实现现状（2026-12-01）：
+
+- 已实现：function/Region `@[executionDomain]` 族标签 → `MappingPlanNode`
+  （domain/status/migration_required/authority/capability）；REQUIRE→placement
+  或 NON-EXECUTABLE，PREFER/AVOID→候选/UNKNOWN；placement 写入 CSR1
+  mapping_preservation/encoding_correctness PROV 与 PLACE-* DIAG；Core.toml
+  `[execution]` 的 default/domain/backend/device/alias/available 与
+  ED04/ED05/ED06；`@[apx]` 族映射；CPU↔CPU 假异构 ELF/`.ccr` 逐字节一致。
+- 未实现：真实非 cpu 执行/迁移（仍 UNKNOWN，无设备代码）；placement 作为
+  codegen 输入；跨域数据迁移/调度；全局最优/自动 profiling 等本文件排除项。
 
 ## 架构位置
 

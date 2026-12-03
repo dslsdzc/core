@@ -2,6 +2,12 @@
 
 > 定位：受众 = 维护者与实施者；状态 = 实施计划（纸面，T0 期间不改源码）；基线 = 落笔时 `@ 99c731ce663b`，收尾读数时 `@ 25e5f3f8`（作业期间 `coq/CoreGraphRice` 持续有新提交，`.cr` 与语料未变；复现时现查 `@`）；输入 = 维护者 2026-11-29 的六项决策、14 项审查结论与《Core V6 补充设计约束》、2026-11-12、11-14、11-19 的非因果设计沿革口述、2026-11-29 架构审查意见、V6 语言规范（2026-11-29 稿）、[Core 语言 V6 编译器架构](../../maintainer/design/core-v6-architecture.md)；关联计划 = [v4 语法迁移计划](2026-09-24-v4-syntax-migration.md)（迁移纪律先例）。
 
+> 实施状态注记（2026-12-01）：本计划正文中的“未实现/待实现”是 2026-11-29
+> 落笔时的追踪表快照。M0–M4 已按后续任务推进；当前已实现/未实现边界以
+> `docs/superpowers/implementation/2026-11-29-v6-gap-register.md` 及各收口节为准
+> （M3 规约 230/230、CSR1 40/40、M4 104/104；A/B/C claim=none）。本注记不改变
+> 计划的工作包定义。
+
 ## 概述
 
 T0 把 V6 从规范变成可执行的实施计划。产出是语义冻结清单、架构口径、迁移批定义、里程碑与工作包、特性追踪表和门禁方案。T0 完成之前不修改 `bootstrap/`、`src/`、`grammar/` 与测试语料。
@@ -253,6 +259,19 @@ T0 共 15 个工作包。每个工作包有独立产出与验收，全部在纸�
 | T0-13 | 元编程与语法扩展设计 | `@comptime` 执行器（可执行子集、确定性、预算、缓存身份）；反射 schema；声明生成；`syntax(...)` 规则、捕获、卫生身份、展开终止与预算、冲突诊断 | 每项有可执行规则；不得自创语法 | T0-02 |
 | T0-14 | 门禁、CI 与基线切换方案 | 新检查设计；CI job 与分片；过渡期门禁；canary 处理；追踪表检查；基线切换步骤 | 维护者确认；迁移窗口内仍能定位回归 | T0-04、T0-06、T0-07 |
 | T0-15 | M0 实施任务拆分 | M0 任务表（任务单元、依赖、文件范围、验收命令、提交切分）；M0 开工检查清单 | 任务可直接执行；每个任务有验收命令；没有需要临时决定的语义 | T0-04、T0-06、T0-14 |
+
+### T0-10 补充：M4-PC 证明携带型约束输入
+
+M4-PC 把 FIXPT/MUTUAL 的证明输入做成显式携带型对象，而不是让分类器从候选/启发式结果升级：
+
+- `ConstraintEvidence`：一条 receipt 支撑的约束证据（receipt、status、checker、图/约束/解空间身份、证书身份、reason）。
+- `ProofCarryingConstraint`：约束 + 其证据身份绑定；约束/解空间身份随对象携带，receipt 不可换区域复用。
+- `CertifiedClassification`：分类器唯一可消费的升级结果（loop=FIXPT、relation=MUTUAL，且 `certified=1`）。
+- `VerifiedProofReceipt`：只有 `verified`、非 `candidate_only`、且 graph/constraint/solution 身份全部匹配的 receipt 才会升级；无 receipt、unproven、unsupported、身份不一致、candidate-only 一律保持 UNKNOWN，候选不升级。
+
+分类器实现位于 `src/compiler/classify.cr`（门禁调用）与 `src/compiler/proof_carrying.cr`（对象/registry/门禁/合成 selftest）。CSR1 复用现有 `inferred_property`（kind 7）与 `fixed_point`（kind 10）/`other`（kind 16）义务、`DEPS`（proof_lemma 边）、`PROV` 与 `TRST`/`CERT` 信任链；**不修改 CSR1 线格式**。外部有限格检查器的 receipt 在 CSR1 中仍只能是 `unsupported`（无 McTT CERT），只有内核可检查的证书才允许 `proved` + `CERT`。格式与信任边界见 [csr-format.md](../../verifier/csr-format.md) §3.1、§7.11–§7.15、§14。
+
+有限 2 元格 {0,1} 的合成 selftest 覆盖：FIXPT 全证明（identity/constant 算子、最小不动点）、MUTUAL 联合证明（equality 关系）、负例（非单调算子、单边关系、无 receipt、unproven/unsupported、身份失效、candidate-only）。`corec pc-selftest -o FILE.csr` 把十条义务（FIXPT: carrier/order/operator/monotone/fixpoint；MUTUAL: arity/joint/unknown/no_direction/coverage）作为闭 Nat/bool 命题写入 CSR1 kind 7/10/16，由正常翻译/证明生成路径产生 CERT，测试用 `csr_check --check FILE --require-kernel` 让 `build/kernel` 独立复检；只有十条全部 proved 且有 CERT 时才在测试路径登记 `VerifiedProofReceipt`。外部有限格检查器的信任来源写入 `TRST`（trustee/reason/policy/identity，10 条义务到 TRST[0] 的 trusted_assumption 边），CERT 仍是内核证明，不以 TRST 代替。当前管线没有真实 receipt 生产者，因此普通编译仍保持 M1 的 UNKNOWN 分类；这是接口/门禁/自测批次，不能据此声称 FIXPT/MUTUAL 已普遍可判定。
 
 ### 追踪表状态定义
 
@@ -586,7 +605,7 @@ ls tests/spec/*.cr | wc -l
 | S15 | 强制标签采用 fail-closed：证明成立才满足；找到反例报确定性错误；无法确定报验证未完成错误，不能当满足。开发模式可显式允许 Unverified 产物，但不得进入默认发布签发路径。 |
 | S16 | 非因果首版分类采用四维模型。先做 SCC 与区域分解，再分析状态边、数据依赖与关系约束。具有明确状态递进证据的反馈区域可判 ITER；只有能建立相应格结构、算子和单调性证明时才判 FIXPT。相互约束按 S23 定义判定。无法证明上述条件时保留 UNKNOWN。不得用图环、递归或单纯语法形状代替语义证明。 |
 | S17 | 反射结果采用版本化结构 Schema。不确定信息用显式 Tagged State：Known(value)、Unknown(reason)、NotApplicable，另用独立字段表示 Partial。`@graphInfo` 返回图结构与四维分类；`@existenceInfo` 返回七字段；`@annotationsOf` 返回标注来源、方向、强度和作用域；`@obligationsOf` 返回义务、来源、依赖与验证状态。`@decls` 的 ScopeExpr 只允许当前模块、明确模块路径或声明引用，不允许任意可执行筛选表达式。查询只读。 |
-| S18 | `.csr` 正式属于 V6，是验证义务 sidecar；`.cir` 保存 HDFG，`.ccr` 保存格形态和执行映射，三者职责分离。采用 `spec-design.md` 的 McTT 信任根设计，不恢复 CIC 作为最终信任根。VC 包含命题、上下文、假设、依赖、来源、图身份及状态；证书包含对应 McTT 项和内核版本信息。外部证明必须经过内核检查或显式登记为外部信任。 |
+| S18 | `.csr` 正式属于 V6，是验证义务 sidecar；`.cir` 保存 HDFG，`.ccr` 保存格形态和执行映射，三者职责分离。采用 `spec-design.md` 的 McTT 信任根设计，不恢复 CIC 作为最终信任根。VC 包含命题、上下文、假设、依赖、来源、图身份及状态；证书包含对应 McTT 项和内核版本信息。外部证明必须经过内核检查或显式登记为外部信任。`.csr` 线格式以 `docs/verifier/csr-format.md`（CSR1 / 1.0）为唯一规范。 |
 | S19 | 语法扩展采用 V6 已定义的五种语法类别：expression、statement、declaration、pattern、operator。首版只支持字面 token、类别捕获、序列组合和分组；不支持左递归、任意语义谓词或自定义解析器代码。冲突按作用域、固定优先级和结合性处理；无法唯一解析时报错。展开预算按生成节点数、展开深度和总展开量限制；超限诊断，不截断后继续。 |
 | S20 | Delegation 必须登记实际执行能力、输入身份、语义契约、输出和来源。默认要求结果能由本地验证内核检查；不能本地验证的委托结果只能走 TrustDeclared，并接受独立策略授权。禁止把外部执行器或求解器的成功声明直接当成 Verified。 |
 | S21 | 不新增任何源码关键字或专用语法。函数级执行域使用已有 `@[]` 标签，局部 Region 使用已有 Region 注解；平台物理放置和能力约束由 `Core.toml` 提供。源码标注只能表达已定义的偏好或强制执行域，不能强行指定 ITER、FIXPT 或覆盖图推导结果。没有合法表达通道时保留 UNKNOWN。 |

@@ -23,18 +23,20 @@
 CLI_LONG_NAME_SIZE : int = 32
 
 // --- Internal structs ---
-struct CliCmd, pub:
-    name: string,
-    desc: string,
+type CliCmd = <
+    name: string
+    desc: string
+>
 
-struct CliFlag, pub:
-    long_name: string,
-    short_name: string,
-    desc: string,
-    value: string,
-    has_value: int,
-    is_bool: int,
-    debug: int,
+type CliFlag = <
+    long_name: string
+    short_name: string
+    desc: string
+    value: string
+    has_value: int
+    is_bool: int
+    debug: int
+>
 
 // --- Global state ---
 g_cli_prog : string, mut
@@ -92,7 +94,8 @@ g_cli_matched_cmd : string, mut
 
 // --- Init ---
 
-fn cli_init(prog: string, desc: string), pub:
+@[!pub]
+fn cli_init(prog: string, desc: string):
     g_cli_prog = prog
     g_cli_desc = desc
     // Fixed-capacity tables: CLI limits are small, and the self-host compiler
@@ -110,9 +113,10 @@ fn cli_init(prog: string, desc: string), pub:
 
 // --- Registration ---
 
-fn cli_cmd(name: string, desc: string), pub:
+@[!pub]
+fn cli_cmd(name: string, desc: string):
     if g_cli_cmd_count >= g_cli_cmd_cap:
-        return
+        grow_cli_cmds(g_cli_cmd_count + 1)
     off : ., mut = g_cli_cmd_count * 16
     // Flat table with 16-byte records: name and description. String values are
     // stored as 64-bit words, so access them through @ptr_of inside unsafe.
@@ -121,7 +125,8 @@ fn cli_cmd(name: string, desc: string), pub:
         cell_store(g_cli_cmds, off + 8, @ptr_of(desc))
     g_cli_cmd_count = g_cli_cmd_count + 1
 
-fn cli_flag(long_name: string, short_name: string, desc: string), pub:
+@[!pub]
+fn cli_flag(long_name: string, short_name: string, desc: string):
     if g_cli_flag_count >= g_cli_flag_cap:
         return
     off : ., mut = g_cli_flag_count * 56
@@ -135,7 +140,8 @@ fn cli_flag(long_name: string, short_name: string, desc: string), pub:
     cell_store(g_cli_flags, off + 48, 0)         // debug
     g_cli_flag_count = g_cli_flag_count + 1
 
-fn cli_flag_bool(long_name: string, short_name: string, desc: string), pub:
+@[!pub]
+fn cli_flag_bool(long_name: string, short_name: string, desc: string):
     grow_cli_flags(g_cli_flag_count + 1)
     off : ., mut = g_cli_flag_count * 56
     unsafe:
@@ -148,7 +154,8 @@ fn cli_flag_bool(long_name: string, short_name: string, desc: string), pub:
     cell_store(g_cli_flags, off + 48, 0)         // debug
     g_cli_flag_count = g_cli_flag_count + 1
 
-fn cli_flag_bool_debug(long_name: string, short_name: string, desc: string), pub:
+@[!pub]
+fn cli_flag_bool_debug(long_name: string, short_name: string, desc: string):
     grow_cli_flags(g_cli_flag_count + 1)
     off : ., mut = g_cli_flag_count * 56
     unsafe:
@@ -161,7 +168,8 @@ fn cli_flag_bool_debug(long_name: string, short_name: string, desc: string), pub
     cell_store(g_cli_flags, off + 48, 1)         // debug
     g_cli_flag_count = g_cli_flag_count + 1
 
-fn cli_flag_debug(long_name: string, short_name: string, desc: string), pub:
+@[!pub]
+fn cli_flag_debug(long_name: string, short_name: string, desc: string):
     grow_cli_flags(g_cli_flag_count + 1)
     off : ., mut = g_cli_flag_count * 56
     unsafe:
@@ -214,7 +222,8 @@ fn _cli_strip_dashes(arg: string) -> string:
 
 // --- Parse ---
 
-fn cli_parse() -> int, pub:
+@[!pub]
+fn cli_parse() -> int:
     argc := get_arg(0)
     argc_int : ., mut = 0
     // Count args by scanning until we get empty string
@@ -310,13 +319,16 @@ fn cli_parse() -> int, pub:
 
 // --- Query ---
 
-fn cli_cmd_name() -> string, pub:
+@[!pub]
+fn cli_cmd_name() -> string:
     return g_cli_matched_cmd
 
-fn cli_eq(cmd: string, expected: string) -> bool, pub:
+@[!pub]
+fn cli_eq(cmd: string, expected: string) -> bool:
     return str_eq(cmd, expected) != 0
 
-fn cli_get(name: string) -> string, pub:
+@[!pub]
+fn cli_get(name: string) -> string:
     fi := _cli_find_flag(name)
     if fi >= 0 && cell_load(g_cli_flags, fi * 56 + 32) != 0:
         // has_value
@@ -327,25 +339,29 @@ fn cli_get(name: string) -> string, pub:
         // value
     return ""
 
-fn cli_has(name: string) -> int, pub:
+@[!pub]
+fn cli_has(name: string) -> int:
     fi : ., mut = _cli_find_flag(name)
     if fi >= 0:
         return cell_load(g_cli_flags, fi * 56 + 32)  // has_value
     return 0
 
-fn cli_arg(n: int) -> string, pub:
+@[!pub]
+fn cli_arg(n: int) -> string:
     if n >= 0 && n < g_cli_arg_count:
         unsafe:
             return @str_of(cell_load(g_cli_args, n * 8))
         // The return value is a string stored in a raw word.
     return ""
 
-fn cli_arg_count() -> int, pub:
+@[!pub]
+fn cli_arg_count() -> int:
     return g_cli_arg_count
 
 // --- Help ---
 
-fn cli_print_flags(debug_only: int), pub:
+@[!pub]
+fn cli_print_flags(debug_only: int):
     fi : ., mut = 0
     loop:
         if fi >= g_cli_flag_count:
@@ -380,7 +396,8 @@ fn cli_print_flags(debug_only: int), pub:
                     println_str(f_desc)
         fi = fi + 1
 
-fn cli_help(), pub:
+@[!pub]
+fn cli_help():
     // usage: prog [-h] {cmd1,cmd2,...} [options]
     print_str("usage: ")
     print_str(g_cli_prog)
@@ -451,3 +468,73 @@ fn cli_help(), pub:
     println_str("")
     println_str("debug options:")
     cli_print_flags(1)
+
+// Declarative command/flag tables. One source string is the single registry;
+// the parser below is the batch mechanism, not a wrapper around per-entry calls
+// in user code. Lines are `name|description` for commands and
+// `kind|long|short|description` for flags (kind = str|bool|debug).
+fn _cli_line_field(s: string, start: int, end: int) -> string:
+    if end <= start:
+        return ""
+    return str_sub(s, start, end - start)
+
+@[!pub]
+fn cli_commands_declare(spec: string):
+    n := str_len(spec)
+    line_start : ., mut = 0
+    sep : ., mut = -1
+    i : ., mut = 0
+    while i <= n:
+        c : ., mut = "\n"
+        if i < n:
+            c = str_sub(spec, i, 1)
+        if str_eq(c, "\n") != 0:
+            if i > line_start && str_eq(str_sub(spec, line_start, 1), "#") == 0:
+                if sep >= line_start && sep < i:
+                    name := _cli_line_field(spec, line_start, sep)
+                    desc := _cli_line_field(spec, sep + 1, i)
+                    if str_len(name) > 0:
+                        cli_cmd(name, desc)
+            line_start = i + 1
+            sep = -1
+        else if str_eq(c, "|") != 0 && sep < line_start:
+            sep = i
+        i = i + 1
+
+@[!pub]
+fn cli_flags_declare(spec: string):
+    n := str_len(spec)
+    line_start : ., mut = 0
+    f1 : ., mut = -1
+    f2 : ., mut = -1
+    f3 : ., mut = -1
+    i : ., mut = 0
+    while i <= n:
+        c : ., mut = "\n"
+        if i < n:
+            c = str_sub(spec, i, 1)
+        if str_eq(c, "\n") != 0:
+            if i > line_start && str_eq(str_sub(spec, line_start, 1), "#") == 0:
+                if f1 > line_start && f2 > f1 && f3 > f2:
+                    kind := _cli_line_field(spec, line_start, f1)
+                    long_name := _cli_line_field(spec, f1 + 1, f2)
+                    short_name := _cli_line_field(spec, f2 + 1, f3)
+                    desc := _cli_line_field(spec, f3 + 1, i)
+                    if str_eq(kind, "bool") != 0:
+                        cli_flag_bool(long_name, short_name, desc)
+                    else if str_eq(kind, "debug") != 0:
+                        cli_flag_bool_debug(long_name, short_name, desc)
+                    else:
+                        cli_flag(long_name, short_name, desc)
+            line_start = i + 1
+            f1 = -1
+            f2 = -1
+            f3 = -1
+        else if str_eq(c, "|") != 0:
+            if f1 < line_start:
+                f1 = i
+            else if f2 < f1:
+                f2 = i
+            else if f3 < f2:
+                f3 = i
+        i = i + 1

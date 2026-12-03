@@ -7,16 +7,20 @@
 // channel is full/empty; close wakes all waiters.
 import conc_cpu
 
-fn chan_make(elemsize: int, cap: int) -> string, pub:
+@[!pub]
+fn chan_make(elemsize: int, cap: int) -> string:
     return conc_chan_make(elemsize, cap)
 
-fn chan_send(ch: string, val: int), pub:
+@[!pub]
+fn chan_send(ch: string, val: int):
     conc_sched_send_int(ch, val)
     return
 
-fn chan_recv(ch: string) -> int, pub:
+@[!pub]
+fn chan_recv(ch: string) -> int:
     return conc_sched_recv_int(ch)
 
-fn chan_close(ch: string), pub:
+@[!pub]
+fn chan_close(ch: string):
     conc_sched_close(ch)
     return

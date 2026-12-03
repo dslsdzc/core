@@ -1,0 +1,11 @@
+pc-spec 1
+graph bad-identity
+region 13
+kind FIXPT
+carrier 0 1
+leq 0 0
+leq 0 1
+leq 1 1
+op 0 0
+op 1 1
+identity 1

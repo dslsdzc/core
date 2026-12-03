@@ -2,9 +2,9 @@
 
 > 定位：受众 = 维护者（IR 实现者）；状态 = active；出处 = `src/compiler/ccr_io.cr`、`src/compiler/ast.cr`（格式以源码为准）。
 
-Core 的中间表示有三种格式。`.cir` 是程序图和规约约束的验证表示，`.ccr` 是格形态的落盘表示，`.csr` 是规约约束的序列化设计。
+Core 的中间表示有三种格式，职责分离：`.cir` 只保存 HDFG（程序语义、数据依赖、state edge、Region 与图身份）；`.ccr` 只保存格形态与执行映射所需的编码输入；`.csr` 只保存验证义务与证据（VC、上下文、依赖、来源、证书）。
 
-格式以源码为准：`.cir` 和 `.ccr` 的字段与版本以 `src/compiler/ccr_io.cr` 和 `src/compiler/ast.cr` 为准；`.csr` 当前没有实现，见 `docs/ir-schema/corespecir-schema.md` 头部的说明。
+格式以源码为准：`.cir`/`.ccr` 的字段与版本以 `src/compiler/ccr_io.cr`、`src/compiler/ast.cr` 与 `src/compiler/ccr_schema.cr` 为准；`.csr` 的唯一格式规范是 [`docs/verifier/csr-format.md`](../verifier/csr-format.md)（CSR1 / 1.0）。旧 TagNode/`corespecir` 草案已废弃。
 
 `.ccr` 的当前版本是 11，版本常量在 `src/compiler/ccr_schema.cr`。第六节保留段表架构的说明，其中的 `v7` 是架构代号，不是当前文件版本号。
 
@@ -16,7 +16,7 @@ Core 编译器使用三种中间表示：
 |---|---|---|---|---|
 | `.cir` | Core IR Graph | HDFG 和规约约束，验证用 | `corec` 前端 | 验证工具、`corearch`、解释器 |
 | `.ccr` | Core Region Representation | 格形态：NOD、EDG、ENT、REG，保存节点、边、条目和区域 | `corec` 前端 | `corearch` 后端 |
-| `.csr` | Core Spec Representation | 规约约束的序列化设计，当前零实现 | 前端，设计 | 验证工具，设计 |
+| `.csr` | Core Specification Record | 验证义务与证据 sidecar（CSR1 二进制） | 前端/M3 | 验证器/内核 |
 
 `.cir` 是 Core 的验证核心。它保存程序的完整语义。验证工具使用 `.cir` 和 `.csr` 完成验证。
 
@@ -41,176 +41,20 @@ Core 编译器使用三种中间表示：
 
 ---
 
-## 二、二进制 `.csr` 格式（设计）
+## 二、`.csr`（验证义务与证据）
 
-`.csr` 是规约约束的二进制序列化格式，把内存中的 TagNode 数组序列化为文件，与 `.cir` 配套。
+`.csr` 不在本文定义。唯一格式规范是
+[`docs/verifier/csr-format.md`](../verifier/csr-format.md)（CSR1 / 1.0，
+2026-11-30 定稿；80 字节 header、section 目录、META/STRS/SYMB/TYPE/TERM/
+CTXT/OBLG/DEPS/PROV/TRST/CERT、身份与 `body_digest`）。
 
-当前 `.csr` 没有实现，本节是格式设计。`.ccr` 的二进制格式见第六节。
-
-### 整体布局
-
-```
-[文件头：36 字节]
-[DFNode 数组：dataflow_node_count × 64 字节]
-[约束节点数组（可选）：tag_node_count × 40 字节]
-[字符串表：变长]
-[函数元信息数组：func_count × 28 字节]
-[符号引用表：变长]
-[SG region 段（.ccr v5）：sg_count × 24B：kind/enter/exit/parent/nstart/ncount]
-```
-
-> 注：DFEdge 仅在内存与 `.cir` 缓存中（v5 按 4×8B 带 kind 序列化），不落盘 `.ccr`。CCR1 writer（`save_ccr`，ccr_io.cr）只写指令/变量/字符串等数组。布局中的 SG region 段即 `.ccr` v5 追加段（详见“六、线性化”）。
-
-### 文件头（36 字节）
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 4 | magic | `0x31524343`（ASCII `CCR1`） |
-| 4 | 4 | version | 版本号，当前为 1 |
-| 8 | 4 | dataflow_node_count | 数据流节点数量 |
-| 12 | 4 | tag_node_count | 规约约束节点数量 |
-| 16 | 4 | edge_count | 边数量 |
-| 20 | 4 | func_count | 函数数量 |
-| 24 | 4 | str_count | 字符串表条目数 |
-| 28 | 4 | symbol_ref_count | 符号引用数 |
-| 32 | 4 | reserved | 保留 |
-
-### DFNode（64 字节，同现有内存格式）
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 8 | opcode | IR 操作码 |
-| 8 | 8 | dest_var | 目标变量索引（-1 = 无结果） |
-| 16 | 8 | src1 | 操作数 1 |
-| 24 | 8 | src2 | 操作数 2 |
-| 32 | 8 | src3 | 额外数据 |
-| 40 | 8 | type_kind | 类型（TI_* 值） |
-| 48 | 8 | first_edge | 首条出边索引（-1 = 无） |
-| 56 | 8 | edge_count | 出边数量 |
-
-DFNode 覆盖两种节点：普通指令节点（opcode ≤ IR_AWAIT）和规约约束节点（opcode ≥ IR_SPEC_REQUIRES）。
-
-### 约束节点（TagNode，40 字节）
-
-每个 `#check`、`#ensure`、`#invariant` 或 `spec fn` 中的约束编译为一个 TagNode：
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 4 | tag_kind | 约束类型（见下文） |
-| 4 | 4 | target_node | 绑定的 DFNode 索引（-1 = 全局） |
-| 8 | 4 | target_symbol | 绑定的符号引用索引（-1 = 无） |
-| 12 | 4 | condition_node | 条件表达式所在的 DFNode 索引 |
-| 16 | 4 | status | 验证状态：0=unproven, 1=auto_proven, 2=user_proven |
-| 20 | 4 | source_line | 源文件行号 |
-| 24 | 16 | reserved | 保留 |
-
-约束类型（tag_kind）：
-
-| 值 | 名称 | 说明 |
-|----|------|------|
-| 0 | TAG_AUTO_LABEL | 编译器自动推导的标签（如 `#pure`） |
-| 1 | TAG_CHECK | 前置条件（`#check(...)`） |
-| 2 | TAG_ENSURE | 后置条件（`#ensure(...)`） |
-| 3 | TAG_INVARIANT | 类型不变量（`#invariant(...)`） |
-| 4 | TAG_LOOP_INVARIANT | 循环不变量 |
-| 5 | TAG_VARIANT | 终止度量 |
-| 6 | TAG_SPEC_FN | 检查函数引用 |
-| 7 | TAG_USER_TAG | 自定义标签 |
-
-### DFEdge（内存 32 字节；不落盘 `.ccr`，仅 `.cir` 缓存 v5 序列化）
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 8 | from_node | 源节点 ID |
-| 8 | 8 | to_node | 目标节点 ID |
-| 16 | 8 | next_out | 同一源节点的下一条出边索引（-1 = 结尾） |
-| 24 | 8 | kind | 边类型：0=data, 1=state（VSDG state edge；`.cir` 缓存 v5 按 4×8B 序列化） |
-
-边使用邻接列表结构：每个节点通过 `first_edge` 到 `next_out` 的邻接记录遍历其出边。
-
-### 字符串表
-
-`str_count` 个条目，每个条目：
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 4 | len | 字符串字节长度 |
-| 4 | len | data | UTF-8 字符串内容 |
-
-### 函数元信息
-
-`func_count` 个条目，每个条目 28 字节：
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 4 | name_idx | 函数名在字符串表中的索引 |
-| 4 | 4 | param_count | 参数数量 |
-| 8 | 4 | ret_type | 返回类型（TI_* 值） |
-| 12 | 4 | node_start | DFNode 中的起始位置 |
-| 16 | 4 | node_count | 节点数量 |
-| 20 | 4 | tag_start | TagNode 中的起始位置 |
-| 24 | 4 | tag_count | TagNode 数量 |
-
-### 符号引用表
-
-规约约束指向实现层符号（函数、变量、类型）的引用表：
-
-| 偏移 | 大小 | 字段 | 说明 |
-|------|------|------|------|
-| 0 | 4 | name_idx | 符号名在字符串表中的索引 |
-| 4 | 4 | kind | 符号类型：0=func, 1=var, 2=type, 3=field |
-| 8 | 4 | scope | 作用域（函数索引或 -1 表示全局） |
-
-### ALLOC_AT 节点（声明式放置）
-
-固定地址放置使用声明式节点进入图（图绑定区域内存模型，见 `docs/maintainer/design/memory-model.md` 机制 #3）：
-
-| 字段 | 含义 |
-|------|------|
-| opcode | ALLOC_AT = 55 |
-| dest_var | 结果指针变量 |
-| src1 | 固定地址（编译期常量或部署配置值） |
-| src2 | 大小（字节） |
-| src3 | 对齐（字节） |
-| type_kind | 指向的元素类型 |
-
-与 ALLOC 同路径获得 provenance；ProvenanceVerify 验证边界和宽度（`offset ∈ [0, size)` 且 `off + width <= size`）。声明是唯一信任点，之后全图追踪。
-
-### 布局元数据（Layout Descriptor）
-
-struct 类型关联一个布局描述符。默认由编译器推导紧密布局（字段按声明序排列，无填充）；用户 `layout(...)` 声明时显式给出 `packed` 或 `align(n)`（强制对齐/硬件结构例外入口）：
-
-| 字段 | 含义 |
-|------|------|
-| packed | 是否紧凑（无填充） |
-| align | 整体对齐要求（字节） |
-| field_count | 字段数 |
-| fields | 每字段：(name_idx, offset, width, align)，name_idx 索引字符串表 |
-
-布局元数据是图数据：后端与验证器使用同一来源（语义保持一致），DEREF 的偏移和宽度检查按布局执行。当前 IR 中，named struct 的字段读写在 src3 携带字节偏移、src2/dest 携带存储宽度；数组分配与下标在 src2/src3 携带元素步长；`IR_SLICE` 的低界由前端预乘元素步长。`.ccr` 只承载已实例化类型：见证字段绑定为 `unit`，未绑定的类型变量不得进入 TYPE 段。
-
----
-
-## 三、规约操作码（新增 DFNode opcode）
-
-原有指令节点 opcode 不变（0 到 29），新增规约相关 opcode：
-
-| 编号 | 名称 | 语义 | dest | src1 | src2 | src3 |
-|------|------|------|------|------|------|------|
-| 30 | SPEC_CONSTRAINT | 规约约束断言 | — | 条件 DFNode 索引 | 约束类型 | 符号引用索引 |
-| 31 | SPEC_FORALL | 全称量词 | 量词变量索引 | 集合 DFNode | 条件 DFNode | — |
-| 32 | SPEC_EXISTS | 存在量词 | 量词变量索引 | 集合 DFNode | 条件 DFNode | — |
-| 33 | SPEC_IMPLY | 逻辑蕴含 | — | 前提 DFNode | 结论 DFNode | — |
-| 34 | SPEC_OLD | 旧值标记 | 结果变量 | 状态变量 DFNode | — | — |
-| 35 | SPEC_ASSUME | 假设（检验用） | — | 条件 DFNode | — | — |
-
-这些节点与普通指令节点并列在同一张图中，边同样表示数据依赖。验证工具遍历图时，普通节点和规约节点同等对待。
-
----
+旧的 40 字节 `TagNode`、36 字节文件头与 `.csr` 内嵌 DFNode 草案已废弃，
+不提供兼容读取。`.cir` 只描述 HDFG，`.ccr` 只描述格形态载体，`.csr`
+不改变 `.ccr` 字节或运行期语义。
 
 ## 四、自动推导标签
 
-编译器通过图结构分析自动推导以下标签，写入 `.csr` 的 TagNode 数组（status=auto_proven）：
+编译器通过图结构分析自动推导以下性质。自动推导只决定 VC 的 `origin`（`compiler_inferred`）与 `obligation_kind=inferred_property`，写入 CSR1 的 `OBLG`；它不是证明结果。FIXPT/MUTUAL 的升级只接受 `VerifiedProofReceipt`（身份匹配、verified、非 candidate-only），见 T0-10 的“M4-PC 证明携带型约束输入”和 `docs/verifier/csr-format.md` §3.1.1；没有 receipt 时仍是 UNKNOWN。
 
 | 标签 | 图模式匹配规则 | 说明 |
 |------|---------------|------|
@@ -236,8 +80,6 @@ struct 类型关联一个布局描述符。默认由编译器推导紧密布局�
 | `g_df_var_producer[]` | 8 字节 | 每个 IR 变量，记录产生该变量的节点 ID |
 | `g_df_func_node_start[]` | 8 字节 | 每个函数在 `g_df_nodes[]` 中的起始索引 |
 | `g_df_func_node_count[]` | 8 字节 | 每个函数中的节点数 |
-| `g_df_tag_start[]` | 8 字节 | 每个函数在 TagNode 数组中的起始位置 |
-| `g_df_tag_count[]` | 8 字节 | 每个函数的 TagNode 数量 |
 
 ### 边构建规则
 
@@ -260,13 +102,17 @@ struct 类型关联一个布局描述符。默认由编译器推导紧密布局�
 
 `lower_to_ccr()` 将 HDFG 镜像投影为文件序线性数组供后端使用。当前文件序是生产者选择的合法拓扑调度（沿 EDG 边约束，DAG 前向），执行序是图的投影，不再是文件唯一的语义主干（格形态语义见 `docs/superpowers/specs/2026-09-09-lattice-ir-v7-carrier-design.md`）。规约约束节点（opcode ≥ 30）照常线性化，但 `corearch` 后端在代码生成时跳过它们。
 
-### `.ccr` 二进制序列化（v11，2026-11）
+### `.ccr` 二进制序列化（v12，2026-11）
 
-v11 的字节布局以 `src/compiler/ccr_io.cr` 头注释为准。与 v10 的差异是删除
-REG 段，并把函数 NOD 范围直接放进 SYM 函数头：
+v12 的字节布局以 `src/compiler/ccr_io.cr` 头注释为准。与 v11 的差异是 ENT
+记录从 24B 扩到 56B，持久化存在格七字段（`recipe`/`identity`/`version`/
+`authority`/`location`/`persistence`/`replicability`，S26/E2）。`location`
+是逻辑物化位置描述，不含目标机器物理地址；物理 `home` 仍是运行期映射状态，
+不落盘、载入后由分配器重建。v11 及更早版本整类拒收，没有隐式补值或转换：
+旧缓存由前端从源码重建。
 
 ```
-[header 16B]: magic u32="CCR1" | version u32=0x000B0000 | seg_count u32=8 | flags u32
+[header 16B]: magic u32="CCR1" | version u32=0x000C0000 | seg_count u32=8 | flags u32
 [seg table 8×12B]: {tag u32, offset u32, size u32}，规范序（tag=行号 1..8）
 [seg bodies]:
   STR(1) 字符串表：   [str_count] [× {len u32, data}]
@@ -278,26 +124,30 @@ REG 段，并把函数 NOD 范围直接放进 SYM 函数头：
                       instr_start/count 连续铺满 NOD 空间
   NOD(5) 节点表：     [nod_count][40B {op,dest,src1,src2,src3,type_id,flags,
                       first_edge,edge_count}]
-  ENT(6) 条目表：     [ent_count][24B {var_id,version,def_nod,live_start,
-                      live_end,flags}]
+  ENT(6) 条目表：     [ent_count][56B {var_id,version,def_nod,live_start,
+                      live_end,flags, identity_kind,identity_id, recipe,
+                      authority, location_kind,location_ref, persistence,
+                      replicability}]
+                      var_id=-1 的匿名行：identity_kind=1 常量节点 / 2 非恒定
+                      表达式结果节点，identity_id=产生节点；位于所有函数条目块
+                      之后的尾块，不属于任何函数条目范围
   EDG(7) 边表：       [edg_count][8B {to_nod,kind}]，前向拓扑
   CASE(8) 分支表：    [case_count][24B {value,kind,str_index,target_nod,flags}]
 ```
 
-REG 不在 v11 落盘。`g_sgs` 仍是前端 region 表和 `.cir` 缓存的结构，但不再由
-`.ccr` loader 重建。v10 及更早版本整类拒收；没有自动迁移。
+ENT `flags` 的 bit0 在 v12 退役（`recipe` 已是一等字段），loader 要求该位为 0。
+REG 不在 v12 落盘。`g_sgs` 仍是前端 region 表和 `.cir` 缓存的结构，但不再由
+`.ccr` loader 重建。v11 及更早版本整类拒收；没有自动迁移。
 
 ---
 
 ## 七、文本 `.cir` 转储格式
 
-自托管编译器的 `corec cir` 命令通过 `cir_text_dump()` 生成人类可读的文本转储，并扩展显示规约约束：
+自托管编译器的 `corec cir` 命令通过 `cir_text_dump()` 生成人类可读的 HDFG 文本转储（`.cir` 只描述图，不承载 VC 状态）：
 
 ```
 Function: sort
-  #pure (auto_proven)
-  #len_preserved (auto_proven)
-  #ensure auto::sort_check (pending)
+  (region: fn)
     ── Node 0: const: a = input
     ── Node 1: const: len = |a|
     ── Node 2: binary: i = 0
@@ -348,19 +198,16 @@ corec build file.cr
 
 # 编译 + 规约
 corec build file.cr -s
-  执行 tokenize / parse / type check / ir_gen
-  构建 DFNode 数组（指令节点 + 规约约束节点）
-  自动生成或更新 file.csp（函数框架 + 用户规约 + 自动推导标签）
-  解析 file.csp，构建 TagNode 数组（约束元数据）
-  lower_to_ccr() 生成 file.ccr（跳过约束节点）
-  save_csr() 生成 file.csr（二进制序列化）
-      包含：TagNode[] + 符号引用表 + 函数约束映射
-      同时输出 file.cir（DOT 可视化 + 完整 DFNode 数据）
+  执行 tokenize / parse / type check / ir_gen / HDFG
+  生成 file.cir（HDFG）+ file.ccr（格形态）
+  生成 file.csr（CSR1：META/STRS/SYMB/TYPE/TERM/CTXT/OBLG/DEPS/PROV/TRST/CERT）
+     OBLG 保存 VC；PROV 保存源码/图身份；CERT 保存 McTT 项
 
-验证工具加载 file.csr + file.cir：
-  TagNode[].status 初始为 auto_proven / pending
-  尝试证明 pending 约束
-  输出验证报告
+验证工具加载 CSR1：
+  校验 80B header / section 目录 / body_digest / 身份绑定
+  CERT 项交 build/kernel（McTT）独立检查
+  更新 VC result 与 DIAG；拒绝损坏或证书不匹配的文件
+
 ```
 
 ---
@@ -369,9 +216,9 @@ corec build file.cr -s
 
 | 文件 | 角色 |
 |------|------|
-| `src/compiler/ast.cr` | DFNode/DFEdge/TagNode 结构体、IR 操作码常量、TI_* 常量 |
+| `src/compiler/ast.cr` | DFNode/DFEdge、IR 操作码常量、TI_* 常量 |
 | `src/compiler/dataflow.cr` | 图构建、边连接、线性化、DOT 输出 |
-| `src/compiler/ccr_io.cr` | `.ccr` / `.csr` 二进制读写 |
+| `src/compiler/ccr_io.cr` | `.ccr` 二进制读写（`.csr` 不在 `.ccr` 内） |
 | `src/compiler/ir_gen.cr` | AST 到 IR 生成，含规约约束节点生成 |
-| `src/compiler/dump.cr` | 文本 `.cir` 转储（含规约标注） |
+| `src/compiler/dump.cr` | VC 提取/翻译与 CSR1 writer（`.csr`） |
 | `src/compiler/interp.cr` | HDFG 解释器（跳过约束节点） |

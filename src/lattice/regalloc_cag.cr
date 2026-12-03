@@ -31,7 +31,7 @@ CAG_ERR_PIN_NOT_IN_FILE : int = -2
 CAG_ERR_PIN_CONFLICT : int = -3
 CAG_ERR_CALL_CLOBBER : int = -4
 
-struct CagAllocator:
+type CagAllocator = <
     count: int
     reg_count: int
     cap: int
@@ -61,6 +61,7 @@ struct CagAllocator:
     error: int
     pin_bad: int
     retry_mode: int
+>
 
 fn cag_new(count: int, reg_count: int) -> CagAllocator:
     cap : ., mut = count
@@ -70,37 +71,37 @@ fn cag_new(count: int, reg_count: int) -> CagAllocator:
     if rcap < 1:
         rcap = 1
     lcap : ., mut = cap * 2
-    a := CagAllocator {
-        count = count,
-        reg_count = reg_count,
-        cap = cap,
-        live_ids = alloc(rcap * lcap * 8),
-        live_count = alloc(rcap * 8),
-        pin_ids = alloc(rcap * cap * 8),
-        pin_count = alloc(rcap * 8),
-        start = alloc(cap * 8),
-        end = alloc(cap * 8),
-        pin = alloc(cap * 8),
-        uses = alloc(cap * 8),
-        depth = alloc(cap * 8),
-        remat = alloc(cap * 8),
-        store = alloc(cap * 8),
-        load = alloc(cap * 8),
-        regs = alloc(rcap * 8),
-        reg_class = alloc(rcap * 8),
-        calls = alloc(cap * 8),
-        call_count = 0,
-        assign = alloc(cap * 8),
-        spill = alloc(cap * 8),
-        remat_flag = alloc(cap * 8),
-        call_evicted = alloc(cap * 8),
-        order = alloc(cap * 8),
-        spill_count = 0,
-        allow_evict = 0,
-        error = CAG_OK,
-        pin_bad = 0,
-        retry_mode = 0,
-    }
+    a := <
+        count: count
+        reg_count: reg_count
+        cap: cap
+        live_ids: alloc(rcap * lcap * 8)
+        live_count: alloc(rcap * 8)
+        pin_ids: alloc(rcap * cap * 8)
+        pin_count: alloc(rcap * 8)
+        start: alloc(cap * 8)
+        end: alloc(cap * 8)
+        pin: alloc(cap * 8)
+        uses: alloc(cap * 8)
+        depth: alloc(cap * 8)
+        remat: alloc(cap * 8)
+        store: alloc(cap * 8)
+        load: alloc(cap * 8)
+        regs: alloc(rcap * 8)
+        reg_class: alloc(rcap * 8)
+        calls: alloc(cap * 8)
+        call_count: 0
+        assign: alloc(cap * 8)
+        spill: alloc(cap * 8)
+        remat_flag: alloc(cap * 8)
+        call_evicted: alloc(cap * 8)
+        order: alloc(cap * 8)
+        spill_count: 0
+        allow_evict: 0
+        error: CAG_OK
+        pin_bad: 0
+        retry_mode: 0
+    >
     i : ., mut = 0
     loop:
         if i >= cap:
@@ -135,258 +136,258 @@ fn cag_new(count: int, reg_count: int) -> CagAllocator:
     return a
 
 impl CagAllocator:
-    fn cand(&mut self, id: int, start: int, end: int):
-        if id < 0 || id >= self.count:
+    fn cand(&mut this, id: int, start: int, end: int):
+        if id < 0 || id >= this.count:
             return
-        cell_store(self.start, id * 8, start)
-        cell_store(self.end, id * 8, end)
+        cell_store(this.start, id * 8, start)
+        cell_store(this.end, id * 8, end)
 
-    fn reg(&mut self, k: int, phys: int, cls: int):
-        if k < 0 || k >= self.reg_count:
+    fn reg(&mut this, k: int, phys: int, cls: int):
+        if k < 0 || k >= this.reg_count:
             return
-        cell_store(self.regs, k * 8, phys)
-        cell_store(self.reg_class, k * 8, cls)
+        cell_store(this.regs, k * 8, phys)
+        cell_store(this.reg_class, k * 8, cls)
 
-    fn context(&mut self, id: int, uses: int, depth: int, remat_cost: int, store_cost: int, load_cost: int):
-        if id < 0 || id >= self.count:
+    fn context(&mut this, id: int, uses: int, depth: int, remat_cost: int, store_cost: int, load_cost: int):
+        if id < 0 || id >= this.count:
             return
-        cell_store(self.uses, id * 8, uses)
-        cell_store(self.depth, id * 8, depth)
-        cell_store(self.remat, id * 8, remat_cost)
-        cell_store(self.store, id * 8, store_cost)
-        cell_store(self.load, id * 8, load_cost)
+        cell_store(this.uses, id * 8, uses)
+        cell_store(this.depth, id * 8, depth)
+        cell_store(this.remat, id * 8, remat_cost)
+        cell_store(this.store, id * 8, store_cost)
+        cell_store(this.load, id * 8, load_cost)
 
-    fn pin_entry(&mut self, id: int, phys: int):
-        if id < 0 || id >= self.count:
+    fn pin_entry(&mut this, id: int, phys: int):
+        if id < 0 || id >= this.count:
             return
-        old := cell_load(self.pin, id * 8)
+        old := cell_load(this.pin, id * 8)
         if old >= 0 && old != phys:
-            self.pin_bad = 1
-        cell_store(self.pin, id * 8, phys)
+            this.pin_bad = 1
+        cell_store(this.pin, id * 8, phys)
 
-    fn call_at(&mut self, at: int):
-        if self.call_count >= self.count:
+    fn call_at(&mut this, at: int):
+        if this.call_count >= this.count:
             return
-        cell_store(self.calls, self.call_count * 8, at)
-        self.call_count = self.call_count + 1
+        cell_store(this.calls, this.call_count * 8, at)
+        this.call_count = this.call_count + 1
 
-    fn allow_eviction(&mut self, on: int):
-        self.allow_evict = on
+    fn allow_eviction(&mut this, on: int):
+        this.allow_evict = on
 
-    fn assigned(&self, id: int) -> int:
-        if id < 0 || id >= self.count:
+    fn assigned(&this, id: int) -> int:
+        if id < 0 || id >= this.count:
             return -1
-        return cell_load(self.assign, id * 8)
+        return cell_load(this.assign, id * 8)
 
-    fn spilled(&self, id: int) -> int:
-        if id < 0 || id >= self.count:
+    fn spilled(&this, id: int) -> int:
+        if id < 0 || id >= this.count:
             return -1
-        return cell_load(self.spill, id * 8)
+        return cell_load(this.spill, id * 8)
 
-    fn rematted(&self, id: int) -> int:
-        if id < 0 || id >= self.count:
+    fn rematted(&this, id: int) -> int:
+        if id < 0 || id >= this.count:
             return 0
-        return cell_load(self.remat_flag, id * 8)
+        return cell_load(this.remat_flag, id * 8)
 
-    fn spills(&self) -> int:
-        return self.spill_count
+    fn spills(&this) -> int:
+        return this.spill_count
 
-    fn error_code(&self) -> int:
-        return self.error
+    fn error_code(&this) -> int:
+        return this.error
 
-    fn reg_index(&self, ph: int) -> int:
+    fn reg_index(&this, ph: int) -> int:
         k : ., mut = 0
         loop:
-            if k >= self.reg_count:
+            if k >= this.reg_count:
                 break
-            if cell_load(self.regs, k * 8) == ph:
+            if cell_load(this.regs, k * 8) == ph:
                 return k
             k = k + 1
         return -1
 
-    fn list_reset(&mut self):
+    fn list_reset(&mut this):
         k : ., mut = 0
         loop:
-            if k >= self.reg_count:
+            if k >= this.reg_count:
                 break
-            cell_store(self.live_count, k * 8, 0)
-            cell_store(self.pin_count, k * 8, 0)
+            cell_store(this.live_count, k * 8, 0)
+            cell_store(this.pin_count, k * 8, 0)
             k = k + 1
 
-    fn live_add(&mut self, k: int, id: int):
-        if k < 0 || k >= self.reg_count || id < 0:
+    fn live_add(&mut this, k: int, id: int):
+        if k < 0 || k >= this.reg_count || id < 0:
             return
-        n := cell_load(self.live_count, k * 8)
-        if n >= self.cap * 2:
+        n := cell_load(this.live_count, k * 8)
+        if n >= this.cap * 2:
             return
-        cell_store(self.live_ids, (k * self.cap * 2 + n) * 8, id)
-        cell_store(self.live_count, k * 8, n + 1)
+        cell_store(this.live_ids, (k * this.cap * 2 + n) * 8, id)
+        cell_store(this.live_count, k * 8, n + 1)
 
-    fn pin_rebuild(&mut self):
+    fn pin_rebuild(&mut this):
         k : ., mut = 0
         loop:
-            if k >= self.reg_count:
+            if k >= this.reg_count:
                 break
-            cell_store(self.pin_count, k * 8, 0)
+            cell_store(this.pin_count, k * 8, 0)
             k = k + 1
         i : ., mut = 0
         loop:
-            if i >= self.count:
+            if i >= this.count:
                 break
-            ph := cell_load(self.pin, i * 8)
+            ph := cell_load(this.pin, i * 8)
             if ph >= 0:
-                k = self.reg_index(ph)
+                k = this.reg_index(ph)
                 if k >= 0:
-                    n := cell_load(self.pin_count, k * 8)
-                    if n < self.cap:
-                        cell_store(self.pin_ids, (k * self.cap + n) * 8, i)
-                        cell_store(self.pin_count, k * 8, n + 1)
+                    n := cell_load(this.pin_count, k * 8)
+                    if n < this.cap:
+                        cell_store(this.pin_ids, (k * this.cap + n) * 8, i)
+                        cell_store(this.pin_count, k * 8, n + 1)
             i = i + 1
 
     // Inclusive interval overlap. An entry with no start (start < 0) never
     // overlaps; callers treat those as not yet live.
-    fn overlap(&self, a: int, b: int) -> int:
-        sa := cell_load(self.start, a * 8)
-        ea := cell_load(self.end, a * 8)
-        sb := cell_load(self.start, b * 8)
-        eb := cell_load(self.end, b * 8)
+    fn overlap(&this, a: int, b: int) -> int:
+        sa := cell_load(this.start, a * 8)
+        ea := cell_load(this.end, a * 8)
+        sb := cell_load(this.start, b * 8)
+        eb := cell_load(this.end, b * 8)
         if sa < 0 || sb < 0:
             return 0
         if sa <= eb && sb <= ea:
             return 1
         return 0
 
-    fn location_taken_full(&self, id: int, ph: int) -> int:
+    fn location_taken_full(&this, id: int, ph: int) -> int:
         w : ., mut = 0
         loop:
-            if w >= self.count:
+            if w >= this.count:
                 break
-            if w != id && self.overlap(id, w) != 0:
-                if cell_load(self.pin, w * 8) == ph:
+            if w != id && this.overlap(id, w) != 0:
+                if cell_load(this.pin, w * 8) == ph:
                     return 1
-                if cell_load(self.assign, w * 8) == ph:
+                if cell_load(this.assign, w * 8) == ph:
                     return 1
             w = w + 1
         return 0
 
     // True when physical register ph is held by a coexisting entry. Pins count
     // before their entry is assigned.
-    fn location_taken(&mut self, id: int, ph: int) -> int:
-        if self.retry_mode != 0:
-            return self.location_taken_full(id, ph)
-        if id < 0 || id >= self.count:
+    fn location_taken(&mut this, id: int, ph: int) -> int:
+        if this.retry_mode != 0:
+            return this.location_taken_full(id, ph)
+        if id < 0 || id >= this.count:
             return 0
-        k := self.reg_index(ph)
+        k := this.reg_index(ph)
         if k < 0:
             return 0
-        s := cell_load(self.start, id * 8)
+        s := cell_load(this.start, id * 8)
         if s < 0:
             return 0
 
         // Pinned entries are candidates before their own start. Keep them in a
         // per-register list; entries whose interval already ended can never
         // collide with this or a later id, so compaction drops them.
-        n : ., mut = cell_load(self.pin_count, k * 8)
+        n : ., mut = cell_load(this.pin_count, k * 8)
         j : ., mut = 0
         p : ., mut = 0
         loop:
             if p >= n:
                 break
-            w := cell_load(self.pin_ids, (k * self.cap + p) * 8)
-            if cell_load(self.pin, w * 8) == ph:
-                if w != id && self.overlap(id, w) != 0:
+            w := cell_load(this.pin_ids, (k * this.cap + p) * 8)
+            if cell_load(this.pin, w * 8) == ph:
+                if w != id && this.overlap(id, w) != 0:
                     return 1
-                if cell_load(self.end, w * 8) >= s:
-                    cell_store(self.pin_ids, (k * self.cap + j) * 8, w)
+                if cell_load(this.end, w * 8) >= s:
+                    cell_store(this.pin_ids, (k * this.cap + j) * 8, w)
                     j = j + 1
             p = p + 1
-        cell_store(self.pin_count, k * 8, j)
+        cell_store(this.pin_count, k * 8, j)
 
-        n = cell_load(self.live_count, k * 8)
+        n = cell_load(this.live_count, k * 8)
         j = 0
         p = 0
         loop:
             if p >= n:
                 break
-            w := cell_load(self.live_ids, (k * self.cap * 2 + p) * 8)
-            if cell_load(self.assign, w * 8) == ph:
-                if w != id && self.overlap(id, w) != 0:
+            w := cell_load(this.live_ids, (k * this.cap * 2 + p) * 8)
+            if cell_load(this.assign, w * 8) == ph:
+                if w != id && this.overlap(id, w) != 0:
                     return 1
-                if cell_load(self.end, w * 8) >= s:
-                    cell_store(self.live_ids, (k * self.cap * 2 + j) * 8, w)
+                if cell_load(this.end, w * 8) >= s:
+                    cell_store(this.live_ids, (k * this.cap * 2 + j) * 8, w)
                     j = j + 1
             p = p + 1
-        cell_store(self.live_count, k * 8, j)
+        cell_store(this.live_count, k * 8, j)
         return 0
 
     // First-fit register choice: return the first physical register whose live and
     // pinned entries do not overlap id, or -1 when none is free.
-    fn pick(&mut self, id: int) -> int:
+    fn pick(&mut this, id: int) -> int:
         k : ., mut = 0
         loop:
-            if k >= self.reg_count:
+            if k >= this.reg_count:
                 break
-            ph := cell_load(self.regs, k * 8)
-            if self.location_taken(id, ph) == 0:
+            ph := cell_load(this.regs, k * 8)
+            if this.location_taken(id, ph) == 0:
                 return ph
             k = k + 1
         return -1
 
-    fn spill_cost(&self, id: int) -> int:
-        uses := cell_load(self.uses, id * 8)
-        d := cell_load(self.depth, id * 8)
-        s := cell_load(self.store, id * 8)
-        l := cell_load(self.load, id * 8)
+    fn spill_cost(&this, id: int) -> int:
+        uses := cell_load(this.uses, id * 8)
+        d := cell_load(this.depth, id * 8)
+        s := cell_load(this.store, id * 8)
+        l := cell_load(this.load, id * 8)
         return d * uses * (s + l)
 
     // Eviction cost. A negative remat cost means the entry has no generation
     // method, so only the spill cost is available.
-    fn cost(&self, id: int) -> int:
-        sp := self.spill_cost(id)
-        rc := cell_load(self.remat, id * 8)
+    fn cost(&this, id: int) -> int:
+        sp := this.spill_cost(id)
+        rc := cell_load(this.remat, id * 8)
         if rc >= 0 && rc < sp:
             return rc
         return sp
 
     // Remove id from its register. A generation method cheaper than the spill is
     // recorded as remat; otherwise the entry gets a home slot.
-    fn evict(&mut self, id: int):
-        cell_store(self.assign, id * 8, -1)
-        sp := self.spill_cost(id)
-        rc := cell_load(self.remat, id * 8)
+    fn evict(&mut this, id: int):
+        cell_store(this.assign, id * 8, -1)
+        sp := this.spill_cost(id)
+        rc := cell_load(this.remat, id * 8)
         if rc >= 0 && rc < sp:
-            cell_store(self.remat_flag, id * 8, 1)
+            cell_store(this.remat_flag, id * 8, 1)
             return
-        cell_store(self.spill, id * 8, self.spill_count)
-        self.spill_count = self.spill_count + 1
+        cell_store(this.spill, id * 8, this.spill_count)
+        this.spill_count = this.spill_count + 1
 
     // Invalidate every live entry in a caller-saved register at a call. A pinned
     // entry cannot be evicted, so the constraint set is unsatisfiable.
-    fn expire_calls(&mut self, at: int) -> int:
+    fn expire_calls(&mut this, at: int) -> int:
         w : ., mut = 0
         loop:
-            if w >= self.count:
+            if w >= this.count:
                 break
-            ph := cell_load(self.assign, w * 8)
+            ph := cell_load(this.assign, w * 8)
             if ph >= 0:
-                s := cell_load(self.start, w * 8)
-                e := cell_load(self.end, w * 8)
+                s := cell_load(this.start, w * 8)
+                e := cell_load(this.end, w * 8)
                 if s <= at && at <= e:
-                    k := self.reg_index(ph)
-                    if k >= 0 && cell_load(self.reg_class, k * 8) == CAG_REG_CALLER:
-                        if cell_load(self.pin, w * 8) >= 0:
-                            self.error = CAG_ERR_CALL_CLOBBER
-                            return self.error
-                        cell_store(self.call_evicted, w * 8, 1)
-                        self.evict(w)
+                    k := this.reg_index(ph)
+                    if k >= 0 && cell_load(this.reg_class, k * 8) == CAG_REG_CALLER:
+                        if cell_load(this.pin, w * 8) >= 0:
+                            this.error = CAG_ERR_CALL_CLOBBER
+                            return this.error
+                        cell_store(this.call_evicted, w * 8, 1)
+                        this.evict(w)
             w = w + 1
         return CAG_OK
 
     // Scan order: by start position, then by id. An entry without a start sorts
     // after entries that have one.
-    fn order_before(&self, a: int, b: int) -> int:
-        sa := cell_load(self.start, a * 8)
-        sb := cell_load(self.start, b * 8)
+    fn order_before(&this, a: int, b: int) -> int:
+        sa := cell_load(this.start, a * 8)
+        sb := cell_load(this.start, b * 8)
         if sa < 0:
             return 0
         if sb < 0:
@@ -399,144 +400,144 @@ impl CagAllocator:
             return 1
         return 0
 
-    fn sort_order(&mut self):
+    fn sort_order(&mut this):
         i : ., mut = 1
         loop:
-            if i >= self.count:
+            if i >= this.count:
                 break
-            key := cell_load(self.order, i * 8)
+            key := cell_load(this.order, i * 8)
             j : ., mut = i - 1
             loop:
                 if j < 0:
                     break
-                cur := cell_load(self.order, j * 8)
-                if self.order_before(key, cur) == 0:
+                cur := cell_load(this.order, j * 8)
+                if this.order_before(key, cur) == 0:
                     break
-                cell_store(self.order, (j + 1) * 8, cur)
+                cell_store(this.order, (j + 1) * 8, cur)
                 j = j - 1
-            cell_store(self.order, (j + 1) * 8, key)
+            cell_store(this.order, (j + 1) * 8, key)
             i = i + 1
 
-    fn sort_calls(&mut self):
+    fn sort_calls(&mut this):
         i : ., mut = 1
         loop:
-            if i >= self.call_count:
+            if i >= this.call_count:
                 break
-            key := cell_load(self.calls, i * 8)
+            key := cell_load(this.calls, i * 8)
             j : ., mut = i - 1
             loop:
                 if j < 0:
                     break
-                cur := cell_load(self.calls, j * 8)
+                cur := cell_load(this.calls, j * 8)
                 if cur <= key:
                     break
-                cell_store(self.calls, (j + 1) * 8, cur)
+                cell_store(this.calls, (j + 1) * 8, cur)
                 j = j - 1
-            cell_store(self.calls, (j + 1) * 8, key)
+            cell_store(this.calls, (j + 1) * 8, key)
             i = i + 1
 
     // Run the allocation. Resets prior results, validates pins, sorts intervals and
     // calls, then performs first-fit/eviction per interval with call invalidation.
     // A second pass retries spilled entries once. Returns CAG_OK or a CAG_ERR_*
     // code; results are read through assigned, spilled, and rematted.
-    fn run(&mut self) -> int:
-        self.spill_count = 0
-        self.error = CAG_OK
+    fn run(&mut this) -> int:
+        this.spill_count = 0
+        this.error = CAG_OK
 
-        if self.pin_bad != 0:
-            self.error = CAG_ERR_PIN_DISAGREE
-            return self.error
+        if this.pin_bad != 0:
+            this.error = CAG_ERR_PIN_DISAGREE
+            return this.error
 
         vi : ., mut = 0
         loop:
-            if vi >= self.count:
+            if vi >= this.count:
                 break
-            cell_store(self.assign, vi * 8, -1)
-            cell_store(self.spill, vi * 8, -1)
-            cell_store(self.remat_flag, vi * 8, 0)
-            cell_store(self.call_evicted, vi * 8, 0)
-            cell_store(self.order, vi * 8, vi)
+            cell_store(this.assign, vi * 8, -1)
+            cell_store(this.spill, vi * 8, -1)
+            cell_store(this.remat_flag, vi * 8, 0)
+            cell_store(this.call_evicted, vi * 8, 0)
+            cell_store(this.order, vi * 8, vi)
             vi = vi + 1
 
         vi = 0
         loop:
-            if vi >= self.count:
+            if vi >= this.count:
                 break
-            ph := cell_load(self.pin, vi * 8)
-            if ph >= 0 && self.reg_index(ph) < 0:
-                self.error = CAG_ERR_PIN_NOT_IN_FILE
-                return self.error
+            ph := cell_load(this.pin, vi * 8)
+            if ph >= 0 && this.reg_index(ph) < 0:
+                this.error = CAG_ERR_PIN_NOT_IN_FILE
+                return this.error
             vi = vi + 1
 
-        self.list_reset()
-        self.pin_rebuild()
-        self.sort_order()
-        self.sort_calls()
+        this.list_reset()
+        this.pin_rebuild()
+        this.sort_order()
+        this.sort_calls()
 
         call_i : ., mut = 0
         oi : ., mut = 0
         loop:
-            if oi >= self.count:
+            if oi >= this.count:
                 break
-            id := cell_load(self.order, oi * 8)
-            s := cell_load(self.start, id * 8)
+            id := cell_load(this.order, oi * 8)
+            s := cell_load(this.start, id * 8)
             if s >= 0:
                 // Calls at or before this start invalidate caller-saved entries
                 // that were live at the call.
                 loop:
-                    if call_i >= self.call_count:
+                    if call_i >= this.call_count:
                         break
-                    at := cell_load(self.calls, call_i * 8)
+                    at := cell_load(this.calls, call_i * 8)
                     if at > s:
                         break
-                    if self.expire_calls(at) != CAG_OK:
-                        return self.error
+                    if this.expire_calls(at) != CAG_OK:
+                        return this.error
                     call_i = call_i + 1
 
-                pin := cell_load(self.pin, id * 8)
+                pin := cell_load(this.pin, id * 8)
                 if pin >= 0:
-                    if self.location_taken(id, pin) != 0:
-                        self.error = CAG_ERR_PIN_CONFLICT
-                        return self.error
-                    cell_store(self.assign, id * 8, pin)
+                    if this.location_taken(id, pin) != 0:
+                        this.error = CAG_ERR_PIN_CONFLICT
+                        return this.error
+                    cell_store(this.assign, id * 8, pin)
                 else:
-                    got : ., mut = self.pick(id)
+                    got : ., mut = this.pick(id)
                     if got >= 0:
-                        cell_store(self.assign, id * 8, got)
-                        self.live_add(self.reg_index(got), id)
+                        cell_store(this.assign, id * 8, got)
+                        this.live_add(this.reg_index(got), id)
                     else:
                         target : ., mut = id
-                        if self.allow_evict != 0:
-                            best : ., mut = self.cost(id)
+                        if this.allow_evict != 0:
+                            best : ., mut = this.cost(id)
                             w : ., mut = 0
                             loop:
-                                if w >= self.count:
+                                if w >= this.count:
                                     break
-                                if w != id && cell_load(self.assign, w * 8) >= 0 && self.overlap(id, w) != 0:
-                                    c := self.cost(w)
+                                if w != id && cell_load(this.assign, w * 8) >= 0 && this.overlap(id, w) != 0:
+                                    c := this.cost(w)
                                     if c < best:
                                         best = c
                                         target = w
                                 w = w + 1
                         if target == id:
-                            self.evict(id)
+                            this.evict(id)
                         else:
-                            self.evict(target)
-                            got = self.pick(id)
+                            this.evict(target)
+                            got = this.pick(id)
                             if got >= 0:
-                                cell_store(self.assign, id * 8, got)
-                                self.live_add(self.reg_index(got), id)
+                                cell_store(this.assign, id * 8, got)
+                                this.live_add(this.reg_index(got), id)
                             else:
-                                self.evict(id)
+                                this.evict(id)
             oi = oi + 1
 
         // Calls after the last start still invalidate entries that span them.
         loop:
-            if call_i >= self.call_count:
+            if call_i >= this.call_count:
                 break
-            at := cell_load(self.calls, call_i * 8)
-            if self.expire_calls(at) != CAG_OK:
-                return self.error
+            at := cell_load(this.calls, call_i * 8)
+            if this.expire_calls(at) != CAG_OK:
+                return this.error
             call_i = call_i + 1
 
         // Second chance: retry spilled entries once after the scan. A later
@@ -544,18 +545,18 @@ impl CagAllocator:
         // for its whole interval, so the retry is valid whenever the new
         // holder's interval does not intersect it. Retry ids are visited in id
         // order, not start order, so this phase uses the full scan.
-        self.retry_mode = 1
+        this.retry_mode = 1
         w : ., mut = 0
         loop:
-            if w >= self.count:
+            if w >= this.count:
                 break
-            if cell_load(self.assign, w * 8) < 0 && cell_load(self.spill, w * 8) >= 0 && cell_load(self.call_evicted, w * 8) == 0:
-                got := self.pick(w)
+            if cell_load(this.assign, w * 8) < 0 && cell_load(this.spill, w * 8) >= 0 && cell_load(this.call_evicted, w * 8) == 0:
+                got := this.pick(w)
                 if got >= 0:
-                    cell_store(self.assign, w * 8, got)
-                    cell_store(self.spill, w * 8, -1)
-                    self.live_add(self.reg_index(got), w)
+                    cell_store(this.assign, w * 8, got)
+                    cell_store(this.spill, w * 8, -1)
+                    this.live_add(this.reg_index(got), w)
             w = w + 1
-        self.retry_mode = 0
+        this.retry_mode = 0
 
-        return self.error
+        return this.error

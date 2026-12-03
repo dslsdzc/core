@@ -61,8 +61,10 @@ fn dyn_grow_so(needed: int):
     g_so_paths = nb
     g_so_cap = nc
 
-struct PltEntry:
-    name: string, so_idx: int
+type PltEntry = <
+    name: string
+    so_idx: int
+>
 g_plts : string, mut
 g_plt_count : int, mut
 g_plt_cap : int, mut
@@ -611,7 +613,7 @@ fn patch_relocs():
         code_off : ., mut = abs_pos - 176
         if code_off < 0 || code_off >= g_user_size:
             ri=ri+1
-            continue
+            next
         fn_name_ni := cell_load(g_x86_ext_rel_name, ri * 8)
         fn_name : ., mut = ""
         if fn_name_ni >= 0:
@@ -833,7 +835,7 @@ fn ctx_emit_static(buf: string, path: string) -> int:
     // user code and the BSS page. Reject larger shims loudly instead of
     // letting them overwrite the writable heap. Supporting arbitrary sizes
     // needs a third PT_LOAD.
-    if so_out + g_so_sz > bss_page - 0x400000:
+    if so_out + g_so_sz > bss_page - 4194304:
         println("error: 静态链接的 .so 文本超过用户代码与 BSS 之间的间隙")
         return -1
 
@@ -883,15 +885,15 @@ fn ctx_emit_static(buf: string, path: string) -> int:
                 if code_off < 0 || code_off >= g_user_size:
                     unresolved = unresolved + 1
                     rpi = rpi + 1
-                    continue
+                    next
                  // IR_CALL_EXTERN records the call opcode, while the regular
                  // unknown-call path records its displacement byte. Normalize
                  // both forms to the opcode before writing rel32.
                 call_pos : ., mut = user_out + code_off
                 if bu8(g_user_code, code_off) != 232:
                     call_pos = call_pos - 1
-                target_va := 0x400000 + so_out + func_off
-                rel := target_va - (0x400000 + call_pos + 5)
+                target_va := 4194304 + so_out + func_off
+                rel := target_va - (4194304 + call_pos + 5)
                 w32(buf, call_pos + 1, rel)
             else:
                 println("error: 无法解析外部符号（静态链接）：" + fn_name)
@@ -927,8 +929,8 @@ fn ctx_emit_static(buf: string, path: string) -> int:
     else:
         w32(buf,68,5)
     cell_store(buf,72,0)
-    cell_store(buf,80,0x400000)
-    cell_store(buf,88,0x400000)
+    cell_store(buf,80,4194304)
+    cell_store(buf,88,4194304)
     cell_store(buf,96,total)
     cell_store(buf,104,total)
     cell_store(buf,112,4096)

@@ -16,13 +16,13 @@ CONC_ACT_WAITING : int = 2
 CONC_ACT_DEAD : int = 3
 CONC_ACT_YIELDING : int = 4
 
-CONC_RESULT_CANCELLED : int, pub = -2
-CONC_RESULT_TIMEOUT : int, pub = -3
-CONC_TRY_EMPTY : int, pub = -9223372036854775807
-CONC_TRY_CLOSED : int, pub = -9223372036854775806
-CONC_CHAN_OK : int, pub = 0
-CONC_CHAN_CLOSED : int, pub = -1
-CONC_CHAN_INVALID : int, pub = -2
+CONC_RESULT_CANCELLED : int = -2
+CONC_RESULT_TIMEOUT : int = -3
+CONC_TRY_EMPTY : int = -9223372036854775807
+CONC_TRY_CLOSED : int = -9223372036854775806
+CONC_CHAN_OK : int = 0
+CONC_CHAN_CLOSED : int = -1
+CONC_CHAN_INVALID : int = -2
 
 CONC_CH_STATE_SIZE : int = 48
 CONC_WAIT_SEND : int = 0
@@ -106,6 +106,7 @@ g_conc_now_ts_m : string, mut
 g_conc_preempt_pending_ms : int, mut = 0
 g_conc_preempt_latency_max : int, mut = 0
 g_conc_flow_ych : string, mut
+g_conc_flow_seq : string, mut
 g_conc_flow_rch : string, mut
 g_conc_cancel_used : string, mut
 g_conc_cancel_flags : string, mut
@@ -186,8 +187,7 @@ fn conc_preempt_signal():
                                 if stack > 0:
                                     sp := rt_sp()
                                     if sp >= stack && sp < stack + CONC_SCHED_STACK:
-                                        if rt_atomic_cas(g_conc_yield_claim_m,
-                                                         m * 8, 0, 1) != 0:
+                                        if rt_atomic_cas(g_conc_yield_claim_m, m * 8, 0, 1) != 0:
                                             g_conc_preempt_flag = 0
                                             g_conc_preempt_direct_count = g_conc_preempt_direct_count + 1
                                             _conc_yield_try(1)
@@ -250,12 +250,14 @@ fn _conc_preempt_timers_start():
         syscall3(38, 0, _conc_addr(iv), 0)
 
 // ── Tunables and metrics ─────────────────────────────────────────────────
-fn conc_set_signal_preempt(on: int), pub:
+@[!pub]
+fn conc_set_signal_preempt(on: int):
     g_conc_signal_preempt = on
 
 // The quantum is stored twice per M: the live countdown and the configured
 // reload value. This writes both for every M.
-fn conc_set_quantum(n: int), pub:
+@[!pub]
+fn conc_set_quantum(n: int):
     if n < 1:
         n = 1
     g_conc_quantum = n
@@ -268,7 +270,8 @@ fn conc_set_quantum(n: int), pub:
             cell_store(g_conc_quantum_cfg_m, i * 8, n)
             i = i + 1
 
-fn conc_set_quantum_m(m: int, n: int) -> int, pub:
+@[!pub]
+fn conc_set_quantum_m(m: int, n: int) -> int:
     if m < 0 || m >= 64:
         return -1
     if n < 1:
@@ -279,7 +282,8 @@ fn conc_set_quantum_m(m: int, n: int) -> int, pub:
     cell_store(g_conc_quantum_m, m * 8, n)
     return 0
 
-fn conc_get_quantum_m(m: int) -> int, pub:
+@[!pub]
+fn conc_get_quantum_m(m: int) -> int:
     if m < 0 || m >= 64:
         return -1
     if _conc_raw(g_conc_quantum_cfg_m) == 0:
@@ -312,40 +316,52 @@ fn _conc_futex_wake(addr: int) -> int:
     // futex(uaddr, FUTEX_WAKE, 1, 0, 0, 0)
     return syscall6(202, addr, 1, 1, 0, 0, 0)
 
-fn conc_spawn_count() -> int, pub:
+@[!pub]
+fn conc_spawn_count() -> int:
     return g_conc_spawn_count
 
-fn conc_yield_count() -> int, pub:
+@[!pub]
+fn conc_yield_count() -> int:
     return g_conc_yield_count
 
-fn conc_ready_push_count() -> int, pub:
+@[!pub]
+fn conc_ready_push_count() -> int:
     return g_conc_ready_push_count
 
-fn conc_ready_pop_count() -> int, pub:
+@[!pub]
+fn conc_ready_pop_count() -> int:
     return g_conc_ready_pop_count
 
-fn conc_park_count() -> int, pub:
+@[!pub]
+fn conc_park_count() -> int:
     return g_conc_park_count
 
-fn conc_futex_wait_count() -> int, pub:
+@[!pub]
+fn conc_futex_wait_count() -> int:
     return g_conc_futex_wait_count
 
-fn conc_wake_count() -> int, pub:
+@[!pub]
+fn conc_wake_count() -> int:
     return g_conc_wake_count
 
-fn conc_preempt_signal_count() -> int, pub:
+@[!pub]
+fn conc_preempt_signal_count() -> int:
     return g_conc_preempt_signal_count
 
-fn conc_preempt_direct_count() -> int, pub:
+@[!pub]
+fn conc_preempt_direct_count() -> int:
     return g_conc_preempt_direct_count
 
-fn conc_preempt_tick_count() -> int, pub:
+@[!pub]
+fn conc_preempt_tick_count() -> int:
     return g_conc_preempt_tick_count
 
-fn conc_preempt_latency_max() -> int, pub:
+@[!pub]
+fn conc_preempt_latency_max() -> int:
     return g_conc_preempt_latency_max
 
-fn conc_timer_count() -> int, pub:
+@[!pub]
+fn conc_timer_count() -> int:
     if _conc_raw(g_conc_timer_m) == 0:
         return 0
     n : ., mut = 0
@@ -358,29 +374,36 @@ fn conc_timer_count() -> int, pub:
         i = i + 1
     return n
 
-fn conc_send_count() -> int, pub:
+@[!pub]
+fn conc_send_count() -> int:
     if _conc_raw(g_conc_metric_send) == 0:
         return 0
     return rt_atomic_load(g_conc_metric_send, 0)
 
-fn conc_recv_count() -> int, pub:
+@[!pub]
+fn conc_recv_count() -> int:
     if _conc_raw(g_conc_metric_recv) == 0:
         return 0
     return rt_atomic_load(g_conc_metric_recv, 0)
 
-fn conc_close_count() -> int, pub:
+@[!pub]
+fn conc_close_count() -> int:
     return g_conc_close_count
 
-fn conc_wait_count() -> int, pub:
+@[!pub]
+fn conc_wait_count() -> int:
     return g_conc_wait_count
 
-fn conc_wait_ms_total() -> int, pub:
+@[!pub]
+fn conc_wait_ms_total() -> int:
     return g_conc_wait_ms_total
 
-fn conc_wait_ms_max() -> int, pub:
+@[!pub]
+fn conc_wait_ms_max() -> int:
     return g_conc_wait_ms_max
 
-fn conc_metrics_reset() -> int, pub:
+@[!pub]
+fn conc_metrics_reset() -> int:
     g_conc_spawn_count = 0
     g_conc_yield_count = 0
     g_conc_ready_push_count = 0
@@ -405,7 +428,8 @@ fn conc_metrics_reset() -> int, pub:
     g_conc_wait_ms_max = 0
     return 0
 
-fn conc_metrics_explain() -> string, pub:
+@[!pub]
+fn conc_metrics_explain() -> string:
     out : ., mut = "spawn=" + _conc_num_str(g_conc_spawn_count)
     out = out + " yield=" + _conc_num_str(g_conc_yield_count)
     out = out + " push=" + _conc_num_str(g_conc_ready_push_count)
@@ -428,7 +452,8 @@ fn conc_metrics_explain() -> string, pub:
 
 // Diagnostic queue length. The walk runs under the M's queue lock and treats a
 // link cycle as fatal (exit 77) instead of looping forever.
-fn conc_ready_len(m: int) -> int, pub:
+@[!pub]
+fn conc_ready_len(m: int) -> int:
     if m < 0 || m >= 64:
         return -1
     if _conc_raw(g_conc_queue_lock_m) == 0:
@@ -465,16 +490,20 @@ fn conc_ready_len(m: int) -> int, pub:
     _conc_queue_unlock(m)
     return total
 
-fn conc_runtime_target_name() -> string, pub:
+@[!pub]
+fn conc_runtime_target_name() -> string:
     return "cpu"
 
-fn conc_runtime_slots() -> int, pub:
+@[!pub]
+fn conc_runtime_slots() -> int:
     return g_conc_m_count
 
-fn conc_runtime_memory() -> int, pub:
+@[!pub]
+fn conc_runtime_memory() -> int:
     return arena_pool_limit()
 
-fn conc_plan_target_compatible(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_target_compatible(plan: int) -> int:
     // Runtime probe: a plan is compatible when its declared target is cpu and
     // its slot/memory request does not exceed this process's configured
     // runtime. An empty target is treated as target-neutral.
@@ -498,7 +527,8 @@ fn conc_plan_target_compatible(plan: int) -> int, pub:
 
 // Human-readable snapshot. Counters are read without a global lock, so the
 // result is a point-in-time approximation, not a consistent transaction.
-fn conc_state_explain() -> string, pub:
+@[!pub]
+fn conc_state_explain() -> string:
     out : ., mut = "ms=" + _conc_num_str(g_conc_m_count)
     out = out + " acts=" + _conc_num_str(g_conc_act_count)
     out = out + " waiting=" + _conc_num_str(conc_waiting_count())
@@ -518,19 +548,24 @@ fn conc_state_explain() -> string, pub:
         m = m + 1
     return out
 
-fn conc_steal_count() -> int, pub:
+@[!pub]
+fn conc_steal_count() -> int:
     return g_conc_steal_count
 
-fn conc_steal_attempts() -> int, pub:
+@[!pub]
+fn conc_steal_attempts() -> int:
     return g_conc_steal_attempts
 
-fn conc_workers_done() -> int, pub:
+@[!pub]
+fn conc_workers_done() -> int:
     return g_conc_workers_done
 
-fn conc_workers_started() -> int, pub:
+@[!pub]
+fn conc_workers_started() -> int:
     return g_conc_workers_started
 
-fn conc_worker_failures() -> int, pub:
+@[!pub]
+fn conc_worker_failures() -> int:
     return g_conc_worker_failures
 
 // Wait a bounded number of spins for workers to announce startup, record any
@@ -549,7 +584,8 @@ fn conc_check_workers(expected: int):
         g_conc_worker_failures = expected - g_conc_workers_started
     _conc_preempt_timers_start()
 
-fn conc_shutdown(), pub:
+@[!pub]
+fn conc_shutdown():
     // Cancel idle workers: set the stop flag and wake every M's futex word.
     _conc_lock()
     if g_conc_shutdown != 0:
@@ -653,8 +689,7 @@ fn _conc_queue_lock(m: int):
     // middle of it, or a second M can pop a node that is still being linked.
     cur := _conc_m()
     if _conc_raw(g_conc_preempt_disable_m) != 0:
-        cell_store(g_conc_preempt_disable_m, cur * 8,
-                   cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
+        cell_store(g_conc_preempt_disable_m, cur * 8, cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
     if g_conc_pi_locks != 0:
         w := _conc_ptr(_conc_addr(g_conc_queue_lock_m) + m * 8)
         conc_pi_lock(w)
@@ -1020,8 +1055,7 @@ fn _conc_lock():
     m := _conc_m()
     cur := _conc_m()
     if _conc_raw(g_conc_preempt_disable_m) != 0:
-        cell_store(g_conc_preempt_disable_m, cur * 8,
-                   cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
+        cell_store(g_conc_preempt_disable_m, cur * 8, cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
     if g_conc_pi_locks != 0:
         conc_pi_lock(g_conc_lock)
         return
@@ -1047,8 +1081,7 @@ fn _conc_unlock():
 fn _conc_ch_lock():
     cur := _conc_m()
     if _conc_raw(g_conc_preempt_disable_m) != 0:
-        cell_store(g_conc_preempt_disable_m, cur * 8,
-                   cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
+        cell_store(g_conc_preempt_disable_m, cur * 8, cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
     if g_conc_pi_locks != 0:
         conc_pi_lock(g_conc_ch_lock)
         return
@@ -1075,8 +1108,7 @@ fn _conc_ch_unlock():
 fn _conc_region_lock():
     cur := _conc_m()
     if _conc_raw(g_conc_preempt_disable_m) != 0:
-        cell_store(g_conc_preempt_disable_m, cur * 8,
-                   cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
+        cell_store(g_conc_preempt_disable_m, cur * 8, cell_load(g_conc_preempt_disable_m, cur * 8) + 1)
     if g_conc_pi_locks != 0:
         conc_pi_lock(g_conc_region_lock)
         return
@@ -1100,15 +1132,16 @@ fn _conc_region_unlock():
 
 // Nested per-M preemption-disable counter. While nonzero,
 // conc_preempt_signal publishes a pending flag but does not switch directly.
-fn conc_preempt_disable(), pub:
+@[!pub]
+fn conc_preempt_disable():
     if g_conc_inited == 0:
         conc_sched_init()
     m := _conc_m()
     if _conc_raw(g_conc_preempt_disable_m) != 0:
-        cell_store(g_conc_preempt_disable_m, m * 8,
-                   cell_load(g_conc_preempt_disable_m, m * 8) + 1)
+        cell_store(g_conc_preempt_disable_m, m * 8, cell_load(g_conc_preempt_disable_m, m * 8) + 1)
 
-fn conc_preempt_enable(), pub:
+@[!pub]
+fn conc_preempt_enable():
     if _conc_raw(g_conc_preempt_disable_m) == 0:
         return
     m := _conc_m()
@@ -1116,7 +1149,8 @@ fn conc_preempt_enable(), pub:
     if d > 0:
         cell_store(g_conc_preempt_disable_m, m * 8, d - 1)
 
-fn conc_preempt_depth() -> int, pub:
+@[!pub]
+fn conc_preempt_depth() -> int:
     if _conc_raw(g_conc_preempt_disable_m) == 0:
         return 0
     m := _conc_m()
@@ -1126,7 +1160,8 @@ fn conc_preempt_depth() -> int, pub:
 // owner and applies priority inheritance, which the spin path cannot do.
 g_conc_pi_locks : int, mut = 0
 
-fn conc_sched_set_pi(v: int) -> int, pub:
+@[!pub]
+fn conc_sched_set_pi(v: int) -> int:
     // Startup setting: choose the lock protocol before sched_init starts
     // workers. Flipping it while a worker holds a spin lock would make the
     // matching unlock use the PI-futex word protocol on a plain 0/1 word.
@@ -1135,15 +1170,18 @@ fn conc_sched_set_pi(v: int) -> int, pub:
     g_conc_pi_locks = v
     return 0
 
-fn conc_sched_pi_enabled() -> int, pub:
+@[!pub]
+fn conc_sched_pi_enabled() -> int:
     return g_conc_pi_locks
 
-fn conc_sched_set_m(n: int), pub:
+@[!pub]
+fn conc_sched_set_m(n: int):
     if n < 1:
         n = 1
     g_conc_m_count = n
 
-fn conc_sched_set_slots(n: int), pub:
+@[!pub]
+fn conc_sched_set_slots(n: int):
     if n < 1:
         n = 1
     g_conc_slots = n
@@ -1235,6 +1273,7 @@ fn conc_sched_init():
     g_conc_cancel_b = _conc_sched_alloc(64 * 8)
     g_conc_cancel_n = _conc_sched_alloc(64 * 8)
     g_conc_cancel_mode = _conc_sched_alloc(64 * 8)
+    g_conc_flow_seq = _conc_sched_alloc(64 * 8)
     cell_store(g_conc_timespec, 0, 0)
     cell_store(g_conc_timespec, 8, 50000)
     _conc_preempt_install()
@@ -1251,6 +1290,7 @@ fn conc_sched_init():
         cell_store(g_conc_cancel_b, iq * 8, 0)
         cell_store(g_conc_cancel_n, iq * 8, 0)
         cell_store(g_conc_cancel_mode, iq * 8, 0)
+        cell_store(g_conc_flow_seq, iq * 8, 0)
         cell_store(g_conc_seq_m, iq * 8, 0)
         iq = iq + 1
     g_conc_inited = 1
@@ -1356,6 +1396,7 @@ fn _conc_act_init(id: int, a: string, entry: int, arg: int, result_ch: string, y
     cell_store(a, 40, arg)
     store_str_ptr(a, 48, result_ch)
     store_str_ptr(a, 112, yield_ch)
+    cell_store(g_conc_flow_seq, id * 8, 0)
     cell_store(a, 56, -1)
     cell_store(a, 64, -1)
     cell_store(a, 72, 0)
@@ -1427,27 +1468,30 @@ fn _conc_word(s: string) -> int:
         v = @ptr_of(s)
     return v
 
-fn conc_spawn(entry: int, arg: int, result_ch: string) -> int, pub:
+@[!pub]
+fn conc_spawn(entry: int, arg: int, result_ch: string) -> int:
     return _conc_spawn_common(entry, arg, result_ch, "", -1, 0, -1)
 
-fn conc_spawn_slot(entry: int, arg: int, result_ch: string, slot: int) -> int, pub:
+@[!pub]
+fn conc_spawn_slot(entry: int, arg: int, result_ch: string, slot: int) -> int:
     return _conc_spawn_common(entry, arg, result_ch, "", -1, 0, slot)
 
-fn conc_spawn_priority(entry: int, arg: int, result_ch: string,
-                      priority: int) -> int, pub:
+@[!pub]
+fn conc_spawn_priority(entry: int, arg: int, result_ch: string, priority: int) -> int:
     return _conc_spawn_common(entry, arg, result_ch, "", -1, priority, -1)
 
-fn conc_spawn_flow(entry: int, arg: int, result_ch: string,
-                   yield_ch: string) -> int, pub:
+@[!pub]
+fn conc_spawn_flow(entry: int, arg: int, result_ch: string, yield_ch: string) -> int:
     return _conc_spawn_common(entry, arg, result_ch, yield_ch, -1, 0, -1)
 
-fn conc_spawn_flow_token(entry: int, arg: int, result_ch: string,
-                        yield_ch: string, token: int) -> int, pub:
+@[!pub]
+fn conc_spawn_flow_token(entry: int, arg: int, result_ch: string, yield_ch: string, token: int) -> int:
     return _conc_spawn_common(entry, arg, result_ch, yield_ch, token, 0, -1)
 
 // Spawn pinned to a logical slot and return the one-element result channel.
 // An empty return means channel creation or spawn failed.
-fn conc_go_slot(entry: int, arg: int, slot: int) -> string, pub:
+@[!pub]
+fn conc_go_slot(entry: int, arg: int, slot: int) -> string:
     conc_sched_init()
     out := _conc_global_channel(8, 1)
     if _conc_word(out) == 0:
@@ -1456,10 +1500,12 @@ fn conc_go_slot(entry: int, arg: int, slot: int) -> string, pub:
         return ""
     return out
 
-fn conc_sched_curg() -> int, pub:
+@[!pub]
+fn conc_sched_curg() -> int:
     return _conc_cur_id()
 
-fn conc_current_slot() -> int, pub:
+@[!pub]
+fn conc_current_slot() -> int:
     id := _conc_cur_id()
     if id < 0:
         return -1
@@ -1474,7 +1520,8 @@ fn conc_current_slot() -> int, pub:
 // the M0 fairness limit is reached. When called from inside a running
 // activation (yield/preempt), it saves that activation and returns to the
 // scheduler fiber instead.
-fn conc_schedule() -> int, pub:
+@[!pub]
+fn conc_schedule() -> int:
     ran : ., mut = 0
     // M0 is the main/caller thread. With multiple Ms it must return after a
     // bounded amount of activation work, otherwise an endless cooperative
@@ -1492,7 +1539,7 @@ fn conc_schedule() -> int, pub:
                 return ran
             a := _conc_act_at(id)
             if _conc_word(a) == 0:
-                continue
+                next
             if cell_load(a, 64) < 0:
                 // First run on the home M (or on a thief that re-homed an
                 // unstarted activation): create the activation arena and
@@ -1502,14 +1549,14 @@ fn conc_schedule() -> int, pub:
                 if aidp < 0:
                     cell_store(a, 8, CONC_ACT_DEAD)
                     _conc_free_push(id)
-                    continue
+                    next
                 stack := alloc(CONC_SCHED_STACK)
                 arena_set_current_unchecked(saved)
                 if _conc_word(stack) == 0:
                     arena_reset(aidp)
                     cell_store(a, 8, CONC_ACT_DEAD)
                     _conc_free_push(id)
-                    continue
+                    next
                 sp := fiber_init(stack + CONC_SCHED_STACK - 8, fn._conc_activation_entry)
                 cell_store(a, 16, sp)
                 cell_store(a, 24, stack)
@@ -1581,7 +1628,8 @@ fn _conc_yield_try(claimed: int) -> int:
     conc_schedule()
     return 1
 
-fn conc_yield(), pub:
+@[!pub]
+fn conc_yield():
     _conc_yield_try(0)
 
 // Write the observed wall time back into every WAIT budget of the plan. This
@@ -1595,11 +1643,12 @@ fn _conc_plan_measure_wait(plan: int, t0: int):
     loop:
         if i >= n:
             break
-        if conc_plan_budget_kind(plan, i) == CONC_BUDGET_WAIT:
+        if conc_plan_budget_kind(plan, i) == concBudgetWait():
             conc_plan_budget_measure(plan, i, _conc_now_ms() - t0)
         i = i + 1
 
-fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_plan_run(plan: int, root: int, channels: string) -> int:
     if g_conc_plan_cancel != 0:
         return CONC_RESULT_CANCELLED
     // Edge-driven CPU executor. The caller is already executing `root`; this
@@ -1675,7 +1724,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
         if ie >= ne:
             break
         kind := conc_plan_edge_kind(plan, ie)
-        if kind == CONC_EDGE_SPAWN || kind == CONC_EDGE_JOIN:
+        if kind == concEdgeSpawn() || kind == concEdgeJoin():
             f := conc_plan_edge_from(plan, ie)
             t := conc_plan_edge_to(plan, ie)
             if f >= 0 && f < n && t >= 0 && t < n:
@@ -1694,7 +1743,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
     loop:
         if re >= ne:
             break
-        if conc_plan_edge_kind(plan, re) == CONC_EDGE_SPAWN || conc_plan_edge_kind(plan, re) == CONC_EDGE_JOIN:
+        if conc_plan_edge_kind(plan, re) == concEdgeSpawn() || conc_plan_edge_kind(plan, re) == concEdgeJoin():
             if conc_plan_edge_from(plan, re) == root:
                 t := conc_plan_edge_to(plan, re)
                 if t >= 0 && t < n:
@@ -1723,7 +1772,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
             if te >= ne:
                 break
             if conc_plan_edge_from(plan, te) == pick:
-                if conc_plan_edge_kind(plan, te) == CONC_EDGE_SPAWN || conc_plan_edge_kind(plan, te) == CONC_EDGE_JOIN:
+                if conc_plan_edge_kind(plan, te) == concEdgeSpawn() || conc_plan_edge_kind(plan, te) == concEdgeJoin():
                     t := conc_plan_edge_to(plan, te)
                     if t >= 0 && t < n && cell_load(reach, t * 8) != 0:
                         cell_store(indeg, t * 8, cell_load(indeg, t * 8) - 1)
@@ -1743,7 +1792,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
         loop:
             if je >= ne:
                 break
-            if conc_plan_edge_kind(plan, je) == CONC_EDGE_JOIN:
+            if conc_plan_edge_kind(plan, je) == concEdgeJoin():
                 if conc_plan_edge_to(plan, je) == b:
                     src := conc_plan_edge_from(plan, je)
                     if src != root:
@@ -1753,7 +1802,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
                                 cell_store(recv_done, src * 8, 1)
             je = je + 1
         kind := conc_plan_body_kind(plan, b)
-        if kind == CONC_BODY_DATA_PARALLEL:
+        if kind == concBodyDataParallel():
             rn := conc_plan_range_count(plan)
             ri : ., mut = 0
             loop:
@@ -1774,7 +1823,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
                             j = j + 1
                 ri = ri + 1
         else:
-            if kind != CONC_BODY_TASK && kind != CONC_BODY_PIPELINE:
+            if kind != concBodyTask() && kind != concBodyPipeline():
                 return -1
             arg : ., mut = 0
             ch := conc_plan_param_channel(plan, b, 0)
@@ -1808,7 +1857,8 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int, pub:
     _conc_plan_measure_wait(plan, wait_t0)
     return total
 
-fn conc_plan_run_all(plan: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_plan_run_all(plan: int, channels: string) -> int:
     // Dataflow mode: spawn every body at once and let the channel operations
     // themselves provide SEND/RECV ordering. JOIN/SPAWN edges are not needed;
     // a body that consumes a channel simply blocks until the producer sends.
@@ -1839,7 +1889,7 @@ fn conc_plan_run_all(plan: int, channels: string) -> int, pub:
         if g_conc_plan_cancel != 0:
             return CONC_RESULT_CANCELLED
         kind := conc_plan_body_kind(plan, b)
-        if kind == CONC_BODY_DATA_PARALLEL:
+        if kind == concBodyDataParallel():
             rn := conc_plan_range_count(plan)
             ri : ., mut = 0
             loop:
@@ -1860,7 +1910,7 @@ fn conc_plan_run_all(plan: int, channels: string) -> int, pub:
                             j = j + 1
                 ri = ri + 1
         else:
-            if kind != CONC_BODY_TASK && kind != CONC_BODY_PIPELINE:
+            if kind != concBodyTask() && kind != concBodyPipeline():
                 return -1
             arg : ., mut = 0
             ch := conc_plan_param_channel(plan, b, 0)
@@ -1890,7 +1940,8 @@ fn conc_plan_run_all(plan: int, channels: string) -> int, pub:
     _conc_plan_measure_wait(plan, wait_t0)
     return total
 
-fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int:
     // MappingPlan-aware executor: the slot kind chosen by the mapping is
     // translated into a logical slot id and passed to conc_go_slot.
     if conc_mapping_plan_applied(mapping_id) == 0:
@@ -1927,7 +1978,7 @@ fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int, pub:
         if g_conc_plan_cancel != 0:
             return CONC_RESULT_CANCELLED
         kind := conc_plan_body_kind(plan, b)
-        if kind == CONC_BODY_DATA_PARALLEL:
+        if kind == concBodyDataParallel():
             rn := conc_plan_range_count(plan)
             ri : ., mut = 0
             loop:
@@ -1948,7 +1999,7 @@ fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int, pub:
                             j = j + 1
                 ri = ri + 1
         else:
-            if kind != CONC_BODY_TASK && kind != CONC_BODY_PIPELINE:
+            if kind != concBodyTask() && kind != concBodyPipeline():
                 return -1
             arg : ., mut = 0
             ch := conc_plan_param_channel(plan, b, 0)
@@ -1965,7 +2016,7 @@ fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int, pub:
             if chosen < 0:
                 return -1
             si : ., mut = 0
-            if chosen == CONC_SLOT_FIBER && slots > 1:
+            if chosen == concSlotFiber() && slots > 1:
                 si = 1
             slot := (b + si * g_conc_m_count) % span
             h := conc_go_slot(entry, arg, slot)
@@ -1986,13 +2037,15 @@ fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int, pub:
     return total
 
 // ── Cancellation ─────────────────────────────────────────────────────────
-fn conc_flow_cancelled() -> int, pub:
+@[!pub]
+fn conc_flow_cancelled() -> int:
     return g_conc_flow_cancel
 
 // Cancel the active flow by setting the flag and closing its yield/result
 // channels, which wakes any blocked yield or join. The handles come from the
 // single set stored by conc_flow_run.
-fn conc_flow_cancel() -> int, pub:
+@[!pub]
+fn conc_flow_cancel() -> int:
     g_conc_flow_cancel = 1
     if _conc_word(g_conc_flow_ych) != 0:
         conc_sched_close(g_conc_flow_ych)
@@ -2002,18 +2055,21 @@ fn conc_flow_cancel() -> int, pub:
 
 // Clear the flow cancel flag and handle slots. This does not close or drain
 // the channels; conc_flow_cancel is expected to have done that.
-fn conc_flow_reset() -> int, pub:
+@[!pub]
+fn conc_flow_reset() -> int:
     g_conc_flow_cancel = 0
     g_conc_flow_ych = ""
     g_conc_flow_rch = ""
     return 0
 
-fn conc_pipeline_cancelled() -> int, pub:
+@[!pub]
+fn conc_pipeline_cancelled() -> int:
     return g_conc_pipeline_cancel
 
 // Cancel a pipeline run and close every channel handle in `channels`, so
 // blocked stage sends and receives return through the close path.
-fn conc_pipeline_cancel(plan: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_pipeline_cancel(plan: int, channels: string) -> int:
     g_conc_pipeline_cancel = 1
     if conc_plan_validate(plan) != 0 && _conc_is_null(channels) == 0:
         n := conc_plan_channel_count(plan)
@@ -2027,17 +2083,21 @@ fn conc_pipeline_cancel(plan: int, channels: string) -> int, pub:
             i = i + 1
     return 0
 
-fn conc_pipeline_reset() -> int, pub:
+@[!pub]
+fn conc_pipeline_reset() -> int:
     g_conc_pipeline_cancel = 0
     return 0
 
-fn conc_shutdown_requested() -> int, pub:
+@[!pub]
+fn conc_shutdown_requested() -> int:
     return g_conc_shutdown
 
-fn conc_activation_count() -> int, pub:
+@[!pub]
+fn conc_activation_count() -> int:
     return g_conc_act_count
 
-fn conc_waiting_count() -> int, pub:
+@[!pub]
+fn conc_waiting_count() -> int:
     n : ., mut = 0
     i : ., mut = 0
     loop:
@@ -2050,7 +2110,8 @@ fn conc_waiting_count() -> int, pub:
         i = i + 1
     return n
 
-fn conc_deadlock_suspect() -> int, pub:
+@[!pub]
+fn conc_deadlock_suspect() -> int:
     // Conservative diagnostic: waiting activations, no ready work on any M,
     // and no activation currently running. External events can still make
     // this a false positive, so it is a suspect flag, not a proof.
@@ -2079,8 +2140,8 @@ fn conc_deadlock_suspect() -> int, pub:
 // Token-aware pipeline: spawn every stage with a 16-byte context holding its
 // optional in/out channel handles, then join stage results in order. A token
 // cancellation aborts between stages and during the join.
-fn conc_pipeline_run_token(plan: int, channels: string,
-                           token: int) -> int, pub:
+@[!pub]
+fn conc_pipeline_run_token(plan: int, channels: string, token: int) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return conc_pipeline_run(plan, channels)
     if conc_cancelled(token) != 0:
@@ -2142,8 +2203,8 @@ fn conc_pipeline_run_token(plan: int, channels: string,
         return CONC_RESULT_CANCELLED
     return total
 
-fn conc_pipeline_run_timeout(plan: int, channels: string,
-                             timeout_ms: int) -> int, pub:
+@[!pub]
+fn conc_pipeline_run_timeout(plan: int, channels: string, timeout_ms: int) -> int:
     // Same stage spawn/join as conc_pipeline_run, but the join polls result
     // channels with a monotonic deadline and cancels the pipeline on expiry.
     if timeout_ms <= 0:
@@ -2230,8 +2291,8 @@ fn conc_pipeline_run_timeout(plan: int, channels: string,
             _conc_sleep_ms(1)
     return total
 
-fn conc_flow_run_timeout(entry: int, arg: int, out: string,
-                         timeout_ms: int) -> int, pub:
+@[!pub]
+fn conc_flow_run_timeout(entry: int, arg: int, out: string, timeout_ms: int) -> int:
     // Time-bounded flow driver. Yields are collected with try_recv; on expiry
     // the flow is cancelled cooperatively and the driver returns TIMEOUT.
     if timeout_ms <= 0:
@@ -2283,12 +2344,14 @@ fn conc_flow_run_timeout(entry: int, arg: int, out: string,
             _conc_sleep_ms(1)
     return n
 
-fn conc_plan_cancelled() -> int, pub:
+@[!pub]
+fn conc_plan_cancelled() -> int:
     return g_conc_plan_cancel
 
 // Plan cancellation mirrors pipeline cancellation: set the flag, then close
 // every plan channel handle to unblock waiting bodies.
-fn conc_plan_cancel(plan: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_plan_cancel(plan: int, channels: string) -> int:
     g_conc_plan_cancel = 1
     if conc_plan_validate(plan) != 0 && _conc_is_null(channels) == 0:
         n := conc_plan_channel_count(plan)
@@ -2302,7 +2365,8 @@ fn conc_plan_cancel(plan: int, channels: string) -> int, pub:
             i = i + 1
     return 0
 
-fn conc_plan_reset() -> int, pub:
+@[!pub]
+fn conc_plan_reset() -> int:
     g_conc_plan_cancel = 0
     return 0
 
@@ -2321,8 +2385,8 @@ fn _conc_plan_timeout_entry(ctx: string) -> int:
 // Run a plan on a separate activation and wait for its result with a deadline.
 // On timeout the plan's channels are closed; the spawned activation observes
 // cancellation through the normal close path.
-fn conc_plan_run_timeout(plan: int, root: int, channels: string,
-                         timeout_ms: int) -> int, pub:
+@[!pub]
+fn conc_plan_run_timeout(plan: int, root: int, channels: string, timeout_ms: int) -> int:
     if timeout_ms <= 0:
         return CONC_RESULT_TIMEOUT
     if g_conc_plan_cancel != 0:
@@ -2365,13 +2429,14 @@ fn conc_plan_run_timeout(plan: int, root: int, channels: string,
 
 // Spawn one TASK/PIPELINE body from a plan, passing the handle bound to param
 // 0 when present. Returns the result channel, or "" on any validation failure.
-fn conc_plan_spawn(plan: int, body: int, channels: string) -> string, pub:
+@[!pub]
+fn conc_plan_spawn(plan: int, body: int, channels: string) -> string:
     if conc_plan_validate(plan) == 0:
         return ""
     if body < 0 || body >= conc_plan_body_count(plan):
         return ""
     kind := conc_plan_body_kind(plan, body)
-    if kind != CONC_BODY_TASK && kind != CONC_BODY_PIPELINE:
+    if kind != concBodyTask() && kind != concBodyPipeline():
         return ""
     entry := conc_plan_body_entry(plan, body)
     if entry <= 0:
@@ -2388,12 +2453,14 @@ fn conc_plan_spawn(plan: int, body: int, channels: string) -> string, pub:
             arg = @ptr_of(handle)
     return conc_go(entry, arg)
 
-fn conc_plan_join(handle: string) -> int, pub:
+@[!pub]
+fn conc_plan_join(handle: string) -> int:
     if _conc_word(handle) == 0:
         return -1
     return conc_sched_recv_int(handle)
 
-fn conc_deadlock_break() -> int, pub:
+@[!pub]
+fn conc_deadlock_break() -> int:
     // Cooperative recovery: if the conservative detector sees waiting work with
     // no ready activation, close every registered channel and wake its
     // send/receive waiters. The waiting bodies return through the normal close
@@ -2412,24 +2479,29 @@ fn conc_deadlock_break() -> int, pub:
     _conc_ch_unlock()
     return 1
 
-fn conc_pi_lock(word: string) -> int, pub:
+@[!pub]
+fn conc_pi_lock(word: string) -> int:
     // Linux PI futex: FUTEX_LOCK_PI = 6. The kernel handles owner tracking and
     // priority inheritance; the word must be 4-byte aligned and zeroed first.
     return syscall6(202, _conc_addr(word), 6, 0, 0, 0, 0)
 
-fn conc_pi_trylock(word: string) -> int, pub:
+@[!pub]
+fn conc_pi_trylock(word: string) -> int:
     // FUTEX_TRYLOCK_PI = 8
     return syscall6(202, _conc_addr(word), 8, 0, 0, 0, 0)
 
-fn conc_pi_unlock(word: string) -> int, pub:
+@[!pub]
+fn conc_pi_unlock(word: string) -> int:
     // FUTEX_UNLOCK_PI = 7
     return syscall6(202, _conc_addr(word), 7, 0, 0, 0, 0)
 
-fn conc_ctx_ch(ctx: string, off: int) -> string, pub:
+@[!pub]
+fn conc_ctx_ch(ctx: string, off: int) -> string:
     // Stage context convention: +0 input channel, +8 output channel.
     return load_str_ptr(ctx, off)
 
-fn conc_pipeline_run(plan: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_pipeline_run(plan: int, channels: string) -> int:
     // CPU pipeline executor: each stage is a PIPE body taking a 16-byte
     // context (in/out channel handles). Stages run as activations; bounded
     // channels provide backpressure. Returns the sum of stage return values.
@@ -2494,7 +2566,8 @@ fn conc_pipeline_run(plan: int, channels: string) -> int, pub:
 // Allocate one of 64 cancellation tokens and initialize all of its slots. A
 // token is a host-side index, not a pointer; -1 means the table is full or was
 // never initialized.
-fn conc_cancel_new() -> int, pub:
+@[!pub]
+fn conc_cancel_new() -> int:
     if _conc_raw(g_conc_cancel_used) == 0:
         return -1
     i : ., mut = 0
@@ -2512,7 +2585,8 @@ fn conc_cancel_new() -> int, pub:
         i = i + 1
     return -1
 
-fn conc_cancel_free(token: int) -> int, pub:
+@[!pub]
+fn conc_cancel_free(token: int) -> int:
     if token < 0 || token >= 64:
         return -1
     if _conc_raw(g_conc_cancel_used) == 0:
@@ -2521,7 +2595,8 @@ fn conc_cancel_free(token: int) -> int, pub:
     cell_store(g_conc_cancel_flags, token * 8, 0)
     return 0
 
-fn conc_cancel_bind_flow(token: int, ych: string, rch: string) -> int, pub:
+@[!pub]
+fn conc_cancel_bind_flow(token: int, ych: string, rch: string) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return -1
     cell_store(g_conc_cancel_mode, token * 8, 1)
@@ -2529,7 +2604,8 @@ fn conc_cancel_bind_flow(token: int, ych: string, rch: string) -> int, pub:
     store_str_ptr(g_conc_cancel_b, token * 8, rch)
     return 0
 
-fn conc_cancel_bind_pipeline(token: int, channels: string, count: int) -> int, pub:
+@[!pub]
+fn conc_cancel_bind_pipeline(token: int, channels: string, count: int) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return -1
     cell_store(g_conc_cancel_mode, token * 8, 2)
@@ -2537,14 +2613,16 @@ fn conc_cancel_bind_pipeline(token: int, channels: string, count: int) -> int, p
     cell_store(g_conc_cancel_n, token * 8, count)
     return 0
 
-fn conc_cancelled(token: int) -> int, pub:
+@[!pub]
+fn conc_cancelled(token: int) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return 0
     return cell_load(g_conc_cancel_flags, token * 8)
 
 // Mark a token cancelled and close its bound channels according to the stored
 // mode (flow pair or pipeline channel array). Closing wakes blocked waiters.
-fn conc_cancel_token(token: int) -> int, pub:
+@[!pub]
+fn conc_cancel_token(token: int) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return -1
     cell_store(g_conc_cancel_flags, token * 8, 1)
@@ -2573,7 +2651,8 @@ fn conc_cancel_token(token: int) -> int, pub:
 // Yield one value from the current activation. If the activation carries a
 // cancelled token, or the global flow is cancelled for tokenless flows, close
 // the yield channel and abort the activation instead of yielding.
-fn conc_flow_yield(v: int), pub:
+@[!pub]
+fn conc_flow_yield(v: int):
     id := _conc_cur_id()
     if id < 0:
         return
@@ -2595,11 +2674,13 @@ fn conc_flow_yield(v: int), pub:
         return
     if _conc_word(ych) != 0:
         conc_sched_send_int(ych, v)
+        cell_store(g_conc_flow_seq, id * 8, cell_load(g_conc_flow_seq, id * 8) + 1)
     conc_yield()
 
 // Treat an invalid channel as closed, then read the registered close flag under
 // the channel lock. A channel that was never registered gets a state row.
-fn conc_sched_is_closed(ch: string) -> int, pub:
+@[!pub]
+fn conc_sched_is_closed(ch: string) -> int:
     conc_sched_init()
     if conc_channel_len(ch) < 0:
         return 1
@@ -2609,7 +2690,8 @@ fn conc_sched_is_closed(ch: string) -> int, pub:
     _conc_ch_unlock()
     return out
 
-fn conc_flow_run(entry: int, arg: int, out: string) -> int, pub:
+@[!pub]
+fn conc_flow_run(entry: int, arg: int, out: string) -> int:
     // Drive a coroutine flow to completion, collecting each yielded int in
     // `out`. The flow fiber preserves arbitrary control flow and locals across
     // yields; no compiler stage splitting is required.
@@ -2632,7 +2714,7 @@ fn conc_flow_run(entry: int, arg: int, out: string) -> int, pub:
             conc_sched_close(ych)
             conc_sched_close(rch)
             return CONC_RESULT_CANCELLED
-        if conc_sched_is_closed(ych) != 0:
+        if conc_sched_is_closed(ych) != 0 && n >= cell_load(g_conc_flow_seq, id * 8):
             break
         cell_store(out, n * 8, v)
         n = n + 1
@@ -2643,8 +2725,8 @@ fn conc_flow_run(entry: int, arg: int, out: string) -> int, pub:
 
 // Token-aware flow driver: binds the token to this flow's channels before
 // spawning, so conc_cancel_token can close them from another M.
-fn conc_flow_run_token(entry: int, arg: int, out: string,
-                       token: int) -> int, pub:
+@[!pub]
+fn conc_flow_run_token(entry: int, arg: int, out: string, token: int) -> int:
     if token < 0 || token >= 64 || _conc_raw(g_conc_cancel_used) == 0:
         return conc_flow_run(entry, arg, out)
     if conc_cancelled(token) != 0:
@@ -2665,7 +2747,7 @@ fn conc_flow_run_token(entry: int, arg: int, out: string,
             conc_sched_close(ych)
             conc_sched_close(rch)
             return CONC_RESULT_CANCELLED
-        if conc_sched_is_closed(ych) != 0:
+        if conc_sched_is_closed(ych) != 0 && n >= cell_load(g_conc_flow_seq, id * 8):
             break
         cell_store(out, n * 8, v)
         n = n + 1
@@ -2674,11 +2756,13 @@ fn conc_flow_run_token(entry: int, arg: int, out: string,
         return CONC_RESULT_CANCELLED
     return n
 
-fn conc_plan_mark_range(entry: int, start: int, count: int), pub:
+@[!pub]
+fn conc_plan_mark_range(entry: int, start: int, count: int):
     // Compiler-to-plan marker; the default runtime uses the IR loop.
     return
 
-fn conc_preempt_tick(), pub:
+@[!pub]
+fn conc_preempt_tick():
     // Inserted at user loop backedges. No-op when the conc scheduler is not
     // active, so ordinary programs and compiler/stdlib loops are untouched.
     if g_conc_inited == 0:
@@ -2704,7 +2788,8 @@ fn conc_preempt_tick(), pub:
 
 // The started counter is published under the global lock before the
 // schedule/park loop; the done counter is published when shutdown is seen.
-fn conc_worker_run(m_idx: int), pub:
+@[!pub]
+fn conc_worker_run(m_idx: int):
     // The clone trampoline already installs the per-worker TLS block; set the
     // index again so this loop is correct even on a runtime that starts a
     // worker through a different path.
@@ -2945,7 +3030,8 @@ fn _conc_global_channel(elemsize: int, cap: int) -> string:
 
 // Public channel creation: validates element size and capacity, rejecting
 // capacities whose byte size would exceed CONC_MAX_ALLOC.
-fn conc_chan_make(elemsize: int, cap: int) -> string, pub:
+@[!pub]
+fn conc_chan_make(elemsize: int, cap: int) -> string:
     conc_sched_init()
     if elemsize <= 0:
         return ""
@@ -2963,7 +3049,8 @@ fn conc_chan_make(elemsize: int, cap: int) -> string, pub:
 // closed channel returns 0 without enqueuing. A caller with no current
 // activation schedules ready work instead of joining the wait list, so a
 // single-M idle send returns 0.
-fn conc_sched_send_int(ch: string, val: int) -> int, pub:
+@[!pub]
+fn conc_sched_send_int(ch: string, val: int) -> int:
     if _conc_raw(g_conc_metric_send) != 0:
         rt_atomic_fetch_add(g_conc_metric_send, 0, 1)
     conc_sched_init()
@@ -2994,14 +3081,14 @@ fn conc_sched_send_int(ch: string, val: int) -> int, pub:
                     _conc_wake_main_seq()
                     return 0
                 _conc_ch_unlock()
-                continue
+                next
             if _conc_cur_id() < 0:
                 _conc_ch_unlock()
                 if conc_schedule() == 0:
                     if g_conc_m_count <= 1:
                         return 0
                     conc_park(_conc_m())
-                continue
+                next
             ca := _conc_act_at(_conc_cur_id())
             cell_store(ca, 72, val)
             _conc_wait_push(slot, CONC_WAIT_SEND, _conc_cur_id())
@@ -3029,7 +3116,7 @@ fn conc_sched_send_int(ch: string, val: int) -> int, pub:
                 if g_conc_m_count <= 1:
                     return 0
                 conc_park(_conc_m())
-            continue
+            next
         _conc_wait_push(slot, CONC_WAIT_SEND, _conc_cur_id())
         a := _conc_act_at(_conc_cur_id())
         cell_store(a, 8, CONC_ACT_WAITING)
@@ -3043,7 +3130,8 @@ fn conc_sched_send_int(ch: string, val: int) -> int, pub:
 // returns 0 after its buffered elements are drained. A caller with no current
 // activation schedules ready work instead of joining the wait list, so a
 // single-M idle receive returns 0.
-fn conc_sched_recv_int(ch: string) -> int, pub:
+@[!pub]
+fn conc_sched_recv_int(ch: string) -> int:
     if _conc_raw(g_conc_metric_recv) != 0:
         rt_atomic_fetch_add(g_conc_metric_recv, 0, 1)
     conc_sched_init()
@@ -3079,7 +3167,7 @@ fn conc_sched_recv_int(ch: string) -> int, pub:
                     if g_conc_m_count <= 1:
                         return 0
                     conc_park(_conc_m())
-                continue
+                next
             ra := _conc_act_at(_conc_cur_id())
             _conc_wait_push(slot, CONC_WAIT_RECV, _conc_cur_id())
             cell_store(ra, 8, CONC_ACT_WAITING)
@@ -3112,7 +3200,7 @@ fn conc_sched_recv_int(ch: string) -> int, pub:
                 if g_conc_m_count <= 1:
                     return 0
                 conc_park(_conc_m())
-            continue
+            next
         _conc_wait_push(slot, CONC_WAIT_RECV, _conc_cur_id())
         a := _conc_act_at(_conc_cur_id())
         cell_store(a, 8, CONC_ACT_WAITING)
@@ -3121,7 +3209,8 @@ fn conc_sched_recv_int(ch: string) -> int, pub:
         conc_schedule()
         _conc_wait_record(t0)
 
-fn conc_sched_try_recv_int(ch: string) -> int, pub:
+@[!pub]
+fn conc_sched_try_recv_int(ch: string) -> int:
     // Non-blocking receive used by timeout executors. The sentinel values are
     // not valid channel payloads in the timeout API contract.
     conc_sched_init()
@@ -3200,7 +3289,8 @@ fn _conc_wait_record(t0: int):
     if d > g_conc_wait_ms_max:
         g_conc_wait_ms_max = d
 
-fn conc_now_ms() -> int, pub:
+@[!pub]
+fn conc_now_ms() -> int:
     return _conc_now_ms()
 
 fn _conc_sleep_ms(ms: int):
@@ -3216,7 +3306,8 @@ fn _conc_sleep_ms(ms: int):
 
 // Status form of send: invalid and closed channels are reported without
 // blocking; a successful send returns CONC_CHAN_OK.
-fn conc_sched_send_int_status(ch: string, val: int) -> int, pub:
+@[!pub]
+fn conc_sched_send_int_status(ch: string, val: int) -> int:
     if conc_channel_len(ch) < 0:
         return CONC_CHAN_INVALID
     if conc_sched_is_closed(ch) != 0:
@@ -3226,7 +3317,8 @@ fn conc_sched_send_int_status(ch: string, val: int) -> int, pub:
 
 // Status form of receive: a closed channel still drains buffered elements and
 // reports CONC_CHAN_CLOSED only once the buffer is empty.
-fn conc_sched_recv_int_status(ch: string, out: string) -> int, pub:
+@[!pub]
+fn conc_sched_recv_int_status(ch: string, out: string) -> int:
     if conc_channel_len(ch) < 0:
         return CONC_CHAN_INVALID
     if conc_sched_is_closed(ch) != 0:
@@ -3238,7 +3330,8 @@ fn conc_sched_recv_int_status(ch: string, out: string) -> int, pub:
 
 // Mark the channel closed and wake every sender and receiver waiter. Channel
 // storage is not freed; the state row keeps the close flag for later readers.
-fn conc_sched_close(ch: string), pub:
+@[!pub]
+fn conc_sched_close(ch: string):
     g_conc_close_count = g_conc_close_count + 1
     conc_sched_init()
     _conc_ch_lock()
@@ -3253,7 +3346,8 @@ fn conc_sched_close(ch: string), pub:
 
 // Spawn an activation and return its one-element result channel. The caller
 // owns the returned handle; an empty result means spawn or allocation failed.
-fn conc_go(entry: int, arg: int) -> string, pub:
+@[!pub]
+fn conc_go(entry: int, arg: int) -> string:
     conc_sched_init()
     out := _conc_global_channel(8, 1)
     if _conc_word(out) == 0:
@@ -3261,3 +3355,34 @@ fn conc_go(entry: int, arg: int) -> string, pub:
     if conc_spawn(entry, arg, out) < 0:
         return ""
     return out
+
+// M0 strict: conc constants are private; public accessors below keep the
+// cross-module API while the values stay single-sourced.
+
+@[!pub]
+fn concResultCancelled() -> int:
+    return CONC_RESULT_CANCELLED
+
+@[!pub]
+fn concResultTimeout() -> int:
+    return CONC_RESULT_TIMEOUT
+
+@[!pub]
+fn concTryEmpty() -> int:
+    return CONC_TRY_EMPTY
+
+@[!pub]
+fn concTryClosed() -> int:
+    return CONC_TRY_CLOSED
+
+@[!pub]
+fn concChanOk() -> int:
+    return CONC_CHAN_OK
+
+@[!pub]
+fn concChanClosed() -> int:
+    return CONC_CHAN_CLOSED
+
+@[!pub]
+fn concChanInvalid() -> int:
+    return CONC_CHAN_INVALID

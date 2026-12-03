@@ -1,9 +1,15 @@
-from corec.syntax.tokens import Token, TokenType, KEYWORDS
+from corec.syntax.tokens import (
+    Token, TokenType, KEYWORDS,
+    V6_KEYWORDS, V6_CONTEXTUAL_KEYWORDS, V6_LITERALS, v6_keyword_class,
+)
 
 class Lexer:
-    def __init__(self, source: str, filename: str = "<unknown>"):
+    def __init__(self, source: str, filename: str = "<unknown>", v6: bool = False):
         self.source = source
         self.filename = filename
+        # v6=False 是 v4 兼容默认值（现有语料/测试/工具全部走 v4 路径）；
+        # v6=True 才走 V6 词法与布局规则（`docs/developer/syntax.md` §1.1–1.6）。
+        self.v6 = bool(v6)
         self.pos = 0
         self.line = 1
         self.col = 1
@@ -19,6 +25,13 @@ class Lexer:
         self.line_has_token = False
         # 上一个「属于某个 token」的物理行号 —— 换行判定用（比跨行空白标志更稳）。
         self.last_tok_line = 0
+        # ── v6 布局状态（与 v4 的 bracket_depth 正交）──
+        # `()` 必须完整位于同一源码行（§1.6）；`[`/`{`/`<>` 不抑制 layout（v6 开 region）。
+        self.paren_depth = 0
+        self.paren_line = 0
+        # v6 标签组 `@[...]`（§1.3.5）：每层 `[` 记录是否为标签组开启者。
+        # 标签组只支持单行 ⇒ 栈中任一项为 True 时禁止跨物理行。
+        self.bracket_stack_v6 = []
 
     def current(self) -> str:
         if self.pos < len(self.source):
@@ -239,6 +252,8 @@ class Lexer:
         raise SyntaxError(f"{self.filename}:{self.line}:{self.col}: {msg}")
 
     def tokenize(self) -> list:
+        if self.v6:
+            return self._tokenize_v6()
         self.tokens = []
         self.indent_stack = []
         self.bracket_depth = 0
@@ -357,6 +372,9 @@ class Lexer:
                 if self.current() == '|':
                     self.advance()
                     self.tokens.append(Token(TokenType.PIPE_PIPE, '||', start_line, start_col))
+                elif self.current() == '>':
+                    self.advance()
+                    self.tokens.append(Token(TokenType.PIPE_GT, '|>', start_line, start_col))
                 else:
                     self.tokens.append(Token(TokenType.PIPE, '|', start_line, start_col))
                 continue
@@ -415,3 +433,583 @@ class Lexer:
         self._finish_layout()
         self.tokens.append(Token(TokenType.EOF, '', self.line, self.col))
         return self.tokens
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # v6 词法与布局（`Lexer(..., v6=True)`；判定出处 = docs/developer/syntax.md
+    # §1.1–1.6）。与 v4 路径完全隔离：v4 的 `tokenize` 与 `_scan_blank_comment`
+    # 等实现不读取任何 v6 状态。
+    # ═══════════════════════════════════════════════════════════════════════
+
+    def _tokenize_v6(self) -> list:
+        self.tokens = []
+        self.indent_stack = []
+        self.line_has_token = False
+        self.last_tok_line = 0
+        self.paren_depth = 0
+        self.paren_line = 0
+        self.bracket_stack_v6 = []
+        while self.pos < len(self.source):
+            self._skip_ws_comments_v6()
+            if self.pos >= len(self.source):
+                break
+            # §1.6：任何圆括号定界组必须完整位于同一源码行。
+            if self.paren_depth > 0 and self.line != self.paren_line:
+                self.error("parenthesized group must be written on a single line")
+            # §1.3.5：函数标签组 `@[...]` 只支持单行。
+            if any(self.bracket_stack_v6) and self.line != self.last_tok_line:
+                self.error("function label group must be written on a single line")
+            if self.line_has_token and self.line != self.last_tok_line:
+                # 复用 v4 的缩进栈算法：空行/纯注释行不产生 token 且不改变 anchor。
+                self._layout_break()
+            self.line_has_token = True
+            if not self.indent_stack:
+                # 首个非空行建立基准 anchor；基准层不发 INDENT。
+                self.indent_stack.append(self.col)
+            start_line, start_col = self.line, self.col
+            self._lex_one_v6(start_line, start_col)
+            # 多行字符串（三引号）本身跨物理行，但其后的同物理行 token 仍属同一
+            # 逻辑行 ⇒ 逻辑行号推进到 token 结束行，避免伪 NEWLINE。
+            if self.paren_depth > 0 and self.line != self.paren_line:
+                self.error("parenthesized group must be written on a single line")
+            if any(self.bracket_stack_v6) and self.line != start_line:
+                self.error("function label group must be written on a single line")
+            self.last_tok_line = self.line
+        if self.paren_depth > 0:
+            self.error("unclosed parenthesis: parenthesized group must be written on a single line")
+        if any(self.bracket_stack_v6):
+            self.error("unclosed function label group")
+        self._finish_layout()
+        self.tokens.append(Token(TokenType.EOF, '', self.line, self.col))
+        return self.tokens
+
+    def _lex_one_v6(self, start_line: int, start_col: int):
+        """从当前字符起发射恰好一个 v6 token（空白/注释已由调用方跳过）。"""
+
+        def emit(tok_type, lexeme):
+            self.tokens.append(Token(tok_type, lexeme, start_line, start_col))
+
+        ch = self.current()
+
+        # ── 最长匹配运算符（§1.5）────────────────────────────────────────
+        if ch == '=':
+            if self.source.startswith('==>', self.pos):
+                self.advance(); self.advance(); self.advance()
+                emit(TokenType.IMPLIES, '==>')
+            elif self.source.startswith('==', self.pos):
+                self.advance(); self.advance()
+                emit(TokenType.EQ_EQ, '==')
+            elif self.source.startswith('=>', self.pos):
+                self.advance(); self.advance()
+                emit(TokenType.FAT_ARROW, '=>')
+            else:
+                self.advance()
+                emit(TokenType.EQ, '=')
+            return
+
+        if ch == '!':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.NOT_EQ, '!=')
+            else:
+                emit(TokenType.BANG, '!')
+            return
+
+        # §1.5/§1.6：`<`/`>` 各自独立（`<>` 由 parser 按上下文判为具名关系）。
+        # 最长匹配 `<=` / `>=` / `>|` 优先（`>|` 与 `|>` 语义不同）。
+        if ch == '<':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.LT_EQ, '<=')
+            else:
+                emit(TokenType.LT, '<')
+            return
+
+        if ch == '>':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.GT_EQ, '>=')
+            elif self.current() == '|':
+                self.advance()
+                emit(TokenType.GT_PIPE, '>|')
+            else:
+                emit(TokenType.GT, '>')
+            return
+
+        if ch == '&':
+            self.advance()
+            if self.current() == '&':
+                self.advance()
+                emit(TokenType.AND_AND, '&&')
+            else:
+                emit(TokenType.AMPERSAND, '&')
+            return
+
+        if ch == '|':
+            self.advance()
+            if self.current() == '|':
+                self.advance()
+                emit(TokenType.PIPE_PIPE, '||')
+            elif self.current() == '>':
+                self.advance()
+                emit(TokenType.PIPE_GT, '|>')
+            else:
+                emit(TokenType.PIPE, '|')
+            return
+
+        if ch == ':':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.COLON_EQ, ':=')
+            elif self.current() == ':':
+                self.advance()
+                emit(TokenType.PATH_SEP, '::')
+            elif self._colon_is_line_end_v6():
+                emit(TokenType.COLON_BLOCK, ':')
+            else:
+                emit(TokenType.COLON_DECL, ':')
+            return
+
+        if ch == '.':
+            if self.source.startswith('...', self.pos):
+                self.advance(); self.advance(); self.advance()
+                emit(TokenType.DOT_DOT_DOT, '...')
+            elif self.source.startswith('..=', self.pos):
+                self.advance(); self.advance(); self.advance()
+                emit(TokenType.DOT_DOT_EQ, '..=')
+            elif self.source.startswith('..', self.pos):
+                self.advance(); self.advance()
+                emit(TokenType.DOT_DOT, '..')
+            elif self.peek().isdigit():
+                # §1.4：`.5` 是精确小数字面量（与成员访问的 `.` 由下一字符区分）。
+                self.tokens.append(self._read_number_v6())
+            else:
+                self.advance()
+                emit(TokenType.DOT, '.')
+            return
+
+        if ch == '?':
+            self.advance()
+            if self.current() == '?':
+                self.advance()
+                emit(TokenType.QUESTION_QUESTION, '??')
+            elif self.current() == '.':
+                self.advance()
+                emit(TokenType.QUESTION_DOT, '?.')
+            else:
+                emit(TokenType.QUESTION, '?')
+            return
+
+        if ch == '-':
+            self.advance()
+            if self.current() == '>':
+                self.advance()
+                emit(TokenType.ARROW, '->')
+            elif self.current() == '=':
+                self.advance()
+                emit(TokenType.MINUS_EQ, '-=')
+            else:
+                emit(TokenType.MINUS, '-')
+            return
+
+        if ch == '+':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.PLUS_EQ, '+=')
+            else:
+                emit(TokenType.PLUS, '+')
+            return
+
+        if ch == '*':
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.STAR_EQ, '*=')
+            else:
+                emit(TokenType.STAR, '*')
+            return
+
+        if ch == '/':
+            # 注释已在 `_skip_ws_comments_v6` 中消费；此处只剩除法/复合赋值。
+            self.advance()
+            if self.current() == '=':
+                self.advance()
+                emit(TokenType.SLASH_EQ, '/=')
+            else:
+                emit(TokenType.SLASH, '/')
+            return
+
+        if ch == '%':
+            self.advance()
+            emit(TokenType.PERCENT, '%')
+            return
+
+        if ch == '@':
+            # `@[` 按 AT + LBRACK 发射（§1.3.5 允许该切分）；标签组由 parser 组装。
+            self.advance()
+            emit(TokenType.AT, '@')
+            return
+
+        if ch == '#':
+            # 规约指令/证明战术 sigil（§1.3.5）：`#check(...)` = HASH + IDENT。
+            self.advance()
+            emit(TokenType.HASH, '#')
+            return
+
+        single = {
+            ',': TokenType.COMMA, ';': TokenType.SEMI,
+            '(': TokenType.LPAREN, ')': TokenType.RPAREN,
+            '[': TokenType.LBRACK, ']': TokenType.RBRACK,
+            '{': TokenType.LBRACE, '}': TokenType.RBRACE,
+        }
+        if ch in single:
+            if ch == '(':
+                if self.paren_depth == 0:
+                    self.paren_line = start_line
+                self.paren_depth += 1
+            elif ch == ')':
+                if self.paren_depth == 0:
+                    self.error("unmatched ')'")
+                self.paren_depth -= 1
+            elif ch == '[':
+                # 上一个 token 是 `@` ⇒ 本 `[` 开启标签组（与 parser 的
+                # `AT` + `LBRACK` 判定一致；token 层不保留空白差异）。
+                self.bracket_stack_v6.append(
+                    bool(self.tokens) and self.tokens[-1].type == TokenType.AT)
+            elif ch == ']':
+                if self.bracket_stack_v6:
+                    self.bracket_stack_v6.pop()
+            self.advance()
+            emit(single[ch], ch)
+            return
+
+        # ── 字符串族（§1.4）：普通 / 原始 r"..." / 三引号多行 / 原始三引号 ──
+        if ch == '"':
+            triple = self.source.startswith('"""', self.pos)
+            self.tokens.append(self._read_string_v6(False, triple))
+            return
+        if ch == 'r' and self.peek() == '"':
+            triple = self.source.startswith('"""', self.pos + 1)
+            self.tokens.append(self._read_string_v6(True, triple))
+            return
+
+        # ── 数值字面量（§1.4：统一十进制，无 0x/0b/0o 前缀）──────────────
+        if ch.isdigit():
+            self.tokens.append(self._read_number_v6())
+            return
+
+        # ── 标识符与关键字两层分类（§1.2/§1.3）──────────────────────────
+        if ch.isalpha() or ch == '_':
+            self.tokens.append(self._read_ident_v6())
+            return
+
+        self.error(f"Unexpected character: '{ch}'")
+
+    # ── v6 注释与空白 ─────────────────────────────────────────────────────
+    def _skip_ws_comments_v6(self):
+        """跳过空白与注释；块注释**可嵌套**（§1.1），未闭合 = 响亮报错。"""
+        while self.pos < len(self.source):
+            ch = self.current()
+            if ch in ' \t\r\n':
+                self.advance()
+            elif ch == '/' and self.peek() == '/':
+                while self.pos < len(self.source) and self.current() != '\n':
+                    self.advance()
+            elif ch == '/' and self.peek() == '*':
+                self._consume_block_comment_v6()
+            else:
+                break
+
+    def _consume_block_comment_v6(self):
+        """消费一个可嵌套的块注释；未闭合时在注释起点报错（不静默吞到 EOF）。"""
+        start_line, start_col = self.line, self.col
+        self.advance()  # '/'
+        self.advance()  # '*'
+        depth = 1
+        while depth > 0:
+            if self.pos >= len(self.source):
+                raise SyntaxError(
+                    f"{self.filename}:{start_line}:{start_col}: unterminated block comment")
+            if self.current() == '/' and self.peek() == '*':
+                self.advance(); self.advance()
+                depth += 1
+            elif self.current() == '*' and self.peek() == '/':
+                self.advance(); self.advance()
+                depth -= 1
+            else:
+                self.advance()
+
+    def _scan_blank_comment_v6(self, idx: int):
+        """纯函数前瞻：从 idx 起跳过空白与**可嵌套**注释。
+
+        与 `_skip_ws_comments_v6` 共用同一条注释规则（v4 注释要求的「唯一实现」
+        原则在 v6 下延用：`:行尾` 判定与实际跳过不能各写一份）。
+        返回 `(新下标, 是否跨过物理行边界)`。
+        """
+        src = self.source
+        n = len(src)
+        saw_nl = False
+        while idx < n:
+            ch = src[idx]
+            if ch in ' \t\r':
+                idx += 1
+            elif ch == '\n':
+                saw_nl = True
+                idx += 1
+            elif ch == '/' and idx + 1 < n and src[idx + 1] == '/':
+                while idx < n and src[idx] != '\n':
+                    idx += 1
+            elif ch == '/' and idx + 1 < n and src[idx + 1] == '*':
+                depth = 1
+                idx += 2
+                while idx < n and depth > 0:
+                    if idx + 1 < n and src[idx] == '/' and src[idx + 1] == '*':
+                        depth += 1
+                        idx += 2
+                    elif idx + 1 < n and src[idx] == '*' and src[idx + 1] == '/':
+                        depth -= 1
+                        idx += 2
+                    else:
+                        if src[idx] == '\n':
+                            saw_nl = True
+                        idx += 1
+                if depth > 0:
+                    # 未闭合块注释：视为延伸到源尾（真正的诊断由跳过路径发出）。
+                    return n, True
+            else:
+                break
+        return idx, saw_nl
+
+    def _colon_is_line_end_v6(self) -> bool:
+        """v6 裁定：`:` 之后到本物理行行尾无 token ⇒ COLON_BLOCK，否则 COLON_DECL。"""
+        idx, saw_nl = self._scan_blank_comment_v6(self.pos)
+        if saw_nl:
+            return True
+        return idx >= len(self.source)
+
+    # ── v6 标识符与关键字 ─────────────────────────────────────────────────
+    def _read_ident_v6(self) -> Token:
+        start_line, start_col = self.line, self.col
+        ident = ""
+        while True:
+            ch = self.current()
+            if ch.isalnum() or ch == '_' or ch == "'":
+                ident += self.advance()
+            else:
+                break
+        if ident == '_':
+            # §1.2：单独的 `_` 是通配符，不是普通标识符。
+            return Token(TokenType.UNDERSCORE, ident, start_line, start_col)
+        if ident in V6_KEYWORDS:
+            return Token(V6_KEYWORDS[ident], ident, start_line, start_col)
+        if ident in V6_LITERALS:
+            return Token(V6_LITERALS[ident], ident, start_line, start_col)
+        # 上下文关键字（in/and/as/this/...）也走 IDENT：不硬占全局关键字；
+        # parser 用 `v6_keyword_class(lexeme)` 或语法位置判定。
+        return Token(TokenType.IDENT, ident, start_line, start_col)
+
+    # ── v6 数值字面量（§1.4）─────────────────────────────────────────────
+    def _consume_digits_v6(self, what: str = "numeric literal"):
+        """消费十进制数字序列；`_` 只能出现在两个数字之间（否则 fail-loud）。"""
+        saw_digit = False
+        while True:
+            ch = self.current()
+            if ch.isdigit():
+                saw_digit = True
+                self.advance()
+            elif ch == '_':
+                if not saw_digit or not self.peek().isdigit():
+                    self.error(
+                        f"invalid '_' separator in {what}: must be between digits")
+                self.advance()
+            else:
+                break
+        if not saw_digit:
+            self.error(f"expected decimal digit in {what}")
+
+    def _read_number_v6(self) -> Token:
+        start_line, start_col = self.line, self.col
+        start = self.pos
+        if self.current() == '0' and self.peek() in 'xXoObB':
+            self.error(
+                "base-prefixed integer literals (0x/0o/0b) are not supported in v6; "
+                "use decimal form")
+        if self.current() == '.':
+            self.advance()
+            self._consume_digits_v6("fractional part")
+        else:
+            self._consume_digits_v6("integer literal")
+            if self.current() == '.' and self.peek().isdigit():
+                self.advance()
+                self._consume_digits_v6("fractional part")
+            elif self.current() == '.' and self.peek() != '.':
+                # `1.` / `1.e3` / `1.foo`：小数点后缺数字 ⇒ 词法错误（不是
+                # `<int> <dot> ...` 的静默切分；范围 `1..2` 由 `.` `.` 排除）。
+                self.error("expected digit after decimal point in decimal literal")
+        if self.current() in ('e', 'E'):
+            self.advance()
+            if self.current() in ('+', '-'):
+                self.advance()
+            if not self.current().isdigit():
+                self.error("invalid exponent in decimal literal")
+            self._consume_digits_v6("exponent")
+        if self.current() == '.' and self.peek().isdigit():
+            self.error("invalid numeric literal: multiple decimal points")
+        if self.current().isalpha() or self.current() == '_':
+            self.error("invalid suffix on numeric literal")
+        lexeme = self.source[start:self.pos].replace('_', '')
+        is_decimal = ('.' in lexeme) or ('e' in lexeme) or ('E' in lexeme)
+        tok_type = TokenType.FLOAT_LIT if is_decimal else TokenType.INT_LIT
+        return Token(tok_type, lexeme, start_line, start_col)
+
+    # ── v6 字符串族（§1.4/§9.9）──────────────────────────────────────────
+    _V6_ESCAPES = {
+        'n': '\n', 't': '\t', 'r': '\r', '0': '\0',
+        '\\': '\\', '"': '"', '$': '$',
+    }
+
+    def _decode_escape_v6(self) -> str:
+        """解码一个普通字符串转义；未知转义 fail-loud（不静默吞字符）。"""
+        self.advance()  # '\\'
+        esc = self.current()
+        if esc == '\0' or esc == '\n':
+            self.error("unterminated escape sequence in string literal")
+        self.advance()
+        if esc in self._V6_ESCAPES:
+            return self._V6_ESCAPES[esc]
+        self.error(f"invalid escape sequence '\\{esc}' in string literal")
+
+    def _read_string_v6(self, raw: bool, triple: bool) -> Token:
+        start_line, start_col = self.line, self.col
+        if raw:
+            self.advance()  # 'r'
+        self.advance()      # 首个引号
+        if triple:
+            self.advance(); self.advance()
+        out = []
+        out_len = 0
+        has_interp = False
+        interp_spans = []
+        while True:
+            if self.pos >= len(self.source):
+                self.error("unterminated string literal")
+            ch = self.current()
+            if triple:
+                if self.source.startswith('"""', self.pos):
+                    self.advance(); self.advance(); self.advance()
+                    break
+            else:
+                if ch == '"':
+                    self.advance()
+                    break
+                if ch == '\n':
+                    self.error(
+                        "unterminated string literal (use triple quotes for multiline strings)")
+            if raw:
+                # 原始字符串：反斜杠、换行与 `${...}` 均按字面内容保留。
+                piece = self.advance()
+                out.append(piece)
+                out_len += len(piece)
+                continue
+            if ch == '\\':
+                piece = self._decode_escape_v6()
+                out.append(piece)
+                out_len += len(piece)
+                continue
+            if ch == '$' and self.peek() == '{':
+                has_interp = True
+                hole = self._read_interp_hole_v6(allow_newline=triple)
+                interp_spans.append((out_len, out_len + len(hole)))
+                out.append(hole)
+                out_len += len(hole)
+                continue
+            piece = self.advance()
+            out.append(piece)
+            out_len += len(piece)
+        if raw and triple:
+            kind = 'raw_multiline'
+        elif raw:
+            kind = 'raw'
+        elif triple:
+            kind = 'multiline'
+        else:
+            kind = 'normal'
+        return Token(
+            TokenType.STRING_LIT, ''.join(out), start_line, start_col,
+            string_kind=kind, has_interpolation=has_interp,
+            interpolation_spans=tuple(interp_spans))
+
+    def _read_interp_hole_v6(self, allow_newline: bool) -> str:
+        """消费 `${ ... }` 插值洞并返回**源文本**（含定界符）。
+
+        洞内按普通 Core 表达式边界处理：嵌套分组、字符串字面量与注释中的
+        `}` 不结束插值洞；洞为空（或只有空白）⇒ 语法错误（§9.9）。
+        复杂插值表达式的语义留给 parser，本层只保证 token 边界正确。
+        """
+        start = self.pos
+        hole_line, hole_col = self.line, self.col
+        self.advance()  # '$'
+        self.advance()  # '{'
+        depth = 0
+        # 洞内表达式仍受 §1.6 的圆括号单行规则约束（括号定界组必须同一行）。
+        paren_depth = 0
+        while True:
+            if self.pos >= len(self.source):
+                raise SyntaxError(
+                    f"{self.filename}:{hole_line}:{hole_col}: unterminated string interpolation hole")
+            ch = self.current()
+            if ch == '}' and depth == 0:
+                if paren_depth > 0:
+                    self.error("unclosed parenthesis in string interpolation hole")
+                self.advance()
+                break
+            if ch == '{':
+                depth += 1
+                self.advance()
+            elif ch == '}':
+                depth -= 1
+                self.advance()
+            elif ch == '(':
+                paren_depth += 1
+                self.advance()
+            elif ch == ')':
+                if paren_depth > 0:
+                    paren_depth -= 1
+                self.advance()
+            elif ch == '"' or (ch == 'r' and self.peek() == '"'):
+                self._consume_string_source_v6()
+                if not allow_newline and self.line != hole_line:
+                    self.error(
+                        "newline inside interpolation hole of a single-line string")
+            elif ch == '/' and self.peek() == '/':
+                while self.pos < len(self.source) and self.current() != '\n':
+                    self.advance()
+            elif ch == '/' and self.peek() == '*':
+                self._consume_block_comment_v6()
+                if not allow_newline and self.line != hole_line:
+                    self.error(
+                        "newline inside interpolation hole of a single-line string")
+            elif ch == '\n':
+                if paren_depth > 0:
+                    self.error(
+                        "parenthesized group must be written on a single line")
+                if not allow_newline:
+                    self.error(
+                        "newline inside interpolation hole of a single-line string")
+                self.advance()
+            else:
+                self.advance()
+        text = self.source[start:self.pos]
+        if not text[2:-1].strip():
+            self.error("empty string interpolation hole")
+        return text
+
+    def _consume_string_source_v6(self):
+        """在插值洞内消费一个嵌套字符串字面量（只推进位置 + 校验边界）。"""
+        raw = self.current() == 'r' and self.peek() == '"'
+        triple = self.source.startswith('"""', self.pos + (1 if raw else 0))
+        self._read_string_v6(raw, triple)

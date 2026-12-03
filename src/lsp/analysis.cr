@@ -485,11 +485,13 @@ fn analysis_restore_main_tokens():
     g_source_len = str_len(g_source)
     g_source_file = g_main_sm
     g_line_base = sm_file_line_base(g_main_sm)
-    tokenize(g_main_sm, 0)
+    d := parse_diag_new()
+    tokenize(d, g_main_sm, 0)
 
 // Find a struct/enum declaration in the main file or any imported file.
 // Struct and enum declarations have no AST node, so this scans token streams.
 fn analysis_decl_any(kw: int, name_ni: int) -> int:
+    pd := parse_diag_new()
     d := analysis_decl_tok(kw, name_ni)
     if d >= 0:
         g_decl_line = cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE)
@@ -501,7 +503,7 @@ fn analysis_decl_any(kw: int, name_ni: int) -> int:
             break
         sm := cell_load(g_import_sm, i * 8)
         if sm != g_main_sm:
-            tokenize(sm, 0)
+            tokenize(pd, sm, 0)
             d2 := analysis_decl_tok(kw, name_ni)
             if d2 >= 0:
                 g_decl_line = cell_load(g_tokens, d2 * ESZ_TOKEN + OFF_TK_LINE)
@@ -1039,7 +1041,7 @@ fn analysis_completion(line: int, col: int) -> string:
                 break
             if sym_visible(i) == 0:
                 i = i + 1
-                continue
+                next
             kk : ., mut = analysis_sym_item_kind(sym_kind(i))
             // SYM_TYPE covers structs, enums, and interfaces. Distinguish enums by
             // name and emit Enum=13; otherwise emit Struct=22.
@@ -1053,7 +1055,7 @@ fn analysis_completion(line: int, col: int) -> string:
                 break
             if func_visible(i) == 0:
                 i = i + 1
-                continue
+                next
             cnt = cnt + analysis_cand_add(cand, cnt, fi_name(i), 3)
             i = i + 1
         i = 0
@@ -1311,11 +1313,11 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
                         break
                     if sc == 92:
                         p = p + 2
-                        continue
+                        next
                     p = p + 1
                     if sc == 34:
                         break
-                continue
+                next
             if c == 123:
                 depth = depth + 1
             if c == 125:

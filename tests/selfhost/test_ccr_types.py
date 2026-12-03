@@ -8,7 +8,7 @@ impl 边 + 方法表 / corearch 读回 / 跨段引用域 / 扩列与命名化守
 
 Task 1（机制面）：
   ① 段表 = 9 段、tag 序 = 1..9、offset 连续、末段尾 == 文件大小；
-  ② header: version = 0x000B0000、seg_count = 8、flags bits 0..2；
+  ② header: version = 0x000C0000、seg_count = 8、flags bits 0..2；
   ③ TYPE(2)/IFACE(3) **皆为内容面**（R2 P4 Task 2/3 起——空壳期已退役）；
   ④ loader 负分支（byte mutation，逐个打；全部要求 corearch rc≠0 且**不得
      静默当空表**——三态纪律 C.5-3）：
@@ -79,7 +79,7 @@ COREC = os.path.join(BASE, 'build/corec')
 COREARCH = os.path.join(BASE, 'build/corearch')
 
 MAGIC = 0x31524343  # "CCR1"
-VER = 0x000B0000         # v11 lattice container
+VER = 0x000C0000         # v12 lattice container
 SEG_TAGS = [1, 2, 3, 4, 5, 6, 7, 8]  # STR TYPE IFACE SYM NOD ENT EDG CASE
 HEADER_TABLE = 16 + 8 * 12  # 112
 TYPE_TAG = 2
@@ -229,7 +229,7 @@ def _shell_fixture(name: str):
 
 def test_p4t1_layout_nine_segments():
     """① 段表 = 9 段规范序（tag 1..9）+ offset 连续 + 末段尾 == 文件大小；
-    header version = 0x000B0000 / seg_count = 9 / flags bits 0..2。"""
+    header version = 0x000C0000 / seg_count = 8 / flags bits 0..2。"""
     src_path, ccr_path = _shell_fixture('layout')
     try:
         c = CcrFile(read_ccr(ccr_path))
@@ -666,7 +666,7 @@ def test_p4t2_dag_dedup_topology():
         assert all(0 <= v < len(b_terms) for v in d_rowt.values()), \
             "rowterm index out of term table"
         assert len(d_rowt) == len(d_rows)
-        # dedup 实证：ptr_arith 的 5 个 `*int` 行（&arr[2]/&x 等）→ 同一项
+        # dedup 实证：ptr_arith 的 5 个指针行（&arr[2]/&mut x 等）→ 同一项
         from collections import Counter
         cnt = Counter(d_rowt.values())
         assert cnt.most_common(1)[0][1] >= 2, \
@@ -832,7 +832,7 @@ def test_p4t2_determinism_cold_cold():
 def test_p4t2_cold_warm_type_segment():
     """⑮ 冷/热两态 TYPE 段（分语料拆解）：
     ① 缓存不变量语料（add/main：ir_gen 不新增类型行）⇒ TYPE 段逐字节同；
-    ② ptr_arith（ir_gen 在冷路径新增行：&arr[2]/&x 的 ptr/array 行）⇒ 热态行表 =
+    ② ptr_arith（ir_gen 在冷路径新增行：&arr[2]/&mut x 的 ptr/array 行）⇒ 热态行表 =
        冷态行表**前缀**、项表与 probe 逐位同；热态 SYM 中引用被跳过行的编号
        （≥ 热态行数）数量实测登记——根因 = `.cir` 缓存命中路径跳过 ir_gen 的
        alloc_type（前端行分配），**既有已登记面**（TODO #2026-09-10-1 末条同族），本任务不修；
@@ -2521,7 +2521,7 @@ def test_ent_global_and_unused_param_rows():
         recs = []
         for i in range(cnt):
             var_id, ver, def_nod, ls, le, flags = struct.unpack_from(
-                '<iIiIII', body, 4 + i * 24)
+                '<iIiIII', body, 4 + i * 56)
             recs.append((var_id, ver, def_nod, ls, le, flags))
         globs = [r for r in recs if r[5] & 4]
         params = [r for r in recs if r[5] & 2]
@@ -2536,23 +2536,23 @@ def test_ent_global_and_unused_param_rows():
         _cleanup(src, ccr_path, out)
 
 
-def test_v10_ent_24b_without_home():
-    """Task 4 回归：ENT 记录 = 24B（var_id/version/def_nod/live_start/live_end/
-    flags），v10 文件不再有 home 字段。合法文件仍能载入并发射 ELF。"""
+def test_v12_ent_56b_without_home():
+    """v12 回归：ENT 记录 = 56B（前六个 v11 槽 + 八个存在格字段），文件没有
+    home 槽。合法文件仍能载入并发射 ELF，载入侧 home 恒为 -1。"""
     src_path, ccr_path = _shell_fixture('t4ent')
     out = os.path.join(BASE, 'build', 'test_p7t4_ent.out')
     try:
         data = read_ccr(ccr_path)
-        c = CcrFile(data)        # 内含 version == 0x000B0000 + 9 段规范序断言
-        assert VER == 0x000B0000, "CCR_VERSION is not v10"
+        c = CcrFile(data)        # 内含 version == 0x000C0000 + 8 段规范序断言
+        assert VER == 0x000C0000, "CCR_VERSION is not v12"
         body = c.body(ENT_TAG)
         (cnt,) = struct.unpack_from('<I', body, 0)
         assert cnt > 0, "fixture produced no ENT records (vacuous)"
-        assert (len(body) - 4) % 24 == 0, \
-            f"ENT body {len(body)}B not 4 + n*24"
-        assert (len(body) - 4) // 24 == cnt, \
-            f"ENT count {cnt} != record slots {(len(body) - 4) // 24}"
-        # The loader's in-memory home slot is -1 because v10 carries no home.
+        assert (len(body) - 4) % 56 == 0, \
+            f"ENT body {len(body)}B not 4 + n*56"
+        assert (len(body) - 4) // 56 == cnt, \
+            f"ENT count {cnt} != record slots {(len(body) - 4) // 56}"
+        # The loader's in-memory home slot is -1 because the file carries no home.
         r = subprocess.run([COREARCH, ccr_path, '--dump-entries'],
                            capture_output=True, text=True, cwd=BASE, timeout=120)
         assert r.returncode == 0, \
@@ -2566,8 +2566,8 @@ def test_v10_ent_24b_without_home():
         assert len(homes) <= cnt, \
             f"{len(homes)} dumped home values > {cnt} ENT records"
         assert all(int(h) == -1 for h in homes), \
-            f"v10 loader surfaced a non-(-1) home: {set(homes)}"
-        # 合法 v10 文件端到端仍可载入/发射
+            f"v12 loader surfaced a non-(-1) home: {set(homes)}"
+        # 合法 v12 文件端到端仍可载入/发射
         arch_elf(ccr_path, out)
     finally:
         _cleanup(src_path, ccr_path, out)
@@ -2626,7 +2626,7 @@ if __name__ == '__main__':
              test_nod_type_id_is_type_row_or_minus_one,
              test_non_type_face_op_has_semantic_domain,
              test_ent_global_and_unused_param_rows,
-             test_v10_ent_24b_without_home]
+             test_v12_ent_56b_without_home]
     failed = 0
     for t in tests:
         try:

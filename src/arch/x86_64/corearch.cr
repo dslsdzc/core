@@ -52,9 +52,7 @@ fn grow_instance_decl(needed: int):
     g_instance_decl = nb
     g_instance_cap = nc
 
-fn instance_decl_add(id: int, name_idx: int, opt_min: int, opt_max: int,
-    allow_table: int, allow_link: int, needs_alloc: int,
-    needs_verify: int, needs_eviction: int, needs_call_sites: int):
+fn instance_decl_add(id: int, name_idx: int, opt_min: int, opt_max: int, allow_table: int, allow_link: int, needs_alloc: int, needs_verify: int, needs_eviction: int, needs_call_sites: int):
     grow_instance_decl(g_instance_count + 1)
     off : ., mut = g_instance_count * INST_DECL_STRIDE
     w32(g_instance_decl, off + INST_OFF_ID, id)
@@ -155,6 +153,9 @@ fn split_links(val: string):
 // meta_reg_assign_total, run the three injection hooks, verify, then print the
 // summary and return.
 fn regalloc_debug_dispatch() -> int:
+    if cli_has("dump-existence") != 0:
+        dump_existence_summary()
+        return 1
     if cli_has("dump-entries") != 0:
         compute_live_ranges()
         dump_entries_summary()
@@ -293,7 +294,7 @@ fn dump_object_surface():
             loop:
                 if mi3 >= mcount:
                     break
-                cbase := (mstart + mi3) * CCR_V11_CASE_DISK
+                cbase := (mstart + mi3) * CCR_V12_CASE_DISK
                 print("case ")
                 print_i(mstart + mi3)
                 print(" value ")
@@ -351,7 +352,7 @@ fn dump_match_plan():
             loop:
                 if cj >= mc:
                     break
-                ct := cell_load_i32(g_ccr_case, (ms + cj) * CCR_V11_CASE_DISK + CCR_CASE_TARGET)
+                ct := cell_load_i32(g_ccr_case, (ms + cj) * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
                 if ct >= 0 && ct < g_v7_nod_count:
                     if nod_op(ct) == IR_LABEL:
                         ln := nod_s1(ct)

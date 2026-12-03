@@ -1427,9 +1427,7 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     g_gen_structpat_bad_col = 0
     new_fn_node := gen_clone_tree(orig_fn_node)
     if g_gen_structpat_bad != 0:
-        check_error(EC_TS_FIELD_TYPE,
-            "Struct pattern field has an unresolved generic type",
-            g_gen_structpat_bad_line, g_gen_structpat_bad_col)
+        check_error(EC_TS_FIELD_TYPE, "Struct pattern field has an unresolved generic type", g_gen_structpat_bad_line, g_gen_structpat_bad_col)
 
     // Concretize the instance parameter chain. The EXPR_FN clone branch copies b/c
     // (first parameter and count), so the instance would share the declaration's

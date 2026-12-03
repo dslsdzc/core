@@ -1,7 +1,8 @@
-struct NA:
+type NA = <
     x: int
+>
 fn main() -> int:
-    a : NA, mut = NA { x= 1 }
+    a : NA, mut = <x: 1>
     b : int = 2
     a = b
     return a.x

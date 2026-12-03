@@ -72,8 +72,8 @@ python3 build_selfhost_native.py       # 产出三个：build/corec、build/core
 # 数据流图 dump
 ./build/corec cir FILE.cr
 
-# 格形态 IR dump（v11 = 8 段：STR/TYPE/IFACE/SYM/NOD/ENT/EDG/CASE；
-# 版本定义以 src/compiler/ccr_schema.cr::CCR_V11_VERSION 为准，load 校验 0x000B0000 且拒收 v10 及更早）
+# 格形态 IR dump（v12 = 8 段：STR/TYPE/IFACE/SYM/NOD/ENT/EDG/CASE；
+# 版本定义以 src/compiler/ccr_schema.cr::CCR_V12_VERSION 为准，load 校验 0x000C0000 且拒收 v11 及更早）
 ./build/corec ccr FILE.cr
 
 # Project mode：目录（Core.toml + main.cr + _import.cr）整体构建
@@ -211,7 +211,7 @@ bootstrap/corec/frontend/type_checker.py 类型推断、类型检查和借用检
 bootstrap/corec/frontend/ir_gen.py     AST 到 Core IR
 
 bootstrap/corec/ir/cir.py              数据流图 IR 定义
-bootstrap/corec/ir/ccr.py              格形态 IR（注：该文件实际不存在。.ccr 只由自举编译器的 ccr_io.cr 读写；现行格式是 v11 八段（NOD 40B，SYM 函数头 28B，无 REG），见 docs/ir-schema/coreir-schema.md；历史格式见 archive/ 与 specs/2026-09-09-lattice-ir-v7-format.md）
+bootstrap/corec/ir/ccr.py              格形态 IR（注：该文件实际不存在。.ccr 只由自举编译器的 ccr_io.cr 读写；现行格式是 v12 八段（NOD 40B，ENT 56B 含存在格七字段，SYM 函数头 28B，无 REG），见 docs/ir-schema/coreir-schema.md；历史格式见 archive/ 与 specs/2026-09-09-lattice-ir-v7-format.md）
 bootstrap/corec/ir/base.py             IRNode 基类、IRVar、VarKind
 bootstrap/corec/ir/symbol_table.py     作用域符号表
 
@@ -422,9 +422,10 @@ tokenizer 参数化（`tokenize(_src: string)`）避开 `g_source` 全局变量�
 
 ## Key Conventions
 
-- 文件扩展名：`.cr`（源码）、`.cir`（数据流图 IR，图形态）、`.ccr`（格形态 IR，v11 是段表架构的
-  8 段：STR/TYPE/IFACE/SYM/NOD/ENT/EDG/CASE。NOD 40B，SYM 函数头 28B 携带函数 NOD 范围；
-  v11 删除 REG；版本以 `src/compiler/ccr_schema.cr::CCR_V11_VERSION` 为准；文件名和测试名
+- 文件扩展名：`.cr`（源码）、`.cir`（数据流图 IR，图形态）、`.ccr`（格形态 IR，v12 是段表架构的
+  8 段：STR/TYPE/IFACE/SYM/NOD/ENT/EDG/CASE。NOD 40B，ENT 56B（存在格七字段），
+  SYM 函数头 28B 携带函数 NOD 范围；v11 起删除 REG；版本以
+  `src/compiler/ccr_schema.cr::CCR_V12_VERSION` 为准；文件名和测试名
   保留 v7，它是段表架构的代号，见 specs/2026-09-09-lattice-ir-v7-format.md。2026-09-16 审计修订：
   原文写 v8，已过时）、`.corespec`（2026-09-06 退役，规约并入 .cr 语法，见 grammar/core.ebnf
   迁移事项）

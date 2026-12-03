@@ -1,0 +1,9 @@
+name = "exec_unknown"
+
+[execution]
+default = "cpu"
+
+[execution.domain.gpu]
+backend = "cuda"
+device = "0"
+alias = "fast"

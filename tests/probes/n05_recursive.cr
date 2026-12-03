@@ -1,7 +1,9 @@
-struct Node:
-    val: int, next: *Node
+type Node = <
+    val: int
+    next_slot: *Node
+>
 fn main() -> int:
-    a : ., mut = Node { val= 1, next= 0 }
-    b : ., mut = Node { val= 2, next= 0 }
+    a : ., mut = <val: 1, next_slot: 0>
+    b : ., mut = <val: 2, next_slot: 0>
     a = b
     return a.val

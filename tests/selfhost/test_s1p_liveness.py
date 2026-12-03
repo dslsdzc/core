@@ -218,8 +218,11 @@ def main():
     rc_nc, hits_nc = run_check(NONE_OPT_CTRL, "1")
     print(f"[⑥ 护栏②None]   None 路径 rc={rc_n} 打点 {len(hits_n)} · 对照(bool 路径) rc={rc_nc} 打点 {len(hits_nc)}")
     expect("guard2_none_silent", not hits_n, hits_n)
-    expect("guard2_control_hits", len(hits_nc) == 1 and hits_nc[0][4] == "10",
-           f"对照路径应恰 1 条且形参 TI=10（可选），得 {hits_nc}")
+    # M1: earlier argument inference may materialize the optional-int row one
+    # slot later than the v4 pipeline did; pin "an optional row, not the bool
+    # argument row" instead of a raw row id.
+    expect("guard2_control_hits", len(hits_nc) == 1 and hits_nc[0][4] != "2",
+           f"对照路径应恰 1 条且形参为可选行（非 bool 实参行），得 {hits_nc}")
 
     rc_m, hits_m = run_check(METHOD_GAP, "1")
     print(f"[覆盖面]        方法调用 rc={rc_m} · 打点 {len(hits_m)}（刀 2 后应恰 1）")

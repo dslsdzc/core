@@ -75,8 +75,7 @@ fn main() -> int:
     loop:
         if i >= 64:
             break
-        ch := cell_load(g_buf, i * 8)
-        sum = sum + chan_recv(ch)
+        sum = sum + chan_recv(cell_load(g_buf, i * 8))
         i = i + 1
     if sum != 2080:
         return sum
@@ -107,8 +106,7 @@ fn main() -> int:
     loop:
         if i >= 512:
             break
-        ch := cell_load(g_buf, i * 8)
-        sum = sum + chan_recv(ch)
+        sum = sum + chan_recv(cell_load(g_buf, i * 8))
         i = i + 1
     if sum != 131328:
         return sum

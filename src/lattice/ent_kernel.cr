@@ -24,7 +24,8 @@
 //   active version. Violation text is neutral.
 //
 // Debug output:
-//   dump_entries_summary, dump_coexist_summary, ir_op_kind_name.
+//   dump_entries_summary, dump_existence_summary, dump_coexist_summary,
+//   ir_op_kind_name.
 //
 // Instance side:
 //   regalloc.cr owns CAG allocation, g_opt_meta writes, and the injection hooks.
@@ -112,6 +113,10 @@ fn live_last(func_i: int, var_i: int) -> int:
 // or s2 falls in [vs, vs+vc), extend [first_ref, last_ref]: first sight sets
 // first_ref, later uses advance last_ref. An unused variable has -1 for both.
 fn compute_live_ranges():
+    // A fresh table invalidates any existence-field production layered on the
+    // previous entry generation (the corec producer sets the flag after it has
+    // filled the v12 fields; save_ccr then skips the rebuild).
+    g_entries_prepared = 0
     total : ., mut = 0
     fi : ., mut = 0
     loop:
@@ -250,7 +255,7 @@ fn grow_func_entry_meta(needed: int):
     g_ir_func_entry_count = n2
     g_ir_func_entry_cap = nc
 
-// Entry accessors. Each record is 24 bytes with 4-byte little-endian fields.
+// Entry accessors. Each record is 56 bytes with 4-byte little-endian fields.
 // Reads use buf_read_i32, which sign-extends. Do not use r32: the bootstrap
 // StackAsmGen inlines r32 as an unsigned 32-bit load, so -1 would read as
 // 4294967295. Writes use w32, which stores the low 32 bits and preserves two's
@@ -269,6 +274,100 @@ fn ent_runtime_home(e: int) -> int:
     return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_RUNTIME_HOME)
 fn ent_flags(e: int) -> int:
     return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_FLAGS)
+fn ent_identity_kind(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_IDENTITY_KIND)
+fn ent_identity_id(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_IDENTITY_ID)
+fn ent_recipe(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_RECIPE)
+fn ent_authority(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_AUTHORITY)
+fn ent_location_kind(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_LOCATION_KIND)
+fn ent_location_ref(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_LOCATION_REF)
+fn ent_persistence(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_PERSISTENCE)
+fn ent_replicability(e: int) -> int:
+    return buf_read_i32(g_ir_entries, ent_off(e) + OFF_ENTRY_REPLICABILITY)
+
+// Fill the existence slots of entry `e` with the writer-side baseline.
+// identity: a variable entry is identified by its variable; an anonymous entry
+// (var_id < 0) falls back to its producing node.
+// recipe: an entry with no defining node has no in-graph generating method, so
+// it is unrecomputable; every other entry is recomputable for now (a def node
+// that cannot be replayed needs an explicit producer, which does not exist yet).
+// persistence follows the recipe: recomputable entries carry no transfer
+// obligation; unrecomputable entries must transfer state before disappearing.
+// authority is single (the compiler-owned semantic authority for a monolith).
+// location is unassigned: placement belongs to the mapper, not the graph.
+// replicability is forbidden until linear/affine analysis exists (fail closed:
+// unknown ownership must not permit extra materializations).
+fn ent_write_existence_defaults(e: int, ev: int, ed: int):
+    eo := ent_off(e)
+    ek : ., mut = EXIST_IDENTITY_VAR
+    eid : ., mut = ev
+    if ev < 0:
+        ek = EXIST_IDENTITY_NODE
+        eid = ed
+    er : ., mut = EXIST_RECIPE_RECOMPUTABLE
+    ep : ., mut = EXIST_PERSISTENCE_FREE
+    if ed < 0:
+        er = EXIST_RECIPE_UNRECOMPUTABLE
+        ep = EXIST_PERSISTENCE_TRANSFER_REQUIRED
+    w32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_KIND, ek)
+    w32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_ID, eid)
+    w32(g_ir_entries, eo + OFF_ENTRY_RECIPE, er)
+    w32(g_ir_entries, eo + OFF_ENTRY_AUTHORITY, EXIST_AUTHORITY_SINGLE)
+    w32(g_ir_entries, eo + OFF_ENTRY_LOCATION_KIND, EXIST_LOCATION_UNASSIGNED)
+    w32(g_ir_entries, eo + OFF_ENTRY_LOCATION_REF, -1)
+    w32(g_ir_entries, eo + OFF_ENTRY_PERSISTENCE, ep)
+    w32(g_ir_entries, eo + OFF_ENTRY_REPLICABILITY, EXIST_REPLICABILITY_FORBIDDEN)
+
+// Load-side relation check for one ENT row. Returns 1 when the existence tuple
+// is in domain and satisfies both field relations; 0 means the file is rejected.
+// This lives in the kernel so the writer default and the loader gate share the
+// same value domains and relation names.
+fn ent_existence_ok(ev: int, ed: int, ek: int, eid: int, er: int, ea: int, lk: int, lr: int, ep: int, erp: int, instr_cnt: int) -> int:
+    if ek != EXIST_IDENTITY_VAR && ek != EXIST_IDENTITY_NODE && ek != EXIST_IDENTITY_EXPR:
+        return 0
+    if ek == EXIST_IDENTITY_VAR:
+        if ev < 0:
+            return 0
+        if eid != ev:
+            return 0
+    else:
+        // Anonymous entries (constant kind 1 / expression result kind 2) are
+        // identified by their producing node.
+        if ev >= 0:
+            return 0
+        if ed < 0 || eid != ed:
+            return 0
+        if eid >= instr_cnt:
+            return 0
+    if er != EXIST_RECIPE_RECOMPUTABLE && er != EXIST_RECIPE_UNRECOMPUTABLE:
+        return 0
+    if ea != EXIST_AUTHORITY_SINGLE && ea != EXIST_AUTHORITY_SHARED_READONLY && ea != EXIST_AUTHORITY_UNRESOLVED:
+        return 0
+    if lk < EXIST_LOCATION_UNASSIGNED || lk > EXIST_LOCATION_EXTERNAL_ENDPOINT:
+        return 0
+    if lk == EXIST_LOCATION_UNASSIGNED:
+        if lr != -1:
+            return 0
+    else:
+        if lr < 0:
+            return 0
+    if ep != EXIST_PERSISTENCE_FREE && ep != EXIST_PERSISTENCE_TRANSFER_REQUIRED && ep != EXIST_PERSISTENCE_EXTERNALLY_OWNED:
+        return 0
+    if erp != EXIST_REPLICABILITY_FREE && erp != EXIST_REPLICABILITY_READONLY_SHARE && erp != EXIST_REPLICABILITY_FORBIDDEN:
+        return 0
+    // Field relations from materialization-space.md. Violations are compile
+    // errors, not warnings: a file that carries them is not valid input.
+    if er == EXIST_RECIPE_UNRECOMPUTABLE && ep == EXIST_PERSISTENCE_FREE:
+        return 0
+    if erp == EXIST_REPLICABILITY_FORBIDDEN && ea != EXIST_AUTHORITY_SINGLE:
+        return 0
+    return 1
 
 // 函数条目段界（全局条目下标；compute_entries 已跑过才有效）
 fn entry_start(func_i: int) -> int:
@@ -300,6 +399,7 @@ fn compute_global_entries():
         w32(g_ir_entries, eo + OFF_ENTRY_LE, g_df_node_count - 1)
         w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
         w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, ENTRY_FLAG_GLOBAL)
+        ent_write_existence_defaults(g_entry_count, gi, -1)
         g_entry_count = g_entry_count + 1
         gi = gi + 1
 
@@ -372,6 +472,7 @@ fn compute_entries(func_i: int) -> int:
                 if lv < pc:
                     efl0 = ENTRY_FLAG_PARAM
                 w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl0)
+                ent_write_existence_defaults(g_entry_count, dv, inst)
                 cell_store(prev, lv * 8, g_entry_count)
                 g_entry_count = g_entry_count + 1
                 cnt = cnt + 1
@@ -397,6 +498,7 @@ fn compute_entries(func_i: int) -> int:
                     w32(g_ir_entries, eo + OFF_ENTRY_LE, ist + ll)
                     w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
                     w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2)
+                    ent_write_existence_defaults(g_entry_count, gv, -1)
                     g_entry_count = g_entry_count + 1
                     cnt = cnt + 1
                 else if lv2 < pc && ic > 0:
@@ -411,6 +513,7 @@ fn compute_entries(func_i: int) -> int:
                     w32(g_ir_entries, eo + OFF_ENTRY_LE, ist + ic - 1)
                     w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
                     w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2)
+                    ent_write_existence_defaults(g_entry_count, gv, -1)
                     g_entry_count = g_entry_count + 1
                     cnt = cnt + 1
             lv2 = lv2 + 1
@@ -554,6 +657,39 @@ fn dump_entries_summary():
             println(int_str(ent_flags(e)))
             ei = ei + 1
         fi = fi + 1
+
+// --dump-existence output. One line per loaded entry, including the global
+// prefix. The line carries the persisted existence-structure fields verbatim:
+//   existence e <idx> var <var> id <kind>:<id> recipe <n> auth <n>
+//             loc <kind>:<ref> persist <n> repl <n>
+// `home` is deliberately absent: it is runtime mapper state, rebuilt after
+// load, and has no wire slot.
+fn dump_existence_summary():
+    ei : ., mut = 0
+    loop:
+        if ei >= g_entry_count:
+            break
+        print("existence e ")
+        print(int_str(ei))
+        print(" var ")
+        print(int_str(ent_var(ei)))
+        print(" id ")
+        print(int_str(ent_identity_kind(ei)))
+        print(":")
+        print(int_str(ent_identity_id(ei)))
+        print(" recipe ")
+        print(int_str(ent_recipe(ei)))
+        print(" auth ")
+        print(int_str(ent_authority(ei)))
+        print(" loc ")
+        print(int_str(ent_location_kind(ei)))
+        print(":")
+        print(int_str(ent_location_ref(ei)))
+        print(" persist ")
+        print(int_str(ent_persistence(ei)))
+        print(" repl ")
+        println(int_str(ent_replicability(ei)))
+        ei = ei + 1
 
 // Coexistence: two entries coexist when their closed live intervals
 // [ls, le] intersect in global node coordinates. Coexistence is symmetric and

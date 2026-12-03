@@ -199,6 +199,12 @@ fn cir_cache_sg_parent(sg_idx: int, node_start: int, node_count: int) -> int:
 // ir_fi: compact IR function index used for IR/DFG ranges
 // Returns 0 on success, -1 on failure.
 fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
+    // Region execution-domain labels need the SG->AST association recorded by
+    // ir_gen. That association is not part of the .cir snapshot, so a warm
+    // restore would silently lose region placement. Disable the cache for
+    // sources with region labels instead of caching a different result.
+    if g_region_label_count > 0:
+        return -1
     // If the compiler identity is unavailable, do not write a snapshot. An entry
     // with identity 0 could be accepted by another compiler that also lacks an
     // identity. Disabling the cache is a full rebuild, which is correct.
@@ -340,8 +346,7 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
         // Store the derived code only. The term-reference slot is a process-local
         // type-term index and cannot cross processes or resets. The auxiliary code
         // is derived from the same pair and is not stored either.
-        cir_store_cell(fd, sh_dfn_code_of_slots(cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK),
-                cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX)))
+        cir_store_cell(fd, sh_dfn_code_of_slots(cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX)))
         cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE))
         cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_EDGE_COUNT))
         // The term and auxiliary slots are pure functions of the opcode and derived
@@ -554,6 +559,9 @@ fn cir_read_snapshot(path: string) -> int:
 // func_idx is the function index used to verify the cached fingerprints
 // against the current AST. Returns 0 on success, -1 on failure (cache miss).
 fn load_cir_cache(path: string, func_idx: int) -> int:
+    // See save_cir_cache: region labels require a cold IR build.
+    if g_region_label_count > 0:
+        return -1
     // Load through the reusable buffer; see cir_read_snapshot.
     dlen := cir_read_snapshot(path)
     if dlen < 0:

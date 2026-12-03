@@ -1,6 +1,6 @@
 // === diag.cr ===
 // Rust-style error diagnostics for the Core compiler.
-// Uses g_diags, g_diag_count (from ast.cr) and g_errors, g_error_count (from lexer.cr).
+// Uses g_diags/g_diag_count plus the explicit parse Diagnostics handle.
 
 // ─── helpers ────────────────────────────────────────────────────
 
@@ -66,24 +66,27 @@ fn print_source_line(line: int, col: int, annotation: string):
 
 fn error_cat_prefix(cat: int) -> string:
     return match cat:
-        1 => "P"
-        2 => "N"
-        3 => "I"
-        4 => "TA"
-        5 => "TF"
-        6 => "TB"
-        7 => "TU"
-        8 => "TC"
-        9 => "TM"
-        10 => "TK"
-        11 => "TS"
-        12 => "TG"
-        13 => "B"
-        14 => "R"
-        15 => "E"
-        16 => "ICE"
-        17 => "V"   // 规约语法与校验
-        _ => "E"
+        | 1 => "P"
+        | 2 => "N"
+        | 3 => "I"
+        | 4 => "TA"
+        | 5 => "TF"
+        | 6 => "TB"
+        | 7 => "TU"
+        | 8 => "TC"
+        | 9 => "TM"
+        | 10 => "TK"
+        | 11 => "TS"
+        | 12 => "TG"
+        | 13 => "B"
+        | 14 => "R"
+        | 15 => "E"
+        | 16 => "ICE"
+        | 17 => "V"   // 规约语法与校验
+        | 18 => "CT"  // 编译期求值（@comptime）
+        | 19 => "SX"  // 语法扩展规则
+        | 20 => "ED"  // 执行域标签规则
+        | _ => "E"
 
 fn pad_diag_num(num: int) -> string:
     s : ., mut = int_str(num)
@@ -138,7 +141,11 @@ fn print_diagnostics():
                     attributed = 1
         cat : ., mut = ec / 1000
         num : ., mut = ec % 1000
-        print("error[")
+        sev := cell_load(g_diags, di * DIAG_REC_SIZE + 64)
+        if sev != 0:
+            print("warning[")
+        else:
+            print("error[")
         print(error_cat_prefix(cat))
         print(pad_diag_num(num))
         print("]: ")
@@ -159,16 +166,17 @@ fn print_diagnostics():
         println("")
         di = di + 1
 
-// ─── parse errors (g_errors) ────────────────────────────────────
+// ─── parse errors (explicit Diagnostics handle) ────────────────
 
-fn print_parse_errors():
-    if g_error_count == 0:
+fn print_parse_errors(d: string):
+    cnt := parse_diag_count(d)
+    if cnt == 0:
         return
     ei2 : ., mut = 0
     loop:
-        if ei2 >= g_error_count:
+        if ei2 >= cnt:
             break
-        println("error: " + istr_get(cell_load(g_errors, ei2 * 8)))
+        println("error: " + istr_get(cell_load(cell_load(d, 0), ei2 * 8)))
         ei2 = ei2 + 1
 // Fail-closed diagnostic gate exemptions.
 // Diagnostics are blocking by default. main.cr calls this function for every
@@ -184,24 +192,6 @@ fn diag_gate_exempt(code: int, scope: int) -> int:
     // TF01 is not exempt. The conflict was a real type mismatch: alloc returns
     // string, while chan, goroutine, and sched declared handle returns as int. The
     // standard library now matches the type model, and a real TF01 still blocks.
-    // TF07: EC_TF_ARG_TYPE is raised only at the @raw_int builtin, not at the
-    // call site. Remove this exemption when call-site reporting is implemented.
-    if scope == GATE_SCOPE_BUILD && code == EC_TF_ARG_TYPE:
-        return 1
-    if scope == GATE_SCOPE_BUILD && code == EC_TF_ARG_TYPE:
-        return 1
-    // TB01 is a cascade code. The ANY check reports only when both sides are
-    // non-int and non-dex, and TI_NEVER propagation reaches the check first. It
-    // disappears with the root-cause fixes. Real type errors still block.
-    if scope == GATE_SCOPE_BUILD && code == EC_TB_ADD:
-        return 1
-    // TM04 is a redundant match arm, a soft diagnostic similar to Rust's
-    // unreachable-pattern warning. Exempt until a warning channel exists.
-    if scope == GATE_SCOPE_BUILD && code == EC_TM_REDUNDANT:
-        return 1
-    // TK01 is a soft interface-index fallback diagnostic. Exempt until the policy changes.
-    if scope == GATE_SCOPE_BUILD && code == EC_TK_INDEX:
-        return 1
     // B04: borrows end only when the scope exits; there is no last-use shrink.
     // Exempt until block wrapping or borrow shrinking is implemented.
     if scope == GATE_SCOPE_BUILD && code == EC_B_USE_WHILE_BORROWED:

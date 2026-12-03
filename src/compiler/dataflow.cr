@@ -35,9 +35,49 @@ fn init_df():
 
 // --- Subgraph management (bare pointer model) ---
 
+// SG index -> AST node that opened the region (-1 = not recorded, e.g. a warm
+// .cir cache restore). The M4 placement pass needs the source identity to read
+// region-level execution-domain labels; this side table is written by ir_gen at
+// each sg_push/sg_alloc_push site.
+g_sg_ast_node : string, mut
+g_sg_ast_node_cap : int, mut
+
+fn grow_sg_ast_node(needed: int):
+    if needed <= g_sg_ast_node_cap:
+        return
+    nc : ., mut = g_sg_ast_node_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    i : ., mut = 0
+    loop:
+        if i >= nc:
+            break
+        cell_store(nb, i * 8, -1)
+        i = i + 1
+    if g_sg_ast_node_cap > 0:
+        cell_copy(g_sg_ast_node, g_sg_ast_node_cap * 8, nb)
+    g_sg_ast_node = nb
+    g_sg_ast_node_cap = nc
+
+fn sg_set_ast_node(node: int):
+    if g_sg_count <= 0:
+        return
+    grow_sg_ast_node(g_sg_count)
+    cell_store(g_sg_ast_node, (g_sg_count - 1) * 8, node)
+
+fn sg_ast_node(si: int) -> int:
+    if si < 0 || si >= g_sg_ast_node_cap:
+        return -1
+    return cell_load(g_sg_ast_node, si * 8)
+
 fn sg_push(kind: int):
     grow_sg(g_sg_count + 1)
+    grow_sg_ast_node(g_sg_count + 1)
     idx : ., mut = g_sg_count
+    cell_store(g_sg_ast_node, idx * 8, -1)
     cell_store(g_sgs, idx * ESZ_SG + OFF_SG_KIND, kind)
     cell_store(g_sgs, idx * ESZ_SG + OFF_SG_ENTER, g_df_node_count)
     cell_store(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, -1)
@@ -78,8 +118,7 @@ fn sg_pop():
     if idx < 0:
         return
     cell_store(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, g_df_node_count)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT,
-        g_df_node_count - cell_load(g_sgs, idx * ESZ_SG + OFF_SG_NSTART))
+    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT, g_df_node_count - cell_load(g_sgs, idx * ESZ_SG + OFF_SG_NSTART))
     // Loop termination dependency: the region exit node (last node created in
     // the region, i.e. the exit label) must happen after the region's last
     // side effect — a VSDG state edge enforcing loop-exit ordering.
@@ -195,7 +234,7 @@ fn df_connect_state(node_id: int, opcode: int, s3: int):
 //
 // The replay keeps node creation order as program order, resets the chain head
 // per function, and closes loop and for regions at OFF_SG_EXIT.
-fn df_state_close_regions_at(head: string, next: string, pos: int):
+fn df_state_close_regions_at(head: string, next_slot: string, pos: int):
     sg : ., mut = cell_load(head, pos * 8)
     loop:
         if sg < 0:
@@ -212,7 +251,7 @@ fn df_state_close_regions_at(head: string, next: string, pos: int):
             // 序列头推进到区退出节点：循环之后的副作用必须依赖循环终止
             // （spec 4.2：不终止的循环必须终止整图）。
             g_last_state_node = last_node
-        sg = cell_load(next, sg * 8)
+        sg = cell_load(next_slot, sg * 8)
 
 fn df_replay_state_chain():
     if g_ir_func_count <= 0:
@@ -221,7 +260,7 @@ fn df_replay_state_chain():
     // next[sg] 两个 i64 数组，按区号升序头插 -> 同位置读出为区号降序 = sg_pop 的关闭序。
     // alloc 不保证清零（rt.s bump 分配器）-> head 逐项显式置 -1。
     head := alloc((g_df_node_count + 1) * 8)
-    next := alloc((g_sg_count + 1) * 8)
+    next_slot := alloc((g_sg_count + 1) * 8)
     i : ., mut = 0
     loop:
         if i > g_df_node_count:
@@ -236,7 +275,7 @@ fn df_replay_state_chain():
         if k == SG_LOOP || k == SG_FOR:
             ex := cell_load(g_sgs, si * ESZ_SG + OFF_SG_EXIT)
             if ex >= 0 && ex <= g_df_node_count:
-                cell_store(next, si * 8, cell_load(head, ex * 8))
+                cell_store(next_slot, si * 8, cell_load(head, ex * 8))
                 cell_store(head, ex * 8, si)
         si = si + 1
     irf : ., mut = 0
@@ -251,15 +290,14 @@ fn df_replay_state_chain():
             if n >= cnt:
                 break
             if n > 0:
-                df_state_close_regions_at(head, next, start + n)
+                df_state_close_regions_at(head, next_slot, start + n)
             pos := start + n
-            df_connect_state(pos, cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_OPCODE),
-                cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_S3))
+            df_connect_state(pos, cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_OPCODE), cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_S3))
             n = n + 1
         // 函数末端关闭位（SG_FUNC 恒在此；循环落在函数末句时该环也在此），只在此
         // 处理：下一函数走 n=0 时跳过 start -> 每个关闭位恰好处理一次。函数 0 的
         // start（位 0）无人处理，但那里 last_node = -1 < nstart ≥ 0 -> 规则恒 no-op。
-        df_state_close_regions_at(head, next, start + cnt)
+        df_state_close_regions_at(head, next_slot, start + cnt)
         irf = irf + 1
 
 // 状态依赖关系最终化（唯一入口）：真纯度 + 依赖边重建。两个调用点均在IR 生成结束、任何状态依赖关系
@@ -451,7 +489,7 @@ fn compute_usage_counts():
         // State edges are not data consumers — skip them for usage counts
         if cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND) != 0:
             ei = ei + 1
-            continue
+            next
         from_id := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM)
         dest := cell_load(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_DEST)
         if dest >= 0:

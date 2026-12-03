@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMANDS_FILE = ROOT / "src" / "ci" / "selfhost_tests.list"
 AREAS_FILE = ROOT / "src" / "ci" / "areas.toml"
 
-AREA_ORDER = ["core", "generics", "ccr-cir", "runtime-alloc", "concurrency-runtime", "concurrency-plan", "concurrency-flow", "stdlib", "canary", "misc"]
+AREA_ORDER = ["core", "generics", "ccr-cir", "runtime-alloc", "concurrency-runtime", "concurrency-plan", "concurrency-flow", "stdlib", "canary", "m4", "v6", "kernel", "misc"]
 
 
 def load_area_defs() -> dict[str, dict]:

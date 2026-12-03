@@ -43,7 +43,7 @@ fn main() -> int:
         return 66
     if conc_plan_slot_count(plan) != 2:
         return 5
-    if conc_plan_slot_kind(plan, 1) != CONC_SLOT_FIBER:
+    if conc_plan_slot_kind(plan, 1) != concSlotFiber():
         return 6
     if conc_plan_slot_parent(plan, 1) != 0:
         return 7
@@ -55,11 +55,11 @@ fn main() -> int:
         return 10
     if conc_plan_transfer_count(plan) != 1:
         return 11
-    if conc_plan_transfer_kind(plan, 0) != CONC_TRANSFER_MOVE:
+    if conc_plan_transfer_kind(plan, 0) != concTransferMove():
         return 12
-    if conc_plan_budget_status(plan, 0) != CONC_STATUS_PROVED:
+    if conc_plan_budget_status(plan, 0) != concStatusProved():
         return 13
-    if conc_plan_cert_status(plan, 0) != CONC_STATUS_UNKNOWN:
+    if conc_plan_cert_status(plan, 0) != concStatusUnknown():
         return 14
     if conc_plan_budget_ok(plan) != 1:
         return 23
@@ -69,7 +69,7 @@ fn main() -> int:
         return 25
     if conc_plan_budget_measure(plan, 0, conc_plan_xfer_bytes(plan)) != 0:
         return 30
-    if conc_plan_budget_status(plan, 0) != CONC_STATUS_MEASURED:
+    if conc_plan_budget_status(plan, 0) != concStatusMeasured():
         return 31
     if conc_plan_budget_value(plan, 0) != 16:
         return 32
@@ -87,7 +87,7 @@ fn main() -> int:
         return 38
     if conc_plan_space_count(plan) != 1:
         return 39
-    if conc_plan_space_kind(plan, 0) != CONC_SPACE_DEVICE:
+    if conc_plan_space_kind(plan, 0) != concSpaceDevice():
         return 40
     if conc_plan_xfer_count(plan) != 1:
         return 41
@@ -95,52 +95,50 @@ fn main() -> int:
         return 42
     if conc_plan_apply_spaces(plan) != 1:
         return 43
-    if conc_space_kind(0) != CONC_SPACE_DEVICE:
+    if conc_space_kind(0) != concSpaceDevice():
         return 44
     if conc_plan_validate(plan) != 1:
         return 26
-    if conc_plan_add_budget_body(plan, CONC_BUDGET_COUNT, 16,
-                                 CONC_STATUS_PROVED, 0) != 1:
+    if conc_plan_add_budget_body(plan, concBudgetCount(), 16, concStatusProved(), 0) != 1:
         return 45
     if conc_plan_budget_body(plan, 1) != 0:
         return 46
-    if conc_plan_add_budget_body(plan, CONC_BUDGET_COUNT, 16,
-                                 CONC_STATUS_UNKNOWN, 0) != 2:
+    if conc_plan_add_budget_body(plan, concBudgetCount(), 16, concStatusUnknown(), 0) != 2:
         return 47
     if conc_plan_obligations_ok(plan) != 0:
         return 48
     out := alloc(16 * 8)
     if conc_run_range(plan, 0, 0, 16, out) != 0:
         return 16
-    if conc_plan_budget_status(plan, 2) != CONC_STATUS_MEASURED:
+    if conc_plan_budget_status(plan, 2) != concStatusMeasured():
         return 49
     if conc_plan_budget_value(plan, 2) != 16:
         return 50
     if conc_plan_obligations_ok(plan) != 1:
         return 51
-    if conc_plan_cert_prove(plan, CONC_CERT_ACYCLIC) != 0:
+    if conc_plan_cert_prove(plan, concCertAcyclic()) != 0:
         return 52
-    if conc_plan_cert_status(plan, 0) != CONC_STATUS_PROVED:
+    if conc_plan_cert_status(plan, 0) != concStatusProved():
         return 53
-    if conc_plan_cert_prove(plan, CONC_CERT_BUDGET) != 1:
+    if conc_plan_cert_prove(plan, concCertBudget()) != 1:
         return 54
-    if conc_plan_cert_status(plan, 1) != CONC_STATUS_PROVED:
+    if conc_plan_cert_status(plan, 1) != concStatusProved():
         return 55
-    if conc_plan_cert_prove(plan, CONC_CERT_DETERMINISTIC) != 2:
+    if conc_plan_cert_prove(plan, concCertDeterministic()) != 2:
         return 56
-    if conc_plan_cert_status(plan, 2) != CONC_STATUS_VIOLATED:
+    if conc_plan_cert_status(plan, 2) != concStatusViolated():
         return 57
-    if conc_plan_cert_prove(plan, CONC_CERT_TRANSFER) != 3:
+    if conc_plan_cert_prove(plan, concCertTransfer()) != 3:
         return 67
-    if conc_plan_cert_status(plan, 3) != CONC_STATUS_PROVED:
+    if conc_plan_cert_status(plan, 3) != concStatusProved():
         return 68
-    if conc_plan_cert_prove(plan, CONC_CERT_SHARED_MAPPING) != 4:
+    if conc_plan_cert_prove(plan, concCertSharedMapping()) != 4:
         return 69
-    if conc_plan_cert_status(plan, 4) != CONC_STATUS_PROVED:
+    if conc_plan_cert_status(plan, 4) != concStatusProved():
         return 70
-    if conc_plan_cert_prove(plan, CONC_CERT_EQUIVALENCE) != 5:
+    if conc_plan_cert_prove(plan, concCertEquivalence()) != 5:
         return 71
-    if conc_plan_cert_status(plan, 5) != CONC_STATUS_PROVED:
+    if conc_plan_cert_status(plan, 5) != concStatusProved():
         return 72
     if str_len(conc_plan_explain(plan)) < 20:
         return 27
@@ -155,10 +153,10 @@ fn main() -> int:
     if conc_plan_obligations_ok(op) != 1:
         return 61
     cyc := conc_plan_new()
-    conc_plan_add_body(cyc, CONC_BODY_TASK, 1, 0)
-    conc_plan_add_body(cyc, CONC_BODY_TASK, 1, 0)
-    conc_plan_add_edge(cyc, 0, 1, CONC_EDGE_SPAWN)
-    conc_plan_add_edge(cyc, 1, 0, CONC_EDGE_SPAWN)
+    conc_plan_add_body(cyc, concBodyTask(), 1, 0)
+    conc_plan_add_body(cyc, concBodyTask(), 1, 0)
+    conc_plan_add_edge(cyc, 0, 1, concEdgeSpawn())
+    conc_plan_add_edge(cyc, 1, 0, concEdgeSpawn())
     if conc_plan_acyclic(cyc) != 0:
         return 28
     if conc_plan_validate(cyc) != 0:
@@ -213,7 +211,7 @@ fn main() -> int:
         return 4
     if conc_plan_stage_count(p2) != 1:
         return 5
-    if conc_plan_stage_policy(p2, 0) != CONC_STAGE_BLOCKING:
+    if conc_plan_stage_policy(p2, 0) != concStageBlocking():
         return 6
     if conc_run_body(p2, 0, "") != 9:
         return 7
@@ -240,17 +238,17 @@ fn main() -> int:
         return 1
     if conc_plan_set_version(p, 2) != 0:
         return 2
-    if conc_plan_add_channel(p, 8, 4, CONC_PC_MPMC) != 0:
+    if conc_plan_add_channel(p, 8, 4, concPcMpmc()) != 0:
         return 3
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.producer, 0) != 0:
+    if conc_plan_add_body(p, concBodyTask(), fn.producer, 0) != 0:
         return 4
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.producer, 1) != 1:
+    if conc_plan_add_body(p, concBodyTask(), fn.producer, 1) != 1:
         return 5
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.producer, 1) != 2:
+    if conc_plan_add_body(p, concBodyTask(), fn.producer, 1) != 2:
         return 6
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.consumer, 1) != 3:
+    if conc_plan_add_body(p, concBodyTask(), fn.consumer, 1) != 3:
         return 7
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.consumer, 1) != 4:
+    if conc_plan_add_body(p, concBodyTask(), fn.consumer, 1) != 4:
         return 8
     if conc_plan_bind_param(p, 1, 0, 0) < 0:
         return 9
@@ -260,13 +258,13 @@ fn main() -> int:
         return 11
     if conc_plan_bind_param(p, 4, 0, 0) < 0:
         return 12
-    if conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN) != 0:
+    if conc_plan_add_edge(p, 0, 1, concEdgeSpawn()) != 0:
         return 13
-    if conc_plan_add_edge(p, 0, 2, CONC_EDGE_SPAWN) != 1:
+    if conc_plan_add_edge(p, 0, 2, concEdgeSpawn()) != 1:
         return 14
-    if conc_plan_add_edge(p, 0, 3, CONC_EDGE_SPAWN) != 2:
+    if conc_plan_add_edge(p, 0, 3, concEdgeSpawn()) != 2:
         return 15
-    if conc_plan_add_edge(p, 0, 4, CONC_EDGE_SPAWN) != 3:
+    if conc_plan_add_edge(p, 0, 4, concEdgeSpawn()) != 3:
         return 16
     if conc_plan_validate(p) != 1:
         return 17
@@ -310,20 +308,20 @@ fn main() -> int:
     loop:
         if i >= 4:
             break
-        if conc_plan_add_channel(p, 8, 1, CONC_PC_SPSC) != i:
+        if conc_plan_add_channel(p, 8, 1, concPcSpsc()) != i:
             return 3
         i = i + 1
-    if conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.s1, 1) != 0:
+    if conc_plan_add_body(p, concBodyPipeline(), fn.s1, 1) != 0:
         return 4
-    if conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.s2, 1) != 1:
+    if conc_plan_add_body(p, concBodyPipeline(), fn.s2, 1) != 1:
         return 5
-    if conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.s3, 1) != 2:
+    if conc_plan_add_body(p, concBodyPipeline(), fn.s3, 1) != 2:
         return 6
-    if conc_plan_add_stage(p, 0, 0, 1, CONC_STAGE_BOUNDED) != 0:
+    if conc_plan_add_stage(p, 0, 0, 1, concStageBounded()) != 0:
         return 7
-    if conc_plan_add_stage(p, 1, 1, 2, CONC_STAGE_BOUNDED) != 1:
+    if conc_plan_add_stage(p, 1, 1, 2, concStageBounded()) != 1:
         return 8
-    if conc_plan_add_stage(p, 2, 2, 3, CONC_STAGE_BOUNDED) != 2:
+    if conc_plan_add_stage(p, 2, 2, 3, concStageBounded()) != 2:
         return 9
     if conc_plan_validate(p) != 1:
         return 10
@@ -402,7 +400,7 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.seven, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.seven, 1)
     if conc_plan_validate(p) != 1:
         return 2
     cht := alloc(8)
@@ -431,11 +429,11 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_channel(p, 8, 0, CONC_PC_MPMC)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.dummy, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.wait, 1)
+    conc_plan_add_channel(p, 8, 0, concPcMpmc())
+    conc_plan_add_body(p, concBodyTask(), fn.dummy, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.wait, 1)
     conc_plan_bind_param(p, 1, 0, 0)
-    conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN)
+    conc_plan_add_edge(p, 0, 1, concEdgeSpawn())
     if conc_plan_validate(p) != 1:
         return 2
     ch := chan_make(8, 0)
@@ -443,7 +441,7 @@ fn main() -> int:
     cell_store(cht, 0, ch)
     conc_plan_reset()
     r := conc_plan_run_timeout(p, 0, cht, 20)
-    if r != CONC_RESULT_TIMEOUT:
+    if r != concResultTimeout():
         return r
     conc_plan_reset()
     return 0
@@ -462,10 +460,10 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_channel(p, 8, 1, CONC_PC_SPSC)
-    conc_plan_add_channel(p, 8, 1, CONC_PC_SPSC)
-    conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.stage, 1)
-    conc_plan_add_stage(p, 0, 0, 1, CONC_STAGE_BOUNDED)
+    conc_plan_add_channel(p, 8, 1, concPcSpsc())
+    conc_plan_add_channel(p, 8, 1, concPcSpsc())
+    conc_plan_add_body(p, concBodyPipeline(), fn.stage, 1)
+    conc_plan_add_stage(p, 0, 0, 1, concStageBounded())
     if conc_plan_validate(p) != 1:
         return 2
     c0 := chan_make(8, 1)
@@ -474,7 +472,7 @@ fn main() -> int:
     cell_store(cht, 0, c0)
     cell_store(cht, 8, c1)
     r := conc_pipeline_run_timeout(p, cht, 20)
-    if r != CONC_RESULT_TIMEOUT:
+    if r != concResultTimeout():
         return r
     conc_pipeline_reset()
     return 0
@@ -513,15 +511,15 @@ fn main() -> int:
     loop:
         if i >= 4:
             break
-        if conc_plan_add_channel(p, 8, 1, CONC_PC_SPSC) != i:
+        if conc_plan_add_channel(p, 8, 1, concPcSpsc()) != i:
             return 3
         i = i + 1
-    conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.stage, 1)
-    conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.stage, 1)
-    conc_plan_add_body(p, CONC_BODY_PIPELINE, fn.stage, 1)
-    conc_plan_add_stage(p, 0, 0, 1, CONC_STAGE_BOUNDED)
-    conc_plan_add_stage(p, 1, 1, 2, CONC_STAGE_BOUNDED)
-    conc_plan_add_stage(p, 2, 2, 3, CONC_STAGE_BOUNDED)
+    conc_plan_add_body(p, concBodyPipeline(), fn.stage, 1)
+    conc_plan_add_body(p, concBodyPipeline(), fn.stage, 1)
+    conc_plan_add_body(p, concBodyPipeline(), fn.stage, 1)
+    conc_plan_add_stage(p, 0, 0, 1, concStageBounded())
+    conc_plan_add_stage(p, 1, 1, 2, concStageBounded())
+    conc_plan_add_stage(p, 2, 2, 3, concStageBounded())
     if conc_plan_validate(p) != 1:
         return 4
     c0 := chan_make(8, 1)
@@ -538,7 +536,7 @@ fn main() -> int:
     conc_pipeline_reset()
     go canceler(0)
     r := conc_pipeline_run(p, cht)
-    if r != CONC_RESULT_CANCELLED:
+    if r != concResultCancelled():
         return r
     if conc_pipeline_cancelled() == 0:
         return 5
@@ -564,13 +562,13 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.stage1, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.stage2, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.stage3, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.stage1, 1)
-    conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN)
-    conc_plan_add_edge(p, 1, 2, CONC_EDGE_SPAWN)
-    conc_plan_add_edge(p, 2, 3, CONC_EDGE_SPAWN)
+    conc_plan_add_body(p, concBodyTask(), fn.stage1, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.stage2, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.stage3, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.stage1, 1)
+    conc_plan_add_edge(p, 0, 1, concEdgeSpawn())
+    conc_plan_add_edge(p, 1, 2, concEdgeSpawn())
+    conc_plan_add_edge(p, 2, 3, concEdgeSpawn())
     if conc_plan_validate(p) != 1:
         return 2
     cht := alloc(8)
@@ -604,11 +602,11 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.dummy, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.first, 1)
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.second, 1)
-    conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN)
-    conc_plan_add_edge(p, 1, 2, CONC_EDGE_JOIN)
+    conc_plan_add_body(p, concBodyTask(), fn.dummy, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.first, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.second, 1)
+    conc_plan_add_edge(p, 0, 1, concEdgeSpawn())
+    conc_plan_add_edge(p, 1, 2, concEdgeJoin())
     if conc_plan_validate(p) != 1:
         return 2
     cht := alloc(8)
@@ -635,11 +633,11 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_set_version(p, 2) != 0:
         return 1
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.dummy, 1)
-    conc_plan_add_body(p, CONC_BODY_DATA_PARALLEL, fn.square, 4)
+    conc_plan_add_body(p, concBodyTask(), fn.dummy, 1)
+    conc_plan_add_body(p, concBodyDataParallel(), fn.square, 4)
     if conc_plan_add_range(p, 1, 0, 4) != 0:
         return 2
-    conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN)
+    conc_plan_add_edge(p, 0, 1, concEdgeSpawn())
     if conc_plan_validate(p) != 1:
         return 3
     cht := alloc(8)
@@ -666,15 +664,15 @@ fn main() -> int:
         return 2
     if conc_target_profile_slot_count(prof) != 2:
         return 3
-    if conc_target_profile_slot_kind(prof, 0) != CONC_SLOT_THREAD:
+    if conc_target_profile_slot_kind(prof, 0) != concSlotThread():
         return 4
     if conc_target_profile_slot_max(prof, 0) != 64:
         return 5
     if conc_target_profile_space_count(prof) != 2:
         return 6
-    if conc_target_profile_space_kind(prof, 1) != CONC_SPACE_DEVICE:
+    if conc_target_profile_space_kind(prof, 1) != concSpaceDevice():
         return 7
-    if conc_target_profile_xfer_supported(prof, CONC_SPACE_DEVICE, CONC_SPACE_DEVICE) != 1:
+    if conc_target_profile_xfer_supported(prof, concSpaceDevice(), concSpaceDevice()) != 1:
         return 8
     if conc_target_profile_scheduling(prof) != 1:
         return 9
@@ -710,9 +708,9 @@ fn main() -> int:
         return 23
     if str_len(conc_mapping_plan_export(0)) < 10:
         return 24
-    if conc_mapping_plan_choose_slot(0, 0) != CONC_SLOT_THREAD:
+    if conc_mapping_plan_choose_slot(0, 0) != concSlotThread():
         return 25
-    if conc_mapping_plan_choose_space(0, 0) != CONC_SPACE_DEVICE:
+    if conc_mapping_plan_choose_space(0, 0) != concSpaceDevice():
         return 26
     if conc_mapping_plan_apply(0) != 1:
         return 27
@@ -750,7 +748,7 @@ fn main() -> int:
     cell_store(chs, 0, 0)
     if conc_plan_run(plan, 0, chs) != 0:
         return 2
-    if conc_plan_budget_status(plan, 0) != CONC_STATUS_MEASURED:
+    if conc_plan_budget_status(plan, 0) != concStatusMeasured():
         return 3
     if conc_plan_budget_value(plan, 0) < 0:
         return 4

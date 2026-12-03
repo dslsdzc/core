@@ -5,6 +5,25 @@
 （`src/kernel/`，Task 6），输出逐位比对。本目录只含查询，不含期望值；期望值由参考
 harness 在 Task 7 生成并固化到 `tests/kernel/expected/*.expected`。
 
+## 当前 M3 状态（2026-12-01）
+
+- **CSR1/1.0**：二进制 writer/loader 与 CERT 内核检查已接入；`test_vc_translate.py`
+  **40/40 passed**（信封/身份/确定性/损坏负例/证书篡改）。
+- **CI**：`src/ci/kernel_tests.sh`（`kernel-tests` job）构建 `build/kernel`，
+  对 `expected/` 三份语料做逐字节回归，再跑 `test_vc_translate.py`、
+  `test_cases_bool.py`、`test_cases_enum.py`、`test_simp_bool.py` 与
+  `m3_acceptance.py --require-kernel`；不需要仓库外 `~/mctt`。
+- **M3 战术**：`#cases(bool)` 2/2、`#cases(enum)`（无 payload）2/2、
+  `#simp` 闭合 bool 1/1 kernel-certified；非 bool/开放/非闭合保持 unsupported。
+- **A/B/C**：`m3_acceptance.py --require-kernel` 输出 **claim=none**；A 12 项、
+  B（closed_nat 7/7、closed_bool 11/11、boundary 6/6 unsupported）、C1–C4 通过，
+  但 A/B/C **未完成**：只有数据模型/指定语料/内核证书子集有证据。
+- **仍未实现**：SpecTerm 全集、SMT 候选证明/反例、增量失效/严格门禁/Attestation、
+  一般重写战术；完整 OCaml 参考差分（`run_diff.py`）仍需仓库外 `~/mctt`，不进 CI。
+
+本目录除差分查询语料外，还包含 CSR1/CERT/战术测试与 `expected/` 期望输出；
+“只含查询”的描述仅适用于最早的 M1 差分语料部分。
+
 ## 协议
 
 查询文件格式 = Task 3 共享格式协议（`tools/mctt_ref/protocol.md`，S-表达式）：
@@ -86,3 +105,69 @@ python3 tests/kernel/gen_corpus.py --max-size 4                   # size-4 全�
 ```
 
 生成器内置自检（穷举 ≥ 300 行、随机 = 1200 行、案卷 = 25 行），失败即退出非零。
+
+## V6 M3：CSR1 二进制证书通道（task-11）
+
+`.csr` 是验证义务与证据 sidecar，格式以 `docs/verifier/csr-format.md`
+（CSR1 / 1.0）为准；此前的 `core-vcsr-v1` 文本 sidecar 已被替换。
+
+### 写入
+
+- `corec build FILE -o OUT -s`：构建成功后写 `OUT.csr`（80B header +
+  section 目录 + 8 字节对齐的 11 个必需 section：CERT/CTXT/DEPS/META/OBLG/
+  PROV/STRS/SYMB/TERM/TRST/TYPE；`body_digest` 覆盖 `[80, file_size)`）。
+- `corec check FILE --csr-out PATH`：check 路径写同一格式（PROV 的图身份为
+  `pending`；build 路径写函数 HDFG 节点区间派生出的图摘要）。
+- `OBLG` 的 `kind` 映射：`#check`→0、`#ensure`→1、`#invariant`→2、
+  `#variant`→5；循环注解目前是**单义务骨架**，preserve/exit/decrease 拆分
+  待后续。`#ensure` 依赖同函数更早 `#check` 的 `DEPS` 边（contract_precondition）。
+- 证书：仅**闭合**可译命题。`true`/`false`、比较 `< <= > >= == !=`、逻辑
+  `&& || !` 先编码为 Nat 0/1 项（有限组合子，见 `csr1_mctt_bool`），命题类型为
+  `EqNat (bool-term) 1`；证明项 `(app refl bool-term)` 按 csr-format §7.15 的
+  McTT 线格式写入 `CERT`。写文件前 `build/kernel` 先跑
+  `convert (ctx) <bool-term> (succ (zero)) (nat)`，再跑 `check` 验证 refl
+  证书；两者都通过才 `result=proved`。内核/`build/kernel.buildid` 不可用时
+  `result` 保持 `unproven` 且不写 `CERT`，绝不伪造 `proved`。
+- 未覆盖的构造（开放项、减法/除法、量词、`==>`、`result match` 等）保持
+  `unsupported`/`unproven`，不进入 CERT。
+- 组合子证书的归约会较大；`src/kernel/term_io.cr` 的 arena 为 262144 slots
+  （2 MiB），这是资源预算，不改变任何类型规则。
+- 其余 VC 为 `result=unsupported, encoding=unsupported`；开放 VC 不冒充可证。
+- 身份：`module_id`/`symbol_id`/`obligation_id`/`evidence_id` 按 csr-format
+  §7.11/§7.15 域分离计算；`kernel_build_id` 取 `build/kernel.buildid`（由
+  `build_kernel.py` 在链接后写入的精确二进制 SHA-256）。
+
+### 读取 / 检查
+
+```bash
+python3 tests/kernel/csr_check.py --dump FILE.csr
+python3 tests/kernel/csr_check.py --canonical FILE.csr
+python3 tests/kernel/csr_check.py --check FILE.csr --stub          # 非信任根
+python3 tests/kernel/csr_check.py --check FILE.csr --require-kernel
+python3 tests/kernel/csr_check.py --emit-query FILE.csr OUT
+```
+
+`csr_check.py` 是严格加载器：magic/版本/长度/摘要/目录顺序/重复 section/
+未知 REQUIRED section/重叠/未解释尾字节/记录长度/索引范围/保留位/身份公式/
+CERT 绑定/证明项完整消费，任何一项不满足即拒收；损坏文件不回退成空 VC 表。
+`--stub` 只验容器与身份，输出 `verified=0 trust=stub-not-trust-root`；
+`--require-kernel` 在 `build/kernel` 缺失时退出 2。
+
+`build/kernel` 的 `version` 命令是 Core 侧协议扩展（参考 harness 没有），
+输出 `version: mctt-core-v1`。
+
+### CI 接入（独立 kernel job）
+
+`tests/kernel/` 的**完整 OCaml 参考实现差分**（`run_diff.py`）需要仓库外
+`~/mctt`，仍不进 CI。但 M3 的 CSR1/证书套件不需要 `~/mctt`：
+
+- `src/ci/kernel_tests.sh`：构建 `build/kernel` → 对 `expected/` 三份语料做
+  逐字节回归 → `tests/kernel/test_vc_translate.py`（CSR1/CERT/篡改负例）→
+  `tests/kernel/m3_acceptance.py --require-kernel`（A/B/C 证据，claim=none）。
+- 该命令登记在 `src/ci/selfhost_tests.list`，由 `src/ci/areas.toml` 的
+  `kernel` area 分类；PR 层 `area / kernel` 与 full/nightly 层
+  `selfhost / kernel` 是**独立 job**，构建 artifact 里只有 `corec`，kernel
+  由脚本现场构建。`kernel-tests` 也可本地用
+  `CI_JOB_NAME=kernel-tests src/ci/run.sh` 复现。
+- CSR1 的**信封/确定性/canonical/桩模式**仍挂在
+  `tests/selfhost/test_spec_grammar.py` 的 F 组（`selfhost-tests`）。

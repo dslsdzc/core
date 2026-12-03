@@ -1,0 +1,10 @@
+pc-spec 1
+graph fixpt-const0
+region 8
+kind FIXPT
+carrier 0 1
+leq 0 0
+leq 0 1
+leq 1 1
+op 0 0
+op 1 0

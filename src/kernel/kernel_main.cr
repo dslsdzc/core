@@ -6,6 +6,9 @@
 // arena fills and later queries falsely reject.
 // A malformed line (parse failure or unknown command) produces no output so
 // stdout stays clean. It increments the malformed count, and the process exits 1.
+// `version` is a Core-side extension to the reference protocol: it prints the
+// kernel identity that a `.csr` certificate records (cert-schema consumers check
+// it). It changes no typing rule; the reference harness has no such command.
 //
 // Interfaces:
 //   check.cr: type_check(a, m) returns 1 for accept and 0 or negative for reject.
@@ -14,6 +17,13 @@
 //   subtype.cr: subtyping(a, b) returns 1 for yes and 0 or negative for no.
 //   Context comes from mctt.cr globals; nbe uses kern_nbe and kern_nbe_ty.
 // Depends on mctt.cr, nbe.cr, term_io.cr, fmt.cr, io.cr, and rt.cr.
+
+// Kernel identity recorded in .csr certificates (S18/I6). Bumping it is a wire
+// change: existing certificates then no longer describe this kernel. Returns a
+// literal instead of a file-level string constant because the bootstrap backend
+// does not emit top-level string constants.
+fn mctt_kernel_version() -> string:
+    return "mctt-core-v1"
 
 // Structural equality for nf and ne nodes, used by convert.
 // Compare substitutions structurally. S_ID and S_WEAKEN have no children, so
@@ -119,6 +129,12 @@ fn kern_process_line(line: string) -> int:
     g_kernel_parse_text = line
     g_kernel_parse_pos = pos
 
+    if kp_take_name("version") != 0:
+        if kern_line_end_ok() == 0:
+            g_kernel_malformed = g_kernel_malformed + 1
+            return 1
+        println("version: " + mctt_kernel_version())
+        return 0
     if kp_take_name("check") != 0:
         if kern_parse_ctx() < 0:
             g_kernel_malformed = g_kernel_malformed + 1
