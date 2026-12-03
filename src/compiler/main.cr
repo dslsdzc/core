@@ -413,68 +413,56 @@ fn timing_mark(name: string):
 
 fn corec_main() -> int:
     cli_init("corec", "Core compiler frontend")
-    cli_cmd("build", "Compile .cr or directory to ELF binary")
-    cli_cmd("check", "Type-check only, no output")
-    cli_cmd("vc-stats", "Report spec VC SMT theory classification (read-only)")
-    cli_cmd("vc-smt", "Export spec VCs to SMT-LIB 2.7 (-o OUT.smt2; no solver)")
-    cli_flag("single", "", "vc-smt: aggregate all VCs into one SMT-LIB file")
-    cli_cmd("cir",   "Output dataflow graph (.cir)")
-    cli_cmd("ccr",   "Output linear CFG (.ccr)")
-    cli_cmd("conc-plan", "Emit target-neutral concurrency plan (.plan)")
-    cli_cmd("run",   "Execute code directly (interpreter mode)")
-    cli_cmd("clean-cache", "Delete incremental compilation cache")
-    cli_cmd("selftest-types", "Run type-engine self tests (R2 P0)")
-    cli_cmd("selftest-purity", "Run effect-purity self tests (Task 1)")
-    cli_cmd("pc-selftest", "Build finite-lattice PC obligations and CSR1 CERT (-o FILE.csr)")
-    cli_cmd("pc-verify", "Verify an internal .pc constraint spec and emit CSR1 (-o FILE.csr)")
-    cli_cmd("pc-verify-source", "Recognise a finite bool fixed-point loop in source and emit CSR1 (-o FILE.csr)")
-    cli_cmd("selftest-stub-regalloc", "Run runtime-stub register allocation self tests")
-    cli_cmd("selftest-source", "Run SourceManager self tests")
-    cli_cmd("selftest-lib", "Run LibManager self tests")
-    // V6 M0 syntax face: accept V6 source and dump the flat AST. This is a
-    // syntax-only channel; it does not run name resolution, type checking, IR
-    // generation, or the backend (those are M1+ work).
-    cli_cmd("parse-v6", "Parse V6 (M0) syntax and dump the flat AST")
-    cli_flag("output", "o", "Output path")
-    cli_flag_bool("static", "", "Static linking (embed runtime)")
-    cli_flag_bool("require-kernel", "", "Require external csr_check --require-kernel (pc-verify)")
-    cli_flag("receipt", "", "Write/read a .pcr proof receipt for pc-verify-source/check")
-    cli_flag("pc-receipt", "", "Validate a .pcr proof receipt in check")
-    // V6 M3: write the verification-obligation sidecar next to the output path.
-    // No .csr is written unless this flag is present, so existing artifacts stay
-    // byte-identical.
-    cli_flag_bool("emit-csr", "s", "Write V6 verification sidecar (.csr)")
-    // With `check`, `--v6` selects the V6 lexer/parser and stops after parsing.
-    cli_flag_bool("v6", "", "Parse V6 (M0) syntax; with 'check' this is syntax-only")
-    cli_flag_bool("arena-zero-on-reset", "", "Zero each arena slot's used prefix on reset (V2.4; default off)")
-    cli_flag("region-plan-max-nodes", "", "Skip V2 region planning above this IR node count (0 = unlimited; default 200000)")
-    cli_flag("opt-level", "O", "Optimization level (0,1,2,3; default=1). O1 CSE runs in corec; O2 register allocation runs in corearch")
-    // M4 compile-time resource policy. Defaults are derived deterministically
-    // from the expression/function sizes; these flags are explicit overrides and
-    // participate in the incremental-cache identity.
-    cli_flag("comptime-fuel", "", "Compile-time @comptime step budget: N or 'unbounded' (default: derived)")
-    cli_flag("comptime-max-depth", "", "Compile-time @comptime call-depth limit (default: derived from fuel)")
-    // Debug channels are printed in their own help group.
-    cli_flag_bool_debug("inject-var-shift", "", "Debug hook: shift func0 var decl block left by 1")
-    cli_flag_bool_debug("inject-cir-skip-journal", "", "Debug hook: skip .cir journal replay at load")
-    cli_flag_bool_debug("dump-types", "", "Debug: dump TYPE segment")
-    cli_flag_bool_debug("dump-ifaces", "", "Debug: dump IFACE segment")
-    cli_flag_bool_debug("dump-tk-terms", "", "Debug: dump per-DFNode type terms")
-    cli_flag_bool_debug("dump-classification", "", "Debug: dump HDFG four-dimensional classification (with cir)")
-    cli_flag_bool_debug("dump-case-model", "", "Debug: report semantic CASE model vs derived wire counts")
-    cli_flag_bool_debug("dump-region-plan", "", "Debug: report V2 split plan SG indices")
-    cli_flag_bool_debug("dump-ir-text", "", "Debug: print IR text after the safety passes")
-    // The old type-shadow CLI channels were removed; the judgment path has no
-    // switch and always goes through the engine.
-    cli_flag_bool_debug("verify-named-dedup", "", "Debug: verify type side-table consistency")
-    cli_flag_bool_debug("verify-evp-nodes", "", "Debug: verify enum payload type nodes")
-    cli_flag_bool_debug("v6-trace", "", "Debug: trace V6 parser list collection")
-    cli_flag_bool_debug("diag-gate-report", "", "Debug: report fail-closed gate verdicts")
-    cli_flag_bool_debug("dump-vcs", "", "Debug: dump spec VC list")
-    cli_flag("csr-out", "", "Write V6 verification sidecar (CSR1 .csr) to path")
-    cli_flag_bool_debug("dump-params", "", "Debug: dump parameter slot types")
-    cli_flag_bool_debug("timing", "", "Debug: print pass timing markers")
-
+    cmd_spec := """build|Compile .cr or directory to ELF binary
+check|Type-check only, no output
+vc-stats|Report spec VC SMT theory classification (read-only)
+vc-smt|Export spec VCs to SMT-LIB 2.7 (-o OUTDIR; no solver)
+cir|Output dataflow graph (.cir)
+ccr|Output linear CFG (.ccr)
+conc-plan|Emit target-neutral concurrency plan (.plan)
+run|Execute code directly (interpreter mode)
+clean-cache|Delete incremental compilation cache
+selftest-types|Run type-engine self tests (R2 P0)
+selftest-purity|Run effect-purity self tests (Task 1)
+pc-selftest|Build finite-lattice PC obligations and CSR1 CERT (-o FILE.csr)
+pc-verify|Verify an internal .pc constraint spec and emit CSR1 (-o FILE.csr)
+pc-verify-source|Recognise a finite bool fixed-point loop in source and emit CSR1 (-o FILE.csr)
+selftest-stub-regalloc|Run runtime-stub register allocation self tests
+selftest-source|Run SourceManager self tests
+selftest-lib|Run LibManager self tests
+parse-v6|Parse V6 (M0) syntax and dump the flat AST"""
+    cli_commands_declare(cmd_spec)
+    flag_spec := """str|single||vc-smt: aggregate all VCs into one SMT-LIB file
+str|output|o|Output path
+bool|static||Static linking (embed runtime)
+bool|require-kernel||Require external csr_check --require-kernel (pc-verify)
+str|receipt||Write/read a .pcr proof receipt for pc-verify-source/check
+str|pc-receipt||Validate a .pcr proof receipt in check
+bool|emit-csr|s|Write V6 verification sidecar (.csr)
+bool|v6||Parse V6 (M0) syntax; with 'check' this is syntax-only
+bool|arena-zero-on-reset||Zero each arena slot's used prefix on reset (V2.4; default off)
+str|region-plan-max-nodes||Skip V2 region planning above this IR node count (0 = unlimited; default 200000)
+str|opt-level|O|Optimization level (0,1,2,3; default=1). O1 CSE runs in corec; O2 register allocation runs in corearch
+str|comptime-fuel||Compile-time @comptime step budget: N or 'unbounded' (default: derived)
+str|comptime-max-depth||Compile-time @comptime call-depth limit (default: derived from fuel)
+debug|inject-var-shift||Debug hook: shift func0 var decl block left by 1
+debug|inject-cir-skip-journal||Debug hook: skip .cir journal replay at load
+debug|dump-types||Debug: dump TYPE segment
+debug|dump-ifaces||Debug: dump IFACE segment
+debug|dump-tk-terms||Debug: dump per-DFNode type terms
+debug|dump-classification||Debug: dump HDFG four-dimensional classification (with cir)
+debug|dump-case-model||Debug: report semantic CASE model vs derived wire counts
+debug|dump-region-plan||Debug: report V2 split plan SG indices
+debug|dump-ir-text||Debug: print IR text after the safety passes
+debug|verify-named-dedup||Debug: verify type side-table consistency
+debug|verify-evp-nodes||Debug: verify enum payload type nodes
+debug|v6-trace||Debug: trace V6 parser list collection
+debug|diag-gate-report||Debug: report fail-closed gate verdicts
+debug|dump-vcs||Debug: dump spec VC list
+str|csr-out||Write V6 verification sidecar (CSR1 .csr) to path
+debug|dump-params||Debug: dump parameter slot types
+debug|timing||Debug: print pass timing markers"""
+    cli_flags_declare(flag_spec)
     if cli_parse() != 0:
         return 1
     ctf := cli_get("comptime-fuel")

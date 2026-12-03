@@ -468,3 +468,73 @@ fn cli_help():
     println_str("")
     println_str("debug options:")
     cli_print_flags(1)
+
+// Declarative command/flag tables. One source string is the single registry;
+// the parser below is the batch mechanism, not a wrapper around per-entry calls
+// in user code. Lines are `name|description` for commands and
+// `kind|long|short|description` for flags (kind = str|bool|debug).
+fn _cli_line_field(s: string, start: int, end: int) -> string:
+    if end <= start:
+        return ""
+    return str_sub(s, start, end - start)
+
+@[!pub]
+fn cli_commands_declare(spec: string):
+    n := str_len(spec)
+    line_start : ., mut = 0
+    sep : ., mut = -1
+    i : ., mut = 0
+    while i <= n:
+        c : ., mut = "\n"
+        if i < n:
+            c = str_sub(spec, i, 1)
+        if str_eq(c, "\n") != 0:
+            if i > line_start && str_eq(str_sub(spec, line_start, 1), "#") == 0:
+                if sep >= line_start && sep < i:
+                    name := _cli_line_field(spec, line_start, sep)
+                    desc := _cli_line_field(spec, sep + 1, i)
+                    if str_len(name) > 0:
+                        cli_cmd(name, desc)
+            line_start = i + 1
+            sep = -1
+        else if str_eq(c, "|") != 0 && sep < line_start:
+            sep = i
+        i = i + 1
+
+@[!pub]
+fn cli_flags_declare(spec: string):
+    n := str_len(spec)
+    line_start : ., mut = 0
+    f1 : ., mut = -1
+    f2 : ., mut = -1
+    f3 : ., mut = -1
+    i : ., mut = 0
+    while i <= n:
+        c : ., mut = "\n"
+        if i < n:
+            c = str_sub(spec, i, 1)
+        if str_eq(c, "\n") != 0:
+            if i > line_start && str_eq(str_sub(spec, line_start, 1), "#") == 0:
+                if f1 > line_start && f2 > f1 && f3 > f2:
+                    kind := _cli_line_field(spec, line_start, f1)
+                    long_name := _cli_line_field(spec, f1 + 1, f2)
+                    short_name := _cli_line_field(spec, f2 + 1, f3)
+                    desc := _cli_line_field(spec, f3 + 1, i)
+                    if str_eq(kind, "bool") != 0:
+                        cli_flag_bool(long_name, short_name, desc)
+                    else if str_eq(kind, "debug") != 0:
+                        cli_flag_bool_debug(long_name, short_name, desc)
+                    else:
+                        cli_flag(long_name, short_name, desc)
+            line_start = i + 1
+            f1 = -1
+            f2 = -1
+            f3 = -1
+        else if str_eq(c, "|") != 0:
+            if f1 < line_start:
+                f1 = i
+            else if f2 < f1:
+                f2 = i
+            else if f3 < f2:
+                f3 = i
+        i = i + 1
