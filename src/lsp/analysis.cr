@@ -485,11 +485,13 @@ fn analysis_restore_main_tokens():
     g_source_len = str_len(g_source)
     g_source_file = g_main_sm
     g_line_base = sm_file_line_base(g_main_sm)
-    tokenize(g_main_sm, 0)
+    d := parse_diag_new()
+    tokenize(d, g_main_sm, 0)
 
 // Find a struct/enum declaration in the main file or any imported file.
 // Struct and enum declarations have no AST node, so this scans token streams.
 fn analysis_decl_any(kw: int, name_ni: int) -> int:
+    pd := parse_diag_new()
     d := analysis_decl_tok(kw, name_ni)
     if d >= 0:
         g_decl_line = cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE)
@@ -501,7 +503,7 @@ fn analysis_decl_any(kw: int, name_ni: int) -> int:
             break
         sm := cell_load(g_import_sm, i * 8)
         if sm != g_main_sm:
-            tokenize(sm, 0)
+            tokenize(pd, sm, 0)
             d2 := analysis_decl_tok(kw, name_ni)
             if d2 >= 0:
                 g_decl_line = cell_load(g_tokens, d2 * ESZ_TOKEN + OFF_TK_LINE)

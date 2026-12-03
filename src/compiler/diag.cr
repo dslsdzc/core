@@ -1,6 +1,6 @@
 // === diag.cr ===
 // Rust-style error diagnostics for the Core compiler.
-// Uses g_diags, g_diag_count (from ast.cr) and g_errors, g_error_count (from lexer.cr).
+// Uses g_diags/g_diag_count plus the explicit parse Diagnostics handle.
 
 // ─── helpers ────────────────────────────────────────────────────
 
@@ -166,16 +166,17 @@ fn print_diagnostics():
         println("")
         di = di + 1
 
-// ─── parse errors (g_errors) ────────────────────────────────────
+// ─── parse errors (explicit Diagnostics handle) ────────────────
 
-fn print_parse_errors():
-    if g_error_count == 0:
+fn print_parse_errors(d: string):
+    cnt := parse_diag_count(d)
+    if cnt == 0:
         return
     ei2 : ., mut = 0
     loop:
-        if ei2 >= g_error_count:
+        if ei2 >= cnt:
             break
-        println("error: " + istr_get(cell_load(g_errors, ei2 * 8)))
+        println("error: " + istr_get(cell_load(cell_load(d, 0), ei2 * 8)))
         ei2 = ei2 + 1
 // Fail-closed diagnostic gate exemptions.
 // Diagnostics are blocking by default. main.cr calls this function for every

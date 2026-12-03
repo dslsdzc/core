@@ -518,19 +518,6 @@ fn grow_ir_str_consts(needed: int):
     g_ir_str_consts = nb
     g_ir_str_const_cap = nc
 
-fn grow_errors(needed: int):
-    if needed < g_err_cap:
-        return
-    nc : ., mut = g_err_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * 8)
-    cell_copy(g_errors, g_err_cap * 8, nb)
-    g_errors = nb
-    g_err_cap = nc
-
 fn grow_block_stmts(needed: int):
     if needed < g_block_stmt_cap:
         return
@@ -2297,3 +2284,47 @@ fn grow_offsets(n: int):
         cell_copy(g_offsets, g_offsets_cap * 8, nb)
     g_offsets = nb
     g_offsets_cap = nc
+
+// Explicit lexical/syntax diagnostics handle. The handle is a 3-cell allocation:
+// [0]=error string-index array, [1]=count, [2]=capacity.
+fn parse_diag_new() -> string:
+    h := alloc(24)
+    cell_store(h, 0, alloc(16 * 8))
+    cell_store(h, 8, 0)
+    cell_store(h, 16, 16)
+    return h
+
+fn parse_diag_reset(h: string):
+    if h != "":
+        cell_store(h, 8, 0)
+
+fn parse_diag_count(h: string) -> int:
+    if h == "":
+        return 0
+    return cell_load(h, 8)
+
+fn grow_errors(h: string, needed: int):
+    if h == "":
+        return
+    cap := cell_load(h, 16)
+    if needed < cap:
+        return
+    nc : ., mut = cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(cell_load(h, 0), cap * 8, nb)
+    cell_store(h, 0, nb)
+    cell_store(h, 16, nc)
+
+fn add_error(h: string, msg: string):
+    if h == "":
+        return
+    mi := str_intern(msg)
+    cnt := cell_load(h, 8)
+    grow_errors(h, cnt + 1)
+    cell_store(cell_load(h, 0), cnt * 8, mi)
+    cell_store(h, 8, cnt + 1)
+

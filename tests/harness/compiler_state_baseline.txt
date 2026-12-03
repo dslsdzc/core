@@ -290,9 +290,6 @@ g_entry_count	src/compiler/globals.cr	524
 g_enum_cap	src/compiler/globals.cr	27
 g_enum_count	src/compiler/globals.cr	26
 g_enums	src/compiler/globals.cr	25
-g_err_cap	src/compiler/globals.cr	116
-g_error_count	src/compiler/globals.cr	115
-g_errors	src/compiler/globals.cr	114
 g_exec_cfg_default_ni	src/compiler/globals.cr	1166
 g_exec_cfg_domain_alias	src/compiler/globals.cr	1170
 g_exec_cfg_domain_avail	src/compiler/globals.cr	1171

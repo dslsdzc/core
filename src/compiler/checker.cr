@@ -10247,7 +10247,7 @@ fn infer_expr(node: int) -> int:
                         callsite_specs_add(fi, node, first_arg, arg_count)
                 // ── S1P 实参类型打点（report-only）──
                 // 目的：测量非泛型直调和方法调用的实参类型不校验。打点不写入 g_diags 或
-                // g_errors，rc 和产物不变。判定统一经类型引擎 unify_types。
+                // parse diagnostics handle，rc 和产物不变。判定统一经类型引擎 unify_types。
                 // 六类跳过规则：
                 //   1. 泛型 T↔T：本点 callee 非泛型，泛型已由上方早退排除。
                 //   2. None->T?：实参是 None 构造子且形参可选。

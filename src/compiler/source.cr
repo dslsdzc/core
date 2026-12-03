@@ -93,15 +93,11 @@ fn sm_add_file(path: string, text: string) -> int:
     g_sm_line_count = base + 1
 
     tlen := str_len(text)
-    i : ., mut = 0
-    loop:
-        if i >= tlen:
-            break
+    for i in 0..tlen:
         if cell_load_byte(text, i) == 10:
             grow_sm_lines(g_sm_line_count + 1)
             cell_store(g_sm_line_starts, g_sm_line_count * 8, i + 1)
             g_sm_line_count = g_sm_line_count + 1
-        i = i + 1
 
     bbase := g_sm_byte_total
     g_sm_byte_total = g_sm_byte_total + tlen
@@ -158,15 +154,11 @@ fn sm_file_line_base(id: int) -> int:
 fn sm_for_line(line: int) -> int:
     if line < 1:
         return -1
-    id : ., mut = 0
-    loop:
-        if id >= g_sm_file_count:
-            break
+    for id in 0..g_sm_file_count:
         base := cell_load(g_sm_files, id * ESZ_SM_FILE + OFF_SMF_LINE_BASE)
         cnt := cell_load(g_sm_files, id * ESZ_SM_FILE + OFF_SMF_LINE_COUNT)
         if line > base && line <= base + cnt:
             return id
-        id = id + 1
     return -1
 
 // Owning file id (interned source name) for a global line. The line space is the
@@ -210,9 +202,7 @@ fn sm_line_index(id: int, off: int) -> int:
     lo : ., mut = 0
     hi : ., mut = cnt - 1
     ans : ., mut = 0
-    loop:
-        if lo > hi:
-            break
+    while lo <= hi:
         mid := (lo + hi) / 2
         st := cell_load(g_sm_line_starts, (base + mid) * 8)
         if st <= off:

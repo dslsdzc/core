@@ -290,9 +290,6 @@ g_entry_count	LegacyGlobals	src/compiler/globals.cr
 g_enum_cap	LegacyGlobals	src/compiler/globals.cr
 g_enum_count	LegacyGlobals	src/compiler/globals.cr
 g_enums	LegacyGlobals	src/compiler/globals.cr
-g_err_cap	LegacyGlobals	src/compiler/globals.cr
-g_error_count	LegacyGlobals	src/compiler/globals.cr
-g_errors	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_default_ni	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_domain_alias	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_domain_avail	LegacyGlobals	src/compiler/globals.cr

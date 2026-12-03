@@ -208,18 +208,20 @@ fn lsp_check_file(path: string, src: string):
     sm_reset()
     g_source_path = path
     source_file := sm_add_virtual(path, src)
-    tokenize(source_file, 0)
-    res_imports()
+    d := parse_diag_new()
+    tokenize(d, source_file, 0)
+    res_imports(d)
     // res_imports registers the main file with an empty path. Store the real path
     // for the file-id to URI mapping. The record layout is {file_id at 0, path at
     // 8}; analysis reads the path at offset 8.
     if g_file_count > 0:
         store_str_ptr(g_files, 8, path)
-    parse_all_files()
+    parse_all_files(d)
     // Restore the open document's token stream. Position analysis (hover,
     // definition, semantic tokens) works on the file the user is editing, not
     // on whichever import happened to be parsed last.
-    tokenize(g_main_sm, 0)
+    d2 := parse_diag_new()
+    tokenize(d2, g_main_sm, 0)
     if g_diag_count > 0:
         // Parse diagnostics can leave the AST incomplete, so skip check_all.
         lsp_publish_diags()

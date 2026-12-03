@@ -224,20 +224,20 @@ fn cmd_ir(src_path: string) -> int:
         println(src_path)
         return 1
     g_source_dir = dirname(src_path)
-    g_error_count = 0  // reset before a new tokenize pass; lexical errors accumulate across passes
+    d := parse_diag_new()  // fresh handle per tokenize pass
     sm_reset()
     g_source_path = src_path
     source_file := sm_add_file(src_path, g_source)
-    tokenize(source_file, 0)
+    tokenize(d, source_file, 0)
     g_str_count = 0
-    res_imports()
-    parse_all_files()
+    res_imports(d)
+    parse_all_files(d)
     check_all()
     if g_diag_count > 0:
         print_diagnostics()
         return 1
-    if g_error_count > 0:
-        print_parse_errors()
+    if parse_diag_count(d) > 0:
+        print_parse_errors(d)
         return 1
     ir_gen_all()
     dot := df_graph_to_dot()

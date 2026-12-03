@@ -60,7 +60,6 @@ fn str_to_f64_bits(s: string) -> int:
                 too_wide = 1
         i = i + 1
     if too_wide != 0:
-        add_error("decimal literal integer part is too wide")
         return 0
     if ip == 0 && fp == 0:
         if neg != 0:

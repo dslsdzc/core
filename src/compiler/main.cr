@@ -171,7 +171,7 @@ fn read_static_runtime_source() -> string:
 // Run the shared frontend pipeline: tokenize, resolve, parse, and check.
 // Returns 0 on success, 1 on error.
 fn run_frontend(source_name: string) -> int:
-    g_error_count = 0  // 会话起点清词法/语法错误（tokenize 多轮累积，见 lexer.cr）
+    d := parse_diag_new()  // 会话起点：显式词法/语法诊断句柄
     g_diag_hard_count = 0
     // V6 M3: the per-VC HDFG table starts empty for every frontend run; only the
     // build path allocates and fills it. The check path must still read a valid
@@ -195,19 +195,19 @@ fn run_frontend(source_name: string) -> int:
     if cli_has("timing") != 0:
         g_timing_last_ms = timing_now_ms()
     println("[1/5] tokenize...")
-    tokenize(source_file, 0)
+    tokenize(d, source_file, 0)
     timing_mark("tokenize")
     println("[2/5] resolve imports...")
-    res_imports()
+    res_imports(d)
     timing_mark("imports")
     println("[3/5] parse...")
-    parse_all_files()
+    parse_all_files(d)
     timing_mark("parse")
     if g_diag_count > 0:
         print_diagnostics()
         return 1
-    if g_error_count > 0:
-        print_parse_errors()
+    if parse_diag_count(d) > 0:
+        print_parse_errors(d)
         return 1
     println("[4/5] type check...")
     check_all()
@@ -1255,9 +1255,10 @@ fn compile_source(source: string) -> string:
     sm_reset()
     g_source_path = "<compile_source>"
     source_file := sm_add_virtual("<compile_source>", source)
-    tokenize(source_file, 0)
-    res_imports()
-    parse_all_files()
+    d := parse_diag_new()
+    tokenize(d, source_file, 0)
+    res_imports(d)
+    parse_all_files(d)
     check_all()
     if g_diag_count > 0:
         err_msg : ., mut = "check errors:"

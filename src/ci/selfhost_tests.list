@@ -152,3 +152,4 @@ python3 tests/selfhost/test_m0_strict.py
 # M2 closure env materialization: eliminated/local/long decisions, capture
 # relation, deterministic CORE_M2_ESCAPE=1 [materialize] lines; ABI unchanged.
 python3 tests/selfhost/test_closure_materialize.py
+python3 tests/selfhost/test_parse_diag_isolation.py

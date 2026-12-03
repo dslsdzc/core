@@ -5,7 +5,7 @@
 g_source : string, mut
 g_source_file : int, mut    // current SourceManager FileId (-1 = none)
 g_line_base : int, mut      // first global line belongs to base + 1
-g_source_len : int, mut     // cached str_len(g_source), set in tokenize()
+g_source_len : int, mut     // cached str_len(g_source), set in tokenize(pdiag)
 g_pos : int, mut
 g_line : int, mut
 g_col : int, mut
@@ -78,16 +78,10 @@ fn is_ident_char(c: int) -> int:
         return 1
     return 0
 
-fn add_error(msg: string):
-    mi := str_intern(msg)
-    grow_errors(g_error_count + 1)
-    cell_store(g_errors, g_error_count * 8, mi)
-    g_error_count = g_error_count + 1
-
-fn cur_char() -> int:
+fn cur_char()-> int:
     // Use str_len(g_source) instead of g_source_len to avoid
     // global variable patching bug in self-hosted ELF backend.
-    // g_source_len is stored to a wrong BSS address in tokenize(),
+    // g_source_len is stored to a wrong BSS address in tokenize(d, ),
     // causing cur_char() to always see it as 0 (EOF).
     src_len := str_len(g_source)
     if g_pos >= src_len:
@@ -165,7 +159,7 @@ fn lookup_keyword(s: string) -> int:
 // encoding limit of the current token payload: a decimal value wider than 64 bits
 // has no carrier in this interface. It is not a semantic overflow. Wider
 // representations are future work.
-fn str_int_literal(s: string) -> int:
+fn str_int_literal(pdiag: string, s: string) -> int:
     g_int_big = 0
     sl := str_len(s)
     base : ., mut = 10
@@ -199,7 +193,7 @@ fn str_int_literal(s: string) -> int:
         else if c >= 97 && c <= 102:
             d = c - 87
         if d < 0 || d >= base:
-            add_error("invalid integer literal")
+            add_error(pdiag, "invalid integer literal")
             return 0
         // The overflow threshold depends on the base. A fixed i64max/10 threshold
         // works only for decimal; in base 16 the final multiply can wrap past
@@ -224,7 +218,7 @@ fn str_int_literal(s: string) -> int:
         digits = digits + 1
         i = i + 1
     if digits == 0:
-        add_error("integer literal requires digits")
+        add_error(pdiag, "integer literal requires digits")
         return 0
     return value
 
@@ -439,7 +433,7 @@ fn ind_push(col: int):
 // anchor, so this is called only after a line that produced a token. The anchor
 // column is the first token's column. The first non-empty line establishes the
 // base.
-fn layout_break():
+fn layout_break(pdiag: string):
     add_tok(T_NEWLINE, -1, g_line, g_col)
     g_line_has_token = 0
     col : ., mut = g_col
@@ -458,11 +452,11 @@ fn layout_break():
         if ind_top() != col:
             if g_indent_len == 1:
                 // Shallower than the unit base anchor.
-                add_error("layout anchor " + int_str(col) + " is shallower than the unit base anchor " + int_str(ind_top()))
+                add_error(pdiag, "layout anchor " + int_str(col) + " is shallower than the unit base anchor " + int_str(ind_top()))
             else:
                 // The column matches no open level. Report an error instead of
                 // aligning to the nearest level.
-                add_error("inconsistent dedent: column " + int_str(col) + " matches no open indent level")
+                add_error(pdiag, "inconsistent dedent: column " + int_str(col) + " matches no open indent level")
 
 // End of source: emit the final NEWLINE and pop every open indentation level,
 // emitting one DEDENT each. The base level has no INDENT, so it emits no DEDENT.
@@ -710,23 +704,23 @@ fn v6_expand_exponent(s: string) -> string:
 // explicit parameter so the bypass is visible at each call site.
 // A call site must pass 1 exactly when its token stream is not consumed by
 // parse_all or parse_expr: dumps, rescans, self tests, LSP analysis, or reentry.
-fn tokenize(file_id: int, layout_bypass: int):
+fn tokenize(pdiag: string, file_id: int, layout_bypass: int):
     g_source = sm_file_text(file_id)
     g_source_file = file_id
     g_line_base = sm_file_line_base(file_id)
-    tokenize_impl(g_source, layout_bypass)
+    tokenize_impl(pdiag, g_source, layout_bypass)
 
 // Source-only entry for rescans that do not carry a FileId. Spans are marked
 // unattributed (-1) rather than inheriting the previous file.
-fn tokenize_source(_src: string, layout_bypass: int):
+fn tokenize_source(pdiag: string, _src: string, layout_bypass: int):
     g_source_file = -1
     g_line_base = 0
-    tokenize_impl(_src, layout_bypass)
+    tokenize_impl(pdiag, _src, layout_bypass)
 
-fn tokenize_impl(_src: string, layout_bypass: int):
+fn tokenize_impl(pdiag: string, _src: string, layout_bypass: int):
     g_layout_bypass = layout_bypass
     g_token_count = 0
-    // Do not clear g_error_count. res_imports tokenizes twice while joining
+    // Do not clear the parse diagnostics count. res_imports tokenizes twice while joining
     // imports, and clearing here would drop lexer errors from the first pass.
     // run_frontend clears errors at the start of a session.
     _pos : ., mut = 0
@@ -782,7 +776,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
         // check runs on the first token of a new physical line while `(` is open,
         // so it also catches a blank line inside the group.
         if g_v6_mode != 0 && g_bracket_depth > 0 && g_line != g_v6_paren_line:
-            add_error("parenthesized group must be written on a single line")
+            add_error(pdiag, "parenthesized group must be written on a single line")
             g_v6_paren_line = g_line
         // Layout emission:
         //  - only outside brackets; lines inside ()/[]/{} continue implicitly;
@@ -792,7 +786,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
         //  - skip everything when the layout bypass flag is set.
         if g_layout_bypass == 0:
             if g_bracket_depth == 0 && g_line_has_token != 0 && g_line != g_last_tok_line:
-                layout_break()
+                layout_break(pdiag)
             g_line_has_token = 1
             g_last_tok_line = g_line
             if g_indent_len == 0:
@@ -820,7 +814,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
                 raw = raw + chr(rc)
                 _pos = _pos + 1
             if closed == 0:
-                add_error("unterminated raw string literal")
+                add_error(pdiag, "unterminated raw string literal")
             add_tok_str(T_STRING, raw, start_line, start_col)
             _pos = skip_ws(_src, _pos, _slen)
             next
@@ -856,6 +850,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
                     _pos = _pos + 1
                     next
                 break
+            ipdig := ndig
             has_dot : ., mut = 0
             if cur_char_at(_src, _pos, _slen) == 46 && peek_at(_src, _pos, _slen) != 46:
                 has_dot = 1
@@ -892,17 +887,19 @@ fn tokenize_impl(_src: string, layout_bypass: int):
                             next
                         break
             if ndig == 0:
-                add_error("numeric literal requires digits")
+                add_error(pdiag, "numeric literal requires digits")
+            if (has_dot != 0 || has_exp != 0) && ipdig > 19:
+                add_error(pdiag, "decimal literal integer part is too wide")
             // A base prefix would leave an alpha character attached to the number.
             badc := cur_char_at(_src, _pos, _slen)
             if is_alpha(badc) != 0:
-                add_error("base-prefixed and suffixed numeric literals are not supported in v6 (decimal only)")
+                add_error(pdiag, "base-prefixed and suffixed numeric literals are not supported in v6 (decimal only)")
             num_text := v6_strip_separators(str_sub(_src, nstart, _pos - nstart))
             if has_dot != 0 || has_exp != 0:
                 expanded := v6_expand_exponent(num_text)
                 add_tok_int_lex(T_DEX, str_to_scaled(expanded), str_intern(expanded), start_line, start_col)
             else:
-                iv : ., mut = str_int_literal(num_text)
+                iv : ., mut = str_int_literal(pdiag, num_text)
                 if g_int_big != 0:
                     add_tok_str(T_BIGINT, big_lit_decimal(num_text), start_line, start_col)
                 else:
@@ -955,7 +952,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
                 if is_ident_char(badc) != 0:
                     bad_prefix_digit = 1
                 if bad_prefix_digit != 0:
-                    add_error("invalid digit in integer literal")
+                    add_error(pdiag, "invalid digit in integer literal")
             // Consume '.' only when it does not start a '..' range operator.
             // Otherwise `0..4` would lex as `0.` and `.4`, and the range would be
             // lost.
@@ -973,9 +970,9 @@ fn tokenize_impl(_src: string, layout_bypass: int):
             // tokenized as an identifier, so the parser can add a second signal.
             sx := cur_char_at(_src, _pos, _slen)
             if sx == 95:
-                add_error("invalid character '_' in numeric literal (digit separators not supported)")
+                add_error(pdiag, "invalid character '_' in numeric literal (digit separators not supported)")
             else if is_alpha(sx) != 0:
-                add_error("invalid suffix on numeric literal (width suffixes retired 2026-09-10)")
+                add_error(pdiag, "invalid suffix on numeric literal (width suffixes retired 2026-09-10)")
             num_str := str_sub(_src, start, _pos - start)
             // A dex literal with a decimal point stores the scaled integer in
             // int_val and the original text in the lexeme slot. The parser can
@@ -983,7 +980,7 @@ fn tokenize_impl(_src: string, layout_bypass: int):
             if has_dot != 0:
                 add_tok_int_lex(T_DEX, str_to_scaled(num_str), str_intern(num_str), start_line, start_col)
             else:
-                iv : ., mut = str_int_literal(num_str)
+                iv : ., mut = str_int_literal(pdiag, num_str)
                 if g_int_big != 0:
                     add_tok_str(T_BIGINT, big_lit_decimal(num_str), start_line, start_col)
                 else:
@@ -1066,13 +1063,13 @@ fn tokenize_impl(_src: string, layout_bypass: int):
                     if cflag != 0:
                         _pos = _pos + 1
                     else if g_v6_hole_closed == 0:
-                        add_error("unterminated string interpolation hole")
+                        add_error(pdiag, "unterminated string interpolation hole")
                     seg_pos = _pos
                     next
                 str_val = str_val + chr(cc)
                 _pos = _pos + 1
             if vclosed == 0:
-                add_error("unterminated string literal")
+                add_error(pdiag, "unterminated string literal")
             if str_len(str_val) > 0 || has_hole == 0:
                 col2 : ., mut = start_col
                 if seg_pos != sp:

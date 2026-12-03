@@ -43,16 +43,16 @@ fn ps_compile(src: string) -> int:
     // them with the same frontend as every other build face.
     g_v6_mode = 1
     g_source = src
-    g_error_count = 0
+    d := parse_diag_new()
     g_source_dir = ""
     sm_reset()
     g_source_path = "<purity_selftest>"
     source_file := sm_add_virtual("<purity_selftest>", src)
-    tokenize(source_file, 0)
-    res_imports()
-    parse_all_files()
-    if g_error_count > 0:
-        print_parse_errors()
+    tokenize(d, source_file, 0)
+    res_imports(d)
+    parse_all_files(d)
+    if parse_diag_count(d) > 0:
+        print_parse_errors(d)
         return 1
     if g_diag_count > 0:
         print_diagnostics()

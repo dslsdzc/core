@@ -111,9 +111,6 @@ g_ast_cap : int, mut
 g_tokens : string, mut
 g_token_count : int, mut
 g_tok_cap : int, mut
-g_errors : string, mut
-g_error_count : int, mut
-g_err_cap : int, mut
 g_block_stmts : string, mut
 g_block_stmt_count : int, mut
 g_block_stmt_cap : int, mut
@@ -968,7 +965,6 @@ fn reset_frontend_state():
     g_source_name = ""
     g_token_count = 0
     g_ast_count = 0
-    g_error_count = 0
     g_diag_count = 0
     g_block_stmt_count = 0
     g_func_count = 0
