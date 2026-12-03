@@ -99,6 +99,7 @@ case "$CI_JOB_NAME" in
     python3 tests/bootstrap/test_v6_expr.py
     python3 tests/bootstrap/test_v6_modules.py
     python3 tests/harness/test_compiler_state_audit.py
+    python3 tests/harness/test_state_dependencies.py
     python3 tests/bootstrap/test_v6_named.py
     python3 tests/bootstrap/test_v6_parser.py
     python3 tests/harness/test_v6_migrate.py

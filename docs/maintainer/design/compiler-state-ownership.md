@@ -143,6 +143,16 @@ claim completion.
 ## 8. Current baseline
 
 The audit baseline is `tests/harness/compiler_state_baseline.txt`. The initial
-inventory is 1110 mutable globals across `src/compiler/*.cr` (617 in `globals.cr`). The baseline is
-an exact allowlist: adding a mutable global fails the audit, and removing one
-requires deleting its baseline line in the same change.
+inventory is 1110 mutable globals across `src/compiler/*.cr` (617 in `globals.cr`).
+
+S1a has added `tests/harness/compiler_state_owners.tsv` and
+`tests/harness/compiler_state_graph.tsv`:
+
+- every mutable global has exactly one logical owner;
+- 620 are in the explicit `LegacyGlobals` migration bucket;
+- the result dependency graph is acyclic (9 edges);
+- owner/graph coverage and acyclicity are enforced by
+  `tests/harness/test_state_dependencies.py` in `bootstrap-tests`.
+
+The remaining S1 exit is isolation: two independent `Compilation` boundaries
+must not observe each other's mutable state. That is not yet implemented.

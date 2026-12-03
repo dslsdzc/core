@@ -1,0 +1,10 @@
+# producer	consumer	contract
+Workspace	FrontendResult	modules, files, entry
+FrontendResult	HDFG	tokens, AST, types, bindings
+HDFG	DerivationResult	graph facts and completeness
+DerivationResult	AnalysisResult	dependency/loop/relation classification
+AnalysisResult	MappingResult	solution space, existence lattice, analyses
+MappingResult	ValidationResult	mapping plan and proof obligations
+MappingResult	EncodingResult	selected execution mapping
+ValidationResult	Artifact	verified obligations
+EncodingResult	Artifact	machine encoding
