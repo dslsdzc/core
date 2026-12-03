@@ -7,13 +7,13 @@ migration is complete.
 
 ## 1. Decision summary
 
-Core uses a **Compiler Driver + Compilation Session + in-process compiler
-services** architecture:
+Core uses a **Compiler Driver + explicit compilation state graph + in-process
+compiler services** architecture:
 
 - One Driver owns CLI intent, workspace loading, build planning, stage
   scheduling and the artifact gate.
-- One `CompilationSession` owns one compilation task's mutable state. Sessions
-  are isolated and may run concurrently in one process.
+- One `Compilation` logical boundary names one compilation task's state. State
+  boundaries are explicit; lifetimes are inferred by Core, not hand-managed.
 - Compiler services (frontend, checks, HDFG, derivation, analysis, mapping,
   validation, encoding) are in-process modules with explicit inputs/outputs.
 - The McTT kernel remains an independent verification trust boundary.
@@ -25,15 +25,22 @@ services** architecture:
 
 Macros and per-stage sub-compilers are not used to organize the pipeline.
 
+Lifecycle is not a programmer-facing ownership protocol. The compiler declares
+data dependencies and state boundaries; Core's inference and automatic
+lifecycle management decide when the data may be reclaimed. No manual release,
+ownership transfer, retain count, or per-context cleanup routine is designed
+here.
+
 ## 2. Hard state rules
 
 1. No global mutable variable may hold project, compilation, AST, IR, HDFG,
    analysis, mapping or backend state.
-2. Every mutable value belongs to a `Workspace`, `CompilationSession`,
-   `ModuleContext` or another object with an explicit lifetime.
+2. Every mutable value belongs to a `Workspace`, `Compilation`, `ModuleState`
+   or another explicit logical state boundary. Lifetime is inferred by Core.
 3. Stages exchange data through explicit typed inputs and outputs; no implicit
    global side channels.
-4. Contexts are split by responsibility and lifetime; no single giant context.
+4. State boundaries are split by actual semantic/data dependencies; no single
+   giant context and no artificial nesting created just to “manage lifetime”.
 5. Analyses, caches and derivation evidence have an owner, dependencies and
    invalidation rules.
 6. Independent `CompilationSession`s are isolated and may run concurrently.
@@ -44,6 +51,11 @@ Macros and per-stage sub-compilers are not used to organize the pipeline.
    this architecture.
 10. The design must preserve Core V6 semantics and the existing verification
     boundaries.
+11. Compiler code must not introduce manual resource release, retain counts,
+    ownership transfer APIs, or per-context cleanup logic. Lifecycle is a
+    language-level inferred property.
+12. Cache validity is not inferred from lifetime. The compiler still records
+    dependency facts and invalidates analyses when those facts change.
 
 ## 3. Target object graph
 
@@ -55,21 +67,24 @@ Driver
  ├─ Scheduler      ──> CompilationSession
  └─ ArtifactGate
 
-CompilationSession
- ├─ WorkspaceRef
+Compilation
+ ├─ Workspace
  ├─ Diagnostics
- ├─ FrontendContext      tokens, AST, symbols, types
- ├─ GraphContext         HDFG nodes/edges/regions
- ├─ DerivationContext    graph facts, classification evidence
- ├─ AnalysisContext      solution space, existence lattice, pointer/region facts
- ├─ MappingContext       mapping plan tree, capabilities, obligations
- ├─ ValidationContext    VCs, certificates, receipts
- ├─ EncodingContext      .ccr construction, layout decisions
- └─ CacheContext         query keys and invalidation records
+ ├─ FrontendResult       tokens, AST, symbols, types
+ ├─ HDFG                 nodes/edges/regions
+ ├─ DerivationResult     graph facts, classification evidence
+ ├─ AnalysisResult       solution space, existence lattice, pointer/region facts
+ ├─ MappingResult        mapping plan tree, capabilities, obligations
+ ├─ ValidationResult     VCs, certificates, receipts
+ ├─ EncodingResult       .ccr construction, layout decisions
+ └─ CacheFacts           query keys and invalidation records
 ```
 
-Contexts are owned by the session. A stage receives only the contexts it needs;
-it does not reach into a global table.
+These are logical result objects, not manually managed resources. A stage
+receives only the results it needs; it does not reach into a global table. The
+same logical shape may be split into finer state boundaries when actual data
+dependencies require it, and must not be nested merely to imitate a traditional
+ownership tree.
 
 ## 4. Pipeline and scheduler
 
@@ -102,7 +117,7 @@ incrementality is not an architecture goal by itself.
 | Phase | Work | Exit |
 |---|---|---|
 | S0 | Inventory mutable globals; enforce an exact baseline allowlist | audit test green, list checked in |
-| S1 | Session skeleton and lifecycle; no behavior change | one session owns empty contexts; multi-session creation test |
+| S1 | Explicit state-dependency graph and logical boundaries; no lifecycle protocol | one compilation's state boundary is explicit; two independent compilations cannot observe each other's mutable state |
 | S2 | Diagnostics + SourceManager/Workspace ownership | diagnostics and files no longer global; failure isolation test |
 | S3 | Frontend contexts (tokens, AST, symbols, types) | two frontends in two sessions do not interfere |
 | S4 | HDFG, derivation and analysis contexts | graph/analysis state session-owned; concurrent tests |
@@ -116,7 +131,7 @@ claim completion.
 
 - Source audit shows no hidden mutable compiler state outside the approved
   immutable/read-only set.
-- Two independent `CompilationSession`s compile concurrently without
+- Two independent `Compilation` state boundaries compile concurrently without
   interference.
 - Repeated compilation in one session is deterministic; failure and
   cancellation leave no state that contaminates a later task.
