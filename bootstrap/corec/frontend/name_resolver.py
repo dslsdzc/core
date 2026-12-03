@@ -11,14 +11,15 @@ class NameResolver:
         from corec.syntax.ast import BaseType
         # rt.s primitives
         rt_funcs = [
-            ('alloc', BaseType('string')),
+            ('alloc', BaseType('word')),
             ('get_arg', BaseType('string')),
             ('load8', BaseType('int')),
             ('store8', BaseType('int')),
             ('load64', BaseType('int')),
+            ('core_arr_concat2', BaseType('string')),
             ('r64', BaseType('int')),
             ('w64', BaseType('int')),
-            ('str_len', BaseType('int')),
+            ('strlen', BaseType('int')),
             ('syscall3', BaseType('int')),
             ('syscall4', BaseType('int')),
             ('syscall6', BaseType('int')),
@@ -97,10 +98,12 @@ class NameResolver:
             for vname, types in decl.variants:
                 if self.symtab.lookup(vname, recursive=False) is None:
                     param_specs = [(None, t) for t in types]
+                    variant_decl = FunctionDecl(False, vname, [], param_specs,
+                                                PathType([decl.name]), None)
+                    variant_decl._enum_variant = True
                     self.symtab.define(
                         vname, SymbolKind.FUNCTION, PathType([decl.name]),
-                        FunctionDecl(False, vname, [], param_specs,
-                                     PathType([decl.name]), None))
+                        variant_decl)
 
     def _declare_let(self, decl: LetDecl):
         for name in decl.names:
@@ -147,10 +150,26 @@ class NameResolver:
                 self._resolve_expr(expr.expr)
             self.symtab.pop_scope()
         elif isinstance(expr, If):
-            self._resolve_expr(expr.cond)
-            self._resolve_expr(expr.then_branch)
-            if expr.else_branch:
-                self._resolve_expr(expr.else_branch)
+            if isinstance(expr.cond, ConditionalBinding):
+                self._resolve_expr(expr.cond.expr)
+                self.symtab.push_scope()
+                self._define_pattern_names(expr.cond.pattern)
+                self._resolve_expr(expr.then_branch)
+                self.symtab.pop_scope()
+                if expr.else_branch:
+                    self._resolve_expr(expr.else_branch)
+            else:
+                self._resolve_expr(expr.cond)
+                self._resolve_expr(expr.then_branch)
+                if expr.else_branch:
+                    self._resolve_expr(expr.else_branch)
+        elif isinstance(expr, Projection):
+            self._resolve_expr(expr.object)
+        elif isinstance(expr, SafeIndex):
+            self._resolve_expr(expr.object)
+            self._resolve_expr(expr.index)
+        elif isinstance(expr, SafeFieldAccess):
+            self._resolve_expr(expr.object)
         elif isinstance(expr, Loop):
             self._resolve_expr(expr.block)
         elif isinstance(expr, ReturnStmt):
@@ -168,6 +187,19 @@ class NameResolver:
             pass
         # 其他表达式暂时忽略
 
+    def _define_pattern_names(self, pattern):
+        if isinstance(pattern, IdentPattern):
+            self.symtab.define(pattern.name, SymbolKind.LOCAL, None)
+        elif isinstance(pattern, EnumPattern):
+            for sub in pattern.args or []:
+                self._define_pattern_names(sub)
+        elif isinstance(pattern, StructPattern):
+            for _name, sub in pattern.fields:
+                self._define_pattern_names(sub)
+        elif isinstance(pattern, TuplePattern):
+            for sub in pattern.patterns:
+                self._define_pattern_names(sub)
+
     def _resolve_stmt(self, stmt: Stmt):
         if isinstance(stmt, LetStmt):
             for val in stmt.values:
@@ -182,3 +214,5 @@ class NameResolver:
             self._resolve_expr(stmt.expr)
         elif isinstance(stmt, BreakStmt) or isinstance(stmt, ContinueStmt):
             pass
+        elif isinstance(stmt, Expr):
+            self._resolve_expr(stmt)

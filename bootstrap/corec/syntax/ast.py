@@ -16,6 +16,11 @@ class OptionalType(Type): inner: Type
 @dataclass
 class TupleType(Type): types: List[Type]
 @dataclass
+class ProjectionType(Type):
+    """A relation projection value: shares the base layout, exposes selected fields."""
+    base: Type
+    fields: List[str]
+@dataclass
 class ArrayType(Type): inner: Type; size: int
 @dataclass
 class SliceType(Type): inner: Type
@@ -52,7 +57,15 @@ class Builtin(Expr):
     name: str
     args: List[Expr]
 @dataclass
-class FieldAccess(Expr): object: Expr; field: str
+class FieldAccess(Expr):
+    object: Expr
+    field: str
+    # V6 enum payload projection: `_field_<i>` / `__variant` on an enum value.
+    # The desugarer supplies the owning enum, variant and physical slot so the
+    # backend loads slot i+1 (slot 0 is the variant tag).
+    enum_name: str = ''
+    variant: str = ''
+    field_index: int = -1
 @dataclass
 class Index(Expr): object: Expr; index: Expr
 @dataclass
@@ -164,6 +177,16 @@ class ConditionalBinding(Expr):
 class Compose(Expr): left: Expr; right: Expr
 @dataclass
 class CatchExpr(Expr): inner: Expr; arms: List['MatchArm']
+# Optional match capture: read the payload word of a T? as T. It is transparent
+# for non-optional values and zero-cost in IR (same word, same address).
+@dataclass
+class OptionalUnwrap(Expr): inner: Expr
+# Sequence shape test used by list patterns: the allocation header length.
+@dataclass
+class SeqLength(Expr): value: Expr
+# Tail slice used by list rest patterns: elements [start..] of a sequence.
+@dataclass
+class SliceFrom(Expr): value: Expr; start: Expr
 # V6：结果位置允许显式退出（§11.2 的 `| e => return Err e`）。
 @dataclass
 class ReturnExpr(Expr): value: Optional[Expr] = None
@@ -281,6 +304,9 @@ class FunctionDecl(Decl):
     labels: List[tuple] = field(default_factory=list)
     # V6：`@[!extern]` 无体声明。
     extern: bool = False
+    # 源行（1-based；0 = 未知/合成）。扁平自举单元用它把声明归属回源文件，
+    # 从而给 `fmt::` 等限定调用建立模块别名。
+    line: int = 0
 @dataclass
 class StructDecl(Decl): public: bool; name: str; generics: List[str]; fields: List[tuple]
 @dataclass

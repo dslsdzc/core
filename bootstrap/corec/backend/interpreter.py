@@ -30,6 +30,7 @@ class Interpreter:
         self.module = module
         self.funcs = {f.name: f for f in module.functions}
         self.vars = {}
+        self.func_addrs = {}
         # Initialize global constants
         for g in module.globals:
             val = getattr(g, 'constant_value', None)
@@ -134,6 +135,12 @@ class Interpreter:
         elif isinstance(instr, BinaryInstr):
             left_raw = self.vars.get(id(instr.left))
             right_raw = self.vars.get(id(instr.right))
+            if instr.op in ('raw_eq', 'raw_ne'):
+                # Enum variant tags are interned names in both representations;
+                # compare them as words without user-level string dispatch.
+                same = 1 if left_raw == right_raw else 0
+                self.vars[id(instr.dest)] = same if instr.op == 'raw_eq' else 1 - same
+                return
             if instr.op == '+':
                 if isinstance(left_raw, str) or isinstance(right_raw, str):
                     res = str(left_raw) + str(right_raw)
@@ -198,10 +205,16 @@ class Interpreter:
             self.vars[id(instr.dest)] = res
         elif isinstance(instr, CallInstr):
             # Handle built-in functions
-            if instr.func == 'str_len':
+            if instr.func == 'strlen':
                 s = self.vars.get(id(instr.args[0]), '')
                 if instr.dest:
                     self.vars[id(instr.dest)] = len(s)
+                return
+            if instr.func == 'core_arr_concat2':
+                left = self.vars.get(id(instr.args[0])) or []
+                right = self.vars.get(id(instr.args[1])) or []
+                if instr.dest:
+                    self.vars[id(instr.dest)] = list(left) + list(right)
                 return
             if instr.func == 'str_get':
                 s = self.vars.get(id(instr.args[0]), '')
@@ -210,14 +223,14 @@ class Interpreter:
                     ch = s[idx] if 0 <= idx < len(s) else '\x00'
                     self.vars[id(instr.dest)] = ch
                 return
-            if instr.func == 'str_sub':
+            if instr.func == 'substr':
                 s = self.vars.get(id(instr.args[0]), '')
                 start = self.vars.get(id(instr.args[1]), 0)
                 length = self.vars.get(id(instr.args[2]), 0)
                 if instr.dest:
                     self.vars[id(instr.dest)] = s[start:start+length]
                 return
-            if instr.func == 'int_str':
+            if instr.func == 'intStr':
                 i = self.vars.get(id(instr.args[0]), 0)
                 if instr.dest:
                     self.vars[id(instr.dest)] = str(i)
@@ -228,12 +241,12 @@ class Interpreter:
                 if instr.dest:
                     self.vars[id(instr.dest)] = s + c
                 return
-            if instr.func == 'int_str':
+            if instr.func == 'intStr':
                 i = self.vars.get(id(instr.args[0]), 0)
                 if instr.dest:
                     self.vars[id(instr.dest)] = str(i)
                 return
-            if instr.func == 'str_int':
+            if instr.func == 'atoi':
                 s = self.vars.get(id(instr.args[0]), '0')
                 if instr.dest:
                     try:
@@ -241,13 +254,13 @@ class Interpreter:
                     except:
                         self.vars[id(instr.dest)] = 0
                 return
-            if instr.func == 'str_eq':
+            if instr.func == 'streq':
                 a = self.vars.get(id(instr.args[0]), '')
                 b = self.vars.get(id(instr.args[1]), '')
                 if instr.dest:
                     self.vars[id(instr.dest)] = 1 if a == b else 0
                 return
-            if instr.func == 'str_cmp':
+            if instr.func == 'strcmp':
                 a = self.vars.get(id(instr.args[0]), '')
                 b = self.vars.get(id(instr.args[1]), '')
                 if instr.dest:
@@ -319,7 +332,7 @@ class Interpreter:
                     argv = getattr(self, '_argv', [])
                     self.vars[id(instr.dest)] = argv[n] if 0 <= n < len(argv) else ''
                 return
-            if instr.func == 'read_file':
+            if instr.func == 'readFile':
                 path = self.vars.get(id(instr.args[0]), '')
                 if instr.dest:
                     try:
@@ -328,7 +341,7 @@ class Interpreter:
                     except:
                         self.vars[id(instr.dest)] = ''
                 return
-            if instr.func == 'write_file':
+            if instr.func == 'writeFile':
                 path = self.vars.get(id(instr.args[0]), '')
                 content = self.vars.get(id(instr.args[1]), '')
                 if instr.dest:
@@ -407,6 +420,10 @@ class Interpreter:
                     val = 0
                     if s is not None:
                         if isinstance(s, list):
+                            # Allocation header at ptr-8 is the byte size; a
+                            # Python list models only the data words.
+                            if idx == -8:
+                                val = len(s) * 8
                             # Word-level list: the offset is in bytes, load the 64-bit word
                             word_idx = idx // 8
                             if word_idx >= 0 and word_idx < len(s):
@@ -477,6 +494,27 @@ class Interpreter:
                 self.vars[id(p)] = arg_vals[i]
             result = self.run_func(func)
             # Sync modified globals back to caller scope
+            for g in self.module.globals:
+                gid = id(g)
+                old_vars[gid] = self.vars.get(gid, old_vars.get(gid))
+            self.vars = old_vars
+            if instr.dest:
+                self.vars[id(instr.dest)] = result
+        elif isinstance(instr, FuncAddrInstr):
+            address = (sum(ord(c) for c in instr.func_name) % 0x7fffffff) + 1
+            self.func_addrs[address] = instr.func_name
+            self.vars[id(instr.dest)] = address
+        elif isinstance(instr, CallIndInstr):
+            address = self.vars.get(id(instr.callee))
+            if address not in self.func_addrs:
+                raise RuntimeError(f"Unknown function address: {address}")
+            func = self.funcs[self.func_addrs[address]]
+            arg_vals = [self.vars.get(id(a)) for a in instr.args]
+            old_vars = self.vars
+            self.vars = {id(g): old_vars.get(id(g)) for g in self.module.globals}
+            for i, p in enumerate(func.params):
+                self.vars[id(p)] = arg_vals[i]
+            result = self.run_func(func)
             for g in self.module.globals:
                 gid = id(g)
                 old_vars[gid] = self.vars.get(gid, old_vars.get(gid))

@@ -225,7 +225,14 @@ class Parser:
             values = [self._want_value_expr()]   # 声明右值 = 表达式位（规则 ②）
             return names, tags, None, values
         self.expect(TokenType.COLON_DECL)
-        if self.check(TokenType.AUTO) or self.check(TokenType.DOT):
+        if self.check(TokenType.MUT):
+            # V6 inferred mutable binding: `x: mut = expr` / `x: mut, pub = expr`.
+            # No explicit type; the initializer drives inference (same shape as
+            # `x : auto = expr` plus the mut tag).
+            self.advance()
+            tags.append('mut')
+            typ = None
+        elif self.check(TokenType.AUTO) or self.check(TokenType.DOT):
             typ = None  # auto-deduced
             self.advance()
         else:

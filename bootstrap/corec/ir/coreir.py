@@ -130,6 +130,17 @@ class MakeEnumInstr(Instr):
     dest: IRVar
 
 @dataclass
+class CallIndInstr(Instr):
+    callee: IRVar
+    args: List[IRVar]
+    dest: Optional[IRVar] = None
+
+@dataclass
+class FuncAddrInstr(Instr):
+    func_name: str
+    dest: IRVar
+
+@dataclass
 class RefInstr(Instr):
     variable: IRVar
     dest: IRVar

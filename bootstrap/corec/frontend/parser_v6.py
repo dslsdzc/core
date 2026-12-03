@@ -337,7 +337,7 @@ class V6Parser:
             if decl is not None:
                 return [decl]
             self.error("only '@[...]' function label groups are valid before a declaration")
-        if self.check(TokenType.IDENT) and self._looks_like_binding_decl():
+        if self._is_name_token(self.cur()) and self._looks_like_binding_decl():
             return [self._parse_binding_decl(top=True)]
         if self.check(TokenType.LPAREN) or self.check(TokenType.LT) or self.check(TokenType.LBRACE):
             decl = self._try_destructure_decl(top=True)
@@ -460,6 +460,7 @@ class V6Parser:
 
     # ── 函数（§8）────────────────────────────────────────────────────────
     def _parse_function_decl(self, labels):
+        decl_line = self.cur().line
         flow_kw = False
         if self.check_word('flow'):
             # V6 also accepts the bare `flow name(...)` declaration form.
@@ -502,8 +503,8 @@ class V6Parser:
                 self.error("a body-less function requires the forced form '@[!extern]'")
         if flow or flow_kw:
             body = Flow(body)
-        return FunctionDecl(public, name, [], params, ret if ret is not None else BaseType('unit'),
-                            body, specs, labels, extern)
+        return FunctionDecl(public, name, [], params, ret if ret is not None else BaseType('infer'),
+                            body, specs, labels, extern, decl_line)
 
     def _parse_params(self):
         params = []
@@ -726,13 +727,13 @@ class V6Parser:
 
     # ── 变量声明 / 解构绑定（§4，§3.6）──────────────────────────────────
     def _looks_like_binding_decl(self) -> bool:
-        if not self.check(TokenType.IDENT):
+        if not self._is_name_token(self.cur()):
             return False
         save = self.pos
         self.advance()
         while self.check(TokenType.COMMA):
             self.advance()
-            if not self.check(TokenType.IDENT):
+            if not self._is_name_token(self.cur()):
                 self.pos = save
                 return False
             self.advance()
@@ -761,10 +762,10 @@ class V6Parser:
         return LetStmt([], [], None, values, pattern)
 
     def _parse_binding_decl(self, top=False):
-        names = [self.expect(TokenType.IDENT).lexeme]
+        names = [self._expect_name()]
         while self.check(TokenType.COMMA):
             self.advance()
-            names.append(self.expect(TokenType.IDENT).lexeme)
+            names.append(self._expect_name())
         tags = []
         typ = None
         inferred = False
@@ -866,8 +867,10 @@ class V6Parser:
         if self.check(TokenType.BREAK):
             self.advance()
             return BreakStmt()
-        if self.check(TokenType.NEXT):
+        if (self.check(TokenType.NEXT)
+                and self.peek().type in (TokenType.NEWLINE, TokenType.DEDENT, TokenType.EOF)):
             # §1.3.1：v6 用 `next`；AST 复用既有 ContinueStmt（语义等同下一轮）。
+            # 后跟声明记号时 `next` 是上下文关键字被用作绑定名，交给下面的绑定声明分支。
             self.advance()
             return ContinueStmt()
         if self.check(TokenType.HASH):
@@ -881,7 +884,7 @@ class V6Parser:
             return self._parse_at_stmt()
         if self.check(TokenType.FN) and self.peek().type == TokenType.IDENT:
             return LocalFnDecl(self._parse_function_decl([]))
-        if self.check(TokenType.IDENT) and self._looks_like_binding_decl():
+        if self._is_name_token(self.cur()) and self._looks_like_binding_decl():
             return self._parse_binding_decl()
         if self.check(TokenType.LPAREN) or self.check(TokenType.LT) or self.check(TokenType.LBRACE):
             decl = self._try_destructure_decl()
@@ -1248,14 +1251,18 @@ class V6Parser:
             return Unsafe(self._parse_region_expr())
         if t == TokenType.IDENT:
             return self._parse_ident_expr()
+        # §1.3.1: keywords are contextual. In expression position a keyword lexeme that is not a construct above is a name, so
+        # `next.index` inside a function that bound a local named `next` is an ordinary member access.
+        if self._is_name_token(self.cur()):
+            return self._parse_ident_expr()
         self.error(f"unexpected token in expression: '{self.cur().lexeme}'")
 
     def _parse_ident_expr(self):
-        name = self.expect(TokenType.IDENT).lexeme
+        name = self._expect_name()
         path = [name]
         while self.check(TokenType.PATH_SEP):
             self.advance()
-            path.append(self.expect(TokenType.IDENT).lexeme)
+            path.append(self._expect_name())
         if self.check(TokenType.LPAREN):
             args = self._parse_call_args()
             if len(path) > 1 and path[-1][0].isupper():
@@ -1641,6 +1648,12 @@ class V6Parser:
         return self.parse_expr()
 
     def _parse_result_body(self):
+        if self.check(TokenType.BREAK) and self.peek().type in (TokenType.NEWLINE, TokenType.DEDENT, TokenType.EOF):
+            self.advance()
+            return BreakStmt()
+        if self.check(TokenType.NEXT) and self.peek().type in (TokenType.NEWLINE, TokenType.DEDENT, TokenType.EOF):
+            self.advance()
+            return ContinueStmt()
         if self.check(TokenType.RETURN):
             # §11.2：catch / match 结果位置允许 `return Err e` 显式退出。
             self.advance()
@@ -1655,10 +1668,11 @@ class V6Parser:
             if not self.check(TokenType.INDENT):
                 self.error("expected a result expression after '=>'")
             self.advance()
-            body = self.parse_expr()
-            self._skip_newlines()
+            # `=>` + Layout 既可承载单个结果表达式，也可承载语句序列
+            # （自举源里的 match/catch 臂用后者表达过程式处理）。
+            items = self._collect_stmt_items()
             self.expect(TokenType.DEDENT)
-            return body
+            return self._finish_block(items, allow_tail=True)
         return self.parse_expr()
 
     def _parse_else(self, form):
@@ -1794,7 +1808,11 @@ class V6Parser:
             return MatchArm(pattern, None, pattern.form), pattern.form
         if self.check(TokenType.FAT_ARROW):
             self.advance()
-            return MatchArm(pattern, self._parse_result_body(), 'result'), 'result'
+            body = self._parse_result_body()
+            # `=>` 是结果关联符；Layout 形态的臂体既可为单个结果表达式，也可为
+            # 语句序列。语句位置/结果位置由 desugar 依使用点判定，不在语法层
+            # 改变 form（否则 `| x =>\n  stmts` 与 `| y => return v` 会误判为混用）。
+            return MatchArm(pattern, body, 'result'), 'result'
         if self.check(TokenType.COLON_BLOCK) or self.check(TokenType.COLON_DECL):
             return MatchArm(pattern, self._parse_process_body(), 'process'), 'process'
         self.error("match arm requires '=>' (result form) or ':' (process form)")
@@ -1952,6 +1970,9 @@ class V6Parser:
             if len(path) > 1 or name[0].isupper():
                 return EnumPattern(path, None)
             return IdentPattern(name)
+        # §1.3.1: contextual keywords are names in pattern position too (`type: type` binds the field named `type`).
+        if self._is_name_token(self.cur()):
+            return IdentPattern(self.advance().lexeme)
         self.error(f"unexpected token in pattern: '{self.cur().lexeme}'")
 
     def _parse_rest_pattern(self):
