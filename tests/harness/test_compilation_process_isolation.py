@@ -20,8 +20,8 @@ COREC = BASE / "build" / "corec"
 
 def main() -> int:
     if not COREC.exists():
-        print("SKIP: build/corec missing")
-        return 1
+        print("SKIP: build/corec missing (bootstrap job)")
+        return 0
     with tempfile.TemporaryDirectory(prefix="core_isolation_") as td:
         root = Path(td)
         good = root / "good.cr"

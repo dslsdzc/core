@@ -2315,7 +2315,8 @@ fn grow_errors(h: string, needed: int):
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(cell_load(h, 0), cap * 8, nb)
+    for ci in 0..cap:
+        cell_store(nb, ci * 8, cell_load(cell_load(h, 0), ci * 8))
     cell_store(h, 0, nb)
     cell_store(h, 16, nc)
 
