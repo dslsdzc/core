@@ -48,7 +48,6 @@ g_rc_param_ffi : string, mut
 // Content counterpart of `g_rc_out_pairs`: the pointee content of parameter j
 // may be stored through parameter i (`*dst = *pp`).
 g_rc_content_out_pairs : string, mut
-g_rc_param_changed : int, mut
 
 // Recursion budget for value/definition traces. The trace follows compiler
 // generated copy chains (call result -> lazy thunk -> force -> store) in
@@ -106,7 +105,7 @@ fn rc_releasing_region(alloc_node: int) -> int:
         // Fixed-address placement is external/program-lifetime memory; a
         // surrounding loop or if must never be treated as its release point.
         return -1
-    sg : ., mut = subgraph_containing(alloc_node)
+    sg: mut = subgraph_containing(alloc_node)
     loop:
         if sg < 0:
             return -1
@@ -130,8 +129,8 @@ fn rc_sg_lexit(sg: int) -> int:
 fn rc_pts_is_fixed_address(var: int) -> int:
     if var < 0:
         return 0
-    saw : ., mut = 0
-    ai : ., mut = 0
+    saw: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return saw
@@ -148,7 +147,7 @@ fn rc_pts_is_fixed_address(var: int) -> int:
 // read from the SG tree, not inferred from node index ranges: a return inside a
 // nested region is still inside every enclosing releasing region.
 fn rc_sg_is_ancestor(anc: int, sg: int) -> int:
-    cur : ., mut = sg
+    cur: mut = sg
     loop:
         if cur < 0:
             return 0
@@ -188,7 +187,7 @@ fn rc_bit_escapes(bi: int, ni: int, mode: int) -> int:
 fn rc_pts_escapes(pts: int, ni: int, mode: int) -> int:
     if pts < 0:
         return 0
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
@@ -217,10 +216,10 @@ fn rc_reassign_clears(ptr_var: int, lo: int, hi: int, use_ni: int, mode: int) ->
         // A return inside the releasing region is dominated by the last write
         // before the return. Keep the last store/phi only; an earlier unsafe
         // write that is overwritten does not make the returned value escape.
-        last_kind : ., mut = 0
-        last_s1 : ., mut = -1
-        last_s2 : ., mut = -1
-        i : ., mut = lo
+        last_kind: mut = 0
+        last_s1: mut = -1
+        last_s2: mut = -1
+        i: mut = lo
         loop:
             if i >= hi:
                 break
@@ -259,7 +258,7 @@ fn rc_reassign_clears(ptr_var: int, lo: int, hi: int, use_ni: int, mode: int) ->
         return 0
 
     saw_safe : int, mut = 0
-    i : ., mut = lo
+    i: mut = lo
     loop:
         if i >= hi:
             break
@@ -294,17 +293,17 @@ fn rc_reassign_clears(ptr_var: int, lo: int, hi: int, use_ni: int, mode: int) ->
 fn rc_is_global_var(var: int) -> int:
     if var < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_global_count:
             return 0
-        if cell_load(g_ir_globals, i * 24 + 8) == var:
+        if backendGlobalVarAt(i) == var:
             return 1
         i = i + 1
     return 0
 
 fn rc_func_nstart(ni: int) -> int:
-    sg : ., mut = subgraph_containing(ni)
+    sg: mut = subgraph_containing(ni)
     loop:
         if sg < 0:
             return 0
@@ -314,7 +313,7 @@ fn rc_func_nstart(ni: int) -> int:
     return 0
 
 fn rc_node_in_if(node_seq: int) -> int:
-    sg : ., mut = subgraph_containing(node_seq)
+    sg: mut = subgraph_containing(node_seq)
     loop:
         if sg < 0:
             return 0
@@ -324,7 +323,7 @@ fn rc_node_in_if(node_seq: int) -> int:
     return 0
 
 fn rc_node_in_conditional(node_seq: int) -> int:
-    sg : ., mut = subgraph_containing(node_seq)
+    sg: mut = subgraph_containing(node_seq)
     loop:
         if sg < 0:
             return 0
@@ -401,7 +400,7 @@ fn rc_stack_value_escapes(val: int, at_node: int, ni: int, lo: int, mode: int, d
 fn rc_stack_any_escapes(ptr_var: int, ni: int, lo: int, mode: int, depth: int) -> int:
     if depth > RC_MAX_DEPTH:
         return 0
-    i : ., mut = lo
+    i: mut = lo
     loop:
         if i >= ni:
             break
@@ -440,7 +439,7 @@ fn rc_stack_value_outlives(val: int, at_node: int, dest: int, lo: int, depth: in
 fn rc_stack_any_outlives(ptr_var: int, dest: int, use_ni: int, lo: int, depth: int) -> int:
     if depth > RC_MAX_DEPTH:
         return 0
-    i : ., mut = lo
+    i: mut = lo
     loop:
         if i >= use_ni:
             break
@@ -467,7 +466,7 @@ fn rc_stack_any_outlives(ptr_var: int, dest: int, use_ni: int, lo: int, depth: i
 // while leaving heap points-to sets on their existing lattice.
 
 fn rc_ptr_nonzero(s: string) -> int:
-    p : ., mut = 0
+    p: mut = 0
     unsafe:
         p = @ptr_of(s)
     return p
@@ -475,7 +474,7 @@ fn rc_ptr_nonzero(s: string) -> int:
 fn rc_ctl_label_node(label: int) -> int:
     if label < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_rc_ctl_label_count:
             return -1
@@ -499,8 +498,8 @@ fn rc_ctl_prepare(nstart: int, ncount: int):
     g_rc_ctl_ncount = ncount
     g_rc_ctl_ready = 1
     g_rc_rd_var = -1
-    count : ., mut = 0
-    ni : ., mut = nstart
+    count: mut = 0
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
@@ -518,7 +517,7 @@ fn rc_ctl_prepare(nstart: int, ncount: int):
         g_rc_rd_defs = alloc((RC_MAX_DEPTH + 1) * ncount * 8)
     else:
         g_rc_rd_defs = ""
-    i : ., mut = 0
+    i: mut = 0
     ni = nstart
     loop:
         if ni >= nstart + ncount:
@@ -602,7 +601,7 @@ fn rc_rd_compute(var: int):
     if n <= 0:
         g_rc_rd_words = 1
         return
-    words : ., mut = (n + 62) / 63
+    words: mut = (n + 62) / 63
     if words < 1:
         words = 1
     g_rc_rd_words = words
@@ -611,7 +610,7 @@ fn rc_rd_compute(var: int):
     g_rc_rd_stack = alloc(n * 8)
     g_rc_rd_queued = alloc(n * 8)
     g_rc_rd_visited = alloc(n * 8)
-    top : ., mut = 1
+    top: mut = 1
     cell_store(g_rc_rd_stack, 0, 0)
     cell_store(g_rc_rd_queued, 0, 1)
     cell_store(g_rc_rd_visited, 0, 1)
@@ -621,7 +620,7 @@ fn rc_rd_compute(var: int):
         top = top - 1
         idx := cell_load(g_rc_rd_stack, top * 8)
         cell_store(g_rc_rd_queued, idx * 8, 0)
-        w : ., mut = 0
+        w: mut = 0
         loop:
             if w >= words:
                 break
@@ -637,7 +636,7 @@ fn rc_rd_compute(var: int):
                 cell_store(g_rc_rd_out, w * 8, cell_load(g_rc_rd_in, (idx * words + w) * 8))
                 w = w + 1
         sc := rc_ctl_succ_count(g_rc_ctl_nstart + idx)
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= sc:
                 break
@@ -645,7 +644,7 @@ fn rc_rd_compute(var: int):
             if s >= 0:
                 sidx := s - g_rc_ctl_nstart
                 if sidx >= 0 && sidx < n:
-                    changed : ., mut = 0
+                    changed: mut = 0
                     w = 0
                     loop:
                         if w >= words:
@@ -653,7 +652,7 @@ fn rc_rd_compute(var: int):
                         if pa_cell_merge(g_rc_rd_in, sidx * words + w, g_rc_rd_out, w) != 0:
                             changed = 1
                         w = w + 1
-                    need : ., mut = changed
+                    need: mut = changed
                     if cell_load(g_rc_rd_visited, sidx * 8) == 0:
                         need = 1
                         cell_store(g_rc_rd_visited, sidx * 8, 1)
@@ -670,7 +669,7 @@ fn rc_rd_any(var: int, use_ni: int) -> int:
         return 0
     rc_rd_compute(var)
     row := use_ni - g_rc_ctl_nstart
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= g_rc_rd_words:
             return 0
@@ -682,18 +681,18 @@ fn rc_rd_any(var: int, use_ni: int) -> int:
 fn rc_rd_collect(var: int, use_ni: int, depth: int) -> int:
     rc_rd_compute(var)
     row := use_ni - g_rc_ctl_nstart
-    base : ., mut = depth * g_rc_ctl_ncount
+    base: mut = depth * g_rc_ctl_ncount
     if base + g_rc_ctl_ncount > (RC_MAX_DEPTH + 1) * g_rc_ctl_ncount:
         base = 0
-    count : ., mut = 0
-    w : ., mut = 0
+    count: mut = 0
+    w: mut = 0
     loop:
         if w >= g_rc_rd_words:
             break
         word := cell_load(g_rc_rd_in, (row * g_rc_rd_words + w) * 8)
         if word != 0:
-            lane : ., mut = 0
-            mask : ., mut = 1
+            lane: mut = 0
+            mask: mut = 1
             loop:
                 if lane >= 63:
                     break
@@ -723,7 +722,7 @@ fn rc_scalar_def_escapes(var: int, def_node: int, escape_ni: int, lo: int, mode:
         callee := rc_func_by_name(s3)
         if callee >= 0:
             pc := cell_load(g_ir_func_param_count, callee * 8)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= pc || j >= s2 || j >= 64:
                     break
@@ -786,7 +785,7 @@ fn rc_rd_defs_escape(var: int, query_ni: int, escape_ni: int, lo: int, mode: int
         return 0
     base := rc_rd_collect(var, query_ni, depth)
     dc := g_rc_rd_def_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return 0
@@ -803,7 +802,7 @@ fn rc_scalar_value_outlives_rd(val: int, at_node: int, dest: int, lo: int, depth
     if lazy >= 0:
         return rc_scalar_value_outlives_rd(lazy, at_node, dest, lo, depth + 1)
     if pa_pts_empty(val) == 0:
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 break
@@ -822,7 +821,7 @@ fn rc_rd_defs_outlives(var: int, dest: int, use_ni: int, lo: int, depth: int) ->
         return 0
     base := rc_rd_collect(var, use_ni, depth)
     dc := g_rc_rd_def_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return 0
@@ -839,7 +838,7 @@ fn rc_rd_defs_outlives(var: int, dest: int, use_ni: int, lo: int, depth: int) ->
             callee := rc_func_by_name(s3)
             if callee >= 0:
                 pc := cell_load(g_ir_func_param_count, callee * 8)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= pc || j >= s2 || j >= 64:
                         break
@@ -869,9 +868,9 @@ fn rc_scalar_value_max_rd(val: int, at_node: int, lo: int, depth: int) -> int:
     if lazy >= 0:
         return rc_scalar_value_max_rd(lazy, at_node, lo, depth + 1)
     if pa_pts_empty(val) == 0:
-        max_exit : ., mut = -2
-        seen : ., mut = 0
-        ai : ., mut = 0
+        max_exit: mut = -2
+        seen: mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 break
@@ -895,8 +894,8 @@ fn rc_rd_defs_max(var: int, use_ni: int, lo: int, depth: int) -> int:
         return -2
     base := rc_rd_collect(var, use_ni, depth)
     dc := g_rc_rd_def_count
-    max_exit : ., mut = -2
-    i : ., mut = 0
+    max_exit: mut = -2
+    i: mut = 0
     loop:
         if i >= dc:
             return max_exit
@@ -906,7 +905,7 @@ fn rc_rd_defs_max(var: int, use_ni: int, lo: int, depth: int) -> int:
         s1 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S1)
         s2 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S2)
         s3 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S3)
-        ex : ., mut = -2
+        ex: mut = -2
         if op == IR_LAZY_THUNK || op == IR_LAZY_FORCE:
             if s1 >= 0:
                 ex = rc_scalar_value_max_rd(s1, def_node, lo, depth + 1)
@@ -914,7 +913,7 @@ fn rc_rd_defs_max(var: int, use_ni: int, lo: int, depth: int) -> int:
             callee := rc_func_by_name(s3)
             if callee >= 0:
                 pc := cell_load(g_ir_func_param_count, callee * 8)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= pc || j >= s2 || j >= 64:
                         break
@@ -968,7 +967,7 @@ fn rc_func_map_reset():
     g_rc_func_indexed = 0
 
 fn rc_func_map_alloc(need: int):
-    cap : ., mut = g_rc_func_cap
+    cap: mut = g_rc_func_cap
     if cap < 64:
         cap = 64
     loop:
@@ -978,7 +977,7 @@ fn rc_func_map_alloc(need: int):
     if cap == g_rc_func_cap && g_rc_func_cap > 0:
         return
     a := alloc(cap * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
@@ -995,7 +994,7 @@ fn rc_func_map_sync():
         rc_func_map_alloc(g_str_count)
     if g_str_count > g_rc_func_cap:
         rc_func_map_alloc(g_str_count)
-    i : ., mut = g_rc_func_indexed
+    i: mut = g_rc_func_indexed
     loop:
         if i >= g_ir_func_count:
             break
@@ -1019,7 +1018,7 @@ fn rc_func_by_name(name_ni: int) -> int:
             if cell_load(g_ir_func_name_idx, cand * 8) == name_ni:
                 return cand
     // Collision fallback: keep the exact first-match semantics.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_func_count:
             return -1
@@ -1048,8 +1047,8 @@ fn rc_mask_set(buf: string, base: int, bit: int):
 fn rc_mask_or_from(out: string, dst_base: int, src_buf: string, src_base: int) -> int:
     if dst_base < 0 || src_base < 0:
         return 0
-    changed : ., mut = 0
-    w : ., mut = 0
+    changed: mut = 0
+    w: mut = 0
     loop:
         if w >= 2:
             break
@@ -1086,12 +1085,12 @@ fn rc_summary_store(fi: int, out: string, dest_var: int, val_var: int, ni: int, 
         rc_mask_or_from(out, 0, g_rc_param_alias, val_var * 2)
         rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_content_alias, val_var * 2)
         return
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= 64:
             return
         if rc_mask_has(g_rc_param_alias, val_var * 2, j) != 0:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= 64:
                     break
@@ -1099,7 +1098,7 @@ fn rc_summary_store(fi: int, out: string, dest_var: int, val_var: int, ni: int, 
                     rc_mask_set(g_rc_out_pairs, fi * 128 + j * 2, i)
                 i = i + 1
         if rc_mask_has(g_rc_param_content_alias, val_var * 2, j) != 0:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= 64:
                     break
@@ -1117,7 +1116,7 @@ fn rc_alias_compute(fi: int):
     rc_ctl_prepare(nstart, ncount)
     vstart := cell_load(g_ir_func_var_start, fi * 8)
     vcount := cell_load(g_ir_func_var_count, fi * 8)
-    vi : ., mut = vstart
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             break
@@ -1127,7 +1126,7 @@ fn rc_alias_compute(fi: int):
             cell_store(g_rc_param_content_alias, vi * 2 * 8, 0)
             cell_store(g_rc_param_content_alias, (vi * 2 + 1) * 8, 0)
         vi = vi + 1
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= pc || j >= 64:
             break
@@ -1135,12 +1134,12 @@ fn rc_alias_compute(fi: int):
         if pv >= 0 && pv < g_ir_var_count:
             rc_mask_set(g_rc_param_alias, pv * 2, j)
         j = j + 1
-    changed : ., mut = 1
+    changed: mut = 1
     loop:
         if changed == 0:
             break
         changed = 0
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
@@ -1182,7 +1181,7 @@ fn rc_alias_compute(fi: int):
             if op == IR_CALL && d >= 0 && d < g_ir_var_count && s2 > 0:
                 callee := rc_func_by_name(s3)
                 if callee >= 0:
-                    j : ., mut = 0
+                    j: mut = 0
                     loop:
                         if j >= s2 || j >= 64:
                             break
@@ -1253,8 +1252,8 @@ fn rc_dest_is_local_rec(ptr_var: int, use_ni: int, lo: int, fi: int, depth: int)
         callee := rc_func_by_name(s3)
         if callee >= 0:
             pc := cell_load(g_ir_func_param_count, callee * 8)
-            seen : ., mut = 0
-            j : ., mut = 0
+            seen: mut = 0
+            j: mut = 0
             loop:
                 if j >= pc || j >= s2 || j >= 64:
                     break
@@ -1266,7 +1265,7 @@ fn rc_dest_is_local_rec(ptr_var: int, use_ni: int, lo: int, fi: int, depth: int)
                 j = j + 1
             if seen != 0:
                 return 1
-        if s3 >= 0 && str_eq(istr_get(s3), "alloc") != 0:
+        if s3 >= 0 && streq(istr_get(s3), "alloc") != 0:
             return 1
     if op == IR_UNARY && s1 >= 0:
         return rc_dest_is_local_rec(s1, use_ni, lo, fi, depth + 1)
@@ -1281,7 +1280,7 @@ fn rc_rd_dest_local(var: int, use_ni: int, lo: int, fi: int, depth: int) -> int:
     dc := g_rc_rd_def_count
     if dc <= 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return 1
@@ -1291,7 +1290,7 @@ fn rc_rd_dest_local(var: int, use_ni: int, lo: int, fi: int, depth: int) -> int:
         s1 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S1)
         s2 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S2)
         if op == IR_STORE && s1 == var:
-            lv : ., mut = 0
+            lv: mut = 0
             if s2 >= 0:
                 lv = rc_dest_is_local_rec(s2, dn, lo, fi, depth + 1)
             if s2 < 0 || lv == 0:
@@ -1334,7 +1333,7 @@ fn rc_summary_content_escape(fi: int, arg: int, ni: int, nstart: int):
         if rc_rd_any(s1, ni) != 0:
             base := rc_rd_collect(s1, ni, 0)
             dc := g_rc_rd_def_count
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= dc:
                     return
@@ -1360,7 +1359,7 @@ fn rc_summary_content_pair(fi: int, src_arg: int, dst_arg: int, ni: int, nstart:
         return
     if rc_is_param_var(fi, src_arg) != 0:
         sp := src_arg - cell_load(g_ir_func_var_start, fi * 8)
-        d : ., mut = 0
+        d: mut = 0
         loop:
             if d >= 64:
                 return
@@ -1379,7 +1378,7 @@ fn rc_summary_content_pair(fi: int, src_arg: int, dst_arg: int, ni: int, nstart:
         return
     base := rc_rd_collect(s1, ni, 0)
     dc := g_rc_rd_def_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return
@@ -1389,12 +1388,12 @@ fn rc_summary_content_pair(fi: int, src_arg: int, dst_arg: int, ni: int, nstart:
         ds2 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S2)
         if dop == IR_STORE && ds1 == s1:
             if ds2 >= 0 && ds2 < g_ir_var_count:
-                x : ., mut = 0
+                x: mut = 0
                 loop:
                     if x >= 64:
                         break
                     if rc_mask_has(g_rc_param_alias, ds2 * 2, x) != 0:
-                        d : ., mut = 0
+                        d: mut = 0
                         loop:
                             if d >= 64:
                                 break
@@ -1412,7 +1411,7 @@ fn rc_summary_func(fi: int) -> int:
     ncount := cell_load(g_df_func_node_count, fi * 8)
     vstart := cell_load(g_ir_func_var_start, fi * 8)
     vcount := cell_load(g_ir_func_var_count, fi * 8)
-    vi : ., mut = vstart
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             break
@@ -1429,7 +1428,7 @@ fn rc_summary_func(fi: int) -> int:
     ret := alloc(16)
     cell_store(ret, 0, ret_old0)
     cell_store(ret, 8, ret_old1)
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
@@ -1459,7 +1458,7 @@ fn rc_summary_func(fi: int) -> int:
         if op == IR_STORE_FIELD && s1 >= 0 && s2 >= 0:
             rc_summary_store(fi, out, s1, s2, ni, nstart)
         if op == IR_CALL_EXTERN && is_in_unsafe(ni) == 0 && s2 >= 0 && s3 > 0:
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= s3:
                     break
@@ -1473,7 +1472,7 @@ fn rc_summary_func(fi: int) -> int:
             callee := rc_func_by_name(s3)
             if callee >= 0:
                 cpc := cell_load(g_ir_func_param_count, callee * 8)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= cpc || j >= s2 || j >= 64:
                         break
@@ -1492,7 +1491,7 @@ fn rc_summary_func(fi: int) -> int:
                     if rc_mask_nonempty(g_rc_content_out_pairs, callee * 128 + j * 2) != 0:
                         src := s1 + j
                         if src >= 0 && src < g_ir_var_count:
-                            i : ., mut = 0
+                            i: mut = 0
                             loop:
                                 if i >= cpc || i >= 64:
                                     break
@@ -1507,7 +1506,7 @@ fn rc_summary_func(fi: int) -> int:
                     if rc_mask_nonempty(g_rc_out_pairs, callee * 128 + j * 2) != 0:
                         arg := s1 + j
                         if arg >= 0 && arg < g_ir_var_count:
-                            i : ., mut = 0
+                            i: mut = 0
                             loop:
                                 if i >= cpc || i >= 64:
                                     break
@@ -1515,12 +1514,12 @@ fn rc_summary_func(fi: int) -> int:
                                     di := s1 + i
                                     if di >= 0 && di < g_ir_var_count:
                                         if rc_mask_nonempty(g_rc_param_alias, di * 2) != 0:
-                                            x : ., mut = 0
+                                            x: mut = 0
                                             loop:
                                                 if x >= 64:
                                                     break
                                                 if rc_mask_has(g_rc_param_alias, arg * 2, x) != 0:
-                                                    y : ., mut = 0
+                                                    y: mut = 0
                                                     loop:
                                                         if y >= 64:
                                                             break
@@ -1537,7 +1536,7 @@ fn rc_summary_func(fi: int) -> int:
     new1 := cell_load(out, 8)
     new_ret0 := cell_load(ret, 0)
     new_ret1 := cell_load(ret, 8)
-    changed : ., mut = 0
+    changed: mut = 0
     if new0 != old0 || new1 != old1:
         cell_store(g_rc_param_escape, fi * 2 * 8, new0)
         cell_store(g_rc_param_escape, (fi * 2 + 1) * 8, new1)
@@ -1557,7 +1556,7 @@ fn rc_param_summaries():
     g_rc_param_content_escape = alloc(g_ir_func_count * 2 * 8)
     g_rc_param_ffi = alloc(g_ir_func_count * 2 * 8)
     g_rc_content_out_pairs = alloc(g_ir_func_count * 128 * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_var_count * 2:
             break
@@ -1579,13 +1578,13 @@ fn rc_param_summaries():
         cell_store(g_rc_out_pairs, i * 8, 0)
         cell_store(g_rc_content_out_pairs, i * 8, 0)
         i = i + 1
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         rc_alias_compute(fi)
         fi = fi + 1
-    changed : ., mut = 1
+    changed: mut = 1
     loop:
         if changed == 0:
             break
@@ -1613,7 +1612,7 @@ fn rc_value_has_release(val: int, at_node: int, lo: int, depth: int) -> int:
     if rc_node_defines(at_node, val) == 0 && rc_rd_any(val, at_node) != 0:
         return rc_rd_defs_release(val, at_node, lo, depth + 1)
     if pa_pts_empty(val) == 0:
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 return 0
@@ -1631,7 +1630,7 @@ fn rc_rd_defs_release(var: int, use_ni: int, lo: int, depth: int) -> int:
         return 0
     base := rc_rd_collect(var, use_ni, depth)
     dc := g_rc_rd_def_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return 0
@@ -1648,7 +1647,7 @@ fn rc_rd_defs_release(var: int, use_ni: int, lo: int, depth: int) -> int:
             callee := rc_func_by_name(s3)
             if callee >= 0:
                 pc := cell_load(g_ir_func_param_count, callee * 8)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= pc || j >= s2 || j >= 64:
                         break
@@ -1682,7 +1681,7 @@ fn rc_slot_content_outlives(slot: int, dest: int, at_node: int, nstart: int, fi:
         return 0
     base := rc_rd_collect(slot, at_node, depth)
     dc := g_rc_rd_def_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= dc:
             return 0
@@ -1710,7 +1709,7 @@ fn rc_pointee_content_outlives(ptr_var: int, dest: int, at_node: int, nstart: in
     if rc_is_global_var(ptr_var) != 0:
         return 0
     if pa_pts_empty(ptr_var) == 0:
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 return 0
@@ -1723,7 +1722,7 @@ fn rc_pointee_content_outlives(ptr_var: int, dest: int, at_node: int, nstart: in
     if rc_rd_any(ptr_var, at_node) != 0:
         base := rc_rd_collect(ptr_var, at_node, depth)
         dc := g_rc_rd_def_count
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= dc:
                 return 0
@@ -1764,7 +1763,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
     if callee < 0:
         return
     pc := cell_load(g_ir_func_param_count, callee * 8)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= pc || j >= argc || j >= 64:
             return
@@ -1782,7 +1781,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
                 if rc_pointee_content_escapes(arg, ni, nstart, fi, 0) != 0:
                     check_error(EC_B_LIFETIME, "parameter escape: callee leaks the pointee into a global", 0, 0)
         if rc_mask_nonempty(g_rc_out_pairs, callee * 128 + j * 2) != 0:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= pc || i >= argc || i >= 64:
                     break
@@ -1796,7 +1795,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
                                 check_error(EC_B_LIFETIME, "parameter escape: callee stores a region-local pointer", 0, 0)
                 i = i + 1
         if rc_mask_nonempty(g_rc_content_out_pairs, callee * 128 + j * 2) != 0:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= pc || i >= argc || i >= 64:
                     break
@@ -1804,7 +1803,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
                     di := first_arg + i
                     if di >= 0 && di < g_ir_var_count && arg >= 0:
                         if rc_is_param_var(fi, di) == 0:
-                            dest : ., mut = rc_dest_max_exit(di, ni, nstart)
+                            dest: mut = rc_dest_max_exit(di, ni, nstart)
                             if dest == -2:
                                 dest = -1
                             if rc_pointee_content_outlives(arg, dest, ni, nstart, fi, 0) != 0:
@@ -1837,7 +1836,7 @@ fn rc_var_escapes(ptr_var: int, ni: int, mode: int) -> int:
         if sg < 0:
             return 0
         ex := rc_sg_lexit(sg)
-        escaped : ., mut = 0
+        escaped: mut = 0
         if ni >= ex:
             escaped = 1
         if mode != 0 && rc_sg_is_ancestor(sg, subgraph_containing(ni)) != 0:
@@ -1846,7 +1845,7 @@ fn rc_var_escapes(ptr_var: int, ni: int, mode: int) -> int:
             // The trace already followed the last store before this use.
             return 1
         return 0
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
@@ -1855,7 +1854,7 @@ fn rc_var_escapes(ptr_var: int, ni: int, mode: int) -> int:
                 // Ordinary uses clear reassignments after the region exit.
                 // A return inside the region must also inspect writes between
                 // the allocation and the return.
-                lo : ., mut = rc_bit_exit(ai)
+                lo: mut = rc_bit_exit(ai)
                 if mode != 0 && ni < lo:
                     lo = cell_load(g_pa_alloc_nodes, ai * 8)
                     if lo < 0:
@@ -1903,7 +1902,7 @@ fn rc_last_store_before(ptr_var: int, lo: int, hi: int) -> int:
             if cached >= lo:
                 return cached
             return -1
-    i : ., mut = hi - 1
+    i: mut = hi - 1
     loop:
         if i < lo:
             return -1
@@ -1919,9 +1918,9 @@ fn rc_dest_max_exit_rec(ptr_var: int, use_ni: int, lo: int, depth: int) -> int:
     if ptr_var < 0 || depth > RC_MAX_DEPTH:
         return -2
     if pa_pts_empty(ptr_var) == 0:
-        max_exit : ., mut = -2
-        seen : ., mut = 0
-        ai : ., mut = 0
+        max_exit: mut = -2
+        seen: mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 break
@@ -1957,8 +1956,8 @@ fn rc_dest_max_exit_rec(ptr_var: int, use_ni: int, lo: int, depth: int) -> int:
             // A conditional last store does not dominate the use. Take the
             // maximum lifetime over every possible destination definition; a
             // function-level branch (-1) wins.
-            max_def : ., mut = -2
-            j : ., mut = lo
+            max_def: mut = -2
+            j: mut = lo
             loop:
                 if j >= si:
                     break
@@ -2028,7 +2027,7 @@ fn rc_store_outlives(ptr_var: int, val_var: int, use_ni: int, lo: int) -> int:
         return 0
     if rc_rd_any(val_var, use_ni) != 0:
         return rc_rd_defs_outlives(val_var, dest, use_ni, lo, 0)
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
@@ -2057,8 +2056,8 @@ fn rc_store_outlives(ptr_var: int, val_var: int, use_ni: int, lo: int) -> int:
 // before the destination. Both cases report EC_B_LIFETIME; the messages keep
 // the two causes distinguishable.
 fn rc_store_value_is_pointer(val: int) -> int:
-    cur : ., mut = val
-    depth : ., mut = 0
+    cur: mut = val
+    depth: mut = 0
     loop:
         if cur < 0 || depth > RC_MAX_DEPTH:
             return 0
@@ -2086,7 +2085,7 @@ fn rc_store_value_is_pointer(val: int) -> int:
                 if callee < 0:
                     return 1
                 pc := cell_load(g_ir_func_param_count, callee * 8)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= pc || j >= 64:
                         break
@@ -2106,14 +2105,14 @@ fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int
     // Reset only this function's variable range. The map itself is allocated
     // once per pass, not once per function; global/other-function entries stay
     // at their initial -1.
-    vi : ., mut = vstart
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             break
         if vi >= 0 && vi < g_ir_var_count:
             cell_store(g_rc_last_store, vi * 8, -1)
         vi = vi + 1
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
@@ -2179,7 +2178,7 @@ fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int
 
         // Interprocedural escape through a call argument.
         if op == IR_CALL_EXTERN && is_in_unsafe(ni) == 0 && s2 >= 0 && s3 > 0:
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= s3:
                     break
@@ -2200,7 +2199,7 @@ fn region_check_all():
     // the whole pass; resetting it per function would be O(functions*vars).
     if g_ir_var_count > 0:
         g_rc_last_store = alloc(g_ir_var_count * 8)
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= g_ir_var_count:
                 break
@@ -2209,7 +2208,7 @@ fn region_check_all():
     else:
         g_rc_last_store = ""
     rc_param_summaries()
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break

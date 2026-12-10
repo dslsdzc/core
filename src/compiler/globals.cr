@@ -39,6 +39,10 @@ G_FN_SIG_REC : int = 35
 G_FN_SIG_MAX_PARAMS : int = 32
 g_fn_sig_ti : string, mut
 g_fn_sig_count : int, mut
+g_fn_sig_hash : string, mut
+g_fn_sig_next : string, mut
+g_fn_sig_hash_cap : int, mut
+g_fn_sig_indexed : int, mut
 g_fn_sig_cap : int, mut
 // Hidden graph functions (lambdas/compositions) get unique names.
 g_fn_graph_seq : int, mut
@@ -259,10 +263,7 @@ g_m2_err_value : int, mut
 g_m2_suppress : int, mut
 g_m2_in_main : int, mut
 g_m2_err_names : string, mut
-g_m2_err_counts : string, mut
-g_m2_err_cap : int, mut
 g_m2_handled : string, mut
-g_m2_handled_counts : string, mut
 g_m2_call_edges : string, mut
 g_m2_call_edge_count : int, mut
 g_m2_errsum_on : int, mut
@@ -332,13 +333,31 @@ fn oe_boxed() -> int:
 g_global_lets : string, mut
 g_global_let_count : int, mut
 g_global_lets_cap : int, mut
-g_loop_stack : string, mut
 g_loop_depth : int, mut
-g_loop_stack_cap : int, mut
 g_type_aliases : string, mut
 g_type_alias_count : int, mut
 g_type_alias_cap : int, mut
 g_methods : string, mut
+g_method_hash : string, mut       // (type_ni, method_ni) hash buckets
+g_method_next : string, mut       // intrusive next per method row
+g_method_hash_cap : int, mut
+g_method_indexed_count : int, mut // method count covered by the hash
+g_enum_hash : string, mut
+g_enum_next : string, mut
+g_enum_hash_cap : int, mut
+g_enum_indexed_count : int, mut
+g_iface_hash : string, mut
+g_iface_next : string, mut
+g_iface_hash_cap : int, mut
+g_iface_indexed_count : int, mut
+g_struct_hash : string, mut
+g_struct_next : string, mut
+g_struct_hash_cap : int, mut
+g_struct_indexed_count : int, mut
+g_func_hash : string, mut
+g_func_next : string, mut
+g_func_hash_cap : int, mut
+g_func_indexed_count : int, mut
 g_method_count : int, mut
 g_method_cap : int, mut
 // Declaration owner per method row (parser-side only; not serialized).
@@ -348,6 +367,15 @@ g_method_lib : string, mut
 // distinct type identities without putting visibility into the type records.
 g_decl_map : string, mut
 g_decl_map_count : int, mut
+// Hash indexes over g_decl_map: key = (src, kind, lib); unique = unique name.
+g_decl_key_hash : string, mut
+g_decl_key_next : string, mut
+g_decl_key_cap : int, mut
+g_decl_key_indexed : int, mut
+g_decl_uniq_hash : string, mut
+g_decl_uniq_next : string, mut
+g_decl_uniq_cap : int, mut
+g_decl_uniq_indexed : int, mut
 g_decl_map_cap : int, mut
 g_scope_bounds : string, mut
 g_scope_depth : int, mut
@@ -419,11 +447,10 @@ g_gen_param_cap : int, mut
 g_checker_current_fi : int, mut
 // S1' tracing switch, default 0. main.cr sets it when CORE_S1P=1. When on, checker
 // call sites print line, column, parameter index, parameter type, argument type,
-// and callee name. The trace calls int_str and println, which create strings and
+// and callee name. The trace calls intStr and println, which create strings and
 // change the .ccr STR segment, so it must stay off by default to keep output
 // byte-identical.
 g_s1p_on : int, mut        // S1′ 打点开关：0 = 关（默认行为）· 1 = 开（`CORE_S1P=1`）
-g_int_big : int, mut       // set by str_int_literal when the literal does not fit a machine word
 g_s1p_seen : int, mut      // 0 = environment variable not read yet. The sentinel must be
                             // zero: non-literal global initializers are stored as 0 by the
                             // Python bootstrap build, so `= -1` cannot be relied on.
@@ -561,10 +588,7 @@ g_main_fni : int, mut
 g_source_path : string, mut
 // Static builds parse rt.cr before the main file. The prelude is a real
 // SourceManager file but has no fileid and is not an import module.
-g_prelude_src : string, mut
-g_prelude_path : string, mut
 g_prelude_sm : int, mut
-g_prelude_pending : int, mut
 // 1 = parse_all is continuing an already-reset multi-file parse.
 g_parse_multi_keep : int, mut
 g_file_count : int, mut
@@ -609,20 +633,14 @@ g_loop_region_exit : string, mut
 g_loop_region_count : int, mut
 g_loop_region_cap : int, mut
 // Pre-computed interned string indices for builtin function name matching
-g_ni_load8 : int, mut
-g_ni_store8 : int, mut
-g_ni_load64 : int, mut
-g_ni_load_str_ptr : int, mut
-g_ni_store_str_ptr : int, mut
-g_ni_get_arg : int, mut
-g_ni_cell_store : int, mut
-g_ni_dyncpy : int, mut
-g_ni_cell_load : int, mut
 // Single-pass backpatching: pending forward jumps
 g_pending_pos : string, mut        // rel32 buffer positions to patch
 g_pending_label : string, mut      // target label indices
 g_pending_count : int, mut
 g_pending_cap : int, mut
+g_pending_next : string, mut       // intrusive next index per pending item
+g_pending_head : string, mut       // label -> first pending item
+g_pending_head_cap : int, mut
 g_next_label : int, mut
 
 // .so extension index side tables. Parsed entries land here first, not directly in
@@ -636,6 +654,11 @@ g_so_side_tags : string, mut
 g_so_side_type : string, mut
 g_so_side_count : int, mut
 g_so_side_cap : int, mut
+// Hash index over side-table names. Keys are original strings (not interned),
+// so this does not add host index names to the output string table.
+g_so_side_hash : string, mut
+g_so_side_next : string, mut
+g_so_side_hash_cap : int, mut
 // Spec annotation side table for #check/#ensure/#invariant/#variant, appended
 // in source order, 8 bytes per row.
 // Annotations do not use EXPR_FN's a/b/c slots. Their expression nodes land in
@@ -750,7 +773,6 @@ g_pts_force_rebuild : int, mut
 g_pts_words : int, mut
 g_pa_alloc_max : int, mut
 g_offsets : string, mut
-g_offsets_count : int, mut
 g_offsets_cap : int, mut
 // Allocation sequence number to DF node index. The provenance pass uses it to look
 // up the allocation size.
@@ -890,26 +912,26 @@ g_purity_inst_cap : int, mut
 fn grow_plugin_tags(needed: int):
     if needed < g_plugin_tag_cap:
         return
-    ncap : ., mut = g_plugin_tag_cap * 2
+    ncap: mut = g_plugin_tag_cap * 2
     if ncap < 8:
         ncap = 8
     if ncap < needed:
         ncap = needed + 8
-    nb := alloc(ncap * 24)
-    cell_copy(g_plugin_tags, g_plugin_tag_cap * 24, nb)
+    nb := alloc(ncap * PLUGIN_TAG_ROW_STRIDE)
+    cell_copy(g_plugin_tags, g_plugin_tag_cap * PLUGIN_TAG_ROW_STRIDE, nb)
     g_plugin_tags = nb
     g_plugin_tag_cap = ncap
 
 fn grow_plugin_rtypes(needed: int):
     if needed < g_plugin_rtype_cap:
         return
-    ncap : ., mut = g_plugin_rtype_cap * 2
+    ncap: mut = g_plugin_rtype_cap * 2
     if ncap < 8:
         ncap = 8
     if ncap < needed:
         ncap = needed + 8
-    nb := alloc(ncap * 24)
-    cell_copy(g_plugin_rtypes, g_plugin_rtype_cap * 24, nb)
+    nb := alloc(ncap * PLUGIN_RTYPE_ROW_STRIDE)
+    cell_copy(g_plugin_rtypes, g_plugin_rtype_cap * PLUGIN_RTYPE_ROW_STRIDE, nb)
     g_plugin_rtypes = nb
     g_plugin_rtype_cap = ncap
 
@@ -917,7 +939,7 @@ fn find_plugin_entry(table: string, count: int, name_ni: int, ns_ni: int) -> int
     if count <= 0:
         return -1
     // Linear scan: match (ns, name) pair
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
@@ -936,9 +958,7 @@ fn register_plugin_tag(ns_ni: int, name_ni: int, data: int) -> int:
     if ns_ni >= 0 && find_plugin_entry(g_plugin_tags, g_plugin_tag_count, name_ni, -1) >= 0:
         return -3
     grow_plugin_tags(g_plugin_tag_count + 1)
-    cell_store(g_plugin_tags, g_plugin_tag_count*24, ns_ni)
-    cell_store(g_plugin_tags, g_plugin_tag_count*24+8, name_ni)
-    cell_store(g_plugin_tags, g_plugin_tag_count*24+16, data)
+    pluginTagSet(g_plugin_tag_count, ns_ni, name_ni, data)
     g_plugin_tag_count = g_plugin_tag_count + 1
     return 0
 
@@ -948,9 +968,7 @@ fn register_plugin_rtype(ns_ni: int, name_ni: int, data: int) -> int:
     if ns_ni >= 0 && find_plugin_entry(g_plugin_rtypes, g_plugin_rtype_count, name_ni, -1) >= 0:
         return -3
     grow_plugin_rtypes(g_plugin_rtype_count + 1)
-    cell_store(g_plugin_rtypes, g_plugin_rtype_count*24, ns_ni)
-    cell_store(g_plugin_rtypes, g_plugin_rtype_count*24+8, name_ni)
-    cell_store(g_plugin_rtypes, g_plugin_rtype_count*24+16, data)
+    pluginRtypeSet(g_plugin_rtype_count, ns_ni, name_ni, data)
     g_plugin_rtype_count = g_plugin_rtype_count + 1
     return 0
 
@@ -979,6 +997,10 @@ fn reset_frontend_state():
     g_impl_for_count = 0
     g_method_count = 0
     g_decl_map_count = 0
+    g_decl_key_cap = 0
+    g_decl_key_indexed = 0
+    g_decl_uniq_cap = 0
+    g_decl_uniq_indexed = 0
     g_type_alias_count = 0
     g_generic_constr_count = 0
     g_gen_param_count = 0
@@ -1084,12 +1106,7 @@ g_go_thunk_alloc : int, mut
 // The evaluator is synchronous and non-reentrant (it never calls the checker),
 // so one block is reset per `@comptime` site instead of being threaded through
 // every recursive call. All names are compile-time values, not AST slots.
-g_ct_budget : int, mut
-g_ct_depth : int, mut
-g_ct_fail : int, mut
-g_ct_detail : int, mut
 g_ct_value : int, mut
-g_ct_returned : int, mut
 g_ct_env_names : string, mut
 g_ct_env_values : string, mut
 // CORE_COMPTIME_TRACE=1 enables a deterministic evaluator trace on stderr
@@ -1179,10 +1196,6 @@ g_sx_pat_val : string, mut
 g_sx_pat_count : int, mut
 g_sx_pat_cap : int, mut
 g_sx_expansions : int, mut
-g_sx_depth : int, mut
-g_sx_rename_names : string, mut
-g_sx_rename_vals : string, mut
-g_sx_rename_count : int, mut
 // Region/statement-level execution-domain labels (M4 batch 3 of task-12).
 // Rows: (region AST node, V6_LABELS node, owning FuncInfo or -1).
 g_region_labels : string, mut
