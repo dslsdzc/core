@@ -56,7 +56,11 @@ def _type_name(t):
 
 def _expr_type(expr, env, returns):
     if isinstance(expr, Literal):
-        return 'string' if expr.kind == 'string' else 'int'
+        if expr.kind == 'string':
+            return 'string'
+        if expr.kind == 'bool':
+            return 'bool'
+        return 'int'
     if isinstance(expr, Ident):
         return env.get(expr.name)
     if isinstance(expr, BinaryOp):
@@ -92,7 +96,11 @@ def _interpolation_expr(node, env, returns):
         if isinstance(part, StringHole):
             hole = _walk(part.expr, env, returns)
             kind = _expr_type(hole, env, returns)
-            if part.format_spec is not None or kind != 'string':
+            if part.format_spec is not None:
+                hole = Call(Ident('intStr'), [hole])
+            elif kind == 'bool':
+                hole = Call(Ident('boolStr'), [hole])
+            elif kind != 'string':
                 hole = Call(Ident('intStr'), [hole])
             pieces.append(hole)
             continue
