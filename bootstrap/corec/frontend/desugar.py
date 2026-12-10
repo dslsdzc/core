@@ -45,11 +45,23 @@ class MatchDesugarer:
                     return owner
         return None
 
+    def _expression_scalar_type(self, expr):
+        if isinstance(expr, Ident):
+            symbol = self.symtab.lookup(expr.name)
+            if symbol is not None and isinstance(symbol.type, BaseType):
+                return symbol.type.name
+        return None
+
     def _validate_match(self, match, variants):
         if getattr(match, 'partial', False):
             return
         scrutinee_owner = self._expression_enum_owner(match.expr, variants)
+        bool_literals = set()
+        saw_none = False
+        saw_binding = False
+        saw_some = False
         covered = {}
+        saw_non_enum = False
         for arm in match.arms:
             pattern = arm.pattern
             if isinstance(pattern, (Wildcard, GuardPattern, GuardGroupPattern)):
@@ -63,15 +75,42 @@ class MatchDesugarer:
                     return
                 found = self._pattern_enum(alternative, variants)
                 if found is None:
-                    return
+                    if isinstance(alternative, NonePattern):
+                        saw_none = True
+                    elif (isinstance(alternative, EnumPattern)
+                          and alternative.path
+                          and alternative.path[-1].lower() == 'none'):
+                        saw_none = True
+                    elif (isinstance(alternative, EnumPattern)
+                          and alternative.path
+                          and alternative.path[-1] == 'Some'):
+                        saw_some = True
+                    elif isinstance(alternative, IdentPattern):
+                        saw_binding = True
+                    if isinstance(alternative, LiteralPattern):
+                        literal = alternative.lit
+                        if literal.kind == 'bool':
+                            bool_literals.add(literal.value)
+                    saw_non_enum = True
+                    continue
                 owner, variant = found
                 covered.setdefault(owner, set()).add(variant)
         if len(covered) != 1:
             if len(covered) > 1:
                 raise SyntaxError(
                     f'match patterns span multiple enums: {sorted(covered)}')
+            if saw_non_enum:
+                if bool_literals == {True, False}:
+                    return
+                if saw_none and saw_binding:
+                    return
+                if saw_none and saw_some:
+                    return
+                raise SyntaxError(f'non-exhaustive match on {match.expr!r}: {[a.pattern for a in match.arms]!r}')
             return
         owner, seen = next(iter(covered.items()))
+        if saw_none and 'none' in variants.get(owner, set()):
+            seen.add('none')
         if scrutinee_owner is not None and owner != scrutinee_owner:
             raise SyntaxError(
                 f'match on {scrutinee_owner} cannot test patterns of {owner}')
