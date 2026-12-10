@@ -296,6 +296,14 @@ class TypeChecker:
     # _infer_expr (完整版)
     # --------------------------------------------------------------
     def _infer_expr(self, expr: Expr) -> Type:
+        result = self._infer_expr_impl(expr)
+        try:
+            expr._type = result
+        except Exception:
+            pass
+        return result
+
+    def _infer_expr_impl(self, expr: Expr) -> Type:
         if isinstance(expr, Literal):
             if expr.kind == 'none':
                 return OptionalType(None)

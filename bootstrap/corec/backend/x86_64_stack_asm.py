@@ -780,6 +780,10 @@ class X86_64StackAsmGen:
             self.emit(f"    mov r11, {slot}")
             self.emit(f"    mov [r11 + {(i + 1) * 8}], r10")
 
+    def gen_optional_sentinel(self, instr):
+        self.emit(f"    lea rax, [rip + {self._global_label('_g_v6_optional_zero')}]")
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
     def gen_ref(self, instr: RefInstr):
         # Record/array/reference variables already hold the address of the
         # object (the allocator returns a pointer stored in the slot), so the
@@ -954,6 +958,7 @@ class X86_64StackAsmGen:
         elif isinstance(instr, LabelInstr): self.gen_label(instr)
         elif isinstance(instr, MakeEnumInstr): self.gen_make_enum(instr)
         elif isinstance(instr, FuncAddrInstr): self.gen_func_addr(instr)
+        elif isinstance(instr, OptionalSentinelInstr): self.gen_optional_sentinel(instr)
         elif isinstance(instr, RefInstr): self.gen_ref(instr)
         elif isinstance(instr, PhiInstr): self.gen_phi(instr)
         elif isinstance(instr, ApproxInstr):

@@ -130,6 +130,7 @@ class MatchDesugarer:
                 if isinstance(binding.pattern, IdentPattern):
                     # Optional success test: Some/pointer values are nonzero.
                     condition = BinaryOp(Ident(temp), '!=', Literal(0, 'int'))
+                    condition.none_check = True
                 then_branch = self._desugar_expr(expr.then_branch)
                 if not isinstance(then_branch, Block):
                     then_branch = Block(stmts=[], expr=then_branch)
@@ -318,7 +319,9 @@ class MatchDesugarer:
             return Literal(True, 'bool')
         if isinstance(pattern, NonePattern):
             # V6 可选值表示：none = 0，Some(v) = v（现有值均为 8 字节句柄/标量）。
-            return BinaryOp(value_expr, '==', Literal(0, 'int'))
+            cond = BinaryOp(value_expr, '==', Literal(0, 'int'))
+            cond.none_check = True
+            return cond
         if isinstance(pattern, IdentPattern):
             bindings.append(LetStmt(names=[pattern.name], values=[OptionalUnwrap(value_expr)]))
             return Literal(True, 'bool')

@@ -25,6 +25,9 @@ def _dex_str(v):
         s += '.' + str(fp).rjust(6, '0').rstrip('0')
     return s
 
+_OPTIONAL_SENTINEL = object()
+
+
 class Interpreter:
     def __init__(self, module):
         self.module = module
@@ -523,6 +526,8 @@ class Interpreter:
             self.vars = old_vars
             if instr.dest:
                 self.vars[id(instr.dest)] = result
+        elif isinstance(instr, OptionalSentinelInstr):
+            self.vars[id(instr.dest)] = _OPTIONAL_SENTINEL
         elif isinstance(instr, RefInstr):
             # Store the id of the referenced variable slot
             self.vars[id(instr.dest)] = id(instr.variable)

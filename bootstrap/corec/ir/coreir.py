@@ -141,6 +141,11 @@ class FuncAddrInstr(Instr):
     dest: IRVar
 
 @dataclass
+class OptionalSentinelInstr(Instr):
+    dest: IRVar = None
+
+
+@dataclass
 class RefInstr(Instr):
     variable: IRVar
     dest: IRVar
