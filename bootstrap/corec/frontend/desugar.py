@@ -38,8 +38,9 @@ class MatchDesugarer:
 
     def _expression_enum_owner(self, expr, variants):
         if isinstance(expr, Ident):
-            if expr.name in getattr(self, '_local_enum_owners', {}):
-                return self._local_enum_owners[expr.name]
+            local_owner = getattr(self, '_local_enum_owners', {}).get(expr.name)
+            if local_owner:
+                return local_owner
             symbol = self.symtab.lookup(expr.name)
             if symbol is not None and isinstance(symbol.type, PathType):
                 owner = symbol.type.path[-1]
@@ -123,7 +124,7 @@ class MatchDesugarer:
         missing = variants.get(owner, set()) - seen
         if missing:
             raise SyntaxError(
-                f'non-exhaustive match on {owner}: missing {sorted(missing)}')
+                f'non-exhaustive match on {owner} ({match.expr!r}): missing {sorted(missing)}; arms={[a.pattern for a in match.arms]!r}')
 
     def _collect_local_enum_owners(self, node, owners):
         if isinstance(node, LetStmt):
@@ -131,7 +132,11 @@ class MatchDesugarer:
                 if index < len(node.values) and isinstance(node.values[index], EnumConstructor):
                     value = node.values[index]
                     if len(value.path) >= 2:
-                        owners[name] = value.path[-2]
+                        owner = value.path[-2]
+                        if name in owners and owners[name] != owner:
+                            owners[name] = None
+                        elif name not in owners:
+                            owners[name] = owner
         if is_dataclass(node):
             for field in fields(node):
                 self._collect_local_enum_owners(getattr(node, field.name), owners)
