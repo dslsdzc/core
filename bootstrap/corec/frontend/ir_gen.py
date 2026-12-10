@@ -226,13 +226,22 @@ class IRGen:
                                               field_index=idx + 1))
                 self._bind_pattern_ir(sub, payload)
 
-    def _gen_err_set(self, payload_var):
+    def _gen_err_set(self, payload_var, enum_owner=None):
         flag, value = self._err_channel()
         one = self.new_temp()
         self.add_instr(ConstInstr(1, 'int', one))
         self.add_instr(StoreInstr(flag, one))
-        if payload_var is not None:
-            self.add_instr(StoreInstr(value, payload_var))
+        # Payload carries its originating enum name alongside the value; this
+        # keeps error completion from inventing another Core global.
+        wrapper = self.new_temp()
+        self.add_instr(AllocStructInstr('__V6ErrPayload', wrapper, field_count=2))
+        owner = self.new_temp()
+        owner.type = BaseType('string')
+        self.add_instr(ConstInstr(enum_owner or '', 'string', owner))
+        self.add_instr(StoreFieldInstr(wrapper, '__enum', owner, field_index=0))
+        payload = payload_var if payload_var is not None else self._zero_value()
+        self.add_instr(StoreFieldInstr(wrapper, '__value', payload, field_index=1))
+        self.add_instr(StoreInstr(value, wrapper))
 
     def _gen_err_clear(self):
         flag, _ = self._err_channel()
@@ -1024,12 +1033,29 @@ class IRGen:
             self._emit_err_propagation()
             return dest
 
+    def _enum_owner_of_expr(self, expr):
+        if isinstance(expr, EnumConstructor):
+            if len(expr.path) >= 2 and expr.path[-2] in self.enum_variants:
+                return expr.path[-2]
+            variant = expr.path[-1] if expr.path else ''
+            owners = [enum_name for enum_name, variants in self.enum_variants.items()
+                      if any(variant_name == variant for variant_name, _ in variants)]
+            return owners[0] if len(owners) == 1 else None
+        if isinstance(expr, Ident):
+            symbol = self.symtab.lookup(expr.name)
+            typ = symbol.type if symbol is not None else None
+            if isinstance(typ, OptionalType):
+                typ = typ.inner
+            if isinstance(typ, PathType) and typ.path and typ.path[-1] in self.enum_variants:
+                return typ.path[-1]
+        return None
+
     def gen_enum_constructor(self, expr):
         variant = expr.path[-1]
         args = [self.gen_expr(a) for a in expr.args]
-        if variant == 'Err' and len(args) == 1:
+        if variant == 'Err' and len(expr.path) == 1 and len(args) == 1:
             # `Err payload` 是错误补全（不是普通枚举值）：置通道，表达式值为 0。
-            self._gen_err_set(args[0])
+            self._gen_err_set(args[0], self._enum_owner_of_expr(expr.args[0]))
             return self._zero_value()
         dest = self.new_temp()
         self.add_instr(MakeEnumInstr(variant, args, dest))
@@ -1219,6 +1245,15 @@ class IRGen:
         self.add_instr(StoreInstr(result, zero))
         end = self._optional_source(value)
         index = self.gen_expr(expr.index)
+        zero_index = self.new_temp()
+        self.add_instr(ConstInstr(0, 'int', zero_index))
+        negative = self.new_temp()
+        negative.type = BaseType('bool')
+        self.add_instr(BinaryInstr('<', index, zero_index, negative))
+        bounds_block = self.new_block("safe_bounds")
+        self.add_instr(BranchInstr(negative, end.name, bounds_block.name))
+        self.current_func.blocks.append(bounds_block)
+        self.current_block = bounds_block
         size = self._emit_sequence_size(value)
         out = self.new_temp()
         out.type = BaseType('bool')
@@ -1371,6 +1406,18 @@ class IRGen:
         self.symtab.pop_scope()
         return last_val
 
+    def _pattern_enum_owner(self, pattern):
+        if isinstance(pattern, GuardPattern):
+            return self._pattern_enum_owner(pattern.pattern)
+        if isinstance(pattern, EnumPattern):
+            if len(pattern.path) >= 2:
+                return pattern.path[-2]
+            variant = pattern.path[-1]
+            owners = [enum_name for enum_name, variants in self.enum_variants.items()
+                      if any(variant_name == variant for variant_name, _ in variants)]
+            return owners[0] if len(owners) == 1 else None
+        return None
+
     def gen_catch(self, expr: 'CatchExpr'):
         """`expr catch: | pat => body | ...` -> error-channel dispatch.
 
@@ -1405,16 +1452,41 @@ class IRGen:
         self.add_instr(BranchInstr(ne, arms_blk.name, end_blk.name))
         self.current_func.blocks.append(arms_blk)
         self.current_block = arms_blk
+        raw_payload = self.new_temp()
+        self.add_instr(LoadInstr(value, raw_payload))
         payload = self.new_temp()
-        self.add_instr(LoadInstr(value, payload))
+        self.add_instr(LoadFieldInstr(raw_payload, '__value', payload, field_index=1))
+        catch_owner = self.new_temp()
+        catch_owner.type = BaseType('string')
+        self.add_instr(LoadFieldInstr(raw_payload, '__enum', catch_owner, field_index=0))
         for arm in expr.arms:
             matched = self.new_block("catch_match")
             next_blk = self.new_block("catch_next")
-            cond = self._pattern_cond_ir(arm.pattern, payload)
-            self.add_instr(BranchInstr(cond, matched.name, next_blk.name))
-            self.current_func.blocks.append(matched)
-            self.current_block = matched
-            self._bind_pattern_ir(arm.pattern, payload)
+            guard = arm.pattern if isinstance(arm.pattern, GuardPattern) else None
+            base_pattern = guard.pattern if guard is not None else arm.pattern
+            bind_blk = self.new_block("catch_bind") if guard is not None else matched
+            cond = self._pattern_cond_ir(base_pattern, payload)
+            pattern_owner = self._pattern_enum_owner(base_pattern)
+            if pattern_owner:
+                owner_const = self.new_temp()
+                owner_const.type = BaseType('string')
+                self.add_instr(ConstInstr(pattern_owner, 'string', owner_const))
+                owner_match = self.new_temp()
+                owner_match.type = BaseType('bool')
+                self.add_instr(BinaryInstr('raw_eq', catch_owner, owner_const, owner_match))
+                both = self.new_temp()
+                both.type = BaseType('bool')
+                self.add_instr(BinaryInstr('&&', cond, owner_match, both))
+                cond = both
+            self.add_instr(BranchInstr(cond, bind_blk.name, next_blk.name))
+            self.current_func.blocks.append(bind_blk)
+            self.current_block = bind_blk
+            self._bind_pattern_ir(base_pattern, payload)
+            if guard is not None:
+                guard_value = self.gen_expr(guard.cond)
+                self.add_instr(BranchInstr(guard_value, matched.name, next_blk.name))
+                self.current_func.blocks.append(matched)
+                self.current_block = matched
             self._gen_err_clear()
             body_val = self.gen_expr(arm.body)
             if body_val is not None:

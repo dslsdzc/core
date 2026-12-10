@@ -1,5 +1,6 @@
 from typing import List
 from dataclasses import is_dataclass, fields
+import copy
 
 from corec.syntax.ast import *
 from corec.ir.symbol_table import SymbolKind, SymbolTable
@@ -13,7 +14,75 @@ class MatchDesugarer:
         self.temp_counter += 1
         return f"__match_tmp_{self.temp_counter}"
 
+    def _enum_variants(self):
+        variants = {}
+        for symbol in self.symtab.root_scope.symbols.values():
+            declaration = getattr(symbol, 'decl_node', None)
+            if not getattr(declaration, '_enum_variant', False):
+                continue
+            enum_type = symbol.type
+            if isinstance(enum_type, PathType) and enum_type.path:
+                variants.setdefault(enum_type.path[-1], set()).add(symbol.name)
+        return variants
+
+    def _pattern_enum(self, pattern, variants):
+        if isinstance(pattern, OrPattern):
+            found = [self._pattern_enum(sub, variants) for sub in pattern.patterns]
+            found = [item for item in found if item is not None]
+            return found[0] if len({owner for owner, _ in found}) == 1 else None
+        if isinstance(pattern, EnumPattern):
+            if len(pattern.path) >= 2 and pattern.path[-2] in variants:
+                return pattern.path[-2], pattern.path[-1]
+            symbol = self.symtab.lookup(pattern.path[-1], recursive=False)
+            if symbol is not None and isinstance(symbol.type, PathType):
+                owner = symbol.type.path[-1]
+                if owner in variants:
+                    return owner, pattern.path[-1]
+        return None
+
+    def _validate_match(self, match, variants):
+        if getattr(match, 'partial', False):
+            return
+        covered = {}
+        for arm in match.arms:
+            pattern = arm.pattern
+            if isinstance(pattern, (Wildcard, GuardPattern, GuardGroupPattern)):
+                return
+            if isinstance(pattern, OrPattern):
+                alternatives = pattern.patterns
+            else:
+                alternatives = [pattern]
+            for alternative in alternatives:
+                if isinstance(alternative, Wildcard):
+                    return
+                found = self._pattern_enum(alternative, variants)
+                if found is None:
+                    return
+                owner, variant = found
+                covered.setdefault(owner, set()).add(variant)
+        if len(covered) != 1:
+            return
+        owner, seen = next(iter(covered.items()))
+        missing = variants.get(owner, set()) - seen
+        if missing:
+            raise SyntaxError(
+                f'non-exhaustive match on {owner}: missing {sorted(missing)}')
+
+    def _validate_matches(self, node, variants):
+        if isinstance(node, Match):
+            self._validate_match(node, variants)
+        if is_dataclass(node):
+            for field in fields(node):
+                self._validate_matches(getattr(node, field.name), variants)
+        elif isinstance(node, list):
+            for item in node:
+                self._validate_matches(item, variants)
+        elif isinstance(node, tuple):
+            for item in node:
+                self._validate_matches(item, variants)
+
     def desugar(self, ast: CompilationUnit):
+        self._validate_matches(ast, self._enum_variants())
         for decl in ast.declarations:
             if isinstance(decl, FunctionDecl):
                 decl.body = self._desugar_expr(decl.body)
@@ -153,7 +222,14 @@ class MatchDesugarer:
                                               guard_arm.body, guard_arm.form))
             else:
                 expanded.append(arm)
-        match.arms = expanded
+        or_expanded = []
+        for arm in expanded:
+            if isinstance(arm.pattern, OrPattern):
+                for alternative in arm.pattern.patterns:
+                    or_expanded.append(MatchArm(alternative, copy.deepcopy(arm.body), arm.form))
+            else:
+                or_expanded.append(arm)
+        match.arms = or_expanded
         # Arm bodies are desugared before the arms are lowered: a nested `match` in an arm is an
         # ordinary expression, and leaving it untouched would hand it to IRGen, which has no match.
         expanded = []
@@ -328,10 +404,9 @@ class MatchDesugarer:
                                         values=[SliceFrom(value_expr, Literal(fixed_count, 'int'))]))
             return cond
         if isinstance(pattern, MappingPattern):
-            for _, subpat in pattern.entries:
-                if isinstance(subpat, IdentPattern):
-                    bindings.append(LetStmt(names=[subpat.name], values=[value_expr]))
-            return Literal(True, 'bool')
+            raise NotImplementedError(
+                'MappingPattern cannot be lowered without a dynamic-map runtime')
+
         raise NotImplementedError(f"Unsupported pattern {type(pattern)}")
 
     def _arm_to_block(self, arm: MatchArm, result_name: str, bindings=None) -> Block:
@@ -372,10 +447,18 @@ class MatchDesugarer:
         for arm in match.arms:
             if arm.body is not None:
                 arm.body = self._desugar_expr(arm.body)
+        or_expanded = []
+        for arm in match.arms:
+            if isinstance(arm.pattern, OrPattern):
+                for alternative in arm.pattern.patterns:
+                    or_expanded.append(MatchArm(alternative, copy.deepcopy(arm.body), arm.form))
+            else:
+                or_expanded.append(arm)
+        match.arms = or_expanded
         match_val_name = self.new_temp()
         let_match = LetStmt(names=[match_val_name], values=[match.expr])
 
-        else_expr = None
+        else_expr = Block(stmts=[], expr=None)
         for arm in reversed(match.arms):
             if isinstance(arm.pattern, Wildcard):
                 # A wildcard arm is irrefutable. `none` is NOT: it must test
@@ -400,11 +483,5 @@ class MatchDesugarer:
                 guard_cond = self._substitute_bindings(arm.pattern.cond, mapping)
                 cond = BinaryOp(cond, '&&', guard_cond)
             then_block = self._arm_to_stmt_block(arm, bindings)
-            if else_expr is None:
-                else_expr = then_block
-            else:
-                else_expr = If(cond, then_block, else_expr)
-
-        if else_expr is None:
-            else_expr = Block(stmts=[], expr=None)
+            else_expr = If(cond, then_block, else_expr)
         return [let_match, ExprStmt(else_expr)]

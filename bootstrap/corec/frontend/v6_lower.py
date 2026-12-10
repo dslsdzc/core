@@ -184,6 +184,7 @@ class _LoweringContext:
 
     def __init__(self):
         self.records = {}
+        self.field_types = {}
         self.synthesized = set()
         self.variant_records = {}
         self.enum_by_variant = {}
@@ -194,7 +195,7 @@ class _LoweringContext:
         return f'{prefix}_{self.temp_counter}'
 
 
-def _record_name_for(field_names, records, allow_subset=False):
+def _record_name_for(field_names, records, field_types=None, value_types=None, allow_subset=False):
     """字段名集合匹配记录声明。
 
     μ0（bootstrap 迁移层）只关心布局：字段名集合相同的记录声明在旧管线里有相同
@@ -206,18 +207,28 @@ def _record_name_for(field_names, records, allow_subset=False):
         hits = [name for name, names in records.items() if key.issubset(set(names))]
     else:
         hits = [name for name, names in records.items() if set(names) == key]
+    if len(hits) > 1 and value_types and field_types:
+        typed = []
+        for hit in hits:
+            declared = field_types.get(hit, {})
+            if all(declared.get(name) in (None, typ)
+                   for name, typ in value_types.items()):
+                typed.append(hit)
+        hits = typed or hits
     if hits:
         return hits[0]
     return None
 
 
-def _collect_records(declarations, records):
+def _collect_records(declarations, records, field_types):
     records.clear()
     for decl in declarations:
         if isinstance(decl, StructDecl):
             records[decl.name] = [name for name, _ in decl.fields]
+            field_types[decl.name] = {name: _type_name(typ) for name, typ in decl.fields}
         elif isinstance(decl, TypeAliasDecl) and isinstance(decl.type_, NamedRelationType):
             records[decl.name] = [name for name, _ in decl.type_.fields]
+            field_types[decl.name] = {name: _type_name(typ) for name, typ in decl.type_.fields}
 
 
 def _lower_type_alias(decl):
@@ -238,13 +249,27 @@ def _synthesize_relation_types(decl, synthesized_names):
     """
     synthesized = []
 
-    def record_name(field_names):
-        return 'AnonRecord_' + '_'.join(sorted(field_names))
+    def type_key(typ):
+        if isinstance(typ, BaseType):
+            return typ.name
+        if isinstance(typ, PathType):
+            return '_'.join(typ.path)
+        if isinstance(typ, RefType):
+            return ('mut_' if getattr(typ, 'mutable', False) else 'ref_') + type_key(typ.inner)
+        if isinstance(typ, OptionalType):
+            return 'opt_' + type_key(typ.inner) if typ.inner is not None else 'opt_none'
+        if isinstance(typ, (ArrayType, SliceType)):
+            return 'seq_' + type_key(typ.inner) if typ.inner is not None else 'seq_unknown'
+        return 'anon'
+
+    def record_name(fields):
+        names = [name for name, _typ in fields]
+        parts = [f'{name}_{type_key(typ)}' for name, typ in sorted(fields, key=lambda item: item[0])]
+        return 'AnonRecord_' + '_'.join(parts)
 
     def walk(node):
         if isinstance(node, NamedRelationType):
-            names = [name for name, _ in node.fields]
-            name = record_name(names)
+            name = record_name(node.fields)
             fields_lowered = walk(list(node.fields))
             if name not in synthesized_names:
                 synthesized_names.add(name)
@@ -526,8 +551,7 @@ def _destructure_bindings(pattern, value_expr):
 def _transform(node, context):
     """递归改写：`this` -> `self`；具名关系字面量 -> 记录字面量。"""
     if isinstance(node, For) and getattr(node, 'pattern', None) is not None:
-        _DESTRUCTURE_COUNTER[0] += 1
-        temp = f'__for_elem_{_DESTRUCTURE_COUNTER[0]}'
+        temp = context.next_temp('__for_elem')
         bindings = _destructure_bindings(node.pattern, Ident(temp))
         node.iter = _transform(node.iter, context)
         body = _transform(node.block, context)
@@ -552,8 +576,7 @@ def _transform(node, context):
         node.expr = _transform(node.expr, context) if node.expr is not None else None
         return node
     if isinstance(node, LetStmt) and getattr(node, 'pattern', None) is not None and node.values:
-        _DESTRUCTURE_COUNTER[0] += 1
-        temp = f'__destructure_{_DESTRUCTURE_COUNTER[0]}'
+        temp = context.next_temp('__destructure')
         value_expr = _transform(node.values[0], context)
         bindings = _destructure_bindings(node.pattern, Ident(temp))
         return Block(stmts=[LetStmt(names=[temp], values=[value_expr])] + bindings, expr=None)
@@ -626,7 +649,7 @@ def _transform(node, context):
                 raise V6LowerError(
                     'named relation pattern with rest cannot be resolved in Λ0')
             names.append(name)
-        record = _record_name_for(names, context.records, allow_subset=True)
+        record = _record_name_for(names, context.records, context.field_types, allow_subset=True)
         if record is None:
             raise V6LowerError(
                 f'named relation pattern {names!r} does not uniquely match a record declaration; '
@@ -642,7 +665,12 @@ def _transform(node, context):
                 raise V6LowerError(
                     'named relation literal with spread cannot be resolved in Λ0')
             names.append(name)
-        record = _record_name_for(names, context.records)
+        value_types = {}
+        for name, value in node.fields:
+            if isinstance(value, Literal):
+                value_types[name] = 'string' if value.kind == 'string' else value.kind
+        record = _record_name_for(names, context.records, context.field_types,
+                                  value_types=value_types)
         if record is None:
             raise V6LowerError(
                 f'named relation literal {names!r} does not uniquely match a '
@@ -676,7 +704,7 @@ def lower_compilation_unit(ast):
         decls.append(inline_lowered)
         decls.extend(enum_synthesized)
         decls.extend(inline_synthesized)
-    _collect_records(decls, context.records)
+    _collect_records(decls, context.records, context.field_types)
     ast.declarations = decls
     _lower_interpolations(ast)
     known_returns = {decl.name: decl.return_type for decl in ast.declarations
@@ -703,6 +731,7 @@ def lower_compilation_unit(ast):
         if isinstance(decl, ImplDecl):
             impl_type = decl.for_type[-1] if decl.for_type else None
             for method in decl.methods:
+                _infer_implicit_signature(method, known_returns, method_returns)
                 method.param_defaults = [getattr(p, 'default', None) for p in method.params]
                 method_bindings = []
                 method.params = _flatten_params(

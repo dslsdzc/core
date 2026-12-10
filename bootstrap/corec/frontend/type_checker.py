@@ -467,8 +467,6 @@ class TypeChecker:
                     arg_type = self._infer_expr(arg)
                     if not self._compatible(expected, arg_type):
                         self.errors.append("Enum constructor argument type mismatch")
-                if var_name == 'Err':
-                    return BaseType('error')
                 return PathType([qualifier])
             sym = self.symtab.lookup(var_name)
             if sym is None or sym.kind != SymbolKind.FUNCTION:
@@ -491,7 +489,7 @@ class TypeChecker:
                         continue
                 if not self._compatible(ptype, arg_t):
                     self.errors.append("Enum constructor argument type mismatch")
-            if var_name == 'Err':
+            if var_name == 'Err' and len(expr.path) == 1:
                 # V6 error completion: the error channel carries the payload;
                 # the enclosing expression's success type is unrelated.
                 return BaseType('error')
@@ -1167,7 +1165,7 @@ class TypeChecker:
     def _compatible(self, expected, actual) -> bool:
         """Assignment compatibility: expected may be optional/sequence-shaped
         while actual is the inner value or a concrete sequence."""
-        if isinstance(actual, BaseType) and actual.name == 'never':
+        if self._is_never(expected) or self._is_never(actual):
             return True
         # `alloc` yields a raw machine word; the bootstrap IR has no typed
         # allocation, so a word may flow into any word-shaped slot.

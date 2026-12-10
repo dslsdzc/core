@@ -30,7 +30,8 @@ class Interpreter:
         self.module = module
         self.funcs = {f.name: f for f in module.functions}
         self.vars = {}
-        self.func_addrs = {}
+        self.func_addrs = {index + 1: name for index, name in enumerate(self.funcs)}
+        self.func_addr_of = {name: index for index, name in self.func_addrs.items()}
         # Initialize global constants
         for g in module.globals:
             val = getattr(g, 'constant_value', None)
@@ -501,8 +502,9 @@ class Interpreter:
             if instr.dest:
                 self.vars[id(instr.dest)] = result
         elif isinstance(instr, FuncAddrInstr):
-            address = (sum(ord(c) for c in instr.func_name) % 0x7fffffff) + 1
-            self.func_addrs[address] = instr.func_name
+            address = self.func_addr_of.get(instr.func_name)
+            if address is None:
+                raise RuntimeError(f"Unknown function: {instr.func_name}")
             self.vars[id(instr.dest)] = address
         elif isinstance(instr, CallIndInstr):
             address = self.vars.get(id(instr.callee))

@@ -189,25 +189,9 @@ class LambdaLifter:
 
     def _lift_expr(self, expr):
         if isinstance(expr, Compose):
-            left = self._lift_expr(expr.left)
-            right = self._lift_expr(expr.right)
-            argument = Ident('__compose_arg')
-            ret_type = self._operand_return_type(right)
-            argument_type = None
-            if isinstance(left, Ident):
-                declaration = self.functions.get(left.name)
-                if declaration is None:
-                    declaration = next((h for h in self.hoisted if h.name == left.name), None)
-                if declaration is not None and declaration.params:
-                    first_param = declaration.params[0]
-                    if isinstance(first_param, tuple):
-                        argument_type = first_param[1]
-                    else:
-                        argument_type = getattr(first_param, 'type_', None)
-            body = Call(right, [Call(left, [argument])])
-            composed = Lambda([Param(IdentPattern('__compose_arg'), argument_type)],
-                              ret_type, body)
-            return self._lift_expr(composed)
+            # Keep the composition node; call sites expand it after lambda
+            # bindings are known (`h := f >| g; h(x)`).
+            return Compose(self._lift_expr(expr.left), self._lift_expr(expr.right))
         if isinstance(expr, Lambda):
             body = self._lift_expr(expr.body)
             captures = self._free_names(Lambda(expr.params, expr.ret, body))
@@ -226,6 +210,19 @@ class LambdaLifter:
             return [self._lift_expr(x) for x in expr]
         return expr
 
+    def _resolve_compose_operand(self, operand, bindings):
+        if isinstance(operand, Ident) and operand.name in bindings:
+            target = bindings[operand.name]
+            if isinstance(target, str):
+                return Ident(target)
+        return operand
+
+    def _expand_compose(self, compose, args, bindings, depth):
+        left = self._resolve_compose_operand(compose.left, bindings)
+        right = self._resolve_compose_operand(compose.right, bindings)
+        expanded = Call(right, [Call(left, list(args))])
+        return self._inline(expanded, depth + 1, bindings)
+
     def _inline(self, expr, depth, bindings=None):
         """Substitute known higher-order calls whose lambda argument is a lifted name."""
         if depth > 4:
@@ -238,11 +235,16 @@ class LambdaLifter:
             # First recursively inline arguments and the callee expression.
             expr.func = self._inline(expr.func, depth, bindings)
             expr.args = [self._inline(a, depth, bindings) for a in expr.args]
+            if isinstance(expr.func, Compose):
+                return self._expand_compose(expr.func, expr.args, bindings, depth)
             if isinstance(expr.func, Ident) and expr.func.name in bindings:
+                bound = bindings[expr.func.name]
+                if isinstance(bound, Compose):
+                    return self._expand_compose(bound, expr.args, bindings, depth)
                 target = bindings[expr.func.name]
                 lifted = self.functions.get(target)
                 captures = getattr(lifted, '_lambda_captures', []) if lifted is not None else []
-                return Call(Ident(target), [Ident(c) for c in captures] + expr.args)
+                return Call(Ident(target), expr.args + [Ident(c) for c in captures])
             if isinstance(expr.func, Ident) and expr.func.name in self.functions:
                 callee = self.functions[expr.func.name]
                 if len(callee.params) == len(expr.args):
@@ -268,7 +270,10 @@ class LambdaLifter:
             for index, value in enumerate(expr.values):
                 if value is not None:
                     expr.values[index] = self._inline(value, depth, bindings)
-                    if isinstance(expr.values[index], Ident) and (
+                    if isinstance(expr.values[index], Compose):
+                        bindings[expr.names[index]] = expr.values[index]
+                        expr.values[index] = Literal(0, 'int')
+                    elif isinstance(expr.values[index], Ident) and (
                             expr.values[index].name.startswith('__lambda_')
                             or (expr.values[index].name in self.functions
                                 and expr.values[index].name not in self.bound)):
@@ -298,7 +303,7 @@ class LambdaLifter:
             if isinstance(expr.func, Ident) and expr.func.name in lambda_env:
                 target = self.functions.get(lambda_env[expr.func.name])
                 captures = getattr(target, '_lambda_captures', []) if target is not None else []
-                return Call(Ident(lambda_env[expr.func.name]), [Ident(c) for c in captures] + expr.args)
+                return Call(Ident(lambda_env[expr.func.name]), expr.args + [Ident(c) for c in captures])
             return expr
         if is_dataclass(expr):
             for f in fields(expr):
