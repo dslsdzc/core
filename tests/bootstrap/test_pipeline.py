@@ -10,6 +10,7 @@ from corec.frontend.desugar import MatchDesugarer
 from corec.frontend.type_checker import TypeChecker
 from corec.frontend.ir_gen import IRGen
 from corec.frontend.v6_lower import lower_compilation_unit
+from corec.frontend.lambda_lift import lift_and_inline
 from corec.backend.interpreter import Interpreter
 
 
@@ -19,6 +20,7 @@ def run_test(name, src, expected, v6=False):
         lex = Lexer(src, v6=v6)
         ast = Parser(lex.tokenize(), v6=v6).parse_compilation_unit()
         if v6:
+            ast = lift_and_inline(ast)
             ast = lower_compilation_unit(ast)
         resolver = NameResolver()
         resolver.resolve(ast)
@@ -464,6 +466,96 @@ fn main() -> int:
     (x, y) := (1, 2)
     return x + y
 """, 3)
+
+def expect_reject(name, src, needle):
+    global passed, failed
+    try:
+        lex = Lexer(src, v6=True)
+        ast = Parser(lex.tokenize(), v6=True).parse_compilation_unit()
+        ast = lift_and_inline(ast)
+        ast = lower_compilation_unit(ast)
+        resolver = NameResolver()
+        resolver.resolve(ast)
+        MatchDesugarer(resolver.symtab).desugar(ast)
+    except Exception as exc:
+        if needle in str(exc):
+            print(f"[PASS] {name}: rejected ({needle})")
+            passed += 1
+            return
+        print(f"[FAIL] {name}: wrong rejection: {exc}")
+        failed += 1
+        return
+    print(f"[FAIL] {name}: was accepted")
+    failed += 1
+
+test_v6("Lambda capture order", """
+fn main() -> int:
+    y := 2
+    f := fn(x: int): x * 10 + y
+    return f(3)
+""", 32)
+
+test_v6("Process match? no arm", """
+fn main() -> int:
+    x := 3
+    r: mut = 0
+    match? x:
+        | 1:
+            r = 7
+        | 2:
+            r = 8
+    return r
+""", 0)
+
+test_v6("OR pattern binding", """
+fn main() -> int:
+    x := 3
+    return match x:
+        | 1 | 3 => 7
+        | _ => 0
+""", 7)
+
+test_v6("Catch guard true", """
+enum E:
+    | A
+fn f() -> int:
+    return Err E::A
+fn main() -> int:
+    x := f()
+    catch:
+        | E::A if true => return 1
+        | E::A => return 2
+    return x
+""", 1)
+
+expect_reject("Non-exhaustive enum match", """
+enum E:
+    | A
+    | B
+fn main() -> int:
+    e := A
+    return match e:
+        | A => 1
+""", "non-exhaustive match")
+
+expect_reject("Non-exhaustive scalar match", """
+fn main() -> int:
+    x := 3
+    return match x:
+        | 1 => 1
+""", "non-exhaustive match")
+
+expect_reject("Cross-enum match patterns", """
+enum E1:
+    | A
+enum E2:
+    | A
+fn main() -> int:
+    e := E1::A
+    return match e:
+        | E2::A => 11
+        | E1::A => 22
+""", "match patterns span multiple enums")
 
 # ── Summary ──
 print(f"\n{passed}/{passed + failed} passed", end="")
