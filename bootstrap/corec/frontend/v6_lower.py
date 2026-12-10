@@ -304,20 +304,28 @@ def _receiver_type(param):
     return None
 
 
-def _type_of_simple_expr(expr, param_types, known_returns=None):
+def _type_of_simple_expr(expr, param_types, known_returns=None, method_returns=None):
     if isinstance(expr, Ident):
         return param_types.get(expr.name)
-    if isinstance(expr, Call) and isinstance(expr.func, Ident) and known_returns:
-        return known_returns.get(expr.func.name)
+    if isinstance(expr, Call):
+        if isinstance(expr.func, Ident) and known_returns:
+            result = known_returns.get(expr.func.name)
+            if result is not None:
+                return result
+        if method_returns:
+            if isinstance(expr.func, FieldAccess):
+                return method_returns.get(expr.func.field)
+            if isinstance(expr.func, PathType) and expr.func.path:
+                return method_returns.get(expr.func.path[-1])
     if isinstance(expr, TupleLit):
         inner = []
         for element in expr.elements:
-            typ = _type_of_simple_expr(element, param_types, known_returns)
+            typ = _type_of_simple_expr(element, param_types, known_returns, method_returns)
             inner.append(typ if typ is not None else BaseType('int'))
         return TupleType(inner)
     if isinstance(expr, BinaryOp):
-        left = _type_of_simple_expr(expr.left, param_types, known_returns)
-        right = _type_of_simple_expr(expr.right, param_types, known_returns)
+        left = _type_of_simple_expr(expr.left, param_types, known_returns, method_returns)
+        right = _type_of_simple_expr(expr.right, param_types, known_returns, method_returns)
         if left is not None and right is not None:
             left_name = left.name if isinstance(left, BaseType) else None
             right_name = right.name if isinstance(right, BaseType) else None
@@ -354,7 +362,7 @@ def _find_param_call(expr, name):
     return None
 
 
-def _infer_implicit_signature(decl, known_returns=None):
+def _infer_implicit_signature(decl, known_returns=None, method_returns=None):
     """V6 隐式泛型：未标注参数/返回类型由函数体推导。
 
     `fn identity(x): x`、`fn pair(a, b): (a, b)` 的未标注名字成为类型变量，
@@ -370,7 +378,7 @@ def _infer_implicit_signature(decl, known_returns=None):
             if call_site is not None:
                 arg_types = []
                 for arg in call_site.args:
-                    inferred = _type_of_simple_expr(arg, param_types, known_returns)
+                    inferred = _type_of_simple_expr(arg, param_types, known_returns, method_returns)
                     arg_types.append(inferred if inferred is not None else BaseType('int'))
                 declared_ret = getattr(decl, 'return_type', None)
                 ret_type = (declared_ret
@@ -396,16 +404,16 @@ def _infer_implicit_signature(decl, known_returns=None):
     if implicit_return:
         body = decl.body
         if isinstance(body, ReturnStmt):
-            inferred = _type_of_simple_expr(body.value, param_types, known_returns)
+            inferred = _type_of_simple_expr(body.value, param_types, known_returns, method_returns)
         elif isinstance(body, Block):
             if body.expr is not None:
-                inferred = _type_of_simple_expr(body.expr, param_types, known_returns)
+                inferred = _type_of_simple_expr(body.expr, param_types, known_returns, method_returns)
             elif body.stmts and isinstance(body.stmts[-1], ReturnStmt):
-                inferred = _type_of_simple_expr(body.stmts[-1].value, param_types, known_returns)
+                inferred = _type_of_simple_expr(body.stmts[-1].value, param_types, known_returns, method_returns)
             else:
                 inferred = None
         else:
-            inferred = _type_of_simple_expr(body, param_types, known_returns)
+            inferred = _type_of_simple_expr(body, param_types, known_returns, method_returns)
         if inferred is None:
             # Constraint shapes: `xs[0]` makes xs a sequence of a fresh element
             # type and yields that element; arithmetic parameters become int.
@@ -673,10 +681,17 @@ def lower_compilation_unit(ast):
     _lower_interpolations(ast)
     known_returns = {decl.name: decl.return_type for decl in ast.declarations
                      if isinstance(decl, FunctionDecl)}
+    method_counts = {}
+    for decl in ast.declarations:
+        if isinstance(decl, ImplDecl):
+            for method in decl.methods:
+                method_counts.setdefault(method.name, []).append(method.return_type)
+    method_returns = {name: types[0] for name, types in method_counts.items()
+                      if len(types) == 1}
     transformed = _transform(ast, context)
     for decl in transformed.declarations:
         if hasattr(decl, 'params'):
-            _infer_implicit_signature(decl, known_returns)
+            _infer_implicit_signature(decl, known_returns, method_returns)
             decl.param_defaults = [getattr(p, 'default', None) for p in decl.params]
             param_bindings = []
             decl.params = _flatten_params(decl.params, decl.name, bindings=param_bindings, context=context)
