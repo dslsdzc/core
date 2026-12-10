@@ -5,7 +5,7 @@
 // 2^k（纯整数，k >= 0）
 fn pow2i(k: int) -> int:
     v : int, mut = 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= k:
             break
@@ -18,23 +18,23 @@ fn pow2i(k: int) -> int:
 // bit width, long-divide the fraction to 64 bits, then take a 53-bit significand.
 // The result truncates rather than rounds, within about 2 ulp for 18 digits.
 fn str_to_f64_bits(s: string) -> int:
-    sl := str_len(s)
-    i : ., mut = 0
+    sl := strlen(s)
+    i: mut = 0
     neg : int, mut = 0
-    if i < sl && cell_load_byte(s, i) == 45:
+    if i < sl && byteLoad(s, i) == 45:
         neg = 1
         i = i + 1
     ip : int, mut = 0
     fp : int, mut = 0
     den : int, mut = 1
     sd : int, mut = 0
-    ip_digits : ., mut = 0
-    fp_digits : ., mut = 0
-    too_wide : ., mut = 0
+    ip_digits: mut = 0
+    fp_digits: mut = 0
+    too_wide: mut = 0
     loop:
         if i >= sl:
             break
-        c := cell_load_byte(s, i)
+        c := byteLoad(s, i)
         if c == 46:
             sd = 1
             i = i + 1
@@ -67,8 +67,8 @@ fn str_to_f64_bits(s: string) -> int:
         return 0
     // 小数 64 位（长除：r=fp，每轮 r×2 vs den）
     frac64 : int, mut = 0
-    r : ., mut = fp
-    bits : ., mut = 0
+    r: mut = fp
+    bits: mut = 0
     loop:
         if bits >= 64:
             break
@@ -82,8 +82,8 @@ fn str_to_f64_bits(s: string) -> int:
             frac64 = frac64 + 1
         bits = bits + 1
     // 整数部分位宽
-    bi : ., mut = 0
-    t2 : ., mut = ip
+    bi: mut = 0
+    t2: mut = ip
     loop:
         if t2 == 0:
             break
@@ -102,7 +102,7 @@ fn str_to_f64_bits(s: string) -> int:
         exp = 1023 + (bi - 1)
     else:
         // 纯小数：frac64 的最高位
-        bf : ., mut = 0
+        bf: mut = 0
         t2 = frac64
         loop:
             if t2 == 0:

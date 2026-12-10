@@ -150,7 +150,7 @@ M4-PC 的分类升级只消费 `VerifiedProofReceipt`（图/约束/解空间身�
 
 `failed` 表示命题被反驳；`noncomputable` 表示某个明确讨论对象被证明不可计算。两者绝不能混为一谈。
 
-当可计算性结论适用时，必须明确讨论对象，并有对应证明义务与证据。不得由一般问题不可判定，直接推断某个具体实例不可计算。
+可计算性结论适用时，必须明确讨论对象，并有对应证明义务与证据。不得由一般问题不可判定，直接推断某个具体实例不可计算。
 
 ### 3.4 执行策略
 
@@ -221,18 +221,16 @@ CSR1 的 `TYPE` 和 `TERM` 保存带类型的规约表达式 DAG。翻译桥将�
 
 SMT 只负责搜索候选证明或反例：
 
-``` text
-VC
-  -> SMT / 外部搜索器
-  -> 候选证明、候选模型或 unknown
-  -> 证明候选转换为 McTT 项
-  -> McTT 检查
-  -> proved / unproven
-
-候选反例
-  -> 构造 ¬P 的 McTT 证明项
-  -> McTT 检查
-  -> failed / unproven
+```mermaid
+flowchart TD
+    A["VC"] --> B["SMT / 外部搜索器"]
+    B --> C["候选证明、候选模型或 unknown"]
+    C --> D["证明候选转换为 McTT 项"]
+    D --> E["McTT 检查"]
+    E --> F["proved / unproven"]
+    G["候选反例"] --> H["构造 ¬P 的 McTT 证明项"]
+    H --> I["McTT 检查"]
+    I --> J["failed / unproven"]
 ```
 
 规则：
@@ -851,9 +849,9 @@ verify file.csr
 
 三段证明互不替代：
 
-1.  **Source → HDFG**：前端翻译保持源语言语义；
-2.  **HDFG → Execution Mapping**：映射保持要求的观测语义；
-3.  **Execution Mapping → Target Encoding**：目标编码保持映射语义。
+1.  **Source 到 HDFG**：前端翻译保持源语言语义；
+2.  **HDFG 到 Execution Mapping**：映射保持要求的观测语义；
+3.  **Execution Mapping 到 Target Encoding**：目标编码保持映射语义。
 
 `.csr` 可保存三段各自的 VC、依赖和证书。前一段通过不推出后一段通过。
 
@@ -978,7 +976,7 @@ M3 实施顺序与本轮覆盖：
 
 ## 15. 必须同步的仓库文档
 
-完成本规范定稿后，相关文档必须采用以下统一口径：
+完成本规范定稿后，相关文档必须采用以下统一约定：
 
 | 文档                                                             | 同步内容                                                                                      |
 |------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
@@ -986,7 +984,7 @@ M3 实施顺序与本轮覆盖：
 | `docs/maintainer/design/core-v6-architecture.md`                 | 将本文件列为 `.csr` 唯一格式规范；保留 `.cir`、`.ccr`、`.csr` 职责分离及三段可信链            |
 | `docs/superpowers/plans/2026-11-29-core-v6-t0-implementation.md` | S18 引用本规范；CSR1 最小闭环已实现，A/B/C claim=none，SpecTerm/SMT/增量失效仍未完成         |
 | `docs/ir-schema/coreir-schema.md`                                | 移除 `.csr` TagNode 和规约节点；`.cir` 只描述 HDFG，`.ccr` 只描述格形态载体                   |
-| `docs/project-book.md`                                           | 将规约描述更新为 `.cr` 内联规约 → `.csr` VC/证据 → McTT 检查                                  |
+| `docs/project-book.md`                                           | 将规约描述更新为从 `.cr` 内联规约到 `.csr` VC/证据，再到 McTT 检查                            |
 | `docs/glossary.md`                                               | `.csr` 定义为验证义务与证据 sidecar；`.corespec` 退役不等于 `.csr` 退役                       |
 | `docs/z-vision.md`                                               | 将 CIC 信任根表述更新为 McTT                                                                  |
 | `docs/maintainer/adr/adr-0009-spec-system-v2.md`                 | 标记为历史决策，注明 CIC 路线已被 McTT 决策取代                                               |

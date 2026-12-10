@@ -87,7 +87,7 @@ def select_changed(files: list[str]) -> list[str]:
             picked.extend(["test_conc_autopar.py", "test_conc_plan.py",
                            "test_conc_plan_emitter.py",
                            "test_conc_plan_v2.py"])
-        if "src/runtime/rt.s" in p or "src/format/elf/elf.cr" in p:
+        if "src/os/linux/runtime/rt.s" in p or "src/format/elf/elf.cr" in p:
             picked.extend(["test_conc_preempt.py", "test_conc_sched.py"])
         if "src/stdlib/panic.cr" in p:
             picked.extend(SMOKE)

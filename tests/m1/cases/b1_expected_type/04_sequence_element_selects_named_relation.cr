@@ -19,7 +19,7 @@ type SBox = <
 fn total_len(xs: [SBox]) -> int:
     n : int, mut = 0
     for x in xs:
-        n = n + str_len(x.val)
+        n = n + strlen(x.val)
     return n
 
 fn main() -> int:

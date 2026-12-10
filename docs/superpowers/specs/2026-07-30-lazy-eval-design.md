@@ -4,7 +4,7 @@
 
 > 术语注记（2026-08-15）：本规格为历史设计记录，其中“数据流图”（及“RVSDG 式”）为当时术语；该结构后定名为 HDFG（Holographic Dataflow Graph，全息数据流图），术语演进见 `docs/project-book.md`。正文保留历史原样。
 
-状态：调用级子集已实现（2026-08-08）；控制流级在 2026-10-30 落第一切片：纯标量调用在 Phase A 用真实 use_count/纯度选中，Phase B 延迟到唯一 if/loop 条件 force 点，赋值目标也随之下沉（不做运行时 thunk）。实参在原求值点捕获为标量临时量，允许可变实参；同一基本块的多使用共享首次调用；跨基本块的多使用在每个读点发 guard，首次动态读执行、后续复用（site memo/flag）；循环内实参不变的调用在循环 preheader 建 memo/flag，首次动态 force 执行一次、后续迭代复用（loop-invariant memo/hoist）。callee 的本地数组/结构体分配与写允许，只要不逃逸、不调用/不 unsafe、不读写全局（含 `g_current_arena`）。指针/数组实参允许，前提是 pointee 在调用点到每个 force 点之间不被聚合写/调用改变，且不在释放区域；循环 hoist 还要求整个循环内无此类写。`IR_LAZY_THUNK`/`IR_LAZY_FORCE` 仍是 eager 兼容形态。
+状态：调用级子集已实现（2026-08-08）；控制流级在 2026-10-30 实现第一切片：纯标量调用在 Phase A 用真实 use_count 和纯度选中，Phase B 延迟到唯一 if 或 loop 条件 force 点，赋值目标也随之下沉（不做运行时 thunk）。实参在原求值点捕获为标量临时量，允许可变实参；同一基本块的多使用共享首次调用；跨基本块的多使用在每个读点发 guard，首次动态读执行、后续复用（site memo 和 flag）；循环内实参不变的调用在循环 preheader 建 memo 和 flag，首次动态 force 执行一次、后续迭代复用（loop-invariant memo 和 hoist）。callee 的本地数组和结构体分配与写允许，只要不逃逸、不调用、不 unsafe、不读写全局（含 `g_current_arena`）。指针和数组实参允许，前提是 pointee 在调用点到每个 force 点之间不被聚合写和调用改变，且不在释放区域。循环 hoist 还要求整个循环内无此类写。`IR_LAZY_THUNK` 和 `IR_LAZY_FORCE` 仍是 eager 兼容形态。
 
 ## 概述
 
@@ -25,7 +25,7 @@
 
 | 条件 | 说明 |
 |------|------|
-| 无 IO 操作 | 不调用 print/read_file/write_file |
+| 无 IO 操作 | 不调用 print、read_file、write_file |
 | 无 FFI 调用 | 不调用 extern fn |
 | 无全局变量写入 | 不修改 g_ 开头的变量 |
 | 无 volatile 内存操作 | 不是 unsafe 原始指针写入 |
@@ -141,6 +141,6 @@ mov r10, [thunk_ptr + 1]  ; 直接读取已缓存的值
 | 4 | `src/compiler/ir_gen.cr` | 惰性 thunk 发射 + 适用判定 |
 | 5 | `src/compiler/opt.cr` | 跳过 |
 | 6 | `src/compiler/ccr_io.cr` | 序列化 |
-| 7 | `src/arch/linux/ld/instr.cr` | LAZY_THUNK/FORCE 编码 |
+| 7 | `src/arch/linux/ld/instr.cr` | LAZY_THUNK 和 FORCE 编码 |
 | 8 | `src/arch/linux/ld/sizes.cr` | 大小估算 |
 | 9 | `tests/suite/lazy_test.cr` | 测试 |

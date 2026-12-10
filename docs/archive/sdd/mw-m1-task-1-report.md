@@ -34,11 +34,11 @@ M1 已知边界（识别不做传播，本任务挂账，Task 2-4 前需要显�
 1. 跨函数的 2-limb 值（调用实参、返回值、goroutine 通道），没有 tag 传递协议；
 2. 出逃写（IR_STORE/STORE_PTR/STORE_INDEX 或全局赋值把 tagged 值写入全局、堆、数组）；
 3. 其他潜在溢出生产者（UOP_NEG 的 -2^63 环绕、MUL/DIV、常量）属于 M2 溢出链范围（含 2-limb 态参与 mul/div/neg/比较，属于 M2）。
-4. tag 字节初值：本任务只做布局，不发射 tag 写或读；Task 3/4 必须补「函数入口 tag 区清零」或等价的按定义置位（tag 不变量：槽内是快值当且仅当 tag=0）。tag 区在帧底，快路径不碰；当前任务没有读者，不影响行为。
+4. tag 字节初值：本任务只做布局，不发射 tag 写或读；Task 3/4 必须补“函数入口 tag 区清零”或等价的按定义置位（tag 不变量：槽内是快值当且仅当 tag=0）。tag 区在帧底，快路径不碰；当前任务没有读者，不影响行为。
 
 ## 3. 布局设计和接口（Task 2-5 的消费方式）
 
-布局：变量槽区仍是 [rbp − vc*8, rbp)（`g2_slot` 公式不变）；tag 区在槽区之下，共 n 字节（n 为 tagged 数，变量索引升序 k=0..n−1，tag 的字节偏移为 −(vc*8 + 1 + k)）。帧总字节 `F = mw_frame_size(vc)`，即 (vc*8 + n) 按现有 SysV 规则取整：opt≥1（6 次 push）时 F ≡ 8 (mod 16)，opt<1（1 次 push）时 F ≡ 0 (mod 16)。推广为「对齐到目标余数」，n=0 时与原条件式逐字节同结果（对任意 vc 的四种情况逐一验证过），因此无 tag 的程序或函数帧公式与旧版完全一致。对齐垫片在帧底（tag 区之下），不挤压任何槽。参数保存、caller_off、寄存器参数装载都与帧尺寸无关（沿用既有偏移公式），不受影响。
+布局：变量槽区仍是 [rbp − vc*8, rbp)（`g2_slot` 公式不变）；tag 区在槽区之下，共 n 字节（n 为 tagged 数，变量索引升序 k=0..n−1，tag 的字节偏移为 −(vc*8 + 1 + k)）。帧总字节 `F = mw_frame_size(vc)`，即 (vc*8 + n) 按现有 SysV 规则取整：opt≥1（6 次 push）时 F ≡ 8 (mod 16)，opt<1（1 次 push）时 F ≡ 0 (mod 16)。推广为“对齐到目标余数”，n=0 时与原条件式逐字节同结果（对任意 vc 的四种情况逐一验证过），因此无 tag 的程序或函数帧公式与旧版完全一致。对齐垫片在帧底（tag 区之下），不挤压任何槽。参数保存、caller_off、寄存器参数装载都与帧尺寸无关（沿用既有偏移公式），不受影响。
 
 接口输出（供后续任务消费）：
 - `mw_setup_tags(fi, vs, vc)`：elf.cr 的 Phase 2/3 每函数调用一次（同源同结果，天然一致）；
@@ -72,7 +72,7 @@ M1 已知边界（识别不做传播，本任务挂账，Task 2-4 前需要显�
 
 计划/规格文档（`docs/superpowers/plans/2026-09-06-int-multiword-m1.md`、`specs/2026-09-06-int-unbounded-semantics.md`、`specs/2026-09-06-int-multiword-backend-design.md`）不在当前工作副本中（在 ymtkzovlzsst/uwnmxukxnuzp/wyonmwrrplzr 分支链上，通过 `jj file show` 读取，分支尚未合入本线）。
 
-并行会话交互：本会话与 feature/docs-reorg 会话共享同一个 jj 工作副本。该会话的整树提交（change lluwzlkuuutz「docs: docs/README.md 导航索引」）把我未提交的 src 四处改动全部扫入其提交（内容完好，位于 docs-reorg 线祖先链，xwnrnksx 及之后的提交都包含）；期间其操作还曾短暂回退工作副本的 elf.cr（随后恢复）。当前磁盘状态与提交内容一致，二进制从该状态重建并复验通过。因此：
+并行会话交互：本会话与 feature/docs-reorg 会话共享同一个 jj 工作副本。该会话的整树提交（change lluwzlkuuutz“docs: docs/README.md 导航索引”）把我未提交的 src 四处改动全部扫入其提交（内容完好，位于 docs-reorg 线祖先链，xwnrnksx 及之后的提交都包含）；期间其操作还曾短暂回退工作副本的 elf.cr（随后恢复）。当前磁盘状态与提交内容一致，二进制从该状态重建并复验通过。因此：
 
 - 代码提交归属为 lluwzlkuuutz（docs-reorg 会话的整树提交，不是本会话提交）。内容经验证是本会话设计/实现的最终态（改动前快照基线 diff 全部通过，记录在案）；
 - 本会话独立提交：change `symplypo` / commit `f042e5f2`（路径限定，只含 `tests/selfhost/test_mw_task1.py`，避免扫入该会话在途的 docs 改动）；
@@ -90,16 +90,16 @@ M1 已知边界（识别不做传播，本任务挂账，Task 2-4 前需要显�
 
 ## 7. 评审修复（追加，2026-09-07）
 
-评审 Important 发现：`mw_setup_tags` 的单遍前向扫描对循环携带值不成立。运行时 tag 状态可以沿回边携带（循环体内的拷贝点在线性顺序上先于其 tag 源的定义），「定义先于使用」的线性论证只对无环情况成立。Task 3/4 会继承漏标。
+评审 Important 发现：`mw_setup_tags` 的单遍前向扫描对循环携带值不成立。运行时 tag 状态可以沿回边携带（循环体内的拷贝点在线性顺序上先于其 tag 源的定义），“定义先于使用”的线性论证只对无环情况成立。Task 3/4 会继承漏标。
 
-实 IR 核验（修复前先做）：评审例「snap := x as int」在真实 IR 中是 `IR_LOAD 临时行` 来自 `x`，加 `IR_STORE snap` 来自 `临时行` 两跳；而 `x = x + k` 是 `IR_BINARY ADD 临时行` 加 `IR_STORE x` 来自 `临时行`。ir_gen 的赋值形态是临时行算值、IR_STORE 定值拷贝落变量行（probe1-3 的 `.ccr` dump 实证：`d := c` 是 STORE d 从 c 直拷；常量或算术结果全部经临时行；`as` 是 IR_LOAD 拷贝加 STORE）。推论：
+实 IR 核验（修复前先做）：评审例“snap := x as int”在真实 IR 中是 `IR_LOAD 临时行` 来自 `x`，加 `IR_STORE snap` 来自 `临时行` 两跳；而 `x = x + k` 是 `IR_BINARY ADD 临时行` 加 `IR_STORE x` 来自 `临时行`。ir_gen 的赋值形态是临时行算值、IR_STORE 定值拷贝落变量行（probe1-3 的 `.ccr` dump 实证：`d := c` 是 STORE d 从 c 直拷；常量或算术结果全部经临时行；`as` 是 IR_LOAD 拷贝加 STORE）。推论：
 - 只标 IR_BINARY dest 等于只标一次性临时行；变量行（return/比较消费的槽、跨迭代携带者）只经 IR_STORE 得到值，评审前的规则 A+B 永远不会标记它们。单遍改为不动点时如果只改迭代策略，评审例在真实 IR 上仍然不可触发；
-- 补上 B'（IR_STORE 定值拷贝边：s2 已标记则标记 s1）后，评审例才真实成立：x 经「add 临时行，再到 STORE」入集，snap 链（x 到 LOAD 行，再到 STORE snap）在循环回边场景必须多遍收敛（snap 的定值点线性先于 x 的 tag 源，第 1 遍漏掉，第 2 遍捕获）。
+- 补上 B'（IR_STORE 定值拷贝边：s2 已标记则标记 s1）后，评审例才真实成立：x 经“add 临时行，再到 STORE”入集，snap 链（x 到 LOAD 行，再到 STORE snap）在循环回边场景必须多遍收敛（snap 的定值点线性先于 x 的 tag 源，第 1 遍漏掉，第 2 遍捕获）。
 
 修复（`src/arch/linux/ld/instr.cr`，commit ppzxtqso / 7a6b17b1）：
 - Pass 1 从单遍前向改为不动点扫描（重复全扫，直到某一遍没有新标记；单调，因此至多 vc+1 遍）；
 - 规则集为 A（BINARY ADD/SUB dest）、B（IR_LOAD 拷贝，as 形态）、B'（IR_STORE 定值拷贝），域和类型守卫不变（域内 TI_INT；全局 s1 的 STORE 是出逃边界，照旧）；
-- 头注释同步（闭包语义，边界 #2 改为「STORE 局部 s1 属于 B' 闭包；全局 s1、STORE_PTR、INDEX 属于出逃」）。
+- 头注释同步（闭包语义，边界 #2 改为“STORE 局部 s1 属于 B' 闭包；全局 s1、STORE_PTR、INDEX 属于出逃”）。
 
 测试（`tests/selfhost/test_mw_task1.py`）：
 - oracle 读取器改写为 v6 段表解析（`from test_ccr_v6 import V6File`，格式唯一来源，v6 段表化时只需改一处）；函数指令域由 REG root region [enter,exit) 切分，var 域由 SYM 记录序游标累加；
@@ -114,5 +114,5 @@ M1 已知边界（识别不做传播，本任务挂账，Task 2-4 前需要显�
 Concerns / 挂账（评审修复相关）：
 1. 帧断言有 16B 对齐桶盲区：vc*8 加 tag 数落在同一个 16B 桶内时帧字节相同（s6 的旧/新实现帧同为 128/136）。帧断言是粗粒度一致性 smoke，精确 tag 集的正确性靠 oracle 元断言和 s7 帧级用例；后续任务如果有 tag 字节级可观测面（如慢路径反汇编），建议再加一级断言。
 2. B' 使 STORE 局部 s1 的 tag 字节进入布局。Task 2/3 发射 STORE 时必须决定 tag 拷贝策略（s2 已标记时，把 tag 字节拷贝到 s1，还是慢路径直接写消费槽？）。Task 1 报告第 2 节边界 #2 的措辞已被本修复改写，M1 边界清单需要 Task 2-4 按新规则集重审。
-3. 旧样例期望计数的变化（见上文）：报告第 4 节记录的「s2_intadd 1 tag / s4 2 tag / s5 2 tag」数字已被新语义取代（以 oracle 现算为准），如果 Task 2+ 的文档引用旧数，需要同步。
+3. 旧样例期望计数的变化（见上文）：报告第 4 节记录的“s2_intadd 1 tag / s4 2 tag / s5 2 tag”数字已被新语义取代（以 oracle 现算为准），如果 Task 2+ 的文档引用旧数，需要同步。
 4. 样例 s6 的原稿在循环体内用 `:=` 声明 snap，导致循环作用域遮蔽（return 读到外层未初始化变量，exit 0）。这不是编译器缺陷，测试稿已改为循环外声明、循环内赋值。

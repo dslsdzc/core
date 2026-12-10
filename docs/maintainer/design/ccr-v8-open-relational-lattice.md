@@ -265,7 +265,7 @@ Theory 降级为模块或包，只承担三个工程职能：
 
 - 不做 Rule。
 - 不做 Constraint 通用语言。
-- 不做 μ/ν 不动点。
+- 不做 μ 和 ν 不动点。
 - 不做 Assumption。
 - 不做 Query Language。查询是工具 API。
 - 不做高阶逻辑、lambda 关系和高阶合一。

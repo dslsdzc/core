@@ -235,7 +235,7 @@ class IRGen:
         # Payload carries its originating enum name alongside the value; this
         # keeps error completion from inventing another Core global.
         wrapper = self.new_temp()
-        self.add_instr(AllocStructInstr('__V6ErrPayload', wrapper, field_count=2))
+        self.add_instr(AllocStructInstr('v6ErrPayload', wrapper, field_count=2))
         owner = self.new_temp()
         owner.type = BaseType('string')
         self.add_instr(ConstInstr(enum_owner or '', 'string', owner))
@@ -526,33 +526,21 @@ class IRGen:
     def gen_stmt(self, stmt): return self.gen_expr(stmt)
 
     def gen_array_lit(self, arr: ArrayLit):
-        # Build the array directly: count the spread contributions, allocate the
-        # exact runtime size through `alloc`, then copy each element/spread with
-        # explicit IR loops. The cursor is a mutable slot so its value survives
-        # block boundaries; no SSA temp is defined inside a loop and read after it.
-        entries = []
+        # Elements are evaluated in source order. A literal without a spread is
+        # written into one allocation sized to the literal. A spread builds by
+        # concatenation and a single element by append: the sequence's own
+        # construction may reuse spare capacity instead of copying the prefix
+        # again (§3.10: construction does not promise a particular complexity).
         array_type = getattr(arr, '_type', None)
         expected_element = array_type.inner if isinstance(array_type, (ArrayType, SliceType)) else None
-        total = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(ConstInstr(0, 'int', total))
+        entries = []
         element_type = None
-        eight = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(ConstInstr(8, 'int', eight))
         for element in arr.elements:
             if isinstance(element, Spread):
                 segment = self.gen_expr(element.expr)
-                bits = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                minus8 = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(ConstInstr(-8, 'int', minus8))
-                self.add_instr(CallInstr('load64', [segment, minus8], bits))
-                length = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(BinaryInstr('/', bits, eight, length))
-                summed = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(BinaryInstr('+', total, length, summed))
-                total = summed
-                if element_type is None and isinstance(segment.type, SliceType):
+                if element_type is None and isinstance(segment.type, (SliceType, ArrayType)):
                     element_type = segment.type.inner
-                entries.append(('spread', segment, length))
+                entries.append(('spread', segment))
             else:
                 value = self.gen_expr(element)
                 value = self._coerce_optional_value(value, expected_element, element)
@@ -560,74 +548,43 @@ class IRGen:
                     element_type = expected_element
                 if element_type is None and value is not None and value.type is not None:
                     element_type = value.type
-                one = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(ConstInstr(1, 'int', one))
-                summed = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(BinaryInstr('+', total, one, summed))
-                total = summed
                 entries.append(('one', value))
-        total_bytes = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(BinaryInstr('*', total, eight, total_bytes))
-        result = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
-
-        def new_counter():
-            var = self.new_temp_var(VarKind.LOCAL, BaseType('int'))
-            self.add_instr(AllocInstr(BaseType('int'), var))
-            zero = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-            self.add_instr(ConstInstr(0, 'int', zero))
-            self.add_instr(StoreInstr(var, zero))
-            return var
-
-        def load_counter(var):
-            value = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-            self.add_instr(LoadInstr(var, value))
-            return value
-
-        def bump_counter(var):
-            current = load_counter(var)
-            one = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-            self.add_instr(ConstInstr(1, 'int', one))
-            bumped = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-            self.add_instr(BinaryInstr('+', current, one, bumped))
-            self.add_instr(StoreInstr(var, bumped))
-
-        self.add_instr(CallInstr('alloc', [total_bytes], result))
-        cursor = new_counter()
-        for entry in entries:
-            if entry[0] == 'one':
-                index_value = load_counter(cursor)
-                self.add_instr(StoreIndexVarInstr(result, index_value, entry[1]))
-                bump_counter(cursor)
+        has_spread = False
+        for kind, _ in entries:
+            if kind == 'spread':
+                has_spread = True
+        if has_spread == False:
+            result = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
+            self.add_instr(SeqNewInstr(len(entries), len(entries), result))
+            position = 0
+            for _, value in entries:
+                self.add_instr(StoreIndexInstr(result, position, value))
+                position += 1
+            return result
+        accumulated = None
+        for kind, value in entries:
+            if accumulated is None:
+                if kind == 'spread':
+                    accumulated = value
+                    continue
+                built = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
+                self.add_instr(SeqNewInstr(1, 1, built))
+                self.add_instr(StoreIndexInstr(built, 0, value))
+                accumulated = built
                 continue
-            segment = entry[1]
-            length = entry[2]
-            index = new_counter()
-            header = self.new_block("array_copy_header")
-            body = self.new_block("array_copy_body")
-            exit_block = self.new_block("array_copy_exit")
-            self.add_instr(JumpInstr(header.name))
-            self.current_func.blocks.append(header)
-            self.current_block = header
-            index_now = load_counter(index)
-            done = self.new_temp_var(VarKind.TEMP, BaseType('bool'))
-            self.add_instr(BinaryInstr('>=', index_now, length, done))
-            self.add_instr(BranchInstr(done, exit_block.name, body.name))
-            self.current_func.blocks.append(body)
-            self.current_block = body
-            value = self.new_temp_var(VarKind.TEMP, element_type if element_type is not None else BaseType('int'))
-            self.add_instr(LoadIndexVarInstr(segment, index_now, value))
-            if (isinstance(element_type, OptionalType)
-                    and not isinstance(segment.type.inner if isinstance(segment.type, SliceType) else None,
-                                       OptionalType)):
-                value = self._box_optional(value, element_type)
-            write_index = load_counter(cursor)
-            self.add_instr(StoreIndexVarInstr(result, write_index, value))
-            bump_counter(cursor)
-            bump_counter(index)
-            self.add_instr(JumpInstr(header.name))
-            self.current_func.blocks.append(exit_block)
-            self.current_block = exit_block
-        return result
+            if kind == 'spread':
+                joined = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
+                self.add_instr(SeqConcatInstr(accumulated, value, joined))
+                accumulated = joined
+            else:
+                extended = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
+                self.add_instr(SeqAppendInstr(accumulated, value, extended))
+                accumulated = extended
+        if accumulated is None:
+            result = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
+            self.add_instr(SeqNewInstr(0, 0, result))
+            return result
+        return accumulated
 
     def gen_slice_from(self, expr: SliceFrom):
         source = self.gen_expr(expr.value)
@@ -638,12 +595,8 @@ class IRGen:
         element_type = None
         if isinstance(source.type, (ArrayType, SliceType)):
             element_type = source.type.inner
-        eight = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(ConstInstr(8, 'int', eight))
-        total_bytes = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(BinaryInstr('*', count, eight, total_bytes))
         result = self.new_temp_var(VarKind.TEMP, SliceType(element_type))
-        self.add_instr(CallInstr('alloc', [total_bytes], result))
+        self.add_instr(SeqNewInstr(0, 0, result))
 
         def new_counter():
             var = self.new_temp_var(VarKind.LOCAL, BaseType('int'))
@@ -667,9 +620,9 @@ class IRGen:
             self.add_instr(StoreInstr(var, bumped))
 
         index = new_counter()
-        header = self.new_block("slice_header")
-        body = self.new_block("slice_body")
-        exit_block = self.new_block("slice_exit")
+        header = self.new_block("sliceHeader")
+        body = self.new_block("sliceBody")
+        exit_block = self.new_block("sliceExit")
         self.add_instr(JumpInstr(header.name))
         self.current_func.blocks.append(header)
         self.current_block = header
@@ -683,7 +636,7 @@ class IRGen:
         self.add_instr(BinaryInstr('+', index_now, start, source_index))
         value = self.new_temp_var(VarKind.TEMP, element_type if element_type is not None else BaseType('int'))
         self.add_instr(LoadIndexVarInstr(source, source_index, value))
-        self.add_instr(StoreIndexVarInstr(result, index_now, value))
+        self.add_instr(SeqAppendInstr(result, value, result))
         bump_counter(index)
         self.add_instr(JumpInstr(header.name))
         self.current_func.blocks.append(exit_block)
@@ -723,8 +676,10 @@ class IRGen:
 
     def gen_literal(self, lit):
         if lit.kind == 'none':
-            # V6 可选值表示：none = 0；Some(v) = v。
-            return self._zero_value()
+            # `none` is the sentinel object, not zero: zero is a payload value
+            # (`Some(0)`), and a literal that disagrees with the sentinel a boxed
+            # optional writes makes every absent optional read as present.
+            return self._optional_sentinel()
         val = lit.value
         if lit.kind == 'int': val = int(val)
         elif lit.kind == 'dex': val = Dex(int(val))  # 定点缩放整数（精确语义，Task 4）
@@ -755,7 +710,7 @@ class IRGen:
                     v = self.new_temp()
                     self.add_instr(MakeEnumInstr(vname, [], v))
                     return v
-        raise RuntimeError(f"Undefined: {ident.name}")
+        raise RuntimeError(f"Undefined: {ident.name} (in {getattr(self.current_func, 'name', None)})")
 
     def gen_binary(self, binop):
         if binop.op in ('&&', '||'):
@@ -766,8 +721,8 @@ class IRGen:
             result = self.new_temp()
             result.type = BaseType('bool')
             self.add_instr(StoreInstr(result, left))
-            rhs_block = self.new_block("logic_rhs")
-            end_block = self.new_block("logic_end")
+            rhs_block = self.new_block("logicRhs")
+            end_block = self.new_block("logicEnd")
             if binop.op == '&&':
                 self.add_instr(BranchInstr(left, rhs_block.name, end_block.name))
             else:
@@ -792,10 +747,13 @@ class IRGen:
             self.add_instr(StoreInstr(result, zero))
             present = self.new_temp()
             present.type = BaseType('bool')
-            self.add_instr(BinaryInstr('!=', left, zero, present))
-            left_block = self.new_block("coalesce_left")
-            rhs_block = self.new_block("coalesce_rhs")
-            end_block = self.new_block("coalesce_end")
+            # Presence is `!= none`, and `none` is the sentinel object: comparing
+            # against integer zero would call `Some(0)` absent and `none` present.
+            sentinel = self._optional_sentinel()
+            self.add_instr(BinaryInstr('!=', left, sentinel, present))
+            left_block = self.new_block("coalesceLeft")
+            rhs_block = self.new_block("coalesceRhs")
+            end_block = self.new_block("coalesceEnd")
             self.add_instr(BranchInstr(present, left_block.name, rhs_block.name))
             self.current_func.blocks.append(left_block)
             self.current_block = left_block
@@ -810,8 +768,66 @@ class IRGen:
             self.current_func.blocks.append(end_block)
             self.current_block = end_block
             return result
+        if binop.op in ("==", "!="):
+            # Enum values are pointers to a record whose slot 0 is the variant
+            # tag. Pointer equality would compare allocations, not variants;
+            # compare the tag field instead. MakeEnum interns one string
+            # constant per variant, so tag equality is variant equality.
+            left = self.gen_expr(binop.left)
+            right = self.gen_expr(binop.right)
+            left_t = left.type.inner if isinstance(left.type, RefType) else left.type
+            right_t = right.type.inner if isinstance(right.type, RefType) else right.type
+            left_name = left_t.path[-1] if isinstance(left_t, PathType) else None
+            right_name = right_t.path[-1] if isinstance(right_t, PathType) else None
+            left_is_enum = left_name is not None and (left_name in self.enum_variants or left_name not in self.struct_fields)
+            right_is_enum = right_name is not None and (right_name in self.enum_variants or right_name not in self.struct_fields)
+            if left_is_enum or right_is_enum:
+                left_tag = self.new_temp()
+                right_tag = self.new_temp()
+                left_tag.type = BaseType("string")
+                right_tag.type = BaseType("string")
+                self.add_instr(LoadFieldInstr(left, "__variant", left_tag, field_index=0))
+                self.add_instr(LoadFieldInstr(right, "__variant", right_tag, field_index=0))
+                dest = self.new_temp()
+                dest.type = BaseType("bool")
+                self.add_instr(BinaryInstr(binop.op, left_tag, right_tag, dest))
+                return dest
+            # Equality is not an enum-tag comparison here. Finish it now:
+            # falling through to the generic path would regenerate both
+            # operands and run their side effects twice.
+            none_check = bool(getattr(binop, 'none_check', False))
+            if isinstance(left.type, OptionalType):
+                if isinstance(binop.right, Literal) and (
+                        binop.right.kind == 'none'
+                        or (binop.right.kind == 'int' and int(binop.right.value) == 0)):
+                    none_check = True
+            if isinstance(right.type, OptionalType):
+                if isinstance(binop.left, Literal) and (
+                        binop.left.kind == 'none'
+                        or (binop.left.kind == 'int' and int(binop.left.value) == 0)):
+                    none_check = True
+            if not none_check:
+                left = self._unbox_optional(left)
+                right = self._unbox_optional(right)
+            dest = self.new_temp()
+            dest.type = BaseType("bool")
+            self.add_instr(BinaryInstr(binop.op, left, right, dest))
+            return dest
         if binop.op == "=":
+            # Desugaring turns a match arm whose body is `return`/`next`/`break`
+            # into `__match_tmp = <control statement>`. The statement terminates
+            # the block and produces no value, so the temporary must not be
+            # stored; doing so would put a None value into the IR.
+            if isinstance(binop.right, (ReturnStmt, ContinueStmt, BreakStmt)):
+                self.gen_expr(binop.right)
+                return None
             val = self.gen_expr(binop.right)
+            if val is None:
+                # An expression whose value is supplied by control flow (an if
+                # with a returning branch, a catch, ...) still has to define the
+                # assignment slot. Store the unit/zero value rather than leaking
+                # None into the IR.
+                val = self._zero_value()
             expected_type = getattr(binop.left, '_type', None)
             val = self._coerce_optional_value(val, expected_type, binop.right)
             if isinstance(binop.left, Ident):
@@ -864,10 +880,13 @@ class IRGen:
             self.add_instr(StoreInstr(result, zero))
             present = self.new_temp()
             present.type = BaseType('bool')
-            self.add_instr(BinaryInstr('!=', left, zero, present))
-            left_block = self.new_block("coalesce_left")
-            rhs_block = self.new_block("coalesce_rhs")
-            end_block = self.new_block("coalesce_end")
+            # Presence is `!= none`, and `none` is the sentinel object: comparing
+            # against integer zero would call `Some(0)` absent and `none` present.
+            sentinel = self._optional_sentinel()
+            self.add_instr(BinaryInstr('!=', left, sentinel, present))
+            left_block = self.new_block("coalesceLeft")
+            rhs_block = self.new_block("coalesceRhs")
+            end_block = self.new_block("coalesceEnd")
             self.add_instr(BranchInstr(present, left_block.name, rhs_block.name))
             self.current_func.blocks.append(left_block)
             self.current_block = left_block
@@ -924,6 +943,23 @@ class IRGen:
                 dest = self.new_temp()
                 self.add_instr(RefInstr(var, dest))
                 return dest
+            if isinstance(unop.operand, FieldAccess):
+                fa = unop.operand
+                obj = self.gen_expr(fa.object)
+                base = obj.type.inner if isinstance(obj.type, RefType) else obj.type
+                base_name = base.path[-1] if isinstance(base, (PathType, GenericApplyType)) else None
+                field_index = 0
+                field_type = None
+                if base_name in self.struct_fields:
+                    for index, (name, typ) in enumerate(self.struct_fields[base_name]):
+                        if name == fa.field:
+                            field_index = index
+                            field_type = typ
+                            break
+                dest = self.new_temp()
+                dest.type = RefType(unop.op == '&mut', field_type if field_type is not None else BaseType('int'))
+                self.add_instr(RefFieldInstr(obj, fa.field, dest, field_index=field_index))
+                return dest
             else:
                 # Borrow of a computed place (a field or element): materialize it in a fresh slot and
                 # take the reference to that slot. The bootstrap IR has no place-address node, and this
@@ -958,6 +994,9 @@ class IRGen:
         return None
 
     def gen_call(self, call):
+        if isinstance(call.func, Ident) and call.func.name == "sequenceCount" and len(call.args) == 1:
+            arr = self.gen_expr(call.args[0])
+            return self._emit_sequence_size(arr)
         if not isinstance(call.func, (Ident, PathType, FieldAccess)):
             callee = self.gen_expr(call.func)
             args = [self.gen_expr(a) for a in call.args]
@@ -1133,14 +1172,19 @@ class IRGen:
             return None
         if isinstance(expr, Index):
             arr_type = self._resolve_expr_type(expr.object)
-            if isinstance(arr_type, ArrayType) and isinstance(arr_type.inner, PathType):
+            if isinstance(arr_type, (ArrayType, SliceType)) and isinstance(arr_type.inner, PathType):
                 return arr_type.inner.path[-1]
-            # Maybe the array variable directly holds a PathType
-            arr_sn = self._resolve_struct_name(expr.object, depth + 1)
-            if arr_sn and arr_sn in self.struct_fields:
-                for fn, ft in self.struct_fields[arr_sn]:
-                    if isinstance(ft, (PathType, ArrayType)):
-                        return ft.path[-1] if hasattr(ft, 'path') else ft.inner.path[-1]
+            # If the indexed place is a field, its own declared element type is
+            # authoritative. Falling back to the first array field of the
+            # container picks an unrelated sequence (for `state.tokens[i]` it
+            # used to pick another field and read every Token field as slot 0).
+            if isinstance(expr.object, FieldAccess):
+                obj_sn = self._resolve_struct_name(expr.object.object, depth + 1)
+                if obj_sn and obj_sn in self.struct_fields:
+                    for fn, ft in self.struct_fields[obj_sn]:
+                        if fn == expr.object.field and isinstance(ft, (ArrayType, SliceType)):
+                            if isinstance(ft.inner, PathType):
+                                return ft.inner.path[-1]
             return None
         if isinstance(expr, FieldAccess):
             # Enum payload projection: `x._field_0` is a record whose type is
@@ -1201,7 +1245,7 @@ class IRGen:
             return None
         if isinstance(expr, Index):
             arr_type = self._resolve_expr_type(expr.object)
-            if isinstance(arr_type, ArrayType):
+            if isinstance(arr_type, (ArrayType, SliceType)):
                 return arr_type.inner
             return None
         if isinstance(expr, TupleLit):
@@ -1269,9 +1313,9 @@ class IRGen:
         return dest
     def _optional_source(self, value):
         """Branch to `end` when an optional source is none; returns check block or None."""
-        end = self.new_block("safe_end")
+        end = self.new_block("safeEnd")
         if isinstance(value.type, OptionalType):
-            check = self.new_block("safe_check")
+            check = self.new_block("safeCheck")
             present = self.new_temp()
             present.type = BaseType('bool')
             zero = self.new_temp()
@@ -1300,7 +1344,7 @@ class IRGen:
         negative = self.new_temp()
         negative.type = BaseType('bool')
         self.add_instr(BinaryInstr('<', index, zero_index, negative))
-        bounds_block = self.new_block("safe_bounds")
+        bounds_block = self.new_block("safeBounds")
         self.add_instr(BranchInstr(negative, end.name, bounds_block.name))
         self.current_func.blocks.append(bounds_block)
         self.current_block = bounds_block
@@ -1308,7 +1352,7 @@ class IRGen:
         out = self.new_temp()
         out.type = BaseType('bool')
         self.add_instr(BinaryInstr('>=', index, size, out))
-        load_block = self.new_block("safe_load")
+        load_block = self.new_block("safeLoad")
         self.add_instr(BranchInstr(out, end.name, load_block.name))
         self.current_func.blocks.append(load_block)
         self.current_block = load_block
@@ -1500,8 +1544,8 @@ class IRGen:
             self.add_instr(StoreInstr(res, inner))
         else:
             self.add_instr(StoreInstr(res, self._zero_value()))
-        end_blk = self.new_block("catch_end")
-        arms_blk = self.new_block("catch_arms")
+        end_blk = self.new_block("catchEnd")
+        arms_blk = self.new_block("catchArms")
         fv = self.new_temp()
         self.add_instr(LoadInstr(flag, fv))
         zero = self.new_temp()
@@ -1520,11 +1564,11 @@ class IRGen:
         catch_owner.type = BaseType('string')
         self.add_instr(LoadFieldInstr(raw_payload, '__enum', catch_owner, field_index=0))
         for arm in expr.arms:
-            matched = self.new_block("catch_match")
-            next_blk = self.new_block("catch_next")
+            matched = self.new_block("catchMatch")
+            next_blk = self.new_block("catchNext")
             guard = arm.pattern if isinstance(arm.pattern, GuardPattern) else None
             base_pattern = guard.pattern if guard is not None else arm.pattern
-            bind_blk = self.new_block("catch_bind") if guard is not None else matched
+            bind_blk = self.new_block("catchBind") if guard is not None else matched
             cond = self._pattern_cond_ir(base_pattern, payload)
             pattern_owner = self._pattern_enum_owner(base_pattern)
             if pattern_owner:
@@ -1566,7 +1610,7 @@ class IRGen:
         cond = self.gen_expr(ifexpr.cond)
         then_block = self.new_block("then")
         else_block = self.new_block("else") if ifexpr.else_branch else None
-        merge = self.new_block("if_merge")
+        merge = self.new_block("ifMerge")
         if else_block: self.add_instr(BranchInstr(cond, then_block.name, else_block.name))
         else: self.add_instr(BranchInstr(cond, then_block.name, merge.name))
         self.current_func.blocks.append(then_block)
@@ -1592,9 +1636,9 @@ class IRGen:
         return result
 
     def gen_loop(self, loop):
-        header = self.new_block("loop_header")
-        body = self.new_block("loop_body")
-        exit_block = self.new_block("loop_exit")
+        header = self.new_block("loopHeader")
+        body = self.new_block("loopBody")
+        exit_block = self.new_block("loopExit")
         self.add_instr(JumpInstr(header.name))
         self.current_func.blocks.append(header)
         self.current_block = header
@@ -1612,15 +1656,18 @@ class IRGen:
         return None
 
     def _emit_sequence_size(self, arr_var):
-        """Sequence length from the allocation header (byte size / 8)."""
-        minus8 = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(ConstInstr(-8, 'int', minus8))
-        bits = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(CallInstr('load64', [arr_var, minus8], bits))
-        eight = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(ConstInstr(8, 'int', eight))
+        # A fixed sequence [T; N] has its length in the type: no runtime memory
+        # read is part of its semantics. Only a dynamic slice needs SeqLen.
+        if isinstance(arr_var.type, BaseType) and arr_var.type.name == 'string':
+            size = self.new_temp_var(VarKind.TEMP, BaseType('int'))
+            self.add_instr(CallInstr('strlen', [arr_var], size))
+            return size
+        if isinstance(arr_var.type, ArrayType):
+            size = self.new_temp_var(VarKind.TEMP, BaseType('int'))
+            self.add_instr(ConstInstr(arr_var.type.size, 'int', size))
+            return size
         size = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-        self.add_instr(BinaryInstr('/', bits, eight, size))
+        self.add_instr(SeqLenInstr(arr_var, size))
         return size
 
     def _iter_element_type(self, iter_expr):
@@ -1660,10 +1707,10 @@ class IRGen:
             self.local_vars[for_expr.var] = i_var
             self.add_instr(AllocInstr(BaseType('int'), i_var))
             self.add_instr(StoreInstr(i_var, start))
-            header = self.new_block("for_header")
-            body = self.new_block("for_body")
-            step_block = self.new_block("for_step")
-            exit_block = self.new_block("for_exit")
+            header = self.new_block("forHeader")
+            body = self.new_block("forBody")
+            step_block = self.new_block("forStep")
+            exit_block = self.new_block("forExit")
             self.add_instr(JumpInstr(header.name))
             self.current_func.blocks.append(header)
             self.current_block = header
@@ -1711,22 +1758,25 @@ class IRGen:
             val_var = IRVar(for_expr.var, VarKind.LOCAL, element_type)
             self.local_vars[for_expr.var] = val_var
             self.add_instr(AllocInstr(BaseType('int'), val_var))
-            header = self.new_block("for_header"); body = self.new_block("for_body"); exit_block = self.new_block("for_exit")
+            header = self.new_block("forHeader"); body = self.new_block("forBody"); exit_block = self.new_block("forExit")
             self.add_instr(JumpInstr(header.name)); self.current_func.blocks.append(header); self.current_block = header
             idx_val = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx_val))
             cmp = self.new_temp(); self.add_instr(BinaryInstr('>=', idx_val, size_val, cmp))
             self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
             self.current_func.blocks.append(body); self.current_block = body
-            step_label = self.new_block("for_step").name
+            step_block = self.new_block("forStep")
+            self.current_func.blocks.append(step_block)
             self.loop_stack.append((header, exit_block))
-            self.continue_stack.append(step_label)
+            self.continue_stack.append(step_block.name)
             idx2 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx2))
             elem = self.new_temp(); self.add_instr(LoadIndexVarInstr(arr_var, idx2, elem))
             self.add_instr(StoreInstr(val_var, elem))
             self.gen_expr(for_expr.block)
             self.continue_stack.pop()
             self.loop_stack.pop()
-            self.add_instr(LabelInstr(step_label))
+            if not self.current_block.terminated():
+                self.add_instr(JumpInstr(step_block.name))
+            self.current_block = step_block
             idx3 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx3))
             one = self.new_temp(); self.add_instr(ConstInstr(1, 'int', one))
             inc = self.new_temp(); self.add_instr(BinaryInstr('+', idx3, one, inc))
@@ -1763,15 +1813,16 @@ class IRGen:
                 val_var = IRVar(for_expr.var, VarKind.LOCAL, BaseType('string'))
                 self.local_vars[for_expr.var] = val_var
                 self.add_instr(AllocInstr(BaseType('string'), val_var))
-                header = self.new_block("for_header"); body = self.new_block("for_body"); exit_block = self.new_block("for_exit")
+                header = self.new_block("forHeader"); body = self.new_block("forBody"); exit_block = self.new_block("forExit")
                 self.add_instr(JumpInstr(header.name)); self.current_func.blocks.append(header); self.current_block = header
                 idx_val = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx_val))
                 cmp = self.new_temp(); self.add_instr(BinaryInstr('>=', idx_val, size_val, cmp))
                 self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
                 self.current_func.blocks.append(body); self.current_block = body
-                step_label = self.new_block("for_step").name
+                step_block = self.new_block("forStep")
+                self.current_func.blocks.append(step_block)
                 self.loop_stack.append((header, exit_block))
-                self.continue_stack.append(step_label)
+                self.continue_stack.append(step_block.name)
                 idx2 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx2))
                 byte = self.new_temp_var(VarKind.TEMP, BaseType('int')); self.add_instr(CallInstr('textByteAt', [arr_var, idx2], byte))
                 char = self.new_temp_var(VarKind.TEMP, BaseType('string')); self.add_instr(CallInstr('chr', [byte], char))
@@ -1779,7 +1830,9 @@ class IRGen:
                 self.gen_expr(for_expr.block)
                 self.continue_stack.pop()
                 self.loop_stack.pop()
-                self.add_instr(LabelInstr(step_label))
+                if not self.current_block.terminated():
+                    self.add_instr(JumpInstr(step_block.name))
+                self.current_block = step_block
                 idx3 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx3))
                 one = self.new_temp(); self.add_instr(ConstInstr(1, 'int', one))
                 inc = self.new_temp(); self.add_instr(BinaryInstr('+', idx3, one, inc))
@@ -1803,22 +1856,25 @@ class IRGen:
                 val_var = IRVar(for_expr.var, VarKind.LOCAL, element_type)
                 self.local_vars[for_expr.var] = val_var
                 self.add_instr(AllocInstr(BaseType('int'), val_var))
-                header = self.new_block("for_header"); body = self.new_block("for_body"); exit_block = self.new_block("for_exit")
+                header = self.new_block("forHeader"); body = self.new_block("forBody"); exit_block = self.new_block("forExit")
                 self.add_instr(JumpInstr(header.name)); self.current_func.blocks.append(header); self.current_block = header
                 idx_val = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx_val))
                 cmp = self.new_temp(); self.add_instr(BinaryInstr('>=', idx_val, size_val, cmp))
                 self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
                 self.current_func.blocks.append(body); self.current_block = body
-                step_label = self.new_block("for_step").name
+                step_block = self.new_block("forStep")
+                self.current_func.blocks.append(step_block)
                 self.loop_stack.append((header, exit_block))
-                self.continue_stack.append(step_label)
+                self.continue_stack.append(step_block.name)
                 idx2 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx2))
                 elem = self.new_temp(); self.add_instr(LoadIndexVarInstr(arr_var, idx2, elem))
                 self.add_instr(StoreInstr(val_var, elem))
                 self.gen_expr(for_expr.block)
                 self.continue_stack.pop()
                 self.loop_stack.pop()
-                self.add_instr(LabelInstr(step_label))
+                if not self.current_block.terminated():
+                    self.add_instr(JumpInstr(step_block.name))
+                self.current_block = step_block
                 idx3 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx3))
                 one = self.new_temp(); self.add_instr(ConstInstr(1, 'int', one))
                 inc = self.new_temp(); self.add_instr(BinaryInstr('+', idx3, one, inc))
@@ -1837,9 +1893,9 @@ class IRGen:
             val_var = IRVar(for_expr.var, VarKind.LOCAL, elem_type)
             self.local_vars[for_expr.var] = val_var
             self.add_instr(AllocInstr(elem_type, val_var))
-            header = self.new_block("for_header")
-            body = self.new_block("for_body")
-            exit_block = self.new_block("for_exit")
+            header = self.new_block("forHeader")
+            body = self.new_block("forBody")
+            exit_block = self.new_block("forExit")
             self.add_instr(JumpInstr(header.name))
             self.current_func.blocks.append(header)
             self.current_block = header
@@ -1852,9 +1908,10 @@ class IRGen:
             self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
             self.current_func.blocks.append(body)
             self.current_block = body
-            step_label = self.new_block("for_step").name
+            step_block = self.new_block("forStep")
+            self.current_func.blocks.append(step_block)
             self.loop_stack.append((header, exit_block))
-            self.continue_stack.append(step_label)
+            self.continue_stack.append(step_block.name)
             idx2 = self.new_temp()
             self.add_instr(LoadInstr(idx_var, idx2))
             elem = self.new_temp()
@@ -1863,7 +1920,9 @@ class IRGen:
             self.gen_expr(for_expr.block)
             self.continue_stack.pop()
             self.loop_stack.pop()
-            self.add_instr(LabelInstr(step_label))
+            if not self.current_block.terminated():
+                self.add_instr(JumpInstr(step_block.name))
+            self.current_block = step_block
             idx3 = self.new_temp()
             self.add_instr(LoadInstr(idx_var, idx3))
             one = self.new_temp()
@@ -1881,12 +1940,12 @@ class IRGen:
 
     def gen_match(self, match):
         val = self.gen_expr(match.expr)
-        merge = self.new_block("match_merge")
+        merge = self.new_block("matchMerge")
         result_var = self.new_temp()
 
         for i, arm in enumerate(match.arms):
-            next_block = merge if i == len(match.arms)-1 else self.new_block("match_next")
-            then_block = self.new_block("match_then")
+            next_block = merge if i == len(match.arms)-1 else self.new_block("matchNext")
+            then_block = self.new_block("matchThen")
 
             if isinstance(arm.pattern, Wildcard):
                 self.add_instr(JumpInstr(then_block.name))
@@ -1954,30 +2013,12 @@ class IRGen:
         return sentinel
 
     def _box_optional(self, value, optional_type=None):
-        if value is None or isinstance(value.type, OptionalType):
-            return value
-        if optional_type is not None and not self._optional_needs_box(optional_type):
-            return value
-        inner = optional_type.inner if isinstance(optional_type, OptionalType) else value.type
-        result = self.new_temp()
-        result.type = optional_type or OptionalType(value.type)
-        sentinel = self._optional_sentinel()
-        self.add_instr(StoreInstr(result, value))
-        zero = self.new_temp()
-        self.add_instr(ConstInstr(0, 'int', zero))
-        is_zero = self.new_temp()
-        is_zero.type = BaseType('bool')
-        self.add_instr(BinaryInstr('==', value, zero, is_zero))
-        some_block = self.new_block("optional_some")
-        end_block = self.new_block("optional_box_end")
-        self.add_instr(BranchInstr(is_zero, some_block.name, end_block.name))
-        self.current_func.blocks.append(some_block)
-        self.current_block = some_block
-        self.add_instr(StoreInstr(result, sentinel))
-        self.add_instr(JumpInstr(end_block.name))
-        self.current_func.blocks.append(end_block)
-        self.current_block = end_block
-        return result
+        # An optional is one word: the sentinel object for `none`, otherwise the
+        # payload itself. So boxing needs no conversion — the value already is the
+        # representation. The old branch compared against integer zero and rewrote
+        # zero to the sentinel, which made `Some(0)` indistinguishable from `none`
+        # and broke every `int?` that legitimately carries index 0.
+        return value
 
     def _unbox_optional(self, value):
         if not (value is not None and isinstance(value.type, OptionalType)
@@ -1993,8 +2034,8 @@ class IRGen:
         is_sentinel = self.new_temp()
         is_sentinel.type = BaseType('bool')
         self.add_instr(BinaryInstr('==', value, sentinel, is_sentinel))
-        load_block = self.new_block("optional_value")
-        end_block = self.new_block("optional_unbox_end")
+        load_block = self.new_block("optionalValue")
+        end_block = self.new_block("optionalUnboxEnd")
         self.add_instr(BranchInstr(is_sentinel, end_block.name, load_block.name))
         self.current_func.blocks.append(load_block)
         self.current_block = load_block
@@ -2036,8 +2077,8 @@ class IRGen:
                 present = self.new_temp()
                 present.type = BaseType('bool')
                 self.add_instr(BinaryInstr('!=', value, zero, present))
-                box_block = self.new_block("optional_bool_some")
-                end_block = self.new_block("optional_bool_end")
+                box_block = self.new_block("optionalBoolSome")
+                end_block = self.new_block("optionalBoolEnd")
                 self.add_instr(BranchInstr(present, box_block.name, end_block.name))
                 self.current_func.blocks.append(box_block)
                 self.current_block = box_block

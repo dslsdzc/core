@@ -11,7 +11,7 @@ g_arena_slot : string, mut
 g_arena_slot_next : string, mut
 
 fn addr(s: string) -> int:
-    v : ., mut = 0
+    v: mut = 0
     unsafe:
         v = @ptr_of(s)
     return v

@@ -1,15 +1,15 @@
 # `tools/cir-str-domain/`：`.cir` 快照串域跨进程 id 缺陷的证据复现包
 
-性质：证据复现 + 检查实现方式。本目录随只读调查轮入库（动机 = 可重复运行的证据不能只留在 `/tmp`），
+性质：证据复现与检查实现。本目录随只读调查轮入库（动机为可重复运行的证据不能只留在 `/tmp`），
 修复阶段（`CIR_CACHE_VER` 从 20 到 21）已把 `run_scope.sh --assert` 接入 CI（`src/ci/run.sh` 的
-`selfhost-tests`），与 `tests/selfhost/test_cir_str_domain_warm.py`（17 例：入口/判别/三路径/混合态/突变自证/日志段结构）
+`selfhost-tests`），与 `tests/selfhost/test_cir_str_domain_warm.py`（17 例：入口、判别、三路径、混合态、突变自证、日志段结构）
 并列。
 
 - 登记条目：`TODO.md` 的 `#2026-09-18-9`（缺陷）与对应修复段
 - 修法计划：`docs/superpowers/plans/2026-09-18-cir-cache-str-domain.md`
 - 摘要：`.cir` 快照把串操作数存成写侧进程的绝对 intern id，装载侧原样恢复且不重映射，因此凡
-  首次 intern 发生在 IR 生成期的串（多字段 `@fields`、合成变量名…）在有缓存状态解析到别的串（可到垃圾字节），
-  两次 `build` 均 `rc=0`。修法 = 生成期 intern 日志 + 装载期按序重放（读侧串表与写侧同态，id 原样有效）。
+  首次 intern 发生在 IR 生成期的串（多字段 `@fields`、合成变量名…）在有缓存状态解析到别的串（可到垃圾字节）。
+  两次 `build` 都返回 `rc=0`。修法为生成期 intern 日志，加装载期按序重放（读侧串表与写侧同态，id 原样有效）。
 
 ## 用法
 
@@ -22,8 +22,8 @@ CORE_BIN=./build/corec bash tools/cir-str-domain/run_scope.sh --assert
 bash tools/cir-str-domain/age_probe.sh /path/to/old/bin_dir [tag]
 ```
 
-`run_scope.sh` 每档使用独立目录、先冷后暖（`/tmp/cir-str-domain-run`，可用 `WORK_DIR=` 覆盖）；`CORE_BIN` 缺省
-`<repo>/build/corec`。基线既有失败：`known-baseline-red.txt` 列出的档（当前 = `interp`）只上报不判失败，
+`run_scope.sh` 每个文件使用独立目录、先冷后暖（`/tmp/cir-str-domain-run`，可用 `WORK_DIR=` 覆盖）；`CORE_BIN` 缺省
+`<repo>/build/corec`。基线既有失败：`known-baseline-red.txt` 列出的文件（当前为 `interp`）只上报不判失败，
 其失败先于本修复存在、与本缺陷无关，文件内含证据与移除触发器。
 
 ## 探针清单（`probes/`）
@@ -35,7 +35,7 @@ bash tools/cir-str-domain/age_probe.sh /path/to/old/bin_dir [tag]
 | `scope_concat.cr` | `"AA"+"BB"` | 冷=暖 |
 | `scope_interp.cr` | 插值 `"n=${n}"` | 冷=暖 |
 | `scope_typeinfo.cr` | `@typeInfo(Point/int)` | 冷=暖（内容已在源里出现过） |
-| `scope_fields.cr` | 双字段 `@fields` | 冷≠暖（缺陷面） |
+| `scope_fields.cr` | 双字段 `@fields` | 冷≠暖（缺陷部分） |
 | `scope_firstintern.cr` | 判别实验：单字段 `One{x}` vs 双字段 `Two{x,y}` | 有缓存状态 `ONE=x`（对）和 `TWO=chan_send`（错） |
 | `scope_partial.cr` | 单函数 `@fields` | 冷≠暖 |
 | `label_collision.cr` | 6 个含 loop/if 的函数（无字符串） | 冷=暖（用于证明 label 域结构自保） |
@@ -44,5 +44,5 @@ bash tools/cir-str-domain/age_probe.sh /path/to/old/bin_dir [tag]
 ## 为什么暂不接入 CI job
 
 `run_scope.sh --assert` 的语义是“修复后行为”，缺陷未修时它按定义就是失败的。接入点由修复阶段随修法一起实施
-（计划 3 节第 6 条：实现方式 = `tests/selfhost/test_cir_str_domain_warm.py`，接入 `run.sh selfhost-tests`，在 PR 检查上运行）。
+（计划 3 节第 6 条：检查实现为 `tests/selfhost/test_cir_str_domain_warm.py`，接入 `run.sh selfhost-tests`，在 PR 检查上运行）。
 在此之前本目录只提供可重复运行的证据，不参与任何检查。

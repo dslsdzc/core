@@ -32,8 +32,8 @@ CASES = [
         """
 fn main() -> int:
     a : [int; 3] = [1, 2, 3]
-    x : ., mut = (1, a)
-    y : ., mut = (1, [1, 2, 3])
+    x: mut = (1, a)
+    y: mut = (1, [1, 2, 3])
     x = y
     return 0
 """,
@@ -45,8 +45,8 @@ fn main() -> int:
 fn h() -> int:
     return 5
 fn main() -> int:
-    x : ., mut = (1, [1, 2, 3])
-    y : ., mut = (1, h())
+    x: mut = (1, [1, 2, 3])
+    y: mut = (1, h())
     x = y
     return 0
 """,
@@ -56,8 +56,8 @@ fn main() -> int:
         "compound elem length mismatch rejected (F5 ③N 面)",
         """
 fn main() -> int:
-    x : ., mut = (1, [1, 2, 3])
-    y : ., mut = (1, [1, 2])
+    x: mut = (1, [1, 2, 3])
+    y: mut = (1, [1, 2])
     x = y
     return 0
 """,
@@ -67,8 +67,8 @@ fn main() -> int:
         "both compound elems same type accepted",
         """
 fn main() -> int:
-    x : ., mut = (1, [1, 2, 3])
-    y : ., mut = (2, [7, 8, 9])
+    x: mut = (1, [1, 2, 3])
+    y: mut = (2, [7, 8, 9])
     x = y
     return 0
 """,
@@ -78,8 +78,8 @@ fn main() -> int:
         "both compound elems diff elem type rejected",
         """
 fn main() -> int:
-    x : ., mut = (1, [1, 2, 3])
-    y : ., mut = (2, ["a", "b", "c"])
+    x: mut = (1, [1, 2, 3])
+    y: mut = (2, ["a", "b", "c"])
     x = y
     return 0
 """,
@@ -90,8 +90,8 @@ fn main() -> int:
         """
 fn main() -> int:
     a : [int; 3] = [1, 2, 3]
-    x : ., mut = (a, 1)
-    y : ., mut = ([1, 2, 3], 1)
+    x: mut = (a, 1)
+    y: mut = ([1, 2, 3], 1)
     x = y
     return 0
 """,
@@ -102,8 +102,8 @@ fn main() -> int:
         """
 fn main() -> int:
     a : [int; 3] = [1, 2, 3]
-    x : ., mut = (1, a)
-    y : ., mut = (1, a)
+    x: mut = (1, a)
+    y: mut = (1, a)
     x = y
     return 0
 """,
@@ -114,8 +114,8 @@ fn main() -> int:
         """
 fn main() -> int:
     a : [int; 3] = [1, 2, 3]
-    x : ., mut = (1, a)
-    y : ., mut = (1, 5)
+    x: mut = (1, a)
+    y: mut = (1, 5)
     x = y
     return 0
 """,
@@ -127,8 +127,8 @@ fn main() -> int:
 fn main() -> int:
     a : [int; 3] = [1, 2, 3]
     b : [int; 4] = [1, 2, 3, 4]
-    x : ., mut = (1, a)
-    y : ., mut = (2, b)
+    x: mut = (1, a)
+    y: mut = (2, b)
     x = y
     return 0
 """,
@@ -138,8 +138,8 @@ fn main() -> int:
         "nested tuple elems accepted",
         """
 fn main() -> int:
-    x : ., mut = (1, (2, 3))
-    y : ., mut = (1, (2, 3))
+    x: mut = (1, (2, 3))
+    y: mut = (1, (2, 3))
     x = y
     return 0
 """,
@@ -149,8 +149,8 @@ fn main() -> int:
         "nested tuple arity mismatch rejected",
         """
 fn main() -> int:
-    x : ., mut = (1, (2, 3))
-    y : ., mut = (1, (2, 3, 4))
+    x: mut = (1, (2, 3))
+    y: mut = (1, (2, 3, 4))
     x = y
     return 0
 """,
@@ -160,8 +160,8 @@ fn main() -> int:
         "nested tuple vs int rejected",
         """
 fn main() -> int:
-    x : ., mut = (1, (2, 3))
-    y : ., mut = (1, 5)
+    x: mut = (1, (2, 3))
+    y: mut = (1, 5)
     x = y
     return 0
 """,
@@ -171,8 +171,8 @@ fn main() -> int:
         "nested tuple in first slot vs int rejected",
         """
 fn main() -> int:
-    x : ., mut = ((2, 3), 1)
-    y : ., mut = (5, 1)
+    x: mut = ((2, 3), 1)
+    y: mut = (5, 1)
     x = y
     return 0
 """,

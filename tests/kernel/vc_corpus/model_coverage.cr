@@ -4,7 +4,7 @@ fn model_coverage(x: int, b: int) -> int:
     #check(1 == 1)
     #check(x == x)
     #ensure(b == b)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         #invariant(i >= 0)
         #variant(10 - i)

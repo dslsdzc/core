@@ -36,7 +36,25 @@ OFF_LIB_EXP_NAME : int = 0
 OFF_LIB_EXP_KIND : int = 8
 OFF_LIB_EXP_NODE : int = 16
 
-g_libs : string, mut
+// One row per library. The row carries the library's own facts; the sidecar
+// buffers it owns are still buffers, but no part of this record is addressed by a
+// hand-computed offset any more.
+type Library = <
+    name: string
+    root: string
+    kind: int
+    deps: [int]
+    exports: [LibExport]
+>
+
+// One exported symbol: the interned name, the symbol's kind, and the node that
+// declares it. A row, not a 24-byte stride.
+type LibExport = <
+    name: int
+    kind: int
+    node: int
+>
+g_libs : [Library], mut = []
 g_lib_count : int, mut
 g_lib_cap : int, mut
 g_lib_inited : int, mut
@@ -49,56 +67,44 @@ fn lib_reset():
     g_lib_on = 0
 
 fn grow_libs(needed: int):
-    if needed <= g_lib_cap:
-        return
-    nc : ., mut = g_lib_cap * 2
-    if nc < 8:
-        nc = 8
-    if nc < needed:
-        nc = needed + 8
-    nb := alloc(nc * LIB_REC)
-    if g_lib_cap > 0:
-        cell_copy(g_libs, g_lib_cap * LIB_REC, nb)
-    g_libs = nb
-    g_lib_cap = nc
+    while sequenceCount(g_libs) < needed:
+        g_libs = [...g_libs, <name: "", root: "", kind: 0, deps: [], exports: []>]
 
 fn lib_add(name: string, root: string, kind: int) -> int:
     lid := g_lib_count
     grow_libs(lid + 1)
-    off := lid * LIB_REC
-    cell_store_str(g_libs, off + OFF_LIB_NAME, name)
-    cell_store_str(g_libs, off + OFF_LIB_ROOT, root)
-    cell_store(g_libs, off + OFF_LIB_KIND, kind)
-    cell_store_str(g_libs, off + OFF_LIB_DEPS, "")
-    cell_store(g_libs, off + OFF_LIB_DEP_COUNT, 0)
-    cell_store(g_libs, off + OFF_LIB_DEP_CAP, 0)
-    cell_store_str(g_libs, off + OFF_LIB_EXPORTS, "")
-    cell_store(g_libs, off + OFF_LIB_EXP_COUNT, 0)
-    cell_store(g_libs, off + OFF_LIB_EXP_CAP, 0)
+    entry := <
+        name: name
+        root: root
+        kind: kind
+        deps: []
+        exports: []
+    >
+    g_libs = replaceItem(g_libs, lid, entry)
     g_lib_count = lid + 1
     return lid
 
 fn lib_name(lid: int) -> string:
     if lid < 0 || lid >= g_lib_count:
         return ""
-    return cell_load_str(g_libs, lid * LIB_REC + OFF_LIB_NAME)
+    return g_libs[lid].name
 
 fn lib_root(lid: int) -> string:
     if lid < 0 || lid >= g_lib_count:
         return ""
-    return cell_load_str(g_libs, lid * LIB_REC + OFF_LIB_ROOT)
+    return g_libs[lid].root
 
 fn lib_kind(lid: int) -> int:
     if lid < 0 || lid >= g_lib_count:
         return LIB_KIND_UNKNOWN
-    return cell_load(g_libs, lid * LIB_REC + OFF_LIB_KIND)
+    return g_libs[lid].kind
 
 fn lib_find(name: string) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_lib_count:
             return -1
-        if str_eq(lib_name(i), name) != 0:
+        if streq(lib_name(i), name) != 0:
             return i
         i = i + 1
     return -1
@@ -106,15 +112,15 @@ fn lib_find(name: string) -> int:
 fn lib_dep_count(lid: int) -> int:
     if lid < 0 || lid >= g_lib_count:
         return 0
-    return cell_load(g_libs, lid * LIB_REC + OFF_LIB_DEP_COUNT)
+    return g_libs[lid].depCount
 
 fn lib_dep_at(lid: int, i: int) -> int:
     if lid < 0 || lid >= g_lib_count:
         return -1
     if i < 0 || i >= lib_dep_count(lid):
         return -1
-    arr := cell_load_str(g_libs, lid * LIB_REC + OFF_LIB_DEPS)
-    return cell_load(arr, i * 8)
+    arr := g_libs[lid].deps
+    return decodeField(arr, i * 8, signedLittleEndianField(8))
 
 // Transitive dependency reachability. Depth is capped at 32 so a malformed
 // cycle cannot recurse forever.
@@ -124,7 +130,7 @@ fn lib_reaches(from_lid: int, to_lid: int, depth: int) -> int:
     if from_lid == to_lid:
         return 1
     n := lib_dep_count(from_lid)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return 0
@@ -139,46 +145,20 @@ fn lib_dep_add(from_lid: int, to_lid: int):
     // Reject self-edges and cycles: the library graph is a DAG.
     if lib_reaches(to_lid, from_lid, 0) != 0:
         return
-    off := from_lid * LIB_REC
-    arr : ., mut = cell_load_str(g_libs, off + OFF_LIB_DEPS)
-    cnt := cell_load(g_libs, off + OFF_LIB_DEP_COUNT)
-    cap : ., mut = cell_load(g_libs, off + OFF_LIB_DEP_CAP)
-    i : ., mut = 0
-    loop:
-        if i >= cnt:
-            break
-        if cell_load(arr, i * 8) == to_lid:
+    deps := g_libs[from_lid].deps
+    for existing in deps:
+        if existing == to_lid:
             return
-        i = i + 1
-    if cnt >= cap:
-        nc : ., mut = cap * 2
-        if nc < 8:
-            nc = 8
-        nb := alloc(nc * 8)
-        if cap > 0:
-            cell_copy(arr, cap * 8, nb)
-        arr = nb
-        cap = nc
-        cell_store_str(g_libs, off + OFF_LIB_DEPS, arr)
-        cell_store(g_libs, off + OFF_LIB_DEP_CAP, cap)
-    cell_store(arr, cnt * 8, to_lid)
-    cell_store(g_libs, off + OFF_LIB_DEP_COUNT, cnt + 1)
+    g_libs = replaceItem(g_libs, from_lid, g_libs[from_lid]... {deps: [...deps, to_lid]})
 
 fn lib_has_dep(from_lid: int, to_lid: int) -> int:
     if from_lid == to_lid:
         return 1
     if from_lid < 0 || from_lid >= g_lib_count:
         return 0
-    off := from_lid * LIB_REC
-    arr := cell_load_str(g_libs, off + OFF_LIB_DEPS)
-    cnt := cell_load(g_libs, off + OFF_LIB_DEP_COUNT)
-    i : ., mut = 0
-    loop:
-        if i >= cnt:
-            return 0
-        if cell_load(arr, i * 8) == to_lid:
+    for existing in g_libs[from_lid].deps:
+        if existing == to_lid:
             return 1
-        i = i + 1
     return 0
 
 // Dependency direction is explicit: @core may consume @std, @std is a leaf,
@@ -195,60 +175,39 @@ fn lib_can_import(from_lid: int, to_lid: int) -> int:
 fn lib_export_add(lid: int, name_ni: int, sym_kind: int, node: int):
     if lid < 0 || lid >= g_lib_count || name_ni < 0:
         return
-    off := lid * LIB_REC
-    arr : ., mut = cell_load_str(g_libs, off + OFF_LIB_EXPORTS)
-    cnt := cell_load(g_libs, off + OFF_LIB_EXP_COUNT)
-    cap : ., mut = cell_load(g_libs, off + OFF_LIB_EXP_CAP)
-    if cnt >= cap:
-        nc : ., mut = cap * 2
-        if nc < 16:
-            nc = 16
-        nb := alloc(nc * LIB_EXPORT_REC)
-        if cap > 0:
-            cell_copy(arr, cap * LIB_EXPORT_REC, nb)
-        arr = nb
-        cap = nc
-        cell_store_str(g_libs, off + OFF_LIB_EXPORTS, arr)
-        cell_store(g_libs, off + OFF_LIB_EXP_CAP, cap)
+    arr := g_libs[lid].exports
+    cnt := sequenceCount(arr)
     // Keep the export set ordered by (name, kind) so cross-library visibility
     // is a binary search, not a linear scan per symbol lookup.
-    pos : ., mut = 0
-    loop:
-        if pos >= cnt:
+    pos := 0
+    while pos < cnt:
+        row := arr[pos]
+        if row.name > name_ni || (row.name == name_ni && row.kind >= sym_kind):
             break
-        en := cell_load(arr, pos * LIB_EXPORT_REC + OFF_LIB_EXP_NAME)
-        ek := cell_load(arr, pos * LIB_EXPORT_REC + OFF_LIB_EXP_KIND)
-        if en > name_ni || (en == name_ni && ek >= sym_kind):
-            break
-        pos = pos + 1
+        pos += 1
     if pos < cnt:
-        en2 := cell_load(arr, pos * LIB_EXPORT_REC + OFF_LIB_EXP_NAME)
-        ek2 := cell_load(arr, pos * LIB_EXPORT_REC + OFF_LIB_EXP_KIND)
-        if en2 == name_ni && ek2 == sym_kind:
-            cell_store(arr, pos * LIB_EXPORT_REC + OFF_LIB_EXP_NODE, node)
+        existing := arr[pos]
+        if existing.name == name_ni && existing.kind == sym_kind:
+            g_libs = replaceItem(g_libs, lid, g_libs[lid]... {exports: replaceItem(arr, pos, existing... {node: node})})
             return
-    j : ., mut = cnt
-    loop:
-        if j <= pos:
-            break
-        src := (j - 1) * LIB_EXPORT_REC
-        dst := j * LIB_EXPORT_REC
-        cell_store(arr, dst + OFF_LIB_EXP_NAME, cell_load(arr, src + OFF_LIB_EXP_NAME))
-        cell_store(arr, dst + OFF_LIB_EXP_KIND, cell_load(arr, src + OFF_LIB_EXP_KIND))
-        cell_store(arr, dst + OFF_LIB_EXP_NODE, cell_load(arr, src + OFF_LIB_EXP_NODE))
-        j = j - 1
-    eoff := pos * LIB_EXPORT_REC
-    cell_store(arr, eoff + OFF_LIB_EXP_NAME, name_ni)
-    cell_store(arr, eoff + OFF_LIB_EXP_KIND, sym_kind)
-    cell_store(arr, eoff + OFF_LIB_EXP_NODE, node)
-    cell_store(g_libs, off + OFF_LIB_EXP_COUNT, cnt + 1)
+    // Insert keeping the order: one row moved into place.
+    rebuilt: [LibExport], mut = []
+    index: int, mut = 0
+    for row in arr:
+        if index == pos:
+            rebuilt = [...rebuilt, <name: name_ni, kind: sym_kind, node: node>]
+        rebuilt = [...rebuilt, row]
+        index += 1
+    if pos >= cnt:
+        rebuilt = [...rebuilt, <name: name_ni, kind: sym_kind, node: node>]
+    g_libs = replaceItem(g_libs, lid, g_libs[lid]... {exports: rebuilt})
 
 // Binary search for an exact (name, kind) export row. Relies on the ordering
 // invariant maintained by lib_export_add.
 fn lib_export_find_kind(lid: int, name_ni: int, kind: int) -> int:
     c := lib_export_count(lid)
-    lo : ., mut = 0
-    hi : ., mut = c
+    lo: mut = 0
+    hi: mut = c
     loop:
         if lo >= hi:
             return -1
@@ -266,33 +225,28 @@ fn lib_export_find_kind(lid: int, name_ni: int, kind: int) -> int:
 fn lib_export_count(lid: int) -> int:
     if lid < 0 || lid >= g_lib_count:
         return 0
-    return cell_load(g_libs, lid * LIB_REC + OFF_LIB_EXP_COUNT)
-
-fn lib_export_arr(lid: int) -> string:
-    if lid < 0 || lid >= g_lib_count:
-        return ""
-    return cell_load_str(g_libs, lid * LIB_REC + OFF_LIB_EXPORTS)
+    return sequenceCount(g_libs[lid].exports)
 
 fn lib_export_name(lid: int, i: int) -> int:
     if i < 0 || i >= lib_export_count(lid):
         return -1
-    return cell_load(lib_export_arr(lid), i * LIB_EXPORT_REC + OFF_LIB_EXP_NAME)
+    return g_libs[lid].exports[i].name
 
 fn lib_export_kind(lid: int, i: int) -> int:
     if i < 0 || i >= lib_export_count(lid):
         return -1
-    return cell_load(lib_export_arr(lid), i * LIB_EXPORT_REC + OFF_LIB_EXP_KIND)
+    return g_libs[lid].exports[i].kind
 
 fn lib_export_node(lid: int, i: int) -> int:
     if i < 0 || i >= lib_export_count(lid):
         return -1
-    return cell_load(lib_export_arr(lid), i * LIB_EXPORT_REC + OFF_LIB_EXP_NODE)
+    return g_libs[lid].exports[i].node
 
 // Linear lookup by name alone; returns the first row with this name regardless
 // of symbol kind. Use lib_export_find_kind when the kind is part of the key.
 fn lib_export_find(lid: int, name_ni: int) -> int:
     c := lib_export_count(lid)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return -1
@@ -305,7 +259,7 @@ fn lib_set_user_root(root: string):
     uid := lib_find("@user")
     if uid < 0:
         return
-    cell_store_str(g_libs, uid * LIB_REC + OFF_LIB_ROOT, root)
+    g_libs = replaceItem(g_libs, uid, g_libs[uid]... {root: root})
 
 fn lib_register_defaults():
     c := lib_add("@core", "src/compiler/", LIB_KIND_CORE)
@@ -336,16 +290,16 @@ fn lib_init_defaults_once():
     lib_register_defaults()
 
 fn lib_path_has_prefix(path: string, prefix: string) -> int:
-    plen := str_len(prefix)
+    plen := strlen(prefix)
     if plen == 0:
         return 1
-    if str_len(path) < plen:
+    if strlen(path) < plen:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= plen:
             return 1
-        if cell_load_byte(path, i) != cell_load_byte(prefix, i):
+        if byteLoad(path, i) != byteLoad(prefix, i):
             return 0
         i = i + 1
     return 0
@@ -354,17 +308,17 @@ fn lib_relative_path(path: string) -> string:
     // Compute roots per call. Caching them in globals is unsafe across arena
     // resets (the self-test and LSP run several frontend passes in one process).
     cw := get_cwd()
-    if str_len(cw) > 0:
+    if strlen(cw) > 0:
         pre := cw + "/"
         if lib_path_has_prefix(path, pre) != 0:
-            return str_sub(path, str_len(pre), str_len(path) - str_len(pre))
+            return substr(path, strlen(pre), strlen(path) - strlen(pre))
     exe := get_exe_path()
-    if str_len(exe) > 0:
+    if strlen(exe) > 0:
         root := parent_dir(parent_dir(exe))
-        if str_len(root) > 0:
+        if strlen(root) > 0:
             pre2 := root + "/"
             if lib_path_has_prefix(path, pre2) != 0:
-                return str_sub(path, str_len(pre2), str_len(path) - str_len(pre2))
+                return substr(path, strlen(pre2), strlen(path) - strlen(pre2))
     return path
 
 // Map a path to a library: longest matching root wins, then paths under the
@@ -375,14 +329,14 @@ fn lib_lookup_path(path: string) -> int:
     if g_lib_inited == 0:
         return -1
     p := lib_relative_path(path)
-    best : ., mut = -1
-    best_len : ., mut = -1
-    i : ., mut = 0
+    best: mut = -1
+    best_len: mut = -1
+    i: mut = 0
     loop:
         if i >= g_lib_count:
             break
         root := lib_root(i)
-        rlen := str_len(root)
+        rlen := strlen(root)
         if rlen > 0 && lib_path_has_prefix(p, root) != 0:
             if rlen > best_len:
                 best = i
@@ -401,12 +355,12 @@ fn lib_lookup_path(path: string) -> int:
 fn lib_path_has_src_root(path: string) -> int:
     if lib_path_has_prefix(path, "src/") != 0:
         return 1
-    slen := str_len(path)
-    i : ., mut = 0
+    slen := strlen(path)
+    i: mut = 0
     loop:
         if i + 5 > slen:
             return 0
-        if cell_load_byte(path, i) == 47 && cell_load_byte(path, i + 1) == 115 && cell_load_byte(path, i + 2) == 114 && cell_load_byte(path, i + 3) == 99 && cell_load_byte(path, i + 4) == 47:
+        if byteLoad(path, i) == 47 && byteLoad(path, i + 1) == 115 && byteLoad(path, i + 2) == 114 && byteLoad(path, i + 3) == 99 && byteLoad(path, i + 4) == 47:
             return 1
         i = i + 1
     return 0
@@ -418,21 +372,21 @@ fn lib_path_has_dir_prefix(path: string, prefix: string) -> int:
         return 1
     // A directory operand such as `src/compiler` (no trailing slash) is the
     // same library root as `src/compiler/`.
-    plen := str_len(prefix)
-    if plen > 0 && str_len(path) == plen - 1 && lib_path_has_prefix(prefix, path) != 0:
+    plen := strlen(prefix)
+    if plen > 0 && strlen(path) == plen - 1 && lib_path_has_prefix(prefix, path) != 0:
         return 1
-    slen := str_len(path)
-    i : ., mut = 0
+    slen := strlen(path)
+    i: mut = 0
     loop:
         if i + plen + 1 > slen:
             return 0
-        if cell_load_byte(path, i) == 47:
-            j : ., mut = 0
-            found : ., mut = 1
+        if byteLoad(path, i) == 47:
+            j: mut = 0
+            found: mut = 1
             loop:
                 if j >= plen:
                     break
-                if cell_load_byte(path, i + 1 + j) != cell_load_byte(prefix, j):
+                if byteLoad(path, i + 1 + j) != byteLoad(prefix, j):
                     found = 0
                     break
                 j = j + 1
@@ -452,7 +406,7 @@ fn lib_path_is_core_impl(path: string) -> int:
         return 1
     if lib_path_has_dir_prefix(path, "src/arch/") != 0:
         return 1
-    if lib_path_has_dir_prefix(path, "src/runtime/") != 0:
+    if lib_path_has_dir_prefix(path, "src/os/linux/runtime/") != 0:
         return 1
     // src/os/<system>/ holds OS ABI descriptors and backend emitters that
     // belong to the compiler. Only the process runtime subdirectory is @os.
@@ -481,24 +435,24 @@ fn lib_for_path(path: string) -> int:
 // declarations.
 fn lib_export_reset():
     lib_init_defaults_once()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_lib_count:
             return
-        cell_store(g_libs, i * LIB_REC + OFF_LIB_EXP_COUNT, 0)
+        g_libs = replaceItem(g_libs, i, g_libs[i]... {exports: []})
         i = i + 1
 
 // Registered path for a fileid; returns "" when the fileid is unknown or has
 // no path (virtual files).
 fn file_path_by_fni(fni: int) -> string:
-    i : ., mut = 0
+    i: mut = 0
     loop:
-        if i >= g_file_count:
+        if i >= state.files.fileCount:
             return ""
-        if cell_load(g_files, i * 24) == fni:
-            if cell_load(g_files, i * 24 + 8) == 0:
+        if fileRowName(state, i) == fni:
+            if fileRowHasPath(state, i) == false:
                 return ""
-            return cell_load_str(g_files, i * 24 + 8)
+            return fileRowPath(state, i)
         i = i + 1
     return ""
 
@@ -526,7 +480,7 @@ fn lib_of_node(node: int) -> int:
 fn lib_selftest() -> int:
     lib_reset()
     lib_enable()
-    fails : ., mut = 0
+    fails: mut = 0
     c := lib_find("@core")
     s := lib_find("@std")
     o := lib_find("@os")
@@ -588,5 +542,5 @@ fn lib_selftest() -> int:
         println("lib: 23/23 ok")
     else:
         print("lib: FAIL ")
-        println(int_str(fails))
+        println(intStr(fails))
     return fails

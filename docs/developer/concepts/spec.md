@@ -22,8 +22,8 @@ fn divide(a: int, b: int) -> int?
 
 ## 三层自动化
 
-1. 编译器自动推导可以推导的所有性质（`#pure`/`#terminating` 等标签无需手写）
-2. 无法推导的简单性质：写一行 `#check`/`#ensure`
+1. 编译器自动推导可以推导的所有性质（`#pure`、`#terminating` 等标签无需手写）
+2. 无法推导的简单性质：写一行 `#check` 或 `#ensure`
 3. 复杂性质：使用 `spec fn`，仍然是 Core，不是公式
 
 验证的作用不只是安全。已经证明的性质可以提供给优化器使用（证明驱动优化，设计态）。写出的证明越多，可用的优化越强。
@@ -34,7 +34,7 @@ fn divide(a: int, b: int) -> int?
 
 ## 现状注记
 
-规约语法（`#check`/`#ensure`/`.cr` 内联）于 2026-09 设计定稿，语法和验证管线均未实现。当前这些标注不改变运行行为。推进计划见 TODO 和 `../../maintainer/design/spec-design.md`。
+规约语法（`#check` 和 `#ensure` 在 `.cr` 内联）于 2026-09 设计定稿，语法和验证管线均未实现。当前这些标注不改变运行行为。推进计划见 TODO 和 `../../maintainer/design/spec-design.md`。
 
 ## 延伸
 

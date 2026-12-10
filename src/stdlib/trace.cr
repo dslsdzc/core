@@ -11,14 +11,14 @@
 fn trace_assert(cond: int, msg: string):
     if cond != 0:
         return
-    println_str(msg)
+    printlnStr(msg)
 
 @[!pub]
 fn trace_dbg(name: string, val: int) -> int:
-    print_i(val)
+    print("${val}")
     return val
 
 @[!pub]
 fn trace_dbg_str(name: string, val: string) -> string:
-    print_str(val)
+    printStr(val)
     return val

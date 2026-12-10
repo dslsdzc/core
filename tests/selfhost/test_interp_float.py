@@ -28,7 +28,7 @@ CASES = [
     ("float_int_mix", "fn main() -> int:\n    f : dex = 2.0\n    i := 3\n    r := f + i\n    if r == 5.0:\n        return 0\n    return 1\n", 0),
     # ── F12: STORE_PTR 操作数（*p = v 写穿）──
     ("storeptr", "fn main() -> int:\n    x := 5\n    p := &x\n    *p = 42\n    return x\n", 42),
-    ("deref_read", "fn main() -> int:\n    x : ., mut = 42\n    q := &x\n    if *q != 42:\n        return 1\n    return 0\n", 0),
+    ("deref_read", "fn main() -> int:\n    x: mut = 42\n    q := &x\n    if *q != 42:\n        return 1\n    return 0\n", 0),
     ("ptr_arith", "fn main() -> int:\n    arr := [10, 20, 30]\n    p := &arr[2]\n    if *p != 30:\n        return 1\n    return 0\n", 0),
     # ── F13: 枚举 payload（堆镜像布局 [tag][payload]）──
     ("enum_payload", "enum Choice:\n    First(int), Second(int), Third(int)\nfn main() -> int:\n    c := Third(33)\n    value := match c:\n        First(v) => v, Second(v) => v, Third(v) => v,\n    return value\n", 33),
@@ -39,7 +39,7 @@ CASES = [
     # ── 纯 int 回归 ──
     ("int_arith", "fn main() -> int:\n    a := -7\n    b := 3\n    c := a / b\n    d := a % b\n    if c == -2 && d == -1:\n        return 1\n    return 0\n", 1),
     # ── BC-CONST: interpreter string values remain intern indices ──
-    ("interp_strings", "fn main() -> int:\n    s := \"abc\"\n    t := \"ab\" + \"c\"\n    if str_len(s) != 3:\n        return 1\n    if str_eq(s, t) == 0:\n        return 2\n    i := 1\n    if s[i] != 98:\n        return 3\n    return 0\n", 0),
+    ("interp_strings", "fn main() -> int:\n    s := \"abc\"\n    t := \"ab\" + \"c\"\n    if strlen(s) != 3:\n        return 1\n    if streq(s, t) == 0:\n        return 2\n    i := 1\n    if s[i] != 98:\n        return 3\n    return 0\n", 0),
 ]
 
 

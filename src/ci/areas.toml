@@ -13,6 +13,11 @@ always = true
 paths = []
 match = [
   "test_compile\\.py",
+  "test_fact_scheduler\\.py",
+  "test_source_closure\\.py",
+  "test_ccr_cache\\.py",
+  "test_check_cache\\.py",
+  "test_completeness\\.py",
   "test_type_engine\\.py",
   "test_purity\\.py",
   "test_ccr_types\\.py",
@@ -95,7 +100,7 @@ paths = [
   "src/stdlib/arena.cr",
   "src/stdlib/io.cr",
   "src/stdlib/fmt.cr",
-  "src/runtime/",
+  "src/os/linux/runtime/",
   "src/os/",
   "src/kernel/",
 ]

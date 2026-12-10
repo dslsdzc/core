@@ -220,7 +220,7 @@ fn main() -> int:
     println(fib(10))
     println("ok")
     println(true)
-    println_i(55)
+    println("${55}")
     return 0
 """
 

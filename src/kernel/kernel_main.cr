@@ -87,7 +87,7 @@ fn kern_parse_ctx() -> int:
         return -1
     loop:
         kp_skip_ws()
-        if g_kernel_parse_pos < kp_len() && load8(g_kernel_parse_text, g_kernel_parse_pos) == 41:
+        if g_kernel_parse_pos < kp_len() && byteLoad(g_kernel_parse_text, g_kernel_parse_pos) == 41:
             kp_expect(41)
             return 1
         e := parse_exp()
@@ -106,18 +106,18 @@ fn kern_line_end_ok() -> int:
 // Process one query. Return 0 after output and 1 for a malformed line with no output.
 fn kern_process_line(line: string) -> int:
     // Skip leading whitespace, empty lines, and # comments.
-    pos : ., mut = 0
+    pos: mut = 0
     loop:
-        if pos >= str_len(line):
+        if pos >= strlen(line):
             break
-        c := load8(line, pos)
+        c := byteLoad(line, pos)
         if c == 32 || c == 9 || c == 13:
             pos = pos + 1
         else:
             break
-    if pos >= str_len(line):
+    if pos >= strlen(line):
         return 0
-    if load8(line, pos) == 35:
+    if byteLoad(line, pos) == 35:
         return 0
     // Comment byte.
 
@@ -215,27 +215,27 @@ fn kern_process_line(line: string) -> int:
 fn kernel_main() -> int:
     // get_arg is a builtin: get_arg(0) is argc as a string, get_arg(i) is argument
     // i for i >= 1, and an empty string ends the list.
-    n : ., mut = 1
-    files : ., mut = 0
+    n: mut = 1
+    files: mut = 0
     loop:
         a := get_arg(n)
-        if str_len(a) == 0:
+        if strlen(a) == 0:
             break
-        txt := read_file(a)
-        tl := str_len(txt)
+        txt := readFile(a)
+        tl := strlen(txt)
         // Split the file on LF; a final line without LF is still processed.
-        pos : ., mut = 0
+        pos: mut = 0
         loop:
             if pos >= tl:
                 break
-            end : ., mut = pos
+            end: mut = pos
             loop:
                 if end >= tl:
                     break
-                if load8(txt, end) == 10:
+                if byteLoad(txt, end) == 10:
                     break
                 end = end + 1
-            line := str_sub(txt, pos, end - pos)
+            line := substr(txt, pos, end - pos)
             kern_process_line(line)
             if end >= tl:
                 break

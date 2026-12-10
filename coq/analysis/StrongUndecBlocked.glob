@@ -1,0 +1,77 @@
+DIGEST a4c3f8945578eefb6de1f46b5108121a
+FStrongUndecBlocked
+R352:355 Undecidability.TM.SBTM <> <> lib
+R357:366 Undecidability.TM.SBTM_undec <> <> lib
+R416:426 Undecidability.Synthetic.Definitions <> <> lib
+R428:445 Undecidability.Synthetic.EnumerabilityFacts <> <> lib
+R447:463 Undecidability.Synthetic.DecidabilityFacts <> <> lib
+R516:529 Undecidability.TM.Enumerators.SBTM_HALT_enum <> <> lib
+R566:577 CoreGraphRice.RiceExternal <> <> lib
+R607:622 Stdlib.Logic.ClassicalEpsilon <> <> lib
+mod 633:650 <> StrongUndecBlocked
+prf 1002:1030 StrongUndecBlocked classical_decidable_SBTM_HALT
+R1034:1042 Undecidability.Synthetic.Definitions <> decidable def
+R1044:1052 Undecidability.TM.SBTM <> SBTM_HALT def
+R1075:1079 Corelib.Init.Logic <> proj2 thm
+R1082:1094 Undecidability.Synthetic.DecidabilityFacts <> decidable_iff thm
+R1136:1162 Stdlib.Logic.ClassicalEpsilon <> excluded_middle_informative thm
+prf 1235:1275 StrongUndecBlocked classical_enumerable_complement_SBTM_HALT
+R1283:1292 Undecidability.Synthetic.Definitions <> enumerable def
+R1295:1304 Undecidability.Synthetic.Definitions <> complement def
+R1306:1314 Undecidability.TM.SBTM <> SBTM_HALT def
+R1338:1352 Undecidability.Synthetic.EnumerabilityFacts <> dec_count_enum' thm
+R1367:1395 StrongUndecBlocked StrongUndecBlocked classical_decidable_SBTM_HALT thm
+R1412:1420 Corelib.Init.Specif <> proj1_sig def
+R1422:1466 Undecidability.TM.Enumerators.SBTM_HALT_enum <> SBTM_HALT_INSTANCE_enumeration thm
+R1483:1491 Corelib.Init.Specif <> proj2_sig def
+R1493:1537 Undecidability.TM.Enumerators.SBTM_HALT_enum <> SBTM_HALT_INSTANCE_enumeration thm
+prf 1710:1743 StrongUndecBlocked no_coenum_SBTM_HALT_strong_refuted
+R1751:1752 Corelib.Init.Logic <> ::type_scope:'~'_x not
+R1753:1754 Corelib.Init.Logic <> ::type_scope:'~'_x not
+R1755:1764 Undecidability.Synthetic.Definitions <> enumerable def
+R1767:1776 Undecidability.Synthetic.Definitions <> complement def
+R1778:1786 Undecidability.TM.SBTM <> SBTM_HALT def
+R1821:1861 StrongUndecBlocked StrongUndecBlocked classical_enumerable_complement_SBTM_HALT thm
+R2121:2132 CoreGraphRice.RiceExternal RiceExternal <> mod
+prf 2221:2257 StrongUndecBlocked H10C_SAT_separator_exists_classically
+R2265:2272 Corelib.Init.Logic <> ::type_scope:'exists'_x_'..'_x_','_x not
+R2294:2302 Corelib.Init.Logic <> ::type_scope:'exists'_x_'..'_x_','_x not
+R2286:2289 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2277:2280 Corelib.Init.Datatypes <> list ind
+R2282:2285 CoreGraphRice.RiceExternal RiceExternal h10c ind
+R2290:2293 Corelib.Init.Datatypes <> bool ind
+binder 2273:2273 <> f:1
+R2303:2303 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R2341:2352 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+R2393:2393 Corelib.Init.Logic <> ::type_scope:x_'/\'_x not
+binder 2311:2312 <> cs:2
+R2326:2329 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2315:2322 CoreGraphRice.RiceExternal RiceExternal H10C_SAT def
+R2324:2325 StrongUndecBlocked <> cs:2 var
+R2334:2336 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R2330:2330 StrongUndecBlocked <> f:1 var
+R2332:2333 StrongUndecBlocked <> cs:2 var
+R2337:2340 Corelib.Init.Datatypes <> true constr
+binder 2360:2361 <> cs:3
+R2377:2380 Corelib.Init.Notations <> ::type_scope:x_'->'_x not
+R2364:2365 Corelib.Init.Logic <> ::type_scope:'~'_x not
+R2366:2373 CoreGraphRice.RiceExternal RiceExternal H10C_SAT def
+R2375:2376 StrongUndecBlocked <> cs:3 var
+R2385:2387 Corelib.Init.Logic <> ::type_scope:x_'='_x not
+R2381:2381 StrongUndecBlocked <> f:1 var
+R2383:2384 StrongUndecBlocked <> cs:3 var
+R2388:2392 Corelib.Init.Datatypes <> false constr
+R2424:2469 Undecidability.Synthetic.Definitions <> decidable def
+R2471:2478 CoreGraphRice.RiceExternal RiceExternal H10C_SAT def
+R2495:2499 Corelib.Init.Logic <> proj2 thm
+R2502:2514 Undecidability.Synthetic.DecidabilityFacts <> decidable_iff thm
+R2559:2585 Stdlib.Logic.ClassicalEpsilon <> excluded_middle_informative thm
+R2666:2670 Corelib.Init.Logic <> proj1 thm
+R2761:2765 Corelib.Init.Logic <> proj2 thm
+prf 2873:2912 StrongUndecBlocked local_strong_premise_refuted_classically
+R2916:2917 Corelib.Init.Logic <> ::type_scope:'~'_x not
+R2918:2927 CoreGraphRice.RiceExternal RiceExternal StrongH10C def
+R2984:3020 StrongUndecBlocked StrongUndecBlocked H10C_SAT_separator_exists_classically thm
+R3051:3084 StrongUndecBlocked StrongUndecBlocked no_coenum_SBTM_HALT_strong_refuted thm
+R3107:3146 StrongUndecBlocked StrongUndecBlocked local_strong_premise_refuted_classically thm
+R3154:3171 StrongUndecBlocked StrongUndecBlocked <> mod

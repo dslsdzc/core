@@ -143,7 +143,7 @@ fn main() -> int:
         return 1
     if conc_run_host(p, "") != 0:
         return 2
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 8:
             break

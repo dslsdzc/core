@@ -1,7 +1,7 @@
 // _import.cr: imports applied to all .cr files in src/compiler.
 // Backend files in subdirectories use :: as a path separator.
 // The ELF pipeline is the only backend.
-import cli
+import @std cli
 import ast
 import ccr_schema
 import globals
@@ -9,9 +9,26 @@ import existence_fields
 import bytes
 import dyn_arr
 import source
+import workspace
 import lib_manager
 import literal
 import big_lit
+import model
+import keyword
+import lexeme
+import lexer_literal
+import layout
+import operators
+import scanner
+import tokens
+import strings
+import primitives
+import effects
+import hdfg
+import scratch
+import resolution
+import summary
+import parse
 import lexer
 import parser
 import checker
@@ -19,7 +36,7 @@ import mapping
 import x86_mapping
 import prelude
 import x86_frontend_abi
-import linux_frontend_abi
+import linuxFrontendAbi
 import runtime_frontend_abi
 import target_abi
 import frontend_target
@@ -63,12 +80,26 @@ import ccr_io
 import ent_kernel
 import regalloc_cag
 import module
-import toml
 import project
-import os
-import fmt
-import io
-import bigint
+import @std os
+import @std fmt
+import @std seq
+import imports
+import project_graph
+import pipeline
+import ccr_write
+import output
+import ccr_emit
+import lower
+import ccr_read
+import ccr_selfcheck
+import ccr_unit
+import ccr_opcode
+import ccr_symbol
+import ccr_type
+import ccr_iface
+import @std io
+import @std bigint
 import interp
 import dump
 import monomorph

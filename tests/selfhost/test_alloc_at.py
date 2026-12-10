@@ -195,13 +195,13 @@ def test_r1_fixed_address_is_program_lifetime():
     assert_accepted(
         """gp : *int, mut
 fn make() -> *int:
-    i : ., mut = 0
+    i: mut = 0
     while i < 1:
         p := alloc_at(2147418112, 4096, align(4096))
         return p
     return alloc_at(2147418112, 4096, align(4096))
 fn main() -> int:
-    i : ., mut = 0
+    i: mut = 0
     while i < 1:
         q := alloc_at(2147418112, 4096, align(4096))
         gp = q

@@ -92,7 +92,7 @@ fn pick(a: int, unused: int) -> int:
     return a
 
 fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     x = x + 1
     return pick(counter, x)
 """
@@ -189,7 +189,7 @@ def _load_elf(tmp, data, name):
 
 def _dump_existence(tmp, data, name, extra=()):
     path = _write(tmp, data, name)
-    r = _run([COREARCH, path, "--dump-existence", *extra])
+    r = _run([COREARCH, path, "--debug", "existence", *extra])
     return r
 
 
@@ -331,7 +331,7 @@ def test_logical_location_roundtrip_keeps_home_runtime():
         # load still starts unassigned, and the entry table keeps two separate
         # slots (logical description vs runtime mapping).
         path = _write(td, mutated, "loc_entries")
-        r2 = _run([COREARCH, path, "--dump-entries"])
+        r2 = _run([COREARCH, path, "--debug", "entries"])
         assert r2.returncode == 0, f"--dump-entries rc={r2.returncode}"
         homes = [int(h) for h in re.findall(r" home (-?\d+)", r2.stdout)]
         assert homes, "no entry rows dumped (vacuous)"
@@ -355,7 +355,7 @@ def test_home_not_on_wire_and_reload_rebuilds_it():
         path = _write(td, data, "reload")
         dumps = []
         for _ in range(2):
-            r = _run([COREARCH, path, "--dump-entries"])
+            r = _run([COREARCH, path, "--debug", "entries"])
             assert r.returncode == 0
             dumps.append([int(h) for h in re.findall(r" home (-?\d+)", r.stdout)])
         assert dumps[0] and dumps[0] == dumps[1], "reload changed the home view"

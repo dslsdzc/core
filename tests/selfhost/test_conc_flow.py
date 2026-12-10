@@ -38,7 +38,7 @@ import sched
 import chan
 
 flow fn counter(n: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -71,7 +71,7 @@ g_r1 : string, mut
 g_r2 : string, mut
 
 flow fn endless(x: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         yield i
         i = i + 1
@@ -144,7 +144,7 @@ import sched
 import chan
 
 flow fn gen(x: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 1000:
             break
@@ -153,7 +153,7 @@ flow fn gen(x: int) -> int:
     return 0
 
 fn canceler(x: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 10000:
             break
@@ -180,8 +180,8 @@ import sched
 import chan
 
 flow fn f(n: int) -> int:
-    acc : ., mut = 0
-    i : ., mut = 0
+    acc: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -319,7 +319,7 @@ fn main() -> int:
     sig := chan_recv(g_sig)
     if sig != 1:
         return 2
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 1000000:
             break

@@ -1,0 +1,25 @@
+hit table loaded: 18 events
+  elf: Phase 1 (rodata layout)...
+  elf: Phase 2 (size calc)...
+    func 0/17
+  elf: Phase 3 (emit)...
+    emit func 0/17
+    emit func 1/17
+    emit func 2/17
+    emit func 3/17
+    emit func 4/17
+    emit func 5/17
+    emit func 6/17
+    emit func 7/17
+    emit func 8/17
+    emit func 9/17
+    emit func 10/17
+    emit func 11/17
+    emit func 12/17
+    emit func 13/17
+    emit func 14/17
+    emit func 15/17
+    emit func 16/17
+  main at [0] off=120 cp=296
+ -> build/orig_bin
+hit table: 1627 events emitted

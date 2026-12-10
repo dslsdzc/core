@@ -48,13 +48,13 @@ AK_NULL : int = 15
 fn grow_ty_lits(needed: int):
     if needed < g_ty_lits_cap:
         return
-    nc : ., mut = g_ty_lits_cap * 2
+    nc: mut = g_ty_lits_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_ty_lits, g_ty_lits_cap * 8, nb)
+    byteCopy(g_ty_lits, 0, nb, 0, g_ty_lits_cap * 8)
     g_ty_lits = nb
     g_ty_lits_cap = nc
 
@@ -64,11 +64,11 @@ fn ty_lits_reset():
 fn ty_lits_push(t: int):
     if g_ty_lits_count + 1 > g_ty_lits_cap:
         grow_ty_lits(g_ty_lits_count + 1)
-    cell_store(g_ty_lits, g_ty_lits_count * 8, t)
+    encodeField(g_ty_lits, g_ty_lits_count * 8, t, littleEndianField(8))
     g_ty_lits_count = g_ty_lits_count + 1
 
 fn ty_lit_at(k: int) -> int:
-    return cell_load(g_ty_lits, k * 8)
+    return decodeField(g_ty_lits, k * 8, signedLittleEndianField(8))
 
 // Collect the literals of a product (an intersection sequence) or a single literal
 // into g_ty_lits.
@@ -163,16 +163,16 @@ fn lit_empty_pair(p: int, q: int) -> int:
 // Buffer-based version. sub_cover needs the literal sets of both p and q at the
 // same time, so the side buffer must not be reused.
 fn lits_contradictory_buf(buf: string, n: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        p : ., mut = cell_load(buf, i * 8)
-        j : ., mut = i + 1
+        p: mut = decodeField(buf, i * 8, signedLittleEndianField(8))
+        j: mut = i + 1
         loop:
             if j >= n:
                 break
-            q := cell_load(buf, j * 8)
+            q := decodeField(buf, j * 8, signedLittleEndianField(8))
             if lit_empty_pair(p, q) == 1:
                 return 1
             j = j + 1
@@ -187,11 +187,11 @@ fn lits_copy(p: int) -> string:
     lit_collect(p)
     n := g_ty_lits_count
     buf := alloc((n + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(buf, i * 8, ty_lit_at(i))
+        encodeField(buf, i * 8, ty_lit_at(i), littleEndianField(8))
         i = i + 1
     return buf
 
@@ -265,7 +265,7 @@ fn te_chain_cmp(slot: int, p: int, q: int) -> int:
         return -1
     e1 := tt_a(p)
     e2 := tt_a(q)
-    d : ., mut = 1
+    d: mut = 1
     if e1 != e2:
         if slot == 0:
             d = te_token_cmp(e1, e2)
@@ -540,7 +540,7 @@ fn tt_list_variance_at(ak: int, slot: int, mutv: int, p: int, q: int) -> int:
             return 0
         // Mut marker slot: decidable by node identity.
     else:
-        v : ., mut = ty_variance_of(ak, slot)
+        v: mut = ty_variance_of(ak, slot)
         if ak == AK_REF && slot == 1 && mutv == 1:
             v = 0
         // Writable ref: the element slot is invariant.
@@ -562,7 +562,7 @@ fn tt_list_variance_at(ak: int, slot: int, mutv: int, p: int, q: int) -> int:
     return tt_list_variance_at(ak, slot + 1, mutv, tt_b(p), tt_b(q))
 
 fn tt_list_variance(ak: int, p: int, q: int) -> int:
-    mutv : ., mut = 0
+    mutv: mut = 0
     if ak == AK_REF:
         // Slot 0 is compared before this point. Take the mut marker from the sequence
         // head. A non-marker shape is conservatively treated as read-only (0).
@@ -576,24 +576,24 @@ fn tt_list_variance(ak: int, p: int, q: int) -> int:
 fn grow_ty_memo(needed: int):
     if needed < g_ty_memo_cap:
         return
-    nc : ., mut = 1024
+    nc: mut = 1024
     loop:
         if nc >= needed:
             break
         nc = nc * 2
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     nv := alloc(nc * 8)
-    i2 : ., mut = 0
+    i2: mut = 0
     loop:
         if i2 >= nc:
             break
-        cell_store(nv, i2 * 8, 0)
+        encodeField(nv, i2 * 8, 0, littleEndianField(8))
         i2 = i2 + 1
     g_ty_memo_keys = nb
     g_ty_memo_vals = nv
@@ -606,46 +606,46 @@ fn ty_memo_rehash():
     old_keys := g_ty_memo_keys
     old_vals := g_ty_memo_vals
     old_cap := g_ty_memo_cap
-    nc : ., mut = old_cap * 2
+    nc: mut = old_cap * 2
     if nc < 1024:
         nc = 1024
     nb := alloc(nc * 16)
     nv := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
-        cell_store(nv, i * 8, 0)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
+        encodeField(nv, i * 8, 0, littleEndianField(8))
         i = i + 1
     g_ty_memo_keys = nb
     g_ty_memo_vals = nv
     g_ty_memo_cap = nc
     g_ty_memo_count = 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= old_cap:
             break
-        k := cell_load(old_keys, j * 16)
+        k := decodeField(old_keys, j * 16, signedLittleEndianField(8))
         if k >= 0:
-            b2 := cell_load(old_keys, j * 16 + 8)
+            b2 := decodeField(old_keys, j * 16 + 8, signedLittleEndianField(8))
             s := ty_memo_slot_no_grow(k, b2)
-            cell_store(g_ty_memo_keys, s * 16, k)
-            cell_store(g_ty_memo_keys, s * 16 + 8, b2)
-            cell_store(g_ty_memo_vals, s * 8, cell_load(old_vals, j * 8))
+            encodeField(g_ty_memo_keys, s * 16, k, littleEndianField(8))
+            encodeField(g_ty_memo_keys, s * 16 + 8, b2, littleEndianField(8))
+            encodeField(g_ty_memo_vals, s * 8, decodeField(old_vals, j * 8, signedLittleEndianField(8)), littleEndianField(8))
             g_ty_memo_count = g_ty_memo_count + 1
         j = j + 1
 
 fn ty_memo_slot_no_grow(a: int, b: int) -> int:
-    h : ., mut = (a * 31 + b) % g_ty_memo_cap
+    h: mut = (a * 31 + b) % g_ty_memo_cap
     if h < 0:
         h = 0 - h
-    p : ., mut = h
+    p: mut = h
     loop:
-        k := cell_load(g_ty_memo_keys, p * 16)
+        k := decodeField(g_ty_memo_keys, p * 16, signedLittleEndianField(8))
         if k < 0:
             return p
-        if k == a && cell_load(g_ty_memo_keys, p * 16 + 8) == b:
+        if k == a && decodeField(g_ty_memo_keys, p * 16 + 8, signedLittleEndianField(8)) == b:
             return p
         p = p + 1
         if p >= g_ty_memo_cap:
@@ -665,17 +665,17 @@ fn ty_memo_slot(a: int, b: int) -> int:
     return ty_memo_slot_no_grow(a, b)
 
 fn ty_memo_state(slot: int) -> int:
-    if cell_load(g_ty_memo_keys, slot * 16) < 0:
+    if decodeField(g_ty_memo_keys, slot * 16, signedLittleEndianField(8)) < 0:
         return -2
     // Empty slot (unused).
-    return cell_load(g_ty_memo_vals, slot * 8)
+    return decodeField(g_ty_memo_vals, slot * 8, signedLittleEndianField(8))
 
 fn ty_memo_set(slot: int, a: int, b: int, v: int):
-    if cell_load(g_ty_memo_keys, slot * 16) < 0:
-        cell_store(g_ty_memo_keys, slot * 16, a)
-        cell_store(g_ty_memo_keys, slot * 16 + 8, b)
+    if decodeField(g_ty_memo_keys, slot * 16, signedLittleEndianField(8)) < 0:
+        encodeField(g_ty_memo_keys, slot * 16, a, littleEndianField(8))
+        encodeField(g_ty_memo_keys, slot * 16 + 8, b, littleEndianField(8))
         g_ty_memo_count = g_ty_memo_count + 1
-    cell_store(g_ty_memo_vals, slot * 8, v)
+    encodeField(g_ty_memo_vals, slot * 8, v, littleEndianField(8))
 
 // Mu expansion by substitution.
 fn tt_subst_list(p: int, v: int, r: int) -> int:
@@ -769,17 +769,17 @@ fn sub_cover(p: int, q: int) -> int:
     // Empty p is a subset of everything.
     bufq := lits_copy(q)
     qn := g_ty_lits_count
-    qi : ., mut = 0
+    qi: mut = 0
     loop:
         if qi >= qn:
             break
-        lq := cell_load(bufq, qi * 8)
-        covered : ., mut = 0
-        pi : ., mut = 0
+        lq := decodeField(bufq, qi * 8, signedLittleEndianField(8))
+        covered: mut = 0
+        pi: mut = 0
         loop:
             if pi >= pn:
                 break
-            lp := cell_load(bufp, pi * 8)
+            lp := decodeField(bufp, pi * 8, signedLittleEndianField(8))
             li := lit_implies(lp, lq)
             if li == 1:
                 covered = 1
@@ -813,8 +813,8 @@ fn ty_sub_core(a: int, b: int) -> int:
     if r == -1:
         // Do not cache -1 from budget exhaustion; a later call with a larger budget
         // would read a false -1. Clear the slot.
-        cell_store(g_ty_memo_keys, slot * 16, -1)
-        cell_store(g_ty_memo_vals, slot * 8, 0)
+        encodeField(g_ty_memo_keys, slot * 16, -1, littleEndianField(8))
+        encodeField(g_ty_memo_vals, slot * 8, 0, littleEndianField(8))
     else:
         ty_memo_set(slot, a, b, r)
     return r
@@ -911,8 +911,8 @@ fn tt_witness(a: int, b: int) -> int:
 
 // Exhaustiveness witness = domain \ union(patterns), where patterns is a CONS sequence.
 fn ty_exhaust_witness(domain: int, patterns: int) -> int:
-    acc : ., mut = tt_bot()
-    p : ., mut = patterns
+    acc: mut = tt_bot()
+    p: mut = patterns
     loop:
         if p < 0:
             break

@@ -20,40 +20,40 @@ fn main() -> int:
     m.put(1, 10)
     m.put(2, 20)
     m.put(1, 11)
-    println_i(m.size())
-    println_i(m.capacity())
-    println_i(m.get(1))
-    println_i(m.get(2))
-    println_i(m.get(3))
+    println("${m.size()}")
+    println("${m.capacity()}")
+    println("${m.get(1)}")
+    println("${m.get(2)}")
+    println("${m.get(3)}")
     m.remove(1)
     if m.has(1):
-        println_i(1)
+        println("${1}")
     else:
-        println_i(0)
+        println("${0}")
     m.put(1, 12)
-    println_i(m.get(1))
-    println_i(m.size())
+    println("${m.get(1)}")
+    println("${m.size()}")
 
-    c : ., mut = intMapWith(4, 3, 2, 1, 1, 123, 0)
-    i : ., mut = 0
+    c: mut = intMapWith(4, 3, 2, 1, 1, 123, 0)
+    i: mut = 0
     loop:
         if i >= 50:
             break
         c.put(i, i * 2)
         i = i + 1
-    println_i(c.size())
-    println_i(c.capacity())
-    println_i(c.get(49))
+    println("${c.size()}")
+    println("${c.capacity()}")
+    println("${c.get(49)}")
 
     r := intMapWith(4, 3, 2, 3, 4, 12345, 3)
-    state : ., mut = 1
+    state: mut = 1
     i = 0
     loop:
         if i >= 500:
             break
         state = (state * 1103515245 + 12345) % 2147483648
-        key : ., mut = state % 100
-        op : ., mut = state % 3
+        key: mut = state % 100
+        op: mut = state % 3
         if op == 0:
             r.put(key, key * 7 + i)
         else:
@@ -62,13 +62,13 @@ fn main() -> int:
             else:
                 v := r.get(key)
         i = i + 1
-    println_i(r.size())
-    println_i(r.capacity())
-    k : ., mut = 0
+    println("${r.size()}")
+    println("${r.capacity()}")
+    k: mut = 0
     loop:
         if k >= 100:
             break
-        println_i(r.get(k))
+        println("${r.get(k)}")
         k = k + 1
     return 42
 """

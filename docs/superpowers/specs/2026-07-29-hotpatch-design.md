@@ -101,7 +101,7 @@ drain = true        # 旧版本开始 drain
 2. 路由节点停止向 v1 分发新请求
 3. 函数入口 g_hp_inflight[fn_v1]++
 4. 函数返回前 g_hp_inflight[fn_v1]--
-5. 后台/定时检查 in_flight 是否为 0
+5. 在后台定期检查 in_flight 是否为 0
 6. 为 0 时回收 v1 的子图数据
 ```
 

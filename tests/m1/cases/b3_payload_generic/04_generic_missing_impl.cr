@@ -15,4 +15,4 @@ fn show(x):
     return x.render()
 
 fn main() -> int:
-    return str_len(show(42))
+    return strlen(show(42))

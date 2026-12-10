@@ -435,80 +435,80 @@ g_nc_test_fail : int, mut
 fn nc_grow_sol(needed: int):
     if needed < g_nc_sol_cap:
         return
-    nc : ., mut = g_nc_sol_cap * 2
+    nc: mut = g_nc_sol_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * ESZ_NC_SOL)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * ESZ_NC_SOL:
             break
-        cell_store(nb, i, 0)
+        encodeField(nb, i, 0, littleEndianField(8))
         i = i + 8
     if g_nc_sol_cap > 0:
-        cell_copy(g_nc_sol, g_nc_sol_cap * ESZ_NC_SOL, nb)
+        byteCopy(g_nc_sol, 0, nb, 0, g_nc_sol_cap * ESZ_NC_SOL)
     g_nc_sol = nb
     g_nc_sol_cap = nc
 
 fn nc_grow_plan(needed: int):
     if needed < g_nc_plan_cap:
         return
-    nc : ., mut = g_nc_plan_cap * 2
+    nc: mut = g_nc_plan_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * ESZ_NC_PLAN)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * ESZ_NC_PLAN:
             break
-        cell_store(nb, i, 0)
+        encodeField(nb, i, 0, littleEndianField(8))
         i = i + 8
     if g_nc_plan_cap > 0:
-        cell_copy(g_nc_plan, g_nc_plan_cap * ESZ_NC_PLAN, nb)
+        byteCopy(g_nc_plan, 0, nb, 0, g_nc_plan_cap * ESZ_NC_PLAN)
     g_nc_plan = nb
     g_nc_plan_cap = nc
 
 fn nc_ensure_bind(regions: int):
     if regions <= g_nc_bind_cap:
         return
-    nc : ., mut = g_nc_bind_cap * 2
+    nc: mut = g_nc_bind_cap * 2
     if nc < 8:
         nc = 8
     if nc < regions:
         nc = regions + 8
     nb := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_nc_bind_cap > 0:
-        cell_copy(g_nc_bind, g_nc_bind_cap * 8, nb)
+        byteCopy(g_nc_bind, 0, nb, 0, g_nc_bind_cap * 8)
     g_nc_bind = nb
     g_nc_bind_cap = nc
 
 fn nc_ensure_auth(regions: int):
     if regions <= g_nc_auth_cap:
         return
-    nc : ., mut = g_nc_auth_cap * 2
+    nc: mut = g_nc_auth_cap * 2
     if nc < 8:
         nc = 8
     if nc < regions:
         nc = regions + 8
     nb := alloc(nc * NC_AUTHK_COUNT * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * NC_AUTHK_COUNT:
             break
-        cell_store(nb, i * 8, 0)
+        encodeField(nb, i * 8, 0, littleEndianField(8))
         i = i + 1
     if g_nc_auth_cap > 0:
-        cell_copy(g_nc_auth, g_nc_auth_cap * NC_AUTHK_COUNT * 8, nb)
+        byteCopy(g_nc_auth, 0, nb, 0, g_nc_auth_cap * NC_AUTHK_COUNT * 8)
     g_nc_auth = nb
     g_nc_auth_cap = nc
 
@@ -542,22 +542,22 @@ fn solution_space_region(si: int) -> SolutionSpace:
         >
     base := si * ESZ_NC_SOL
     return <
-        region: cell_load(g_nc_sol, base + NCS_P_REGION)
-        owner_func: cell_load(g_nc_sol, base + NCS_P_OWNER_FUNC)
-        region_kind: cell_load(g_nc_sol, base + NCS_P_REGION_KIND)
-        node_start: cell_load(g_nc_sol, base + NCS_P_NODE_START)
-        node_end: cell_load(g_nc_sol, base + NCS_P_NODE_END)
-        parent: cell_load(g_nc_sol, base + NCS_P_PARENT)
-        source_fingerprint: cell_load(g_nc_sol, base + NCS_P_FINGERPRINT)
-        unknown_values: cell_load(g_nc_sol, base + NCS_P_UNKNOWN_VALUES)
-        type_domain: cell_load(g_nc_sol, base + NCS_P_TYPE_DOMAIN)
-        constraints: cell_load(g_nc_sol, base + NCS_P_CONSTRAINTS)
-        satisfaction: cell_load(g_nc_sol, base + NCS_P_SATISFACTION)
-        cardinality: cell_load(g_nc_sol, base + NCS_P_CARDINALITY)
-        order_topology: cell_load(g_nc_sol, base + NCS_P_ORDER)
-        computability: cell_load(g_nc_sol, base + NCS_P_COMPUTABILITY)
-        materializability: cell_load(g_nc_sol, base + NCS_P_MATERIALIZABILITY)
-        property_reason: cell_load(g_nc_sol, base + NCS_P_PROPERTY_REASON)
+        region: decodeField(g_nc_sol, base + NCS_P_REGION, signedLittleEndianField(8))
+        owner_func: decodeField(g_nc_sol, base + NCS_P_OWNER_FUNC, signedLittleEndianField(8))
+        region_kind: decodeField(g_nc_sol, base + NCS_P_REGION_KIND, signedLittleEndianField(8))
+        node_start: decodeField(g_nc_sol, base + NCS_P_NODE_START, signedLittleEndianField(8))
+        node_end: decodeField(g_nc_sol, base + NCS_P_NODE_END, signedLittleEndianField(8))
+        parent: decodeField(g_nc_sol, base + NCS_P_PARENT, signedLittleEndianField(8))
+        source_fingerprint: decodeField(g_nc_sol, base + NCS_P_FINGERPRINT, signedLittleEndianField(8))
+        unknown_values: decodeField(g_nc_sol, base + NCS_P_UNKNOWN_VALUES, signedLittleEndianField(8))
+        type_domain: decodeField(g_nc_sol, base + NCS_P_TYPE_DOMAIN, signedLittleEndianField(8))
+        constraints: decodeField(g_nc_sol, base + NCS_P_CONSTRAINTS, signedLittleEndianField(8))
+        satisfaction: decodeField(g_nc_sol, base + NCS_P_SATISFACTION, signedLittleEndianField(8))
+        cardinality: decodeField(g_nc_sol, base + NCS_P_CARDINALITY, signedLittleEndianField(8))
+        order_topology: decodeField(g_nc_sol, base + NCS_P_ORDER, signedLittleEndianField(8))
+        computability: decodeField(g_nc_sol, base + NCS_P_COMPUTABILITY, signedLittleEndianField(8))
+        materializability: decodeField(g_nc_sol, base + NCS_P_MATERIALIZABILITY, signedLittleEndianField(8))
+        property_reason: decodeField(g_nc_sol, base + NCS_P_PROPERTY_REASON, signedLittleEndianField(8))
     >
 
 fn mapping_plan_node(si: int) -> MappingPlanNode:
@@ -591,31 +591,31 @@ fn mapping_plan_node(si: int) -> MappingPlanNode:
         >
     base := si * ESZ_NC_PLAN
     return <
-        region: cell_load(g_nc_plan, base + NCP_P_REGION)
-        owner_func: cell_load(g_nc_plan, base + NCP_P_OWNER_FUNC)
-        region_kind: cell_load(g_nc_plan, base + NCP_P_REGION_KIND)
-        parent: cell_load(g_nc_plan, base + NCP_P_PARENT)
-        mclass: cell_load(g_nc_plan, base + NCP_P_CLASS)
-        preservation: cell_load(g_nc_plan, base + NCP_P_PRESERVATION)
-        strategy: cell_load(g_nc_plan, base + NCP_P_STRATEGY)
-        status: cell_load(g_nc_plan, base + NCP_P_STATUS)
-        authorization: cell_load(g_nc_plan, base + NCP_P_AUTHORIZATION)
-        evidence: cell_load(g_nc_plan, base + NCP_P_EVIDENCE)
-        evidence_state: cell_load(g_nc_plan, base + NCP_P_EVIDENCE_STATE)
-        special_kind: cell_load(g_nc_plan, base + NCP_P_SPECIAL)
-        candidates: cell_load(g_nc_plan, base + NCP_P_CANDIDATES)
-        blocking: cell_load(g_nc_plan, base + NCP_P_BLOCKING)
-        aggregate: cell_load(g_nc_plan, base + NCP_P_AGGREGATE)
-        domain: cell_load(g_nc_plan, base + NCP_P_DOMAIN)
-        placement: cell_load(g_nc_plan, base + NCP_P_PLACEMENT)
-        migration_required: cell_load(g_nc_plan, base + NCP_P_MIGRATION)
-        place_authority: cell_load(g_nc_plan, base + NCP_P_PLACE_AUTH)
-        place_capability: cell_load(g_nc_plan, base + NCP_P_PLACE_CAP)
-        placement_reason: cell_load(g_nc_plan, base + NCP_P_PLACE_REASON)
-        apx_mode: cell_load(g_nc_plan, base + NCP_P_APX_MODE)
-        apx_values: cell_load(g_nc_plan, base + NCP_P_APX_VALUES)
-        apx_authorization: cell_load(g_nc_plan, base + NCP_P_APX_AUTH)
-        apx_override: cell_load(g_nc_plan, base + NCP_P_APX_OVERRIDE)
+        region: decodeField(g_nc_plan, base + NCP_P_REGION, signedLittleEndianField(8))
+        owner_func: decodeField(g_nc_plan, base + NCP_P_OWNER_FUNC, signedLittleEndianField(8))
+        region_kind: decodeField(g_nc_plan, base + NCP_P_REGION_KIND, signedLittleEndianField(8))
+        parent: decodeField(g_nc_plan, base + NCP_P_PARENT, signedLittleEndianField(8))
+        mclass: decodeField(g_nc_plan, base + NCP_P_CLASS, signedLittleEndianField(8))
+        preservation: decodeField(g_nc_plan, base + NCP_P_PRESERVATION, signedLittleEndianField(8))
+        strategy: decodeField(g_nc_plan, base + NCP_P_STRATEGY, signedLittleEndianField(8))
+        status: decodeField(g_nc_plan, base + NCP_P_STATUS, signedLittleEndianField(8))
+        authorization: decodeField(g_nc_plan, base + NCP_P_AUTHORIZATION, signedLittleEndianField(8))
+        evidence: decodeField(g_nc_plan, base + NCP_P_EVIDENCE, signedLittleEndianField(8))
+        evidence_state: decodeField(g_nc_plan, base + NCP_P_EVIDENCE_STATE, signedLittleEndianField(8))
+        special_kind: decodeField(g_nc_plan, base + NCP_P_SPECIAL, signedLittleEndianField(8))
+        candidates: decodeField(g_nc_plan, base + NCP_P_CANDIDATES, signedLittleEndianField(8))
+        blocking: decodeField(g_nc_plan, base + NCP_P_BLOCKING, signedLittleEndianField(8))
+        aggregate: decodeField(g_nc_plan, base + NCP_P_AGGREGATE, signedLittleEndianField(8))
+        domain: decodeField(g_nc_plan, base + NCP_P_DOMAIN, signedLittleEndianField(8))
+        placement: decodeField(g_nc_plan, base + NCP_P_PLACEMENT, signedLittleEndianField(8))
+        migration_required: decodeField(g_nc_plan, base + NCP_P_MIGRATION, signedLittleEndianField(8))
+        place_authority: decodeField(g_nc_plan, base + NCP_P_PLACE_AUTH, signedLittleEndianField(8))
+        place_capability: decodeField(g_nc_plan, base + NCP_P_PLACE_CAP, signedLittleEndianField(8))
+        placement_reason: decodeField(g_nc_plan, base + NCP_P_PLACE_REASON, signedLittleEndianField(8))
+        apx_mode: decodeField(g_nc_plan, base + NCP_P_APX_MODE, signedLittleEndianField(8))
+        apx_values: decodeField(g_nc_plan, base + NCP_P_APX_VALUES, signedLittleEndianField(8))
+        apx_authorization: decodeField(g_nc_plan, base + NCP_P_APX_AUTH, signedLittleEndianField(8))
+        apx_override: decodeField(g_nc_plan, base + NCP_P_APX_OVERRIDE, signedLittleEndianField(8))
     >
 
 // --- Query helpers ---
@@ -760,7 +760,7 @@ fn nc_special_evidence_bit(k: int) -> int:
     return 0
 
 fn nc_candidate_evidence(c: int, spec: int) -> int:
-    m : ., mut = NC_EVQ_NONE
+    m: mut = NC_EVQ_NONE
     if c == NC_CLASS_EXACT:
         m = NC_EVQ_SEMANTICS_PRESERVATION
     else if c == NC_CLASS_CAUSALIZATION:
@@ -902,11 +902,11 @@ fn special_allows(k: int, mclass: int) -> int:
 fn special_capability_flags() -> string:
     if g_nc_cap_count == 0:
         g_nc_cap = alloc(NC_SPEC_KIND_COUNT * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= NC_SPEC_KIND_COUNT:
                 break
-            cell_store(g_nc_cap, i * 8, 0)
+            encodeField(g_nc_cap, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_nc_cap_count = NC_SPEC_KIND_COUNT
     return g_nc_cap
@@ -914,7 +914,7 @@ fn special_capability_flags() -> string:
 fn special_capability_registered(k: int) -> int:
     if k < 0 || k >= NC_SPEC_KIND_COUNT:
         return 0
-    return cell_load(special_capability_flags(), k * 8)
+    return decodeField(special_capability_flags(), k * 8, signedLittleEndianField(8))
 
 // Platform adapters call this when they can actually execute the semantics. A
 // registration makes the status EXECUTABLE, never VERIFIED: the certificate
@@ -922,14 +922,14 @@ fn special_capability_registered(k: int) -> int:
 fn special_register_capability(k: int):
     if k < 0 || k >= NC_SPEC_KIND_COUNT:
         return
-    cell_store(special_capability_flags(), k * 8, 1)
+    encodeField(special_capability_flags(), k * 8, 1, littleEndianField(8))
 
 fn special_reset_capabilities():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= NC_SPEC_KIND_COUNT:
             break
-        cell_store(special_capability_flags(), i * 8, 0)
+        encodeField(special_capability_flags(), i * 8, 0, littleEndianField(8))
         i = i + 1
 
 fn special_status(k: int) -> int:
@@ -953,17 +953,17 @@ fn special_bind_region(r: int, k: int):
     if r < 0 || k < 0 || k >= NC_SPEC_KIND_COUNT:
         return
     nc_ensure_bind(r + 1)
-    cell_store(g_nc_bind, r * 8, k)
+    encodeField(g_nc_bind, r * 8, k, littleEndianField(8))
 
 fn special_unbind_region(r: int):
     if r < 0 || r >= g_nc_bind_cap:
         return
-    cell_store(g_nc_bind, r * 8, -1)
+    encodeField(g_nc_bind, r * 8, -1, littleEndianField(8))
 
 fn special_region_kind(r: int) -> int:
     if r < 0 || r >= g_nc_bind_cap:
         return -1
-    return cell_load(g_nc_bind, r * 8)
+    return decodeField(g_nc_bind, r * 8, signedLittleEndianField(8))
 
 fn special_obligation_active(r: int) -> int:
     if special_region_kind(r) < 0:
@@ -983,22 +983,22 @@ fn special_certificate_required(k: int) -> int:
     return 1
 
 fn special_binding_count() -> int:
-    n : ., mut = 0
-    r : ., mut = 0
+    n: mut = 0
+    r: mut = 0
     loop:
         if r >= g_nc_bind_cap:
             break
-        if cell_load(g_nc_bind, r * 8) >= 0:
+        if decodeField(g_nc_bind, r * 8, signedLittleEndianField(8)) >= 0:
             n = n + 1
         r = r + 1
     return n
 
 fn special_reset_region_bindings():
-    r : ., mut = 0
+    r: mut = 0
     loop:
         if r >= g_nc_bind_cap:
             break
-        cell_store(g_nc_bind, r * 8, -1)
+        encodeField(g_nc_bind, r * 8, -1, littleEndianField(8))
         r = r + 1
 
 // --- Region-scoped authorization ---
@@ -1007,20 +1007,20 @@ fn nc_authorized(r: int, kind: int) -> int:
     if r < 0 || kind < 0 || kind >= NC_AUTHK_COUNT:
         return 0
     nc_ensure_auth(r + 1)
-    return cell_load(g_nc_auth, (r * NC_AUTHK_COUNT + kind) * 8)
+    return decodeField(g_nc_auth, (r * NC_AUTHK_COUNT + kind) * 8, signedLittleEndianField(8))
 
 fn nc_authorize(r: int, kind: int):
     if r < 0 || kind < 0 || kind >= NC_AUTHK_COUNT:
         return
     nc_ensure_auth(r + 1)
-    cell_store(g_nc_auth, (r * NC_AUTHK_COUNT + kind) * 8, 1)
+    encodeField(g_nc_auth, (r * NC_AUTHK_COUNT + kind) * 8, 1, littleEndianField(8))
 
 fn nc_reset_authorizations():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_nc_auth_cap * NC_AUTHK_COUNT:
             break
-        cell_store(g_nc_auth, i * 8, 0)
+        encodeField(g_nc_auth, i * 8, 0, littleEndianField(8))
         i = i + 1
 
 // --- External executor capability (Delegation on non-special regions) ---
@@ -1037,7 +1037,7 @@ fn nc_reset_external_executor():
 // --- Derivation ---
 
 fn nc_fingerprint(f: GraphRegionFacts) -> int:
-    h : ., mut = 0
+    h: mut = 0
     h = (h * 131 + f.kind + 3) % 1000000007
     h = (h * 131 + f.node_start + 5) % 1000000007
     h = (h * 131 + f.node_end + 7) % 1000000007
@@ -1055,26 +1055,26 @@ fn nc_write_solution_space(si: int, f: GraphRegionFacts):
     // M1 retains a count of candidate participants (feedback variables), not
     // their identities/types, and builds no constraint predicate node.
     candidates := f.feedback_vars
-    constraints : ., mut = 0
-    reason : ., mut = NC_SS_R_NO_CONSTRAINT_MODEL
+    constraints: mut = 0
+    reason: mut = NC_SS_R_NO_CONSTRAINT_MODEL
     if f.kind < 0:
         reason = NC_SS_R_INVALID_REGION
-    cell_store(g_nc_sol, base + NCS_P_REGION, si)
-    cell_store(g_nc_sol, base + NCS_P_OWNER_FUNC, f.owner_func)
-    cell_store(g_nc_sol, base + NCS_P_REGION_KIND, f.kind)
-    cell_store(g_nc_sol, base + NCS_P_NODE_START, f.node_start)
-    cell_store(g_nc_sol, base + NCS_P_NODE_END, f.node_end)
-    cell_store(g_nc_sol, base + NCS_P_PARENT, f.parent)
-    cell_store(g_nc_sol, base + NCS_P_FINGERPRINT, nc_fingerprint(f))
-    cell_store(g_nc_sol, base + NCS_P_UNKNOWN_VALUES, candidates)
-    cell_store(g_nc_sol, base + NCS_P_TYPE_DOMAIN, NC_TD_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_CONSTRAINTS, constraints)
-    cell_store(g_nc_sol, base + NCS_P_SATISFACTION, NC_SAT_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_CARDINALITY, NC_CARD_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_ORDER, NC_ORD_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_COMPUTABILITY, NC_COMP_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_MATERIALIZABILITY, NC_MAT_UNKNOWN)
-    cell_store(g_nc_sol, base + NCS_P_PROPERTY_REASON, reason)
+    encodeField(g_nc_sol, base + NCS_P_REGION, si, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_OWNER_FUNC, f.owner_func, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_REGION_KIND, f.kind, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_NODE_START, f.node_start, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_NODE_END, f.node_end, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_PARENT, f.parent, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_FINGERPRINT, nc_fingerprint(f), littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_UNKNOWN_VALUES, candidates, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_TYPE_DOMAIN, NC_TD_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_CONSTRAINTS, constraints, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_SATISFACTION, NC_SAT_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_CARDINALITY, NC_CARD_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_ORDER, NC_ORD_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_COMPUTABILITY, NC_COMP_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_MATERIALIZABILITY, NC_MAT_UNKNOWN, littleEndianField(8))
+    encodeField(g_nc_sol, base + NCS_P_PROPERTY_REASON, reason, littleEndianField(8))
 
 // Highest-priority apx mode from the owning function's labels. Hard forms win;
 // requiring and forbidding at the same time is a conflict, never silently
@@ -1085,16 +1085,16 @@ fn m4_fn_apx_mode(fnode: int) -> int:
         return NC_APX_NONE
     lst := ast_a(lbls)
     n := v6_list_count(lst)
-    req : ., mut = 0
-    frb : ., mut = 0
-    pref : ., mut = 0
-    avoid : ., mut = 0
-    j : ., mut = 0
+    req: mut = 0
+    frb: mut = 0
+    pref: mut = 0
+    avoid: mut = 0
+    j: mut = 0
     loop:
         if j >= n:
             break
         lbl := v6_list_at(lst, j)
-        if str_eq(istr_get(ast_int_val(lbl)), "apx") != 0:
+        if streq(istr_get(ast_int_val(lbl)), "apx") != 0:
             if ast_a(lbl) != 0:
                 if ast_b(lbl) != 0:
                     frb = 1
@@ -1120,8 +1120,8 @@ fn m4_fn_apx_mode(fnode: int) -> int:
 
 // Value/member `apx` tags are emitted as IR_APPROX at their declarations.
 fn m4_count_region_apx_nodes(f: GraphRegionFacts) -> int:
-    n : ., mut = 0
-    i : ., mut = f.node_start
+    n: mut = 0
+    i: mut = f.node_start
     loop:
         if i >= f.node_end:
             break
@@ -1133,12 +1133,12 @@ fn m4_count_region_apx_nodes(f: GraphRegionFacts) -> int:
 fn m4_apx_state(si: int, f: GraphRegionFacts) -> ApxState:
     mode := m4_fn_apx_mode(m4_fnode_of_ir_func(f.owner_func))
     values := m4_count_region_apx_nodes(f)
-    auth : ., mut = 0
+    auth: mut = 0
     if mode == NC_APX_PREFER || mode == NC_APX_REQUIRE:
         auth = auth + 1
     if values > 0:
         auth = auth + 2
-    return <mode: mode, values: values, authorization: auth>
+    return <mode, values, authorization: auth>
 
 // Selection with the apx mode applied. REQUIRE forces Approximation (UNKNOWN
 // when no Approx candidate exists); PREFER moves it ahead of Exact; FORBID
@@ -1165,31 +1165,31 @@ fn nc_plan_select(si: int, f: GraphRegionFacts) -> int:
     apx := m4_apx_state(si, f)
     cert := pc_certify_region(si, f.dep, f.loop_semantics, f.relation, f.feedback_vars)
     exact_app := nc_exact_applicable(f.dep, f.loop_semantics, f.relation, f.knowledge, spec)
-    causal_app : ., mut = nc_causalization_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
+    causal_app: mut = nc_causalization_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
     if cert.certified != 0:
         causal_app = 1
-    approx_app : ., mut = nc_approximation_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
+    approx_app: mut = nc_approximation_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
     if apx.mode == NC_APX_FORBID || apx.mode == NC_APX_CONFLICT:
         approx_app = 0
     degrad_app := nc_degradation_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
-    deleg_app : ., mut = nc_delegation_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
+    deleg_app: mut = nc_delegation_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
     if cert.certified != 0 && cert.kind == PC_KIND_MUTUAL:
         deleg_app = 1
 
     // A bound special semantics needs its capability for every class.
-    cap_special : ., mut = 1
+    cap_special: mut = 1
     if spec >= 0:
         cap_special = special_capability_registered(spec)
     cap_external := nc_external_executor_registered()
 
     exact_ok := nc_candidate_eligible(NC_CLASS_EXACT, exact_app, 1, cap_special)
     causal_ok := nc_candidate_eligible(NC_CLASS_CAUSALIZATION, causal_app, 1, cap_special)
-    approx_auth : ., mut = nc_authorized(si, NC_AUTHK_APX)
+    approx_auth: mut = nc_authorized(si, NC_AUTHK_APX)
     if apx.mode == NC_APX_PREFER || apx.mode == NC_APX_REQUIRE:
         approx_auth = 1
     approx_ok := nc_candidate_eligible(NC_CLASS_APPROXIMATION, approx_app, approx_auth, cap_special)
     degrad_ok := nc_candidate_eligible(NC_CLASS_DEGRADATION, degrad_app, nc_authorized(si, NC_AUTHK_DEGRADATION), cap_special)
-    deleg_cap : ., mut = cap_special
+    deleg_cap: mut = cap_special
     if spec < 0:
         deleg_cap = cap_external
     deleg_ok := nc_candidate_eligible(NC_CLASS_DELEGATION, deleg_app, 1, deleg_cap)
@@ -1198,7 +1198,7 @@ fn nc_plan_select(si: int, f: GraphRegionFacts) -> int:
 fn nc_plan_candidate_count(si: int, f: GraphRegionFacts) -> int:
     spec := special_region_kind(si)
     cert := pc_certify_region(si, f.dep, f.loop_semantics, f.relation, f.feedback_vars)
-    n : ., mut = 0
+    n: mut = 0
     n = n + nc_exact_applicable(f.dep, f.loop_semantics, f.relation, f.knowledge, spec)
     n = n + nc_causalization_applicable(f.loop_semantics, f.relation, f.knowledge, spec)
     if cert.certified != 0:
@@ -1247,7 +1247,7 @@ fn nc_plan_blocking(si: int, f: GraphRegionFacts) -> int:
 fn m4_fi_of_fnode(fnode: int) -> int:
     if fnode < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             return -1
@@ -1260,21 +1260,21 @@ fn m4_fn_labels_node(fnode: int) -> int:
     fi := m4_fi_of_fnode(fnode)
     if fi < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_fn_label_count:
             return -1
-        if cell_load(g_fn_labels, i * 16) == fi:
-            return cell_load(g_fn_labels, i * 16 + 8)
+        if decodeField(g_fn_labels, i * 16, signedLittleEndianField(8)) == fi:
+            return decodeField(g_fn_labels, i * 16 + 8, signedLittleEndianField(8))
         i = i + 1
     return -1
 
 fn m4_domain_in(arr: string, n: int, d: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return 0
-        if cell_load(arr, i * 8) == d:
+        if decodeField(arr, i * 8, signedLittleEndianField(8)) == d:
             return 1
         i = i + 1
     return 0
@@ -1282,36 +1282,36 @@ fn m4_domain_in(arr: string, n: int, d: int) -> int:
 // Scan one V6_LABELS list into REQUIRE / FORBID / PREFER / AVOID arrays.
 // Returns packed counts: req*1000000 + forbid*10000 + prefer*100 + avoid.
 fn m4_scan_domain_labels(lbls: int, req: string, frb: string, pref: string, avoid: string) -> int:
-    rn : ., mut = 0
-    fn_ : ., mut = 0
-    pn : ., mut = 0
-    an : ., mut = 0
+    rn: mut = 0
+    fn_: mut = 0
+    pn: mut = 0
+    an: mut = 0
     if lbls < 0:
         return 0
     lst := ast_a(lbls)
     n := v6_list_count(lst)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= n:
             break
         lbl := v6_list_at(lst, j)
         nm := istr_get(ast_int_val(lbl))
-        if str_eq(nm, "executionDomain") != 0 || str_eq(nm, "preferredDomain") != 0:
+        if streq(nm, "executionDomain") != 0 || streq(nm, "preferredDomain") != 0:
             d := ed_label_domain_ni(lbl)
             if d >= 0:
                 if ast_a(lbl) != 0:
                     if ast_b(lbl) != 0:
-                        cell_store(frb, fn_ * 8, d)
+                        encodeField(frb, fn_ * 8, d, littleEndianField(8))
                         fn_ = fn_ + 1
                     else:
-                        cell_store(req, rn * 8, d)
+                        encodeField(req, rn * 8, d, littleEndianField(8))
                         rn = rn + 1
                 else:
                     if ast_b(lbl) != 0:
-                        cell_store(avoid, an * 8, d)
+                        encodeField(avoid, an * 8, d, littleEndianField(8))
                         an = an + 1
                     else:
-                        cell_store(pref, pn * 8, d)
+                        encodeField(pref, pn * 8, d, littleEndianField(8))
                         pn = pn + 1
         j = j + 1
     return rn * 1000000 + fn_ * 10000 + pn * 100 + an
@@ -1319,29 +1319,29 @@ fn m4_scan_domain_labels(lbls: int, req: string, frb: string, pref: string, avoi
 // Nearest annotated region (exact AST node match) walking SG parents.
 // Returns a g_region_labels row or -1.
 fn m4_region_label_node(si: int) -> int:
-    cur : ., mut = si
+    cur: mut = si
     loop:
         if cur < 0:
             return -1
         node := sg_ast_node(cur)
         if node >= 0:
-            r : ., mut = 0
+            r: mut = 0
             loop:
-                if r >= g_region_label_count:
+                if r >= state.regionLabels.regionLabelCount:
                     break
-                if cell_load(g_region_labels, r * 32) == node:
+                if regionLabelNode(state, r) == node:
                     return r
                 r = r + 1
-        cur = cell_load(g_sgs, cur * ESZ_SG + OFF_SG_PARENT)
+        cur = decodeField(g_sgs, cur * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     return -1
 
 fn m4_first_legal_domain(frb: string, frb_n: int) -> int:
     ed_registry_init()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_exec_domain_count:
             return -1
-        d := cell_load(g_exec_domains, i * 8)
+        d := decodeField(g_exec_domains, i * 8, signedLittleEndianField(8))
         if m4_domain_in(frb, frb_n, d) == 0:
             return d
         i = i + 1
@@ -1352,28 +1352,28 @@ fn m4_first_legal_domain(frb: string, frb_n: int) -> int:
 fn m4_domain_target_backend_ok(d: int) -> int:
     if d < 0:
         return 0
-    if str_eq(istr_get(d), "cpu") != 0:
+    if streq(istr_get(d), "cpu") != 0:
         return 1
     // Without an explicit Core.toml domain/backend, a non-cpu requirement has
     // no known backend: it must stay UNKNOWN/migration, never PLACED.
     if g_exec_cfg_found == 0:
         return 0
-    canon : ., mut = d
-    i : ., mut = 0
+    canon: mut = d
+    i: mut = 0
     loop:
-        if i >= g_exec_cfg_domain_count:
+        if i >= sequenceCount(g_exec_domains):
             break
-        if str_len(cell_load_str(g_exec_cfg_domain_alias, i * 8)) > 0 && str_eq(cell_load_str(g_exec_cfg_domain_alias, i * 8), istr_get(d)) != 0:
-            canon = cell_load(g_exec_cfg_domain_name, i * 8)
+        if strlen(g_exec_domains[i].alias) > 0 && streq(g_exec_domains[i].alias, istr_get(d)) != 0:
+            canon = g_exec_domains[i].name
             break
         i = i + 1
     i = 0
     loop:
-        if i >= g_exec_cfg_domain_count:
+        if i >= sequenceCount(g_exec_domains):
             return 0
-        if cell_load(g_exec_cfg_domain_name, i * 8) == canon:
-            b := cell_load_str(g_exec_cfg_domain_backend, i * 8)
-            if str_len(b) > 0 && str_eq(b, "cpu") != 0:
+        if g_exec_domains[i].name == canon:
+            b := g_exec_domains[i].backend
+            if strlen(b) > 0 && streq(b, "cpu") != 0:
                 return 1
             return 0
         i = i + 1
@@ -1381,12 +1381,12 @@ fn m4_domain_target_backend_ok(d: int) -> int:
 
 fn m4_place_decide(req_n: int, req_dom: int, frb: string, frb_n: int, pref_n: int, pref_dom: int, avoid_n: int, avoid_dom: int, req_avail: int, pref_avail: int, alt_dom: int, has_alt: int) -> PlacementResult:
     cpu := str_intern("cpu")
-    domain : ., mut = cpu
-    status : ., mut = NC_PLACE_PLACED
-    migration : ., mut = 0
-    authority : ., mut = NC_PLACE_AUTH_COMPILER
-    capability : ., mut = 1
-    reason : ., mut = NC_PLACE_R_AUTO_CPU
+    domain: mut = cpu
+    status: mut = NC_PLACE_PLACED
+    migration: mut = 0
+    authority: mut = NC_PLACE_AUTH_COMPILER
+    capability: mut = 1
+    reason: mut = NC_PLACE_R_AUTO_CPU
     if req_n > 0:
         domain = req_dom
         authority = NC_PLACE_AUTH_DEPLOYMENT
@@ -1457,9 +1457,9 @@ fn m4_placement_compute(si: int, f: GraphRegionFacts) -> PlacementResult:
     fnode := m4_fnode_of_ir_func(f.owner_func)
     flbls := m4_fn_labels_node(fnode)
     rrow := m4_region_label_node(si)
-    rlbls : ., mut = -1
+    rlbls: mut = -1
     if rrow >= 0:
-        rlbls = cell_load(g_region_labels, rrow * 32 + 8)
+        rlbls = regionLabelLabels(state, rrow)
     freq := alloc(32 * 8)
     ffrb := alloc(32 * 8)
     fpref := alloc(32 * 8)
@@ -1469,7 +1469,7 @@ fn m4_placement_compute(si: int, f: GraphRegionFacts) -> PlacementResult:
     rpref := alloc(32 * 8)
     rav := alloc(32 * 8)
     fp := m4_scan_domain_labels(flbls, freq, ffrb, fpref, fav)
-    rp : ., mut = 0
+    rp: mut = 0
     if rlbls >= 0:
         rp = m4_scan_domain_labels(rlbls, rreq, rfrb, rpref, rav)
     f_req_n := fp / 1000000
@@ -1482,54 +1482,54 @@ fn m4_placement_compute(si: int, f: GraphRegionFacts) -> PlacementResult:
     r_av_n := rp % 100
     // Nearest annotated region wins for REQUIRE/PREFER/AVOID; FORBID is a hard
     // inherited constraint and is unioned.
-    req_n : ., mut = 0
-    req_dom : ., mut = -1
+    req_n: mut = 0
+    req_dom: mut = -1
     if r_req_n > 0:
         req_n = 1
-        req_dom = cell_load(rreq, 0)
+        req_dom = decodeField(rreq, 0, signedLittleEndianField(8))
     else if f_req_n > 0:
         req_n = 1
-        req_dom = cell_load(freq, 0)
-    pref_n : ., mut = 0
-    pref_dom : ., mut = -1
+        req_dom = decodeField(freq, 0, signedLittleEndianField(8))
+    pref_n: mut = 0
+    pref_dom: mut = -1
     if r_pref_n > 0:
         pref_n = 1
-        pref_dom = cell_load(rpref, 0)
+        pref_dom = decodeField(rpref, 0, signedLittleEndianField(8))
     else if f_pref_n > 0:
         pref_n = 1
-        pref_dom = cell_load(fpref, 0)
-    avoid_n : ., mut = 0
-    avoid_dom : ., mut = -1
+        pref_dom = decodeField(fpref, 0, signedLittleEndianField(8))
+    avoid_n: mut = 0
+    avoid_dom: mut = -1
     if r_av_n > 0:
         avoid_n = 1
-        avoid_dom = cell_load(rav, 0)
+        avoid_dom = decodeField(rav, 0, signedLittleEndianField(8))
     else if f_av_n > 0:
         avoid_n = 1
-        avoid_dom = cell_load(fav, 0)
+        avoid_dom = decodeField(fav, 0, signedLittleEndianField(8))
     frb := alloc(64 * 8)
-    frb_n : ., mut = 0
-    i : ., mut = 0
+    frb_n: mut = 0
+    i: mut = 0
     loop:
         if i >= f_fr_n:
             break
-        cell_store(frb, frb_n * 8, cell_load(ffrb, i * 8))
+        encodeField(frb, frb_n * 8, decodeField(ffrb, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         frb_n = frb_n + 1
         i = i + 1
     i = 0
     loop:
         if i >= r_fr_n:
             break
-        cell_store(frb, frb_n * 8, cell_load(rfrb, i * 8))
+        encodeField(frb, frb_n * 8, decodeField(rfrb, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         frb_n = frb_n + 1
         i = i + 1
-    req_avail : ., mut = 0
+    req_avail: mut = 0
     if req_n > 0:
         req_avail = ed_has(req_dom)
-    pref_avail : ., mut = 0
+    pref_avail: mut = 0
     if pref_n > 0:
         pref_avail = ed_has(pref_dom)
     alt := m4_first_legal_domain(frb, frb_n)
-    has_alt : ., mut = 0
+    has_alt: mut = 0
     if alt >= 0 && alt != cpu:
         has_alt = 1
     return m4_place_decide(req_n, req_dom, frb, frb_n, pref_n, pref_dom, avoid_n, avoid_dom, req_avail, pref_avail, alt, has_alt)
@@ -1538,48 +1538,48 @@ fn nc_write_plan(si: int, f: GraphRegionFacts):
     base := si * ESZ_NC_PLAN
     spec := special_region_kind(si)
     selected := nc_plan_select(si, f)
-    cell_store(g_nc_plan, base + NCP_P_REGION, si)
-    cell_store(g_nc_plan, base + NCP_P_OWNER_FUNC, f.owner_func)
-    cell_store(g_nc_plan, base + NCP_P_REGION_KIND, f.kind)
-    cell_store(g_nc_plan, base + NCP_P_PARENT, f.parent)
-    cell_store(g_nc_plan, base + NCP_P_SPECIAL, spec)
-    cell_store(g_nc_plan, base + NCP_P_CANDIDATES, nc_plan_candidate_count(si, f))
+    encodeField(g_nc_plan, base + NCP_P_REGION, si, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_OWNER_FUNC, f.owner_func, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_REGION_KIND, f.kind, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_PARENT, f.parent, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_SPECIAL, spec, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_CANDIDATES, nc_plan_candidate_count(si, f), littleEndianField(8))
     pl := m4_placement_compute(si, f)
-    cell_store(g_nc_plan, base + NCP_P_DOMAIN, pl.domain)
-    cell_store(g_nc_plan, base + NCP_P_PLACEMENT, pl.status)
-    cell_store(g_nc_plan, base + NCP_P_MIGRATION, pl.migration_required)
-    cell_store(g_nc_plan, base + NCP_P_PLACE_AUTH, pl.authority)
-    cell_store(g_nc_plan, base + NCP_P_PLACE_CAP, pl.capability)
-    cell_store(g_nc_plan, base + NCP_P_PLACE_REASON, pl.reason)
+    encodeField(g_nc_plan, base + NCP_P_DOMAIN, pl.domain, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_PLACEMENT, pl.status, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_MIGRATION, pl.migration_required, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_PLACE_AUTH, pl.authority, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_PLACE_CAP, pl.capability, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_PLACE_REASON, pl.reason, littleEndianField(8))
     apx := m4_apx_state(si, f)
-    cell_store(g_nc_plan, base + NCP_P_APX_MODE, apx.mode)
-    cell_store(g_nc_plan, base + NCP_P_APX_VALUES, apx.values)
-    cell_store(g_nc_plan, base + NCP_P_APX_AUTH, apx.authorization)
-    cell_store(g_nc_plan, base + NCP_P_APX_OVERRIDE, 0)
+    encodeField(g_nc_plan, base + NCP_P_APX_MODE, apx.mode, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_APX_VALUES, apx.values, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_APX_AUTH, apx.authorization, littleEndianField(8))
+    encodeField(g_nc_plan, base + NCP_P_APX_OVERRIDE, 0, littleEndianField(8))
     if apx.mode == NC_APX_AVOID && selected == NC_CLASS_APPROXIMATION:
-        cell_store(g_nc_plan, base + NCP_P_APX_OVERRIDE, 1)
+        encodeField(g_nc_plan, base + NCP_P_APX_OVERRIDE, 1, littleEndianField(8))
     if selected != NC_CLASS_UNKNOWN:
-        cell_store(g_nc_plan, base + NCP_P_CLASS, selected)
-        cell_store(g_nc_plan, base + NCP_P_PRESERVATION, nc_class_preservation(selected))
-        cell_store(g_nc_plan, base + NCP_P_STRATEGY, nc_class_strategy(selected))
-        cell_store(g_nc_plan, base + NCP_P_STATUS, nc_class_status(selected))
-        cell_store(g_nc_plan, base + NCP_P_AUTHORIZATION, nc_class_authorization(selected))
-        cell_store(g_nc_plan, base + NCP_P_EVIDENCE, nc_candidate_evidence(selected, spec))
+        encodeField(g_nc_plan, base + NCP_P_CLASS, selected, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_PRESERVATION, nc_class_preservation(selected), littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_STRATEGY, nc_class_strategy(selected), littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_STATUS, nc_class_status(selected), littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_AUTHORIZATION, nc_class_authorization(selected), littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_EVIDENCE, nc_candidate_evidence(selected, spec), littleEndianField(8))
         // No verification-kernel hand-off exists in this batch: a selected
         // mapping always carries an OPEN obligation, never a discharged one.
-        cell_store(g_nc_plan, base + NCP_P_EVIDENCE_STATE, NC_EVD_OPEN)
-        cell_store(g_nc_plan, base + NCP_P_BLOCKING, NC_BLOCK_NONE)
-        cell_store(g_nc_plan, base + NCP_P_AGGREGATE, nc_class_status(selected))
+        encodeField(g_nc_plan, base + NCP_P_EVIDENCE_STATE, NC_EVD_OPEN, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_BLOCKING, NC_BLOCK_NONE, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_AGGREGATE, nc_class_status(selected), littleEndianField(8))
     else:
-        cell_store(g_nc_plan, base + NCP_P_CLASS, NC_CLASS_UNKNOWN)
-        cell_store(g_nc_plan, base + NCP_P_PRESERVATION, NC_PRES_NA)
-        cell_store(g_nc_plan, base + NCP_P_STRATEGY, NC_STRAT_NONE)
-        cell_store(g_nc_plan, base + NCP_P_STATUS, NC_STATUS_UNKNOWN)
-        cell_store(g_nc_plan, base + NCP_P_AUTHORIZATION, NC_AUTH_NONE)
-        cell_store(g_nc_plan, base + NCP_P_EVIDENCE, NC_EVQ_NONE)
-        cell_store(g_nc_plan, base + NCP_P_EVIDENCE_STATE, NC_EVD_NONE)
-        cell_store(g_nc_plan, base + NCP_P_BLOCKING, nc_plan_blocking(si, f))
-        cell_store(g_nc_plan, base + NCP_P_AGGREGATE, NC_STATUS_UNKNOWN)
+        encodeField(g_nc_plan, base + NCP_P_CLASS, NC_CLASS_UNKNOWN, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_PRESERVATION, NC_PRES_NA, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_STRATEGY, NC_STRAT_NONE, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_STATUS, NC_STATUS_UNKNOWN, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_AUTHORIZATION, NC_AUTH_NONE, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_EVIDENCE, NC_EVQ_NONE, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_EVIDENCE_STATE, NC_EVD_NONE, littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_BLOCKING, nc_plan_blocking(si, f), littleEndianField(8))
+        encodeField(g_nc_plan, base + NCP_P_AGGREGATE, NC_STATUS_UNKNOWN, littleEndianField(8))
 
 fn noncausal_analyze():
     nc_grow_sol(g_sg_count)
@@ -1588,7 +1588,7 @@ fn noncausal_analyze():
     nc_ensure_auth(g_sg_count)
     g_nc_sol_count = g_sg_count
     g_nc_plan_count = g_sg_count
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
@@ -1603,11 +1603,11 @@ fn noncausal_analyze():
     loop:
         if si < 0:
             break
-        p := cell_load(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_PARENT)
+        p := decodeField(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_PARENT, signedLittleEndianField(8))
         if p >= 0 && p < g_nc_plan_count:
-            pa := cell_load(g_nc_plan, p * ESZ_NC_PLAN + NCP_P_AGGREGATE)
-            ca := cell_load(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_AGGREGATE)
-            cell_store(g_nc_plan, p * ESZ_NC_PLAN + NCP_P_AGGREGATE, nc_combine(pa, ca))
+            pa := decodeField(g_nc_plan, p * ESZ_NC_PLAN + NCP_P_AGGREGATE, signedLittleEndianField(8))
+            ca := decodeField(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_AGGREGATE, signedLittleEndianField(8))
+            encodeField(g_nc_plan, p * ESZ_NC_PLAN + NCP_P_AGGREGATE, nc_combine(pa, ca), littleEndianField(8))
         si = si - 1
 
 // --- Names ---
@@ -1693,12 +1693,12 @@ fn nc_auth_name(v: int) -> string:
     return "NONE"
 
 fn nc_append_name(s: string, part: string) -> string:
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         return part
     return s + "|" + part
 
 fn nc_evidence_name(v: int) -> string:
-    s : ., mut = ""
+    s: mut = ""
     if nc_mask_has(v, NC_EVQ_SEMANTICS_PRESERVATION) != 0:
         s = nc_append_name(s, "semantics-preservation")
     if nc_mask_has(v, NC_EVQ_OBSERVATION_EQUIVALENCE) != 0:
@@ -1723,7 +1723,7 @@ fn nc_evidence_name(v: int) -> string:
         s = nc_append_name(s, "limit-boundary")
     if nc_mask_has(v, NC_EVQ_SPECIAL_PRESERVE_STATE) != 0:
         s = nc_append_name(s, "preserve-required-state")
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         s = "none"
     return s
 
@@ -1943,32 +1943,32 @@ fn nc_sink_name(s: int) -> string:
     return "unknown-sink"
 
 fn nc_class_mask_name(mask: int) -> string:
-    s : ., mut = ""
-    c : ., mut = 0
+    s: mut = ""
+    c: mut = 0
     loop:
         if c >= NC_CLASS_COUNT:
             break
         if nc_mask_has(mask, nc_class_bit(c)) != 0:
-            if str_len(s) > 0:
+            if strlen(s) > 0:
                 s = s + "|"
             s = s + nc_class_name(c)
         c = c + 1
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         s = "none"
     return s
 
 fn nc_sink_mask_name(mask: int) -> string:
-    s : ., mut = ""
-    k : ., mut = 0
+    s: mut = ""
+    k: mut = 0
     loop:
         if k >= NC_SINK_COUNT:
             break
         if nc_mask_has(mask, nc_sink_bit(k)) != 0:
-            if str_len(s) > 0:
+            if strlen(s) > 0:
                 s = s + "|"
             s = s + nc_sink_name(k)
         k = k + 1
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         s = "none"
     return s
 
@@ -1986,8 +1986,8 @@ fn nc_check(name: string, cond: bool):
         dump_buf_append(" pass=0\n")
 
 fn nc_classes_distinct() -> int:
-    a : ., mut = 0
-    b : ., mut = 0
+    a: mut = 0
+    b: mut = 0
     loop:
         if a >= NC_CLASS_COUNT:
             break
@@ -2002,18 +2002,18 @@ fn nc_classes_distinct() -> int:
     return 1
 
 fn nc_class_names_distinct() -> int:
-    a : ., mut = 0
-    b : ., mut = 0
+    a: mut = 0
+    b: mut = 0
     loop:
         if a >= NC_CLASS_COUNT:
             break
-        if str_len(nc_class_name(a)) == 0:
+        if strlen(nc_class_name(a)) == 0:
             return 0
         b = a + 1
         loop:
             if b >= NC_CLASS_COUNT:
                 break
-            if str_eq(nc_class_name(a), nc_class_name(b)) != 0:
+            if streq(nc_class_name(a), nc_class_name(b)) != 0:
                 return 0
             b = b + 1
         a = a + 1
@@ -2049,7 +2049,7 @@ fn nc_expected_status(c: int) -> int:
     return NC_STATUS_EXECUTABLE
 
 fn nc_class_components_match() -> int:
-    c : ., mut = 0
+    c: mut = 0
     loop:
         if c >= NC_CLASS_COUNT:
             break
@@ -2063,7 +2063,7 @@ fn nc_class_components_match() -> int:
     return 1
 
 fn nc_all_special_unregistered_unknown() -> int:
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= NC_SPEC_KIND_COUNT:
             break
@@ -2075,22 +2075,22 @@ fn nc_all_special_unregistered_unknown() -> int:
     return 1
 
 fn nc_solution_no_fabricated_property() -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_sol_count:
             break
         base := si * ESZ_NC_SOL
-        if cell_load(g_nc_sol, base + NCS_P_TYPE_DOMAIN) != NC_TD_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_TYPE_DOMAIN, signedLittleEndianField(8)) != NC_TD_UNKNOWN:
             return 0
-        if cell_load(g_nc_sol, base + NCS_P_SATISFACTION) != NC_SAT_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_SATISFACTION, signedLittleEndianField(8)) != NC_SAT_UNKNOWN:
             return 0
-        if cell_load(g_nc_sol, base + NCS_P_CARDINALITY) != NC_CARD_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_CARDINALITY, signedLittleEndianField(8)) != NC_CARD_UNKNOWN:
             return 0
-        if cell_load(g_nc_sol, base + NCS_P_ORDER) != NC_ORD_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_ORDER, signedLittleEndianField(8)) != NC_ORD_UNKNOWN:
             return 0
-        if cell_load(g_nc_sol, base + NCS_P_COMPUTABILITY) != NC_COMP_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_COMPUTABILITY, signedLittleEndianField(8)) != NC_COMP_UNKNOWN:
             return 0
-        if cell_load(g_nc_sol, base + NCS_P_MATERIALIZABILITY) != NC_MAT_UNKNOWN:
+        if decodeField(g_nc_sol, base + NCS_P_MATERIALIZABILITY, signedLittleEndianField(8)) != NC_MAT_UNKNOWN:
             return 0
         si = si + 1
     return 1
@@ -2098,19 +2098,19 @@ fn nc_solution_no_fabricated_property() -> int:
 // No plan node may claim a discharged obligation or a Non-executable result in
 // this batch: there is no kernel hand-off and no impossibility-proof producer.
 fn nc_plan_no_verified() -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
         base := si * ESZ_NC_PLAN
-        st := cell_load(g_nc_plan, base + NCP_P_EVIDENCE_STATE)
+        st := decodeField(g_nc_plan, base + NCP_P_EVIDENCE_STATE, signedLittleEndianField(8))
         if st == NC_EVD_DISCHARGED:
             return 0
         if st == NC_EVD_FAILED:
             return 0
-        if cell_load(g_nc_plan, base + NCP_P_CLASS) == NC_CLASS_NON_EXECUTABLE:
+        if decodeField(g_nc_plan, base + NCP_P_CLASS, signedLittleEndianField(8)) == NC_CLASS_NON_EXECUTABLE:
             return 0
-        if cell_load(g_nc_plan, base + NCP_P_STATUS) == NC_STATUS_NON_EXECUTABLE:
+        if decodeField(g_nc_plan, base + NCP_P_STATUS, signedLittleEndianField(8)) == NC_STATUS_NON_EXECUTABLE:
             return 0
         si = si + 1
     return 1
@@ -2118,43 +2118,43 @@ fn nc_plan_no_verified() -> int:
 // Every selected class must be the result of the same selection rule, and every
 // selected node must have at least one structurally applicable candidate.
 fn nc_plan_selected_admissible() -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
         base := si * ESZ_NC_PLAN
-        c := cell_load(g_nc_plan, base + NCP_P_CLASS)
+        c := decodeField(g_nc_plan, base + NCP_P_CLASS, signedLittleEndianField(8))
         if c != NC_CLASS_UNKNOWN:
             f := classification_region_facts(si)
             if nc_plan_select(si, f) != c:
                 return 0
-            if cell_load(g_nc_plan, base + NCP_P_CANDIDATES) <= 0:
+            if decodeField(g_nc_plan, base + NCP_P_CANDIDATES, signedLittleEndianField(8)) <= 0:
                 return 0
-            if cell_load(g_nc_plan, base + NCP_P_EVIDENCE) == NC_EVQ_NONE:
+            if decodeField(g_nc_plan, base + NCP_P_EVIDENCE, signedLittleEndianField(8)) == NC_EVQ_NONE:
                 return 0
-            if cell_load(g_nc_plan, base + NCP_P_EVIDENCE_STATE) != NC_EVD_OPEN:
+            if decodeField(g_nc_plan, base + NCP_P_EVIDENCE_STATE, signedLittleEndianField(8)) != NC_EVD_OPEN:
                 return 0
         si = si + 1
     return 1
 
 fn nc_expected_aggregate(si: int) -> int:
-    v : ., mut = cell_load(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_STATUS)
-    c : ., mut = 0
+    v: mut = decodeField(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_STATUS, signedLittleEndianField(8))
+    c: mut = 0
     loop:
         if c >= g_nc_plan_count:
             break
         cb := c * ESZ_NC_PLAN
-        if cell_load(g_nc_plan, cb + NCP_P_PARENT) == si:
-            v = nc_combine(v, cell_load(g_nc_plan, cb + NCP_P_AGGREGATE))
+        if decodeField(g_nc_plan, cb + NCP_P_PARENT, signedLittleEndianField(8)) == si:
+            v = nc_combine(v, decodeField(g_nc_plan, cb + NCP_P_AGGREGATE, signedLittleEndianField(8)))
         c = c + 1
     return v
 
 fn nc_plan_aggregate_consistent() -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
-        stored := cell_load(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_AGGREGATE)
+        stored := decodeField(g_nc_plan, si * ESZ_NC_PLAN + NCP_P_AGGREGATE, signedLittleEndianField(8))
         if stored != nc_expected_aggregate(si):
             return 0
         si = si + 1
@@ -2269,7 +2269,7 @@ fn nc_bind_obligation_code() -> int:
 
 fn nc_demo_frb(d: int) -> string:
     a := alloc(16)
-    cell_store(a, 0, d)
+    encodeField(a, 0, d, littleEndianField(8))
     return a
 
 fn nc_placement_default() -> int:
@@ -2348,15 +2348,15 @@ fn nc_placement_conflict() -> int:
 // migration, and a non-zero migration cannot be PLACED.
 fn nc_placement_no_fabricated() -> int:
     cpu := str_intern("cpu")
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
         base := si * ESZ_NC_PLAN
-        st := cell_load(g_nc_plan, base + NCP_P_PLACEMENT)
-        dom := cell_load(g_nc_plan, base + NCP_P_DOMAIN)
-        mig := cell_load(g_nc_plan, base + NCP_P_MIGRATION)
-        cap := cell_load(g_nc_plan, base + NCP_P_PLACE_CAP)
+        st := decodeField(g_nc_plan, base + NCP_P_PLACEMENT, signedLittleEndianField(8))
+        dom := decodeField(g_nc_plan, base + NCP_P_DOMAIN, signedLittleEndianField(8))
+        mig := decodeField(g_nc_plan, base + NCP_P_MIGRATION, signedLittleEndianField(8))
+        cap := decodeField(g_nc_plan, base + NCP_P_PLACE_CAP, signedLittleEndianField(8))
         if st == NC_PLACE_PLACED:
             if dom != cpu:
                 return 0
@@ -2374,13 +2374,13 @@ fn nc_placement_no_fabricated() -> int:
     return 1
 
 fn nc_apx_plan_consistent() -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
         base := si * ESZ_NC_PLAN
-        mode := cell_load(g_nc_plan, base + NCP_P_APX_MODE)
-        cls := cell_load(g_nc_plan, base + NCP_P_CLASS)
+        mode := decodeField(g_nc_plan, base + NCP_P_APX_MODE, signedLittleEndianField(8))
+        cls := decodeField(g_nc_plan, base + NCP_P_CLASS, signedLittleEndianField(8))
         if mode == NC_APX_FORBID && cls == NC_CLASS_APPROXIMATION:
             return 0
         if mode == NC_APX_CONFLICT && cls != NC_CLASS_UNKNOWN:
@@ -2486,7 +2486,7 @@ fn nc_external_cap_roundtrip() -> int:
 fn nc_policy_matches() -> int:
     if nc_policy_count() != NC_CLASS_COUNT:
         return 0
-    p : ., mut = nc_policy_row(NC_CLASS_EXACT)
+    p: mut = nc_policy_row(NC_CLASS_EXACT)
     if p.applies != NC_APL_STRUCTURAL_EXACT:
         return 0
     if p.evidence != NC_EVQ_SEMANTICS_PRESERVATION:
@@ -2617,11 +2617,11 @@ fn nc_selftest():
     nc_check("external.cap.roundtrip", nc_external_cap_roundtrip() != 0)
     pc_selftest()
     dump_buf_append("[m4-selftest] checks=")
-    dump_buf_append(int_str(g_nc_test_count))
+    dump_buf_append(intStr(g_nc_test_count))
     dump_buf_append(" pass=")
-    dump_buf_append(int_str(g_nc_test_pass))
+    dump_buf_append(intStr(g_nc_test_pass))
     dump_buf_append(" fail=")
-    dump_buf_append(int_str(g_nc_test_fail))
+    dump_buf_append(intStr(g_nc_test_fail))
     dump_buf_append("\n")
 
 fn nc_register_roundtrip() -> int:
@@ -2640,34 +2640,34 @@ fn nc_register_roundtrip() -> int:
 
 fn nc_dump_solution_space():
     dump_buf_append("[solution-space] schema=1 regions=")
-    dump_buf_append(int_str(g_nc_sol_count))
+    dump_buf_append(intStr(g_nc_sol_count))
     dump_buf_append(" scope=m4-skeleton\n")
     dump_buf_append("[solution-space] model=typed-assignment domain=region-nodes unknown=candidate-feedback-values constraints=from-hdfg\n")
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_sol_count:
             break
         s := solution_space_region(si)
         dump_buf_append("[solution-space] sg=")
-        dump_buf_append(int_str(s.region))
+        dump_buf_append(intStr(s.region))
         dump_buf_append(" fn=")
         dump_buf_append(cls_owner_name(s.owner_func))
         dump_buf_append(" kind=")
         dump_buf_append(cls_kind_name(s.region_kind))
         dump_buf_append(" nodes=")
-        dump_buf_append(int_str(s.node_start))
+        dump_buf_append(intStr(s.node_start))
         dump_buf_append("..")
-        dump_buf_append(int_str(s.node_end))
+        dump_buf_append(intStr(s.node_end))
         dump_buf_append(" parent=")
-        dump_buf_append(int_str(s.parent))
+        dump_buf_append(intStr(s.parent))
         dump_buf_append(" fingerprint=")
-        dump_buf_append(int_str(s.source_fingerprint))
+        dump_buf_append(intStr(s.source_fingerprint))
         dump_buf_append(" candidates=")
-        dump_buf_append(int_str(s.unknown_values))
+        dump_buf_append(intStr(s.unknown_values))
         dump_buf_append(" typedomain=")
         dump_buf_append(nc_type_domain_name(s.type_domain))
         dump_buf_append(" constraints=")
-        dump_buf_append(int_str(s.constraints))
+        dump_buf_append(intStr(s.constraints))
         dump_buf_append(" satisfaction=")
         dump_buf_append(nc_satisfaction_name(s.satisfaction))
         dump_buf_append(" cardinality=")
@@ -2685,9 +2685,9 @@ fn nc_dump_solution_space():
 
 fn nc_dump_mapping_classes():
     dump_buf_append("[mapping-class] schema=1 count=")
-    dump_buf_append(int_str(NC_CLASS_COUNT))
+    dump_buf_append(intStr(NC_CLASS_COUNT))
     dump_buf_append("\n")
-    c : ., mut = 0
+    c: mut = 0
     loop:
         if c >= NC_CLASS_COUNT:
             break
@@ -2704,9 +2704,9 @@ fn nc_dump_mapping_classes():
 
 fn nc_dump_mapping_policy():
     dump_buf_append("[mapping-policy] schema=2 count=")
-    dump_buf_append(int_str(nc_policy_count()))
+    dump_buf_append(intStr(nc_policy_count()))
     dump_buf_append("\n")
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc_policy_count():
             break
@@ -2729,8 +2729,8 @@ fn nc_dump_mapping_policy():
 // Dumps only structurally applicable candidates: real M1 input usually has a
 // single Exact candidate, or none. The full rule table is in `[mapping-policy]`.
 fn nc_dump_mapping_candidates():
-    count : ., mut = 0
-    si : ., mut = 0
+    count: mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
@@ -2748,7 +2748,7 @@ fn nc_dump_mapping_candidates():
             count = count + 1
         si = si + 1
     dump_buf_append("[mapping-candidate] schema=2 count=")
-    dump_buf_append(int_str(count))
+    dump_buf_append(intStr(count))
     dump_buf_append("\n")
     si = 0
     loop:
@@ -2768,7 +2768,7 @@ fn nc_dump_candidate_row(si: int, c: int, f: GraphRegionFacts, spec: int):
     if applicable == 0:
         return
     cap_req := nc_candidate_capability_requirement(c, spec)
-    cap_ok : ., mut = 0
+    cap_ok: mut = 0
     if cap_req == NC_CAPREQ_NONE:
         cap_ok = 1
     else if cap_req == NC_CAPREQ_SPECIAL_ONLY:
@@ -2782,11 +2782,11 @@ fn nc_dump_candidate_row(si: int, c: int, f: GraphRegionFacts, spec: int):
         else:
             cap_ok = nc_external_executor_registered()
     auth_kind := nc_candidate_auth_kind(c)
-    auth_ok : ., mut = 1
+    auth_ok: mut = 1
     if auth_kind >= 0:
         auth_ok = nc_authorized(si, auth_kind)
-    apx_mode : ., mut = NC_APX_NONE
-    ban : ., mut = 0
+    apx_mode: mut = NC_APX_NONE
+    ban: mut = 0
     if c == NC_CLASS_APPROXIMATION:
         apx := m4_apx_state(si, f)
         apx_mode = apx.mode
@@ -2794,11 +2794,11 @@ fn nc_dump_candidate_row(si: int, c: int, f: GraphRegionFacts, spec: int):
             auth_ok = 1
         if apx.mode == NC_APX_FORBID || apx.mode == NC_APX_CONFLICT:
             ban = 1
-    eligible : ., mut = nc_candidate_eligible(c, applicable, auth_ok, cap_ok)
+    eligible: mut = nc_candidate_eligible(c, applicable, auth_ok, cap_ok)
     if ban != 0:
         eligible = 0
     dump_buf_append("[mapping-candidate] sg=")
-    dump_buf_append(int_str(si))
+    dump_buf_append(intStr(si))
     dump_buf_append(" class=")
     dump_buf_append(nc_class_name(c))
     dump_buf_append(" evidence=")
@@ -2808,18 +2808,18 @@ fn nc_dump_candidate_row(si: int, c: int, f: GraphRegionFacts, spec: int):
     dump_buf_append(" capability=")
     dump_buf_append(nc_capreq_name(cap_req))
     dump_buf_append(" capok=")
-    dump_buf_append(int_str(cap_ok))
+    dump_buf_append(intStr(cap_ok))
     dump_buf_append(" authorized=")
-    dump_buf_append(int_str(auth_ok))
+    dump_buf_append(intStr(auth_ok))
     dump_buf_append(" eligible=")
-    dump_buf_append(int_str(eligible))
+    dump_buf_append(intStr(eligible))
     dump_buf_append(" special=")
     dump_buf_append(special_kind_name(spec))
     if c == NC_CLASS_APPROXIMATION:
         dump_buf_append(" apx=")
         dump_buf_append(nc_apx_mode_name(apx_mode))
         dump_buf_append(" apx_ban=")
-        dump_buf_append(int_str(ban))
+        dump_buf_append(intStr(ban))
     dump_buf_append("\n")
 
 fn nc_candidate_applicable(c: int, f: GraphRegionFacts, spec: int) -> int:
@@ -2850,21 +2850,21 @@ fn nc_dump_mapping_plan():
     nc_dump_mapping_policy()
     nc_dump_mapping_candidates()
     dump_buf_append("[mapping-plan] schema=2 regions=")
-    dump_buf_append(int_str(g_nc_plan_count))
+    dump_buf_append(intStr(g_nc_plan_count))
     dump_buf_append(" scope=m4-candidate-generation\n")
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
         n := mapping_plan_node(si)
         dump_buf_append("[mapping-plan] sg=")
-        dump_buf_append(int_str(n.region))
+        dump_buf_append(intStr(n.region))
         dump_buf_append(" fn=")
         dump_buf_append(cls_owner_name(n.owner_func))
         dump_buf_append(" kind=")
         dump_buf_append(cls_kind_name(n.region_kind))
         dump_buf_append(" parent=")
-        dump_buf_append(int_str(n.parent))
+        dump_buf_append(intStr(n.parent))
         dump_buf_append(" class=")
         dump_buf_append(nc_class_name(n.mclass))
         dump_buf_append(" preservation=")
@@ -2876,7 +2876,7 @@ fn nc_dump_mapping_plan():
         dump_buf_append(" authorization=")
         dump_buf_append(nc_auth_name(n.authorization))
         dump_buf_append(" authorized=")
-        dump_buf_append(int_str(nc_plan_authorized(si, n)))
+        dump_buf_append(intStr(nc_plan_authorized(si, n)))
         dump_buf_append(" evidence=")
         dump_buf_append(nc_evidence_name(n.evidence))
         dump_buf_append(" state=")
@@ -2884,7 +2884,7 @@ fn nc_dump_mapping_plan():
         dump_buf_append(" special=")
         dump_buf_append(special_kind_name(n.special_kind))
         dump_buf_append(" candidates=")
-        dump_buf_append(int_str(n.candidates))
+        dump_buf_append(intStr(n.candidates))
         dump_buf_append(" blocking=")
         dump_buf_append(nc_blocking_name(n.blocking))
         dump_buf_append(" aggregate=")
@@ -2894,21 +2894,21 @@ fn nc_dump_mapping_plan():
         dump_buf_append(" placement=")
         dump_buf_append(nc_placement_name(n.placement))
         dump_buf_append(" migration_required=")
-        dump_buf_append(int_str(n.migration_required))
+        dump_buf_append(intStr(n.migration_required))
         dump_buf_append(" authority=")
         dump_buf_append(nc_place_auth_name(n.place_authority))
         dump_buf_append(" capability=")
-        dump_buf_append(int_str(n.place_capability))
+        dump_buf_append(intStr(n.place_capability))
         dump_buf_append(" placement_reason=")
         dump_buf_append(nc_place_reason_name(n.placement_reason))
         dump_buf_append(" apx=")
         dump_buf_append(nc_apx_mode_name(n.apx_mode))
         dump_buf_append(" apx_values=")
-        dump_buf_append(int_str(n.apx_values))
+        dump_buf_append(intStr(n.apx_values))
         dump_buf_append(" apx_authorization=")
         dump_buf_append(nc_apx_auth_name(n.apx_authorization))
         dump_buf_append(" apx_override=")
-        dump_buf_append(int_str(n.apx_override))
+        dump_buf_append(intStr(n.apx_override))
         dump_buf_append(" pc=")
         pf := classification_region_facts(n.region)
         pcert := pc_certify_region(n.region, pf.dep, pf.loop_semantics, pf.relation, pf.feedback_vars)
@@ -2922,8 +2922,8 @@ fn nc_dump_mapping_plan():
         si = si + 1
 
 fn nc_dump_special_semantics():
-    registered : ., mut = 0
-    k : ., mut = 0
+    registered: mut = 0
+    k: mut = 0
     loop:
         if k >= NC_SPEC_KIND_COUNT:
             break
@@ -2931,9 +2931,9 @@ fn nc_dump_special_semantics():
             registered = registered + 1
         k = k + 1
     dump_buf_append("[special-semantics] schema=2 kinds=")
-    dump_buf_append(int_str(NC_SPEC_KIND_COUNT))
+    dump_buf_append(intStr(NC_SPEC_KIND_COUNT))
     dump_buf_append(" registered=")
-    dump_buf_append(int_str(registered))
+    dump_buf_append(intStr(registered))
     dump_buf_append(" scope=m4-capability-registry\n")
     k = 0
     loop:
@@ -2961,18 +2961,18 @@ fn nc_dump_special_semantics():
 
 fn nc_dump_special_bindings():
     dump_buf_append("[special-binding] schema=1 regions=")
-    dump_buf_append(int_str(g_sg_count))
+    dump_buf_append(intStr(g_sg_count))
     dump_buf_append(" bindings=")
-    dump_buf_append(int_str(special_binding_count()))
+    dump_buf_append(intStr(special_binding_count()))
     dump_buf_append("\n")
-    r : ., mut = 0
+    r: mut = 0
     loop:
         if r >= g_sg_count:
             break
         k := special_region_kind(r)
         if k >= 0:
             dump_buf_append("[special-binding] region=")
-            dump_buf_append(int_str(r))
+            dump_buf_append(intStr(r))
             dump_buf_append(" kind=")
             dump_buf_append(special_kind_name(k))
             dump_buf_append(" obligation=")
@@ -2985,7 +2985,7 @@ fn nc_dump_special_bindings():
             dump_buf_append("\n")
         r = r + 1
     dump_buf_append("[special-obligation] schema=1 active=")
-    dump_buf_append(int_str(special_binding_count()))
+    dump_buf_append(intStr(special_binding_count()))
     dump_buf_append("\n")
 
 // Appends the M4 observation channel to the current dump buffer. Called from
@@ -3039,7 +3039,7 @@ g_m4_csr_done : int, mut
 fn m4_vc_grow(needed: int):
     if needed <= g_m4_vc_cap:
         return
-    nc : ., mut = g_m4_vc_cap * 2
+    nc: mut = g_m4_vc_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
@@ -3053,30 +3053,30 @@ fn m4_vc_grow(needed: int):
     npl := alloc(nc * 8)
     ncode := alloc(nc * 8)
     nmsg := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * 8:
             break
-        cell_store(nk, i, 0)
-        cell_store(ng, i, 0)
-        cell_store(nn, i, 0)
-        cell_store(nl, i, -1)
-        cell_store(nlk, i, 0)
-        cell_store(nreg, i, -1)
-        cell_store(npl, i, -1)
-        cell_store(ncode, i, 0)
-        cell_store(nmsg, i, 0)
+        encodeField(nk, i, 0, littleEndianField(8))
+        encodeField(ng, i, 0, littleEndianField(8))
+        encodeField(nn, i, 0, littleEndianField(8))
+        encodeField(nl, i, -1, littleEndianField(8))
+        encodeField(nlk, i, 0, littleEndianField(8))
+        encodeField(nreg, i, -1, littleEndianField(8))
+        encodeField(npl, i, -1, littleEndianField(8))
+        encodeField(ncode, i, 0, littleEndianField(8))
+        encodeField(nmsg, i, 0, littleEndianField(8))
         i = i + 8
     if g_m4_vc_cap > 0:
-        cell_copy(g_m4_vc_kind, g_m4_vc_cap * 8, nk)
-        cell_copy(g_m4_vc_graph, g_m4_vc_cap * 8, ng)
-        cell_copy(g_m4_vc_gen, g_m4_vc_cap * 8, nn)
-        cell_copy(g_m4_vc_link, g_m4_vc_cap * 8, nl)
-        cell_copy(g_m4_vc_linkkind, g_m4_vc_cap * 8, nlk)
-        cell_copy(g_m4_vc_region, g_m4_vc_cap * 8, nreg)
-        cell_copy(g_m4_vc_place, g_m4_vc_cap * 8, npl)
-        cell_copy(g_m4_vc_code, g_m4_vc_cap * 8, ncode)
-        cell_copy(g_m4_vc_msg, g_m4_vc_cap * 8, nmsg)
+        byteCopy(g_m4_vc_kind, 0, nk, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_graph, 0, ng, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_gen, 0, nn, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_link, 0, nl, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_linkkind, 0, nlk, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_region, 0, nreg, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_place, 0, npl, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_code, 0, ncode, 0, g_m4_vc_cap * 8)
+        byteCopy(g_m4_vc_msg, 0, nmsg, 0, g_m4_vc_cap * 8)
     g_m4_vc_kind = nk
     g_m4_vc_graph = ng
     g_m4_vc_gen = nn
@@ -3101,31 +3101,31 @@ fn m4_vc_kind_override(idx: int) -> int:
     o := m4_vc_ord(idx)
     if o < 0:
         return -1
-    return cell_load(g_m4_vc_kind, o * 8)
+    return decodeField(g_m4_vc_kind, o * 8, signedLittleEndianField(8))
 
 fn m4_vc_graph_text(idx: int) -> string:
     o := m4_vc_ord(idx)
     if o < 0:
         return ""
-    return cell_load_str(g_m4_vc_graph, o * 8)
+    return handleFromWord(decodeField(g_m4_vc_graph, o * 8, signedLittleEndianField(8)))
 
 fn m4_vc_generator_name(idx: int) -> string:
     o := m4_vc_ord(idx)
     if o < 0:
         return ""
-    return cell_load_str(g_m4_vc_gen, o * 8)
+    return handleFromWord(decodeField(g_m4_vc_gen, o * 8, signedLittleEndianField(8)))
 
 fn m4_vc_region(idx: int) -> int:
     o := m4_vc_ord(idx)
     if o < 0:
         return -1
-    return cell_load(g_m4_vc_region, o * 8)
+    return decodeField(g_m4_vc_region, o * 8, signedLittleEndianField(8))
 
 fn m4_vc_placement(idx: int) -> int:
     o := m4_vc_ord(idx)
     if o < 0:
         return -1
-    return cell_load(g_m4_vc_place, o * 8)
+    return decodeField(g_m4_vc_place, o * 8, signedLittleEndianField(8))
 
 // 1 when this M4 row needs a placement DIAG (non-final or capability loss).
 fn m4_vc_has_diag(idx: int) -> int:
@@ -3138,13 +3138,13 @@ fn m4_vc_diag_code(idx: int) -> string:
     o := m4_vc_ord(idx)
     if o < 0:
         return ""
-    return cell_load_str(g_m4_vc_code, o * 8)
+    return handleFromWord(decodeField(g_m4_vc_code, o * 8, signedLittleEndianField(8)))
 
 fn m4_vc_diag_msg(idx: int) -> string:
     o := m4_vc_ord(idx)
     if o < 0:
         return ""
-    return cell_load_str(g_m4_vc_msg, o * 8)
+    return handleFromWord(decodeField(g_m4_vc_msg, o * 8, signedLittleEndianField(8)))
 
 // PROV origin/scope: mapping-generated, encoding-generated, or
 // compiler-inferred (global capability rows). Region rows use scope=region.
@@ -3169,20 +3169,20 @@ fn m4_vc_link(idx: int) -> int:
     o := m4_vc_ord(idx)
     if o < 0:
         return -1
-    return cell_load(g_m4_vc_link, o * 8)
+    return decodeField(g_m4_vc_link, o * 8, signedLittleEndianField(8))
 
 fn m4_vc_link_kind(idx: int) -> int:
     o := m4_vc_ord(idx)
     if o < 0:
         return 0
-    return cell_load(g_m4_vc_linkkind, o * 8)
+    return decodeField(g_m4_vc_linkkind, o * 8, signedLittleEndianField(8))
 
 fn m4_vc_set_link(idx: int, target: int, edge_kind: int):
     o := m4_vc_ord(idx)
     if o < 0:
         return
-    cell_store(g_m4_vc_link, o * 8, target)
-    cell_store(g_m4_vc_linkkind, o * 8, edge_kind)
+    encodeField(g_m4_vc_link, o * 8, target, littleEndianField(8))
+    encodeField(g_m4_vc_linkkind, o * 8, edge_kind, littleEndianField(8))
 
 // S27 semantics -> CSR1 obligation kind (docs/verifier/csr-format.md 3.1).
 fn m4_special_csr_kind(k: int) -> int:
@@ -3220,7 +3220,7 @@ fn m4_fnode_is_user(fnode: int) -> int:
 fn m4_ir_func_name_ni(fi: int) -> int:
     if fi < 0 || fi >= g_ir_func_count:
         return str_intern("mapping")
-    return cell_load(g_ir_func_name_idx, fi * 8)
+    return decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))
 
 // AST EXPR_FN node of an IR function row, found by declaration name. The IR row
 // and the checker's function table are separate indexes; the name is the stable
@@ -3228,8 +3228,8 @@ fn m4_ir_func_name_ni(fi: int) -> int:
 fn m4_fnode_of_ir_func(fi: int) -> int:
     if fi < 0 || fi >= g_ir_func_count:
         return -1
-    ni := cell_load(g_ir_func_name_idx, fi * 8)
-    i : ., mut = 0
+    ni := decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))
+    i: mut = 0
     loop:
         if i >= g_func_count:
             return -1
@@ -3239,31 +3239,31 @@ fn m4_fnode_of_ir_func(fi: int) -> int:
     return -1
 
 fn m4_region_graph_text(si: int, f: GraphRegionFacts, fnode: int, fi: int) -> string:
-    return "fn#" + int_str(fnode) + "/fi#" + int_str(fi) + "/hdfg=region#" + int_str(si) + "/nodes#" + int_str(f.node_start) + "+" + int_str(f.node_end - f.node_start) + "/dep=" + int_str(f.dep) + "/loop=" + int_str(f.loop_semantics) + "/rel=" + int_str(f.relation) + "/know=" + int_str(f.knowledge)
+    return "fn#" + intStr(fnode) + "/fi#" + intStr(fi) + "/hdfg=region#" + intStr(si) + "/nodes#" + intStr(f.node_start) + "+" + intStr(f.node_end - f.node_start) + "/dep=" + intStr(f.dep) + "/loop=" + intStr(f.loop_semantics) + "/rel=" + intStr(f.relation) + "/know=" + intStr(f.knowledge)
 
 fn m4_placement_text(n: MappingPlanNode) -> string:
-    backend : ., mut = ""
-    device : ., mut = ""
+    backend: mut = ""
+    device: mut = ""
     if g_exec_cfg_found != 0 && n.domain >= 0:
-        canon : ., mut = n.domain
-        i : ., mut = 0
+        canon: mut = n.domain
+        i: mut = 0
         loop:
-            if i >= g_exec_cfg_domain_count:
+            if i >= sequenceCount(g_exec_domains):
                 break
-            if str_len(cell_load_str(g_exec_cfg_domain_alias, i * 8)) > 0 && str_eq(cell_load_str(g_exec_cfg_domain_alias, i * 8), istr_get(n.domain)) != 0:
-                canon = cell_load(g_exec_cfg_domain_name, i * 8)
+            if strlen(g_exec_domains[i].alias) > 0 && streq(g_exec_domains[i].alias, istr_get(n.domain)) != 0:
+                canon = g_exec_domains[i].name
                 break
             i = i + 1
         i = 0
         loop:
-            if i >= g_exec_cfg_domain_count:
+            if i >= sequenceCount(g_exec_domains):
                 break
-            if cell_load(g_exec_cfg_domain_name, i * 8) == canon:
-                backend = cell_load_str(g_exec_cfg_domain_backend, i * 8)
-                device = cell_load_str(g_exec_cfg_domain_device, i * 8)
+            if g_exec_domains[i].name == canon:
+                backend = g_exec_domains[i].backend
+                device = g_exec_domains[i].device
                 break
             i = i + 1
-    return "domain=" + nc_domain_name(n.domain) + ";placement=" + nc_placement_name(n.placement) + ";migration_required=" + int_str(n.migration_required) + ";authority=" + nc_place_auth_name(n.place_authority) + ";capability=" + int_str(n.place_capability) + ";reason=" + nc_place_reason_name(n.placement_reason) + ";backend=" + backend + ";device=" + device
+    return "domain=" + nc_domain_name(n.domain) + ";placement=" + nc_placement_name(n.placement) + ";migration_required=" + intStr(n.migration_required) + ";authority=" + nc_place_auth_name(n.place_authority) + ";capability=" + intStr(n.place_capability) + ";reason=" + nc_place_reason_name(n.placement_reason) + ";backend=" + backend + ";device=" + device
 
 fn m4_placement_gen(prefix: string, n: MappingPlanNode) -> string:
     return prefix + "[" + m4_placement_text(n) + "]"
@@ -3288,13 +3288,13 @@ fn m4_placement_diag_msg(n: MappingPlanNode) -> string:
 
 // Add every M4 generator/diagnostic string to STRS before the table is sorted.
 fn m4_csr_collect_strings():
-    o : ., mut = 0
+    o: mut = 0
     loop:
         if o >= g_m4_vc_n:
             break
-        csr1_str_add(cell_load_str(g_m4_vc_gen, o * 8))
-        csr1_str_add(cell_load_str(g_m4_vc_code, o * 8))
-        csr1_str_add(cell_load_str(g_m4_vc_msg, o * 8))
+        csr1_str_add(handleFromWord(decodeField(g_m4_vc_gen, o * 8, signedLittleEndianField(8))))
+        csr1_str_add(handleFromWord(decodeField(g_m4_vc_code, o * 8, signedLittleEndianField(8))))
+        csr1_str_add(handleFromWord(decodeField(g_m4_vc_msg, o * 8, signedLittleEndianField(8))))
         o = o + 1
 
 fn m4_vc_append(csr_kind: int, fnode: int, name_ni: int, line: int, col: int, graph: string, gen: string, region: int, place: int, code: string, msg: string) -> int:
@@ -3303,15 +3303,15 @@ fn m4_vc_append(csr_kind: int, fnode: int, name_ni: int, line: int, col: int, gr
     spec_set_fnode(idx, fnode)
     ord := g_m4_vc_n
     m4_vc_grow(ord + 1)
-    cell_store(g_m4_vc_kind, ord * 8, csr_kind)
-    cell_store_str(g_m4_vc_graph, ord * 8, graph)
-    cell_store_str(g_m4_vc_gen, ord * 8, gen)
-    cell_store(g_m4_vc_link, ord * 8, -1)
-    cell_store(g_m4_vc_linkkind, ord * 8, 0)
-    cell_store(g_m4_vc_region, ord * 8, region)
-    cell_store(g_m4_vc_place, ord * 8, place)
-    cell_store_str(g_m4_vc_code, ord * 8, code)
-    cell_store_str(g_m4_vc_msg, ord * 8, msg)
+    encodeField(g_m4_vc_kind, ord * 8, csr_kind, littleEndianField(8))
+    encodeField(g_m4_vc_graph, ord * 8, handleWordOf(graph), littleEndianField(8))
+    encodeField(g_m4_vc_gen, ord * 8, handleWordOf(gen), littleEndianField(8))
+    encodeField(g_m4_vc_link, ord * 8, -1, littleEndianField(8))
+    encodeField(g_m4_vc_linkkind, ord * 8, 0, littleEndianField(8))
+    encodeField(g_m4_vc_region, ord * 8, region, littleEndianField(8))
+    encodeField(g_m4_vc_place, ord * 8, place, littleEndianField(8))
+    encodeField(g_m4_vc_code, ord * 8, handleWordOf(code), littleEndianField(8))
+    encodeField(g_m4_vc_msg, ord * 8, handleWordOf(msg), littleEndianField(8))
     g_m4_vc_n = ord + 1
     return idx
 
@@ -3327,15 +3327,15 @@ fn m4_vc_append_expr(csr_kind: int, fnode: int, name_ni: int, line: int, col: in
         spec_set_status(idx, SPEC_ST_GREEN)
     ord := g_m4_vc_n
     m4_vc_grow(ord + 1)
-    cell_store(g_m4_vc_kind, ord * 8, csr_kind)
-    cell_store_str(g_m4_vc_graph, ord * 8, graph)
-    cell_store_str(g_m4_vc_gen, ord * 8, gen)
-    cell_store(g_m4_vc_link, ord * 8, -1)
-    cell_store(g_m4_vc_linkkind, ord * 8, 0)
-    cell_store(g_m4_vc_region, ord * 8, region)
-    cell_store(g_m4_vc_place, ord * 8, place)
-    cell_store_str(g_m4_vc_code, ord * 8, code)
-    cell_store_str(g_m4_vc_msg, ord * 8, msg)
+    encodeField(g_m4_vc_kind, ord * 8, csr_kind, littleEndianField(8))
+    encodeField(g_m4_vc_graph, ord * 8, handleWordOf(graph), littleEndianField(8))
+    encodeField(g_m4_vc_gen, ord * 8, handleWordOf(gen), littleEndianField(8))
+    encodeField(g_m4_vc_link, ord * 8, -1, littleEndianField(8))
+    encodeField(g_m4_vc_linkkind, ord * 8, 0, littleEndianField(8))
+    encodeField(g_m4_vc_region, ord * 8, region, littleEndianField(8))
+    encodeField(g_m4_vc_place, ord * 8, place, littleEndianField(8))
+    encodeField(g_m4_vc_code, ord * 8, handleWordOf(code), littleEndianField(8))
+    encodeField(g_m4_vc_msg, ord * 8, handleWordOf(msg), littleEndianField(8))
     g_m4_vc_n = ord + 1
     return idx
 
@@ -3349,7 +3349,7 @@ fn m4_csr_append_obligations() -> int:
     noncausal_analyze()
     g_m4_vc_base = g_spec_count
     g_m4_vc_n = 0
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_nc_plan_count:
             break
@@ -3360,8 +3360,8 @@ fn m4_csr_append_obligations() -> int:
             fnode := m4_fnode_of_ir_func(fi)
             if m4_fnode_is_user(fnode) != 0:
                 name_ni := m4_ir_func_name_ni(fi)
-                line : ., mut = 0
-                col : ., mut = 0
+                line: mut = 0
+                col: mut = 0
                 if fnode >= 0:
                     line = sm_span_line(ast_lo(fnode))
                     col = sm_span_col(ast_lo(fnode))
@@ -3382,7 +3382,7 @@ fn m4_csr_append_obligations() -> int:
     // (no region uses them in the current pipeline) and unsupported because no
     // capability is registered and no certificate exists.
     special_name_ni := str_intern("special-semantics")
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= NC_SPEC_KIND_COUNT:
             break

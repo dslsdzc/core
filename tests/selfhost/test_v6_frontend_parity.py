@@ -304,8 +304,8 @@ POSITIVES = [
         "loop with next and break",
         """
         fn main() -> int:
-            total : ., mut = 0
-            i : ., mut = 0
+            total: mut = 0
+            i: mut = 0
             loop:
                 if i >= 5:
                     break
@@ -338,7 +338,7 @@ POSITIVES = [
         "for range with next",
         """
         fn main() -> int:
-            total : ., mut = 0
+            total: mut = 0
             for i in 0..5:
                 if i == 2:
                     next
@@ -459,7 +459,7 @@ POSITIVES = [
         fn main() -> int:
             m := Text("core")
             return match m:
-                | Text(s) => str_len(s) - 4
+                | Text(s) => strlen(s) - 4
                 | _ => 1
         """,
         0,
@@ -529,7 +529,7 @@ POSITIVES = [
             p : Pair = (7, "core")
             if p[0] != 7:
                 return 1
-            return str_len(p[1]) - 4
+            return strlen(p[1]) - 4
         """,
         0,
     ),
@@ -544,7 +544,7 @@ POSITIVES = [
         fn main() -> int:
             u : U = <name: "a", age: 1>
             p := u.{name}
-            return str_len(p) - 1
+            return strlen(p) - 1
         """,
         0,
     ),
@@ -559,7 +559,7 @@ POSITIVES = [
         fn main() -> int:
             u : U = <name: "aa", age: 7>
             p := u.{name, age}
-            if str_len(p.name) != 2:
+            if strlen(p.name) != 2:
                 return 1
             return p.age - 7
         """,
@@ -576,11 +576,11 @@ POSITIVES = [
         fn main() -> int:
             u : U = <name: "a", age: 7>
             v := u... { name: "bb" }
-            if str_len(v.name) != 2:
+            if strlen(v.name) != 2:
                 return 1
             if v.age != 7:
                 return 2
-            if str_len(u.name) != 1:
+            if strlen(u.name) != 1:
                 return 3
             return 0
         """,

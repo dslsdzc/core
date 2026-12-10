@@ -36,7 +36,7 @@
 | 负载 | 测量全程 load average ≈ 7–10（4 核机上）。同期有其它代理在跑构建。这是本档最大的测量条件限制。 |
 | CPU 限制 | 一律 `nice -n 19`（硬性规则 6）。`cpulimit` 本机没有安装，故只用 `nice`。 |
 | 工作区 | `/home/DslsDZC/core-ctfeas-ws`（`@` = `develop@origin` `6b54107e`） |
-| 冷热态 | `.cir` 增量缓存每次测量前 `rm -rf .core/cache`（clean-cache）。除非该行显式写「暖」 |
+| 冷热态 | `.cir` 增量缓存每次测量前 `rm -rf .core/cache`（clean-cache）。除非该行显式写“暖” |
 | 取数 | 波动大的量用 min-of-3（外部噪声下 min 最接近真值）；单次读数一律标 `单次` |
 | 源代码读数 | 一律 `jj file show -r develop@origin <path>` 或干净检出。未在落后检出上取行号 |
 
@@ -256,10 +256,10 @@ transformation），其基础当前的实际覆盖率是 36%，且 `TYPE` 段全
 | `@sizeOf(T)` | `TI_INT` | `IR_CONST`，来自 `type_size(ti)` | `struct P{a:int,b:int}` 得到 `const _sizeof = 16` | 真值 |
 | `@alignOf(T)` | `TI_INT` | `IR_CONST`，来自 `type_align(ti)` | — | 真值 |
 | `@hasField(T,n)` | `TI_BOOL` | `IR_CONST`，来自 `ti_has_field` | — | 真值 |
-| `@field(T,n)` | `TI_INT` | `IR_CONST`，来自 `ti_field_offset` | 得到 `const _fldoff = 8` | 注：只有偏移。文档 `at-intrinsics.md:22` 说「返回字段的偏移和类型」（还举了 `.get(obj)`），`checker.cr:4217` 的注释说「returns FieldInfo」，实际返回一个 int。 |
-| `@fields(T)` | `TI_STR` | `IR_CONST` = 逗号拼起来的字段名串 | 得到 `const _fields = 175`（intern 串下标） | 注：是字符串不是列表。文档 `at-intrinsics.md:21` 说「返回字段名列表，编译期可遍历」，并在 `:31-36` 给了 `for name in @fields(...)` 的示例，遍历能力不存在。 |
-| `@typeInfo(T)` | `TI_STR` | `IR_CONST` = 类型名字符串 | 得到 `const _tinfo = 1`（intern 下标，内容是 `"P"`） | 与文档严重不符。文档 `at-intrinsics.md:20` 说「返回类型的完整结构（字段、方法、大小、对齐）」；`ir_gen.cr:2056-2078` 实际只构造 `"int"`/`"bool"`/`"dex"`/`"string"`/`"char"`/`"unit"`/`"unknown"` 或命名行名字。`checker.cr:4226-4229` 的注释自承这曾是 `placeholder — returns handle`。 |
-| `@comptime(expr)` | 内层表达式类型 | `gen_expr` + `force_if_thunk` + 直接返回 | `[实测]` `@comptime(argc*2)`（`argc` 是形参，运行期值）rc=0，不报错地通过 | 只有接口，没有实现。`ir_gen.cr:2093-2105` 自承 `// Future: invoke ir_interpret_expr for true forced evaluation.`，而 `ir_interpret_expr` 全仓零定义。文档 `at-intrinsics.md:46` 说「强制编译期执行，算不了报错」，实际零强制、零报错。 |
+| `@field(T,n)` | `TI_INT` | `IR_CONST`，来自 `ti_field_offset` | 得到 `const _fldoff = 8` | 注：只有偏移。文档 `at-intrinsics.md:22` 说“返回字段的偏移和类型”（还举了 `.get(obj)`），`checker.cr:4217` 的注释说“returns FieldInfo”，实际返回一个 int。 |
+| `@fields(T)` | `TI_STR` | `IR_CONST` = 逗号拼起来的字段名串 | 得到 `const _fields = 175`（intern 串下标） | 注：是字符串不是列表。文档 `at-intrinsics.md:21` 说“返回字段名列表，编译期可遍历”，并在 `:31-36` 给了 `for name in @fields(...)` 的示例，遍历能力不存在。 |
+| `@typeInfo(T)` | `TI_STR` | `IR_CONST` = 类型名字符串 | 得到 `const _tinfo = 1`（intern 下标，内容是 `"P"`） | 与文档严重不符。文档 `at-intrinsics.md:20` 说“返回类型的完整结构（字段、方法、大小、对齐）”；`ir_gen.cr:2056-2078` 实际只构造 `"int"`/`"bool"`/`"dex"`/`"string"`/`"char"`/`"unit"`/`"unknown"` 或命名行名字。`checker.cr:4226-4229` 的注释自承这曾是 `placeholder — returns handle`。 |
+| `@comptime(expr)` | 内层表达式类型 | `gen_expr` + `force_if_thunk` + 直接返回 | `[实测]` `@comptime(argc*2)`（`argc` 是形参，运行期值）rc=0，不报错地通过 | 只有接口，没有实现。`ir_gen.cr:2093-2105` 自承 `// Future: invoke ir_interpret_expr for true forced evaluation.`，而 `ir_interpret_expr` 全仓零定义。文档 `at-intrinsics.md:46` 说“强制编译期执行，算不了报错”，实际零强制、零报错。 |
 | `@inline(fn)` | 内层类型 | `IR_INLINE` hint | — | 已实施（hint） |
 | `@NoBoundsCheck` | `TI_UNIT` | `IR_NO_BOUNDS_CHECK` | — | 已实施 |
 | `@fast` | `TI_UNIT` | `IR_FAST` | — | 已实施 |
@@ -298,12 +298,12 @@ transformation），其基础当前的实际覆盖率是 36%，且 `TYPE` 段全
 
 | 层 | 状态 | 定位点 |
 |---|---|---|
-| CIC 内核（规约信任根） | 0 实现（设计定稿） | `docs/maintainer/adr/adr-0009-spec-system-v2.md:4` `accepted(设计定稿,未实现)`、`:18`「全链未实现」 |
-| SMT 通道 | 0 实现（无依赖、无调用、无证书管线） | `docs/maintainer/design/spec-design.md:363-376`（设计）、`docs/superpowers/specs/2026-08-28-lsp-production-design.md:76`「验证管线（翻译桥/CIC，0 实现）」 |
-| `#check`/`#ensure` C1 切片 | 端到端实施并进 CI，但 C1 定义里的「编图」被裁掉，转 C1b | `TODO.md:851`「已实施（阶段 6，2026-09-17）」、`:856`「未编图（裁-S4…转 C1b）」 |
-| `.csr` 实现方式 / 翻译桥 | 0 实现 | `TODO.md:913` 2「全仓 0 命中（零实现却标 active）」 |
-| `src/kernel/`（McTT 移植） | 真实现（1287 行），但是 MLTT 的 Π+ℕ 片段，不是 CIC；未接入、未入 CI | `docs/superpowers/specs/2026-08-15-mctt-core-kernel-design.md:42`「没有 Σ、没有 Id、没有 W-类型」 |
-| `coq/fmt_int.v` | 1 个 stdlib 函数的 Coq 证明（`Theorem roundtrip`），文档自明与规约系统无关 | `docs/coq/README.md:6`「这不是规约系统」 |
+| CIC 内核（规约信任根） | 0 实现（设计定稿） | `docs/maintainer/adr/adr-0009-spec-system-v2.md:4` `accepted(设计定稿,未实现)`、`:18`“全链未实现” |
+| SMT 通道 | 0 实现（无依赖、无调用、无证书管线） | `docs/maintainer/design/spec-design.md:363-376`（设计）、`docs/superpowers/specs/2026-08-28-lsp-production-design.md:76`“验证管线（翻译桥/CIC，0 实现）” |
+| `#check`/`#ensure` C1 切片 | 端到端实施并进 CI，但 C1 定义里的“编图”被裁掉，转 C1b | `TODO.md:851`“已实施（阶段 6，2026-09-17）”、`:856`“未编图（裁-S4…转 C1b）” |
+| `.csr` 实现方式 / 翻译桥 | 0 实现 | `TODO.md:913` 2“全仓 0 命中（零实现却标 active）” |
+| `src/kernel/`（McTT 移植） | 真实现（1287 行），但是 MLTT 的 Π+ℕ 片段，不是 CIC；未接入、未入 CI | `docs/superpowers/specs/2026-08-15-mctt-core-kernel-design.md:42`“没有 Σ、没有 Id、没有 W-类型” |
+| `coq/fmt_int.v` | 1 个 stdlib 函数的 Coq 证明（`Theorem roundtrip`），文档自明与规约系统无关 | `docs/coq/README.md:6`“这不是规约系统” |
 
 > `[实测]` 本次另核：`spec/` 目录 = 4 个 7 行的占位文件（内容完全相同，自述“2026-09-06 退役”）；
 > `grammar/corespec.ebnf` 仍在但自述退役（`:1-7`），`:9-52` 的旧 EBNF 正文没有消费者。
@@ -326,14 +326,14 @@ transformation），其基础当前的实际覆盖率是 36%，且 `TYPE` 段全
 
 | 缺 | 依据 |
 |---|---|
-| 「片段」边界概念：现在唯一的边界是函数 | `save_cir_cache(path, source_fi, ir_fi)`：三个取界全来自函数级数组（`cir_cache.cr:291-294, 308`）；`:225-226`「The function SG is recreated by `df_begin_func`… only nested records are stored」 |
+| “片段”边界概念：现在唯一的边界是函数 | `save_cir_cache(path, source_fi, ir_fi)`：三个取界全来自函数级数组（`cir_cache.cr:291-294, 308`）；`:225-226`“The function SG is recreated by `df_begin_func`… only nested records are stored” |
 | 节点身份稳定性：节点没有名字，只有下标 | DFNode 九槽无 id/name 槽；`.ccr` NOD id = 文件序索引（`ccr_io.cr:63-64`） |
-| var 域可重映射：原文自述「无法低成本重映射」 | `cir_cache.cr:652-654`「var 域是唯一无法低成本重映射的镜像域…因此恒校验：不符 = miss」 |
-| 类型项可迁移：项引用是进程内的 | `dyn_arr.cr:113-119` 契约4「进程内项引用不得跨进程（D20）」；`cir_cache.cr:760-769` 只存派生码、装载时重派生 |
-| 任意位置插入：只有尾部追加 | `cir_cache.cr:742` `base_node := g_df_node_count` 写死追加语义；区段 parent 把「片段根 = 函数 SG」写死为 `-1`（`:242-249`） |
+| var 域可重映射：原文自述“无法低成本重映射” | `cir_cache.cr:652-654`“var 域是唯一无法低成本重映射的镜像域…因此恒校验：不符 = miss” |
+| 类型项可迁移：项引用是进程内的 | `dyn_arr.cr:113-119` 契约4“进程内项引用不得跨进程（D20）”；`cir_cache.cr:760-769` 只存派生码、装载时重派生 |
+| 任意位置插入：只有尾部追加 | `cir_cache.cr:742` `base_node := g_df_node_count` 写死追加语义；区段 parent 把“片段根 = 函数 SG”写死为 `-1`（`:242-249`） |
 | 编译期程序调用图构造 API 的语言面入口 | `df_create_node` 全仓唯一调用点 = `ir_gen.cr:713`；且其头注（`dataflow.cr:92-98`）要求调用方自己先跑 `sh_tk_split`，而 `sh_tk_split` 的消费面按 `globals.cr:456-457` 只有两个（emit 与装载侧）。语言侧 `@comptime` 只有接口（第 3.2 节）。 |
-| 单表达式求值入口 | 解释器 `ir_interp_run_fn(cfi, arg_base, argc)`（`interp.cr:183`）是逐函数原语，但入口 `ir_interpret()` 是全程序级（唯一调用点 `main.cr:412`）。没有「求值一个表达式并返回值」的通道。 |
-| state 链归属片段 | `cir_cache.cr:15-18`：state 链不随快照持久化；重建需要全程序 IR 体（`dataflow.cr:176-184`）。因此「有语义关系的片段」其关系是插入后由主机图全局重放决定的，不是自带的。 |
+| 单表达式求值入口 | 解释器 `ir_interp_run_fn(cfi, arg_base, argc)`（`interp.cr:183`）是逐函数原语，但入口 `ir_interpret()` 是全程序级（唯一调用点 `main.cr:412`）。没有“求值一个表达式并返回值”的通道。 |
+| state 链归属片段 | `cir_cache.cr:15-18`：state 链不随快照持久化；重建需要全程序 IR 体（`dataflow.cr:176-184`）。因此“有语义关系的片段”其关系是插入后由主机图全局重放决定的，不是自带的。 |
 | 容量余量 | 底层是 1 GiB 只增不减的 bump 堆（`src/runtime/rt.s:15-17` `heap_start: .space 1024*1024*1024`；`:82-84` 越界进入 `.Lalloc_oom`）。已经因此出现过一次不报错的 SIGSEGV（`cir_cache.cr:505-521` 逐字记录：946 个读缓冲累计 1.1674 GiB > 1 GiB，`alloc` 返回 0，被当 string，`str_len(0)` 崩溃）。 |
 
 `.ccr` V8 关系 `[实测]`：
@@ -427,9 +427,9 @@ transformation），其基础当前的实际覆盖率是 36%，且 `TYPE` 段全
 |---|---|---|---|---|---|
 | 1 | 自动 Partial Evaluation / BTA | `[推理]` ≥ ×3，且无法定上界。BTA 是不动点分析（绑定时间沿 def-use/state 边传播到收敛）；本仓 169,418 节点 / 156,217 边 / 7,638 区段。落在已经超线性的 `ptr_analysis`/`region_check` 同一面上。 | `[推理]` 极高：residual graph 与 polyvariant 同源（见 5.9）。`[实测]` 结构性节点已占 40.8%，会连同复制。 | 预算上限、深度限制、只在显式 `@comptime` 时做。代价：预算会引入一个新的不收敛失败面（本仓对不报错地零容忍，因此必须 fail-closed 报错，这又成为用户可见的新错误类）。 | 不可行（当前） |
 | 2 | Typed Multi-Stage Programming（`Code[T]`） | `[推理]` 实现方式成本低（无新分析），但前提是 typed fragment 存在（见 5.12），成本记在那一栏。 | `[推理]` 中：stage 数 × 生成代码量。 | 限制 stage 层数。代价：`Code(Code(T))` 是本方向的核心卖点（块二第 5 节），限制层数就削掉了卖点。 | 有条件可行（前置于 5.12 和类型覆盖率从 36% 提高到较高水平） |
-| 3 | 自动 staging + effect preservation | `[推理]` ×1.5–2.5：需要在既有 pass 之上再加 effect 推理链（`df_state_finalize` 已存在，是起点）。`[实测]` 该 pass 已占 30 s 的一部分。 | `[推理]` 低（只搬 stage，不复制代码）。 | 只在 `@comptime` 标注处做（退回 Zig 语义）。代价：与提案「用户零学习成本」的核心卖点冲突。 | 有条件可行，但必须去掉「零标注」这一条 |
+| 3 | 自动 staging + effect preservation | `[推理]` ×1.5–2.5：需要在既有 pass 之上再加 effect 推理链（`df_state_finalize` 已存在，是起点）。`[实测]` 该 pass 已占 30 s 的一部分。 | `[推理]` 低（只搬 stage，不复制代码）。 | 只在 `@comptime` 标注处做（退回 Zig 语义）。代价：与提案“用户零学习成本”的核心卖点冲突。 | 有条件可行，但必须去掉“零标注”这一条 |
 | 4 | Polyvariant specialization | `[推理]` ×2–×N（N = 变体数）。`[实测]` 15,244 个 `IR_CALL` 是变体的上界基数。 | `[推理]` 本方向最著名的问题，本仓数字尤其不利：见 5.9。 | 变体上限、只对显式标注的函数做、去重。代价：`monomorph.cr` 的实例缓存已经是线性扫描（`monomorph.cr:780-793`），变体数上去后查询本身变成 O(N)，在已经超线性的面上再叠一层。 | 不可行（当前） |
-| 5 | Library-level compiler / DSL staging（LMS） | `[推理]` ×1.2–×1.5 于库的编译，但本仓是自举，编译器自己也是「库」。 | `[推理]` 中高（每个库自带 rewrite 集）。 | 各库自行限量。代价：`[实测]` 没有沙箱。1 GiB bump 堆、零回收（`rt.s:15-17`），失控的库 rewrite 直接 OOM，且失败形态是返回 0 指针（`cir_cache.cr:505-521` 记录过一次不报错的 SIGSEGV）。 | 有条件可行（必须先有资源预算与失败面） |
+| 5 | Library-level compiler / DSL staging（LMS） | `[推理]` ×1.2–×1.5 于库的编译，但本仓是自举，编译器自己也是“库”。 | `[推理]` 中高（每个库自带 rewrite 集）。 | 各库自行限量。代价：`[实测]` 没有沙箱。1 GiB bump 堆、零回收（`rt.s:15-17`），失控的库 rewrite 直接 OOM，且失败形态是返回 0 指针（`cir_cache.cr:505-521` 记录过一次不报错的 SIGSEGV）。 | 有条件可行（必须先有资源预算与失败面） |
 | 6 | Typed / Hygienic semantic macro | `[推理]` 低成本（若只生成 declaration）；高成本（若生成 HDFG）。 | `[推理]` 中。 | 卫生性（hygiene）本身是已知的硬工程问题。 | 有条件可行（仅限 declaration 层，见 5.13） |
 | 7 | Dependent staged computation | `[推理]` ×10 以上或不可估计。需要依赖类型内核参与编译期判定。 | `[推理]` 极高。 | 无。 | 不可行（前置 = CIC 内核，现为 0 实现，且 `src/kernel/` 只有 MLTT 的 Π+ℕ 片段，未接入） |
 
@@ -437,14 +437,14 @@ transformation），其基础当前的实际覆盖率是 36%，且 `TYPE` 段全
 
 | # | 方向 | 编译期成本 | 膨胀风险 | 缓解手段（代价） | 判定 |
 |---|---|---|---|---|---|
-| 1 | 第一等「程序片段」`HDFGFragment<T>` | `[推理]` 实现成本高，但运行成本可以低（若只保存/插回）。前置成本极高（见 5.12）。 | `[推理]` 高：片段 = 图的复制，而 `[实测]` 图上 40.8% 是结构性节点、14.3% 是 thunk/force。 | 片段去重、引用共享。代价：本仓「节点无稳定身份」（只有下标），去重需要先造身份。 | 不可行（当前），前置 8 项见 5.12 |
+| 1 | 第一等“程序片段”`HDFGFragment<T>` | `[推理]` 实现成本高，但运行成本可以低（若只保存/插回）。前置成本极高（见 5.12）。 | `[推理]` 高：片段 = 图的复制，而 `[实测]` 图上 40.8% 是结构性节点、14.3% 是 thunk/force。 | 片段去重、引用共享。代价：本仓“节点无稳定身份”（只有下标），去重需要先造身份。 | 不可行（当前），前置 8 项见 5.12 |
 | 2 | 任意 declaration generation | `[推理]` ×1.1–×1.3（比 HDFG 类方向低一个量级）：声明生成发生在前端，而 `[实测]` 前端是线性的（第 2.3 节第 1 条），且 `build_selfhost_native` 的前端只占总时间约 1/3。 | `[推理]` 取决于生成量；`[实测]` 声明收集器（checker 两遍）是标准结构，可重入性未核实。 | 生成量上限、与泛型单态化共用实例缓存。代价：`monomorph.cr` 的实例缓存无上限且线性查找（`monomorph.cr:37-41` / `:780-793`），不能直接复用，需要先改数据结构。 | 有条件可行，是本次 15 个方向里前置最少的一个 |
 | 3 | Semantic Reflection（`@effects`/`@regionOf`/`@dependencies`…） | `[推理]` ×1.2–×1.5（每次都调用一个已有分析结果，不重算）；但 `[实测]` 类型项覆盖率只有 36.09%，需要先把 `pie` 结果补到高覆盖。 | `[推理]` 低（查询不复制代码）。 | 只读查询 + 缓存。代价：需要先把 `TYPE` 段从 23 行/61 项扩到有意义的规模，且 `OFF_DF_TK` 的填充点只有 emit 与装载两处（`globals.cr:456-457`）。 | 有条件可行（前置 = 类型项覆盖 + 查询 API） |
 | 4 | 编译期 typed semantic transformation | `[推理]` ×2 以上（同 5.1-1 的 PE 面）。 | `[推理]` 高。 | 同上。 | 不可行（当前） |
 | 5 | 真正的 Multi-stage（Stage 0/1/2/3） | `[推理]` 每多一个 stage 就是一次完整编译。`[实测]` 一次自编译 = 41.3 s 冷。 | `[推理]` 高。 | 无。 | 不可行（数量级冲突，见 5.11 的同款论证） |
-| 6 | 程序级查询（whole-program query） | `[推理]` ×1.5–×3，且 `[实测]` 已有先例：`.cir` 快照的「全程序表随每函数落盘」就是这一类错误。`cir_cache.cr:406-410` 逐字记录它导致二次膨胀（「实测 4,314 万条边记录 vs 20.6 万节点记录」「它正是本条二次膨胀的起点」）。 | `[推理]` 中（查询结果大小）。 | 惰性 + 索引。代价：索引本身要维护，且在已经超线性的图上建索引 = 又一遍全图遍历。 | 有条件可行（前置 = 索引结构 + 成本实测） |
-| 7 | Hygienic + type-directed syntax metaprogramming | `[推理]` ×1.2–×1.5（前端面，线性）。 | `[推理]` 中。 | 限量。代价：学习成本（提案自己标「非第一优先，会增加学习成本」）。 | 有条件可行 |
-| 8 | Proof-directed comptime（`@provable(P)`） | `[推理]` 时间尺度完全不同：编译期 SMT 是毫秒到秒到分钟级。见 5.10。 | — | 超时/预算。代价：超时就是「未证」，而未证在当前设计里不阻断编译（`checker.cr:4424-4431` 裁-V6），用户得到一个不报错地降级的实现，这正是本仓明令禁止的失败形态。 | 不可行 |
+| 6 | 程序级查询（whole-program query） | `[推理]` ×1.5–×3，且 `[实测]` 已有先例：`.cir` 快照的“全程序表随每函数落盘”就是这一类错误。`cir_cache.cr:406-410` 逐字记录它导致二次膨胀（“实测 4,314 万条边记录 vs 20.6 万节点记录”“它正是本条二次膨胀的起点”）。 | `[推理]` 中（查询结果大小）。 | 惰性 + 索引。代价：索引本身要维护，且在已经超线性的图上建索引 = 又一遍全图遍历。 | 有条件可行（前置 = 索引结构 + 成本实测） |
+| 7 | Hygienic + type-directed syntax metaprogramming | `[推理]` ×1.2–×1.5（前端面，线性）。 | `[推理]` 中。 | 限量。代价：学习成本（提案自己标“非第一优先，会增加学习成本”）。 | 有条件可行 |
+| 8 | Proof-directed comptime（`@provable(P)`） | `[推理]` 时间尺度完全不同：编译期 SMT 是毫秒到秒到分钟级。见 5.10。 | — | 超时/预算。代价：超时就是“未证”，而未证在当前设计里不阻断编译（`checker.cr:4424-4431` 裁-V6），用户得到一个不报错地降级的实现，这正是本仓明令禁止的失败形态。 | 不可行 |
 
 ### 5.3 两稿收敛清单（11 项）：与上表的映射
 
@@ -485,9 +485,9 @@ def-use 边、state 边和调用图进行。本仓的规模量（`[实测]`）�
 | 大函数（HDFG 单函数级） | 最大单函数快照 2.63 MB（`type_selftest_run`）、1.56 MB（`gen_expr`）、1.11 MB（`infer_expr`） | 不动点在函数内先跑；这三个函数的图规模是 p50 的 63×–105× |
 | 巨型平坦函数 | `[实测]` `.cir` 缓存 top 100 函数 = 43.3% 字节；p50 25 KB vs max 2.63 MB（105× 长尾） | 预算/超时策略必须按函数而不是全局设置，否则长尾函数会单独触顶 |
 | 递归 + 互递归 | `[实测]` 调用点 15,244；`checker`/`ir_gen`/`parser` 互为环 | 不动点迭代数 = SCC 深度，不可预知 |
-| thunk/force 包装 | `[实测]` 24,215 节点 = 14.3% 是 `IR_LAZY_THUNK`/`IR_LAZY_FORCE` | 绑定时间必须穿透这层包装，否则每个 thunk 都是一个伪「动态」点，PE 收益会被自己的包装抵消 |
+| thunk/force 包装 | `[实测]` 24,215 节点 = 14.3% 是 `IR_LAZY_THUNK`/`IR_LAZY_FORCE` | 绑定时间必须穿透这层包装，否则每个 thunk 都是一个伪“动态”点，PE 收益会被自己的包装抵消 |
 | 结构性节点 | `[实测]` 40.8% 是 LABEL/JUMP/BRANCH/THUNK/FORCE/ARENA_* | residual graph 复制时全部跟着复制 |
-| 类型项覆盖不足 | `[实测]` 只有 36.09% 节点带项 | 「这个子图可执行」的判定需要类型信息，64% 的节点上无法判定 |
+| 类型项覆盖不足 | `[实测]` 只有 36.09% 节点带项 | “这个子图可执行”的判定需要类型信息，64% 的节点上无法判定 |
 
 判定：不可行（当前）。
 不是因为方向错，是因为三条同时成立：
@@ -527,9 +527,9 @@ polyvariant 把它推广到“任何静态关系”，基数从“泛型实例�
 | 手段 | 代价 |
 |---|---|
 | 变体上限（数量/深度） | 触顶时的语义是什么？本仓禁止不报错地降级，因此必须硬错（新错误类） |
-| 只对显式标注的函数特化 | 退回 Zig 语义，削掉「自动」卖点 |
+| 只对显式标注的函数特化 | 退回 Zig 语义，削掉“自动”卖点 |
 | 变体去重 | 需要节点身份（现在没有，只有下标） |
-| 惰性/按需 | 编译期节省、运行期付费，且与「编译期成本可预测」冲突 |
+| 惰性/按需 | 编译期节省、运行期付费，且与“编译期成本可预测”冲突 |
 
 判定：不可行（当前）。
 膨胀不是“可能会有的风险”，而是在本仓已经量出的三个数字（40.8% / 15.3K / O(N) 查找）上直接相乘。
@@ -574,10 +574,10 @@ CIC + SMT 现状（team-lead 要求本次再核一遍）`[实测]`：
 
 | 关系面 | `[实测]` 事实 | `[推理]` 判断 |
 |---|---|---|
-| `.cir`（函数快照） | 粒度 = 函数；`save_cir_cache(path, source_fi, ir_fi)` 三个取界全来自函数级数组 | `HDFGFragment` 想做的事，`.cir` 已经做了 80%，但只对「整函数形状」成立。补齐「任意片段」需要：片段边界概念、节点身份、var 域平移、类型项可迁移（第 3.5 节表，8 项） |
+| `.cir`（函数快照） | 粒度 = 函数；`save_cir_cache(path, source_fi, ir_fi)` 三个取界全来自函数级数组 | `HDFGFragment` 想做的事，`.cir` 已经做了 80%，但只对“整函数形状”成立。补齐“任意片段”需要：片段边界概念、节点身份、var 域平移、类型项可迁移（第 3.5 节表，8 项） |
 | `.ccr`（存在格实现方式） | v9 / 8 段 / NOD 40 B；`item` 槽 = 类型项索引（`[实测]` 覆盖 36.09%） | 片段的表示面够，语义面不够 |
-| V8（设计中） | `[实测]` 全是 `[提案]`（`:112-115`）；且目标是收窄 `.ccr` 的语义职责（`:288`「CCR 再成为第四门完整语言是非常糟糕的工程选择」） | team-lead 问「V8 可能反而让 fragment 更自然，也可能相反」，答案是「相反」，而且更弱：V8 是提案（不可依赖），取向是收窄不是扩展 |
-| state 链归属 | `cir_cache.cr:15-18`：state 链不随快照持久化，重建需要全程序 IR 体 | 正面冲突：`HDFGFragment<T>` 想要「有语义关系的片段」，而语义关系（state 序）在本仓是主机图的全局性质 |
+| V8（设计中） | `[实测]` 全是 `[提案]`（`:112-115`）；且目标是收窄 `.ccr` 的语义职责（`:288`“CCR 再成为第四门完整语言是非常糟糕的工程选择”） | team-lead 问“V8 可能反而让 fragment 更自然，也可能相反”，答案是“相反”，而且更弱：V8 是提案（不可依赖），取向是收窄不是扩展 |
+| state 链归属 | `cir_cache.cr:15-18`：state 链不随快照持久化，重建需要全程序 IR 体 | 正面冲突：`HDFGFragment<T>` 想要“有语义关系的片段”，而语义关系（state 序）在本仓是主机图的全局性质 |
 
 判定：不可行（当前）。卡住它的是前置，不是编译速度：
 第 3.5 节表列出的 8 项缺失里，至少 3 项是设计级而非工程级
@@ -630,7 +630,7 @@ CIC + SMT 现状（team-lead 要求本次再核一遍）`[实测]`：
 | T1 | `@comptime(expr)` 从只有接口变成真正强制 | 无。解释器已在 `corec` 内（`interp.cr` 在 `corec_files` 清单），且有 `ir_interp_run_fn(cfi, arg_base, argc)` 逐函数原语 | ×1.0–1.1（只在标注点跑） | `[实测]` `ir_gen.cr:2093-2105` 自承 `Future: invoke ir_interpret_expr` |
 | T2 | `@fields` 从逗号串改成真正可遍历；`@field` 补类型 | 无（数据已在 `si_field_*` 表） | ×1.0 | `[实测]` 第 3.2 节两格部分实施 |
 | T3 | `@typeInfo` 从类型名串改成真正结构 | 无（`g_structs` 表齐全） | ×1.0 | `[实测]` 第 3.2 节该格与文档不符 |
-| T4 | `#check` 折叠器扩到纯函数调用 | 纯度时序（`checker.cr:4424-4431` 裁-V5 明说「纯度时序陷阱未被解决、只被绕开」） | ×1.0–1.1 | `[实测]` 出处同第 3.3 节 |
+| T4 | `#check` 折叠器扩到纯函数调用 | 纯度时序（`checker.cr:4424-4431` 裁-V5 明说“纯度时序陷阱未被解决、只被绕开”） | ×1.0–1.1 | `[实测]` 出处同第 3.3 节 |
 
 > T0–T4 的共同点：都在线性面上，都不引入新分析，都不复制图。
 > `[推理]` 五条合起来的总成本 < ×1.2，且 T0 是负成本。
@@ -641,8 +641,8 @@ CIC + SMT 现状（team-lead 要求本次再核一遍）`[实测]`：
 |---|---|
 | declaration generation（5.2-2） | 1 声明收集器可重入性核实（`[未核实]`）；2 实例缓存数据结构换成哈希（现为线性扫描，`monomorph.cr:780-793`）；3 生成物的 `.ccr`/`.cir` 字节变化检查（本仓 `tests/spec/` 的 Δ 公式是现成范式） |
 | semantic reflection（5.2-3） | 1 类型项覆盖率从 36.09% 提高到较高水平（填充点只有 emit/装载两处，`globals.cr:456-457`）；2 region/edge/purity 的只读查询 API；3 成本检查 |
-| whole-program query（5.2-6） | 同 23，加索引结构（本仓已有一次「全程序表随函数落盘」的膨胀先例，`cir_cache.cr:406-410`） |
-| effect-aware staging（5.1-3） | effect/纯度系统的真值化（`fi_ispure` 现为「生成期乐观默认值」，`checker.cr:4526-4531` 头注。注：同一句的出处引用 `checker.cr:4430` 指向的「本文件 3968-3977」是陈旧标注，`[实测]` 该区间实际是「泛型结构体字段绑定」代码，真注记在 `:4526-4531`） |
+| whole-program query（5.2-6） | 同 23，加索引结构（本仓已有一次“全程序表随函数落盘”的膨胀先例，`cir_cache.cr:406-410`） |
+| effect-aware staging（5.1-3） | effect/纯度系统的真值化（`fi_ispure` 现为“生成期乐观默认值”，`checker.cr:4526-4531` 头注。注：同一句的出处引用 `checker.cr:4430` 指向的“本文件 3968-3977”是陈旧标注，`[实测]` 该区间实际是“泛型结构体字段绑定”代码，真注记在 `:4526-4531`） |
 | HDFGFragment（5.2-1） | 第 3.5 节表的 8 项，其中 3 项是设计级（节点身份、var 域重映射、state 链归属） |
 | LMS（5.1-5） | 资源预算 + 失败面（1 GiB bump 堆、零回收、失败形态 = 返回 0 指针） |
 | typed multi-stage（5.1-2） | HDFGFragment + 类型覆盖 |
@@ -668,11 +668,11 @@ CIC + SMT 现状（team-lead 要求本次再核一遍）`[实测]`：
 | 步 | 内容 | 检查 | 依赖 |
 |---|---|---|---|
 | S0 | 成本面处理：`pa_in_unsafe`/`is_in_unsafe` 改 O(1)（复用 `g_df_node_region` 先例）；顺带把 `find_gsym` 的 O(U×S) 评估一遍 | 1 `build_selfhost_native.py` 墙钟不劣化；2 合成语料的规模曲线（本档第 2.3 节的表格就是现成基线）幂次从 ~2.2 降到 ~1.0；3 自编译墙钟下降（这才是本步的验收面） | 无，可立即开工 |
-| S1 | `@comptime` 真强制：接 `ir_interp_run_fn`，加「算不了 = 硬错」 | 1 负例：`@comptime(运行时值)` 必须 rc=1（今天 rc=0，本档第 3.2 节探针就是现成的 RED 用例）；2 正例：`@comptime(f(常量))` 产物里不出现对 f 的 IR_CALL；3 自编译墙钟 Δ ≤ +2% | 无 |
+| S1 | `@comptime` 真强制：接 `ir_interp_run_fn`，加“算不了 = 硬错” | 1 负例：`@comptime(运行时值)` 必须 rc=1（今天 rc=0，本档第 3.2 节探针就是现成的 RED 用例）；2 正例：`@comptime(f(常量))` 产物里不出现对 f 的 IR_CALL；3 自编译墙钟 Δ ≤ +2% | 无 |
 | S2 | 反射三格补齐（`@fields` 可遍历、`@field` 补类型、`@typeInfo` 结构） | 1 逐格对照 `at-intrinsics.md` 的措辞写探针（本档第 3.2 节的表就是逐格检查）；2 `.ccr` Δ 公式（`tests/spec/` 范式） | 无 |
 | S3 | `#check` 折叠器扩到纯函数调用（前置 = 纯度时序结束） | 1 纯函数调用折叠为绿；2 不纯函数调用仍 V06 硬错（反向对照）；3 编译成本 Δ ≤ +2% | 纯度时序结束（已知未解） |
 | S4 | declaration generation 最小切片 | 1 生成物进入普通语义管线（不是字符串拼代码）；2 实例缓存换哈希后成本不劣化；3 生成量上限 + 触顶硬错 | S0（哈希改造） |
-| S5 | semantic reflection 查询 API（只读，离线索引） | 1 类型覆盖率提升后的查询结果完整性（不得不报错地缺格）；2 编译成本 Δ 带测量（`effect-purity-fix.md:100` 范式）；3 「同类但不该报」的对照探针（防类别误报） | S2（类型覆盖） |
+| S5 | semantic reflection 查询 API（只读，离线索引） | 1 类型覆盖率提升后的查询结果完整性（不得不报错地缺格）；2 编译成本 Δ 带测量（`effect-purity-fix.md:100` 范式）；3 “同类但不该报”的对照探针（防类别误报） | S2（类型覆盖） |
 
 与现有阶段的先后关系 `[推理]`：
 
@@ -696,11 +696,11 @@ CIC + SMT 现状（team-lead 要求本次再核一遍）`[实测]`：
 | 2 | 幂次 2.2 是否在更大规模上保持 | 只有 3 个规模点，且幂次本身在增长（1.58 到 2.24）。 | 第 2.3 节的幂次是局部值，不可外推。 |
 | 3 | `build_selfhost_native.py` 的 15.24 s 与文档 25.6 s 的差异归因 | 无对照条件（不同日、不同负载、可能不同修订）。 | 第 2.1 节的两个数都是分布样本，不可当常数。 |
 | 4 | 机器负载对本档全部数字的影响 | 负载 7–10 / 4 核（有其它代理）。`[实测]` 同命令三次采样极差 6.5×。 | 所有绝对值只能作量级参考；比率（×2.11 / ×4.27 / ×4.71）比绝对值可信，但也受同样污染。 |
-| 5 | `#check`/`#ensure` 的 34 档语料 / 48 项自测是否全绿 | 本次未运行 `python3 tests/selfhost/test_spec_grammar.py`。 | 第 3.3 节的「已实施」依据源码分派点和另一份实核报告，未做端到端复跑。 |
-| 6 | `src/kernel/` 的 1287 行是否真能跑（构建/对拍是否通过） | 未构建（`build/kernel` 不存在；不在 CI）。 | 第 3.4/5.6 节只断言「存在、未接入、非 CIC」，未断言其正确性。 |
-| 7 | 声明收集器（checker 两遍）的可重入性 | 未读代码。 | 第 5.2-2 节「declaration generation」的前置1未核实。 |
+| 5 | `#check`/`#ensure` 的 34 档语料 / 48 项自测是否全绿 | 本次未运行 `python3 tests/selfhost/test_spec_grammar.py`。 | 第 3.3 节的“已实施”依据源码分派点和另一份实核报告，未做端到端复跑。 |
+| 6 | `src/kernel/` 的 1287 行是否真能跑（构建/对拍是否通过） | 未构建（`build/kernel` 不存在；不在 CI）。 | 第 3.4/5.6 节只断言“存在、未接入、非 CIC”，未断言其正确性。 |
+| 7 | 声明收集器（checker 两遍）的可重入性 | 未读代码。 | 第 5.2-2 节“declaration generation”的前置1未核实。 |
 | 8 | `.cir` 有缓存状态在本档 full-bootstrap 里的真实贡献 | stage 2 暖跑 56.4 s 慢于 stage 1 冷跑 41.3 s，本次未归因（可能含缓存写入/读取开销）。 | 不据此推断 `.cir` 的收益或损失；本仓文档自有该账（`TODO.md:1322-1323`）。 |
-| 9 | `docs/superpowers/plans/2026-09-04-compile-time-linearity.md` 的 O(·) 清单逐条是否成立 | 该计划自述「未实施」，且部分条目自标「未读到显式 O(F²)…T1 精确定位后再改」。 | 第四节 (d) 只做「仓库自己已认定存在超线性点」的存在性引用，未采纳其具体行号。 |
+| 9 | `docs/superpowers/plans/2026-09-04-compile-time-linearity.md` 的 O(·) 清单逐条是否成立 | 该计划自述“未实施”，且部分条目自标“未读到显式 O(F²)…T1 精确定位后再改”。 | 第四节 (d) 只做“仓库自己已认定存在超线性点”的存在性引用，未采纳其具体行号。 |
 | 10 | 三块讨论稿引用的 11 篇论文的任何具体结论 | 未读原文。 | 本档不对论文内容做任何判断；论文只在讨论稿里作为动机出现。 |
 
 ### 7.2 `[实测]` 与 `[推理]` 的逐条归属（供复核）
@@ -724,11 +724,11 @@ opcode 直方图 + `item` 覆盖率自解析）、第 2.5 节全表（`.core/cac
 
 | 说法 | 出处 | 本次实测 |
 |---|---|---|
-| 「corearch 大 `.ccr` 性能问题排查，30K+ instrs 超时」 | team-lead 转述（代理记忆） | `[实测]` 在 `develop@origin` 上不存在。穷举检索（含 `jj log -r 'all()'` 全历史提交信息）零命中。不得作为设计前提。 |
-| 「Core 已有 `pass.cr` 做 AST 常量折叠」 | `CLAUDE.md` 架构节「`pass.cr` 到 AST-level optimization (constant folding)」 | `[实测]` `src/compiler/pass.cr` 全文 24 行，是编译器扩展钩子调度器（`pass_before_array_access` / `pass_after_binary` / `dispatch_call`），与常量折叠无关。常量折叠在 `opt.cr`，且调用点被注释掉。 |
-| 「`.ccr` = 有限的关系理论呈现」 | team-lead 转述 V8 | `[实测]` 该字符串在仓库中不存在。最接近的是 v1 的「有限的关系理论描述」，且 `ccr-v8-open-relational-lattice.md:338` 的裁定是删除该承诺。 |
-| 「`comptime.md` 自述『多数单元格未实施』」 | 该档头部 | `[实测]` 比「多数未实施」更弱：其设计原则第 1 条（自动推导）实现度 = 0，且「可编译时执行的条件」表的两列标记位在文件里是空的（`cat -A` 逐字节核）。 |
-| 「CIC+SMT 通道 0 实现，C1 切片已实施」 | 另一份文档 | `[实测]` 成立但要打折：C1 定义里的「编图」被裁掉，转 C1b（`TODO.md:856`），因此实施的是 C1 的语法、检查和 dump 部分。另加两条该说法未提的事实：`coq/` 与规约系统无关（其 README 自明）；`src/kernel/` 有 1287 行真内核，但是 MLTT 的 Π+ℕ 片段，未接入、未入 CI。 |
+| “corearch 大 `.ccr` 性能问题排查，30K+ instrs 超时” | team-lead 转述（代理记忆） | `[实测]` 在 `develop@origin` 上不存在。穷举检索（含 `jj log -r 'all()'` 全历史提交信息）零命中。不得作为设计前提。 |
+| “Core 已有 `pass.cr` 做 AST 常量折叠” | `CLAUDE.md` 架构节“`pass.cr` 到 AST-level optimization (constant folding)” | `[实测]` `src/compiler/pass.cr` 全文 24 行，是编译器扩展钩子调度器（`pass_before_array_access` / `pass_after_binary` / `dispatch_call`），与常量折叠无关。常量折叠在 `opt.cr`，且调用点被注释掉。 |
+| “`.ccr` = 有限的关系理论呈现” | team-lead 转述 V8 | `[实测]` 该字符串在仓库中不存在。最接近的是 v1 的“有限的关系理论描述”，且 `ccr-v8-open-relational-lattice.md:338` 的裁定是删除该承诺。 |
+| “`comptime.md` 自述『多数单元格未实施』” | 该档头部 | `[实测]` 比“多数未实施”更弱：其设计原则第 1 条（自动推导）实现度 = 0，且“可编译时执行的条件”表的两列标记位在文件里是空的（`cat -A` 逐字节核）。 |
+| “CIC+SMT 通道 0 实现，C1 切片已实施” | 另一份文档 | `[实测]` 成立但要打折：C1 定义里的“编图”被裁掉，转 C1b（`TODO.md:856`），因此实施的是 C1 的语法、检查和 dump 部分。另加两条该说法未提的事实：`coq/` 与规约系统无关（其 README 自明）；`src/kernel/` 有 1287 行真内核，但是 MLTT 的 Π+ℕ 片段，未接入、未入 CI。 |
 
 > 本清单在第十节有本轮补充（三条）。
 
@@ -750,7 +750,7 @@ opcode 直方图 + `item` 覆盖率自解析）、第 2.5 节全表（`.core/cac
 | `src/` 中 `macro` / `quote` / `splice` / `egraph` / `equality saturation` / `saturation` | 均 0 个文件命中 |
 | `src/` 中 `hygien` | 1 命中 = `src/ci/run.sh:158` 的 `test_suite_hygiene.py`（测试套件卫生，与宏卫生无关，假阳性） |
 | `Fragment` / `Goal<` / `Proof<` / `Rewrite<` 作为语言类型 | `src/` `bootstrap/` `grammar/` 全 0；`docs/` 的命中全是本档自身或 `Rewrite:` 任务标签 |
-| `e-graph` | `docs/` 仅 2 命中，都在 `.coi` 档里作为「不该落盘的临时物」举例（`coi-…:536` / `:680`） |
+| `e-graph` | `docs/` 仅 2 命中，都在 `.coi` 档里作为“不该落盘的临时物”举例（`coi-…:536` / `:680`） |
 
 因此有两条结论：
 1 `[实测]` 提案“不新增 macro/template/tactic 语言”的取向与本仓现状一致（本仓本来就没有）；
@@ -763,9 +763,9 @@ opcode 直方图 + `item` 覆盖率自解析）、第 2.5 节全表（`.core/cac
 
 | # | 项 | 编译期成本 | 膨胀风险 | 缓解手段（代价） | 判定 |
 |---|---|---|---|---|---|
-| 1 | `Fragment⟨Γ,T,E,S,D⟩` 表示与推导（五个维度全自动） | `[推理]` ×1.5–×3：Γ（自由绑定）与 T 可在前端线性面推导；但 E 的数据源 `func_ispure` 今天是「生成期乐观默认值」（`checker.cr:4526-4531` 逐字：「`fi_set_ispure(..., 1)`（乐观默认）有意保留」），真纯度只在 `df_state_finalize` 之后可得；S（stage）与 D（semantic domain）的数据源 = Target Model / `.coi`，两者 `[实测]` 零实现（第 8.5 节） | `[推理]` 高：Γ 要求「片段携带自己的语义上下文」，上下文本身要成为图的一部分，而 `[实测]` 片段当前唯一的边界是函数（第 3.5 节表） | 只推 Γ/T，E/S/D 退化为保守默认。代价：E 一旦退化，第八项（effect-aware staging）的整个卖点消失，而该稿自己说 E「不是装饰」 | 不可行（E/S/D 无数据源；且这是设计级缺失，不是工程量） |
-| 2 | 反射三层（syntax / elaborated / semantic） | syntax 层 = 前端面，`[实测]` 前端是线性的（第 2.3 节第 1 条），×1.1–1.3；elaborated 层约等于今天的 `@typeInfo` 面（×1.0）；semantic 层 = 全程序查询，见第 8.3 节 | `[推理]` 低（查询不复制代码） | 只做 syntax + elaborated 两层。代价：semantic 层正是该稿自评「Core 最容易形成辨识度的地方」，砍掉它等于砍掉提案的核心 | 半可行：syntax/elaborated 有条件可行；semantic 层见第 8.3 节 |
-| 3 | semantic pattern matching（`for` 与 `map` 进 HDFG 同构即同时匹配） | `[推理]` 无法给出可用量级：一般形的「语义结构匹配」= 子图同构，最坏 NP-hard（子图同构的经典结果）。本仓规模 `[实测]` 169,418 节点 / 156,217 边 / 7,638 区段 | `[推理]` 低 | 限制 pattern 形状（只允许线性、树形、带根可达的 pattern）。代价：限形之后「`for` 与 `map` 同构」这类非线性匹配目标恰好落在被限掉的那一类 | 不可行（一般形是子图同构；限形则削掉该稿自己举的核心例子） |
+| 1 | `Fragment⟨Γ,T,E,S,D⟩` 表示与推导（五个维度全自动） | `[推理]` ×1.5–×3：Γ（自由绑定）与 T 可在前端线性面推导；但 E 的数据源 `func_ispure` 今天是“生成期乐观默认值”（`checker.cr:4526-4531` 逐字：“`fi_set_ispure(..., 1)`（乐观默认）有意保留”），真纯度只在 `df_state_finalize` 之后可得；S（stage）与 D（semantic domain）的数据源 = Target Model / `.coi`，两者 `[实测]` 零实现（第 8.5 节） | `[推理]` 高：Γ 要求“片段携带自己的语义上下文”，上下文本身要成为图的一部分，而 `[实测]` 片段当前唯一的边界是函数（第 3.5 节表） | 只推 Γ/T，E/S/D 退化为保守默认。代价：E 一旦退化，第八项（effect-aware staging）的整个卖点消失，而该稿自己说 E“不是装饰” | 不可行（E/S/D 无数据源；且这是设计级缺失，不是工程量） |
+| 2 | 反射三层（syntax / elaborated / semantic） | syntax 层 = 前端面，`[实测]` 前端是线性的（第 2.3 节第 1 条），×1.1–1.3；elaborated 层约等于今天的 `@typeInfo` 面（×1.0）；semantic 层 = 全程序查询，见第 8.3 节 | `[推理]` 低（查询不复制代码） | 只做 syntax + elaborated 两层。代价：semantic 层正是该稿自评“Core 最容易形成辨识度的地方”，砍掉它等于砍掉提案的核心 | 半可行：syntax/elaborated 有条件可行；semantic 层见第 8.3 节 |
+| 3 | semantic pattern matching（`for` 与 `map` 进 HDFG 同构即同时匹配） | `[推理]` 无法给出可用量级：一般形的“语义结构匹配”= 子图同构，最坏 NP-hard（子图同构的经典结果）。本仓规模 `[实测]` 169,418 节点 / 156,217 边 / 7,638 区段 | `[推理]` 低 | 限制 pattern 形状（只允许线性、树形、带根可达的 pattern）。代价：限形之后“`for` 与 `map` 同构”这类非线性匹配目标恰好落在被限掉的那一类 | 不可行（一般形是子图同构；限形则削掉该稿自己举的核心例子） |
 | 4 | `Rewrite<T> = (before, after, obligations)`：元程序无最终决定权 | 生成成本低；验证成本 = 义务交给 checker / CIC / SMT，见第 8.4 节 | `[推理]` 中（before+after 两份图） | — | 不可行，卡在未实现的前置（第 8.4 节） |
 | 5 | `Goal<P>` / `Proof<P>`（复用既有 spec/CIC/SMT，不造 tactic 语言） | 与 4 同源，见第 8.4 节 | — | — | 不可行，卡在未实现的前置（第 8.4 节） |
 | 6 | equality saturation（egg 方向 Core 化） | `[推理]` 经典的高增长来源：饱和 = 在带等价类的图上跑不动点，e-graph 节点数没有先验上界；且它与第 5.4 节的 PE/BTA 落在同一条已超线性的分析面上，见第 8.3 节 | `[推理]` 极高（本项最著名的问题） | 迭代上限、e-graph 节点上限、只跑用户点名的规则。代价：触顶后的语义是什么？本仓禁止不报错地降级，因此必须硬错（新错误类） | 不可行 |
@@ -783,9 +783,9 @@ opcode 直方图 + `item` 覆盖率自解析）、第 2.5 节全表（`.core/cac
 
 | 面 | `[实测]` 事实 | `[推理]` 判断 |
 |---|---|---|
-| `.cir`（函数快照缓存） | 粒度 = 函数（`save_cir_cache(path, source_fi, ir_fi)`，三个取界全来自函数级数组 `cir_cache.cr:291-294/308`）；`:225-226` 逐字「The function SG is recreated by `df_begin_func` on a cache hit, so only nested records are stored」 | `.cir` 已经实现了 `Fragment` 想要的约 80%，但只对「整函数形状」成立。缺的 8 项见第 3.5 节表 |
+| `.cir`（函数快照缓存） | 粒度 = 函数（`save_cir_cache(path, source_fi, ir_fi)`，三个取界全来自函数级数组 `cir_cache.cr:291-294/308`）；`:225-226` 逐字“The function SG is recreated by `df_begin_func` on a cache hit, so only nested records are stored” | `.cir` 已经实现了 `Fragment` 想要的约 80%，但只对“整函数形状”成立。缺的 8 项见第 3.5 节表 |
 | `.ccr`（存在格实现方式） | `CCR_VERSION = 9` / 8 段（`ccr_io.cr:135/138`）；NOD 40 B，`item` 槽 = 类型项索引，`[实测]` 覆盖率 36.09% | 表示面够，语义面不够：`Fragment<T>` 的 `<T>` 要落在项表上，而项表全文 23 行 / 61 项 |
-| V8（team-lead 特别问的那条） | `docs/maintainer/design/ccr-v8-open-relational-lattice.md:5-6` 逐字「状态 = 设计定稿（未实现）· 第二版（v2）」；`:112-115`「V8 几乎全是 `[提案]`」；`:288`「CCR 再成为第四门完整语言是非常糟糕的工程选择。」 | 答案是「相反」，而且比「相反」更弱：1 V8 是提案（不可作为可用前置）；2 它的取向是收窄 `.ccr` 的语义职责（`:288`），而 `Fragment<T>` 要的是扩展；3 team-lead 转述的「有限的关系理论呈现」该字符串在仓库中不存在，最接近的是 v1 的「有限的关系理论描述」（`:67`），且 `:338` 的裁定是删除该承诺（此后唯一合法写法 = 「`.ccr` 本身有限，但 relation universe 是开放的」）。因此拿 V8 当 `Fragment` 的表示依据，方向是反的。 |
+| V8（team-lead 特别问的那条） | `docs/maintainer/design/ccr-v8-open-relational-lattice.md:5-6` 逐字“状态 = 设计定稿（未实现）· 第二版（v2）”；`:112-115`“V8 几乎全是 `[提案]`”；`:288`“CCR 再成为第四门完整语言是非常糟糕的工程选择。” | 答案是“相反”，而且比“相反”更弱：1 V8 是提案（不可作为可用前置）；2 它的取向是收窄 `.ccr` 的语义职责（`:288`），而 `Fragment<T>` 要的是扩展；3 team-lead 转述的“有限的关系理论呈现”该字符串在仓库中不存在，最接近的是 v1 的“有限的关系理论描述”（`:67`），且 `:338` 的裁定是删除该承诺（此后唯一合法写法 = “`.ccr` 本身有限，但 relation universe 是开放的”）。因此拿 V8 当 `Fragment` 的表示依据，方向是反的。 |
 
 `[推理]` 结论：`Fragment<T>` 最省的前身不是 V8，是 `.cir` 快照。把函数边界抽象成
 任意 `(node_start, node_count)`，并接受 var 域不可平移（片段只能用于同一次编译内的重排）。
@@ -872,15 +872,15 @@ team-lead 要求核“是否真的一致”。核实结论：该前提不成立�
 | 层 | 设计文档 | 源码 | 判定 |
 |---|---|---|---|
 | `.ccr` | 有权威（`specs/2026-09-09-lattice-ir-v7-format.md`） | `ccr_io.cr` 完整实现（v9 / 8 段 / 版本检查 / 段号检查） | 真实存在，已实现 |
-| Target Model | 不是仓库术语，只在维护者口述原文的管线图里出现一次框名（`coi-…:197`），被同档 `:224` 标 `[已设计未实现]`；仓库自有最近物 = `execution-mapping-design.md` 第 3.8 节 `PerformanceProfile`（`:3` 状态行「设计定稿（未实现）」） | 零（无任何 `.cr` 符号） | 仅提案，零实现 |
-| `.coi` | `docs/maintainer/design/coi-optimization-knowledge-sidecar.md:4` 逐字「状态 = 设计定稿（未实现）」；同档 `:77-80` 自设 `K-3` 条：「`.coi` 在本仓零对应物」 | `[实测]` `grep -rIl coi src/ tools/ tests/` = 0 命中 | 不存在，纯提案 |
+| Target Model | 不是仓库术语，只在维护者口述原文的管线图里出现一次框名（`coi-…:197`），被同档 `:224` 标 `[已设计未实现]`；仓库自有最近物 = `execution-mapping-design.md` 第 3.8 节 `PerformanceProfile`（`:3` 状态行“设计定稿（未实现）”） | 零（无任何 `.cr` 符号） | 仅提案，零实现 |
+| `.coi` | `docs/maintainer/design/coi-optimization-knowledge-sidecar.md:4` 逐字“状态 = 设计定稿（未实现）”；同档 `:77-80` 自设 `K-3` 条：“`.coi` 在本仓零对应物” | `[实测]` `grep -rIl coi src/ tools/ tests/` = 0 命中 | 不存在，纯提案 |
 
 (c) 78 赖以立论的两句话，与仓库现状的关系：
 
 | 提案的规则 | `[实测]` 核实 |
 |---|---|
-| 「target-bound metaprogram 不允许回写 target-independent 的 CCR semantics」 | 仓库里没有等价表述：`target_bind` / `target-bind` / `target bound` 全仓 0 命中。最接近的是同族但不同物的一条：`specs/2026-09-09-lattice-encoding-boundary-design.md:175-176` 逐字「事件流与表数据 = 编码层事务（x86 实例的投影内容），不入格形态段。格形态携带语义对象，不携带任何目标机的投影中间物」。主体是「实例数据/编码层事务」，不是「target-bound metaprogram」。 |
-| 「`.ccr` 仍然只保存 target-independent program relations」 | 该定性在本仓没有权威出处：全仓 `target-independent` 仅 3 处命中，全在 `.coi` 档转述维护者口述原文的引文块内（`:144` / `:150` / `:1463`）。仓库自有的定性恰好相反：`lattice-encoding-boundary-design.md:21` 逐字「`.ccr 局部不纯`」，`:96-99` 点名 123 三类经典机泄漏（含 3「tag/2L 相关 op 与帧 tag 语义在 op/类型码面」= x86 编码选择），`:128-131` 列 P1–P4 不纯点。 |
+| “target-bound metaprogram 不允许回写 target-independent 的 CCR semantics” | 仓库里没有等价表述：`target_bind` / `target-bind` / `target bound` 全仓 0 命中。最接近的是同族但不同物的一条：`specs/2026-09-09-lattice-encoding-boundary-design.md:175-176` 逐字“事件流与表数据 = 编码层事务（x86 实例的投影内容），不入格形态段。格形态携带语义对象，不携带任何目标机的投影中间物”。主体是“实例数据/编码层事务”，不是“target-bound metaprogram”。 |
+| “`.ccr` 仍然只保存 target-independent program relations” | 该定性在本仓没有权威出处：全仓 `target-independent` 仅 3 处命中，全在 `.coi` 档转述维护者口述原文的引文块内（`:144` / `:150` / `:1463`）。仓库自有的定性恰好相反：`lattice-encoding-boundary-design.md:21` 逐字“`.ccr 局部不纯`”，`:96-99` 点名 123 三类经典机泄漏（含 3“tag/2L 相关 op 与帧 tag 语义在 op/类型码面”= x86 编码选择），`:128-131` 列 P1–P4 不纯点。 |
 
 (d) `[实测]` 一条该稿与转述都没提、且方向更微妙的事实：`.ccr` 格式里已经有一个
 target-specific 载荷槽。
@@ -905,7 +905,7 @@ target-specific 载荷槽。
 
 | 概念 | 现状 |
 |---|---|
-| 编译 stage 链（stage0/1/2/3） | 真实存在且是实现级检查（`src/ci/run.sh:351`「Three-stage frontend bootstrap. corec2 and corec3 must be byte-identical.」） |
+| 编译 stage 链（stage0/1/2/3） | 真实存在且是实现级检查（`src/ci/run.sh:351`“Three-stage frontend bootstrap. corec2 and corec3 must be byte-identical.”） |
 | 元编程意义的 staging | `[实测]` `src/` 里 `staging` 0 命中；`stage` 一词的 12 处命中全部指自举链 |
 | `target-bind` | 全仓 0 命中 |
 | `load time` | `load time` / `load-time` 全仓 0 命中；`加载时/装载时` 仅 2 处且非机制 |
@@ -933,7 +933,7 @@ target-specific 载荷槽。
 
 | 项 | 前置 | 前置的现状 `[实测]` |
 |---|---|---|
-| 1 `Fragment⟨Γ,T,E,S,D⟩` | E 的真值源 | `fi_ispure` = 「生成期乐观默认值」（`checker.cr:4526-4531`），本仓自述该时序未解决、只被绕开 |
+| 1 `Fragment⟨Γ,T,E,S,D⟩` | E 的真值源 | `fi_ispure` = “生成期乐观默认值”（`checker.cr:4526-4531`），本仓自述该时序未解决、只被绕开 |
 | 1（续） | S / D 的真值源 | Target Model = 非仓库术语、零实现；`.coi` = 零对应物（第 8.5 节） |
 | 4 `Rewrite<T>` | CIC / SMT / translation validator | 三者皆 0 实现（第 8.4 节，两轮实核） |
 | 5 `Goal<P>`/`Proof<P>` | 同上 | 同上 |
@@ -961,8 +961,8 @@ target-specific 载荷槽。
 
 | 说法 | 出处 | `[实测]` 核实 |
 |---|---|---|
-| 「staging 与既有的 CCR / Target Model / COI 分层完全一致」 | 第四块讨论稿 `:164` | 不成立：「三层」在本仓不存在；真实的三层是范式、图、格、编码（`z-vision.md:17`）。三层里只有 `.ccr` 是真的（Target Model 非仓库术语、`.coi` 零对应物）。见第 8.5 节 |
-| 「`.ccr` 仍然只保存 target-independent program relations」 | 第四块讨论稿 `:148` | 该定性无仓库权威出处：全仓 `target-independent` 仅 3 处，全在转述口述原文的引文块里。仓库自有定性相反 = 「`.ccr 局部不纯`」（`lattice-encoding-boundary-design.md:21`），且格式里留着 target-specific 槽 `opt_meta`/`OPT_KEY_REG_ASSIGN`（`[实测]` 当前为空）。见第 8.5(d) 节 |
+| “staging 与既有的 CCR / Target Model / COI 分层完全一致” | 第四块讨论稿 `:164` | 不成立：“三层”在本仓不存在；真实的三层是范式、图、格、编码（`z-vision.md:17`）。三层里只有 `.ccr` 是真的（Target Model 非仓库术语、`.coi` 零对应物）。见第 8.5 节 |
+| “`.ccr` 仍然只保存 target-independent program relations” | 第四块讨论稿 `:148` | 该定性无仓库权威出处：全仓 `target-independent` 仅 3 处，全在转述口述原文的引文块里。仓库自有定性相反 = “`.ccr 局部不纯`”（`lattice-encoding-boundary-design.md:21`），且格式里留着 target-specific 槽 `opt_meta`/`OPT_KEY_REG_ASSIGN`（`[实测]` 当前为空）。见第 8.5(d) 节 |
 | 该稿自述读了 `docs/comptime.md` / `docs/at-intrinsics.md` / `docs/spec-design.md` | 第四块讨论稿 `:4` | 前两条路径不在该位置（实际 = `docs/maintainer/proposals/comptime.md` / `docs/developer/at-intrinsics.md`）；且它读的 `main` 不是 `develop` 当前点。本档现状断言一律以重核为准 |
 
 ---
@@ -973,10 +973,10 @@ target-specific 载荷槽。
 
 | # | 未核实项 | 为什么 | 影响 |
 |---|---|---|---|
-| 11 | `opt_meta` 在「最重」的构建路径上是否真为空 | 本次只测了 `-O 0` vs `-O 2`（同源、`ccr` 子命令）逐字节同，未逐 opt-level × 全 build 路径穷举。 | 第 8.5(d) 节的「当前为空」是实测于该条件，不可外推为「任何条件下恒空」。 |
-| 12 | `fi_ispure` 乐观默认值的实际误导率 | 未跑探针量化「有多少函数的纯度被误标为 1」。 | 第 8.1 节 1/8 的「E 无真值源」是结构性断言（源码头注自承），未量化后果。 |
-| 13 | semantic pattern matching 的可判定子类边界 | 未做文献调研（本档不对论文内容做判断）。 | 第 9.3 节 3 的「子图同构导致 NP-hard 一般形」是复杂度常识推理，不是对本仓某个具体 pattern 语言的实测。 |
-| 14 | `.coi` 的两份文档是否已被维护者采纳为方向 | 超出本次的核实范围（本次只核它们的内容与状态行）。 | 第 8.5 节只断言「`.coi` 零实现」，未断言「该方向不应做」。 |
+| 11 | `opt_meta` 在“最重”的构建路径上是否真为空 | 本次只测了 `-O 0` vs `-O 2`（同源、`ccr` 子命令）逐字节同，未逐 opt-level × 全 build 路径穷举。 | 第 8.5(d) 节的“当前为空”是实测于该条件，不可外推为“任何条件下恒空”。 |
+| 12 | `fi_ispure` 乐观默认值的实际误导率 | 未跑探针量化“有多少函数的纯度被误标为 1”。 | 第 8.1 节 1/8 的“E 无真值源”是结构性断言（源码头注自承），未量化后果。 |
+| 13 | semantic pattern matching 的可判定子类边界 | 未做文献调研（本档不对论文内容做判断）。 | 第 9.3 节 3 的“子图同构导致 NP-hard 一般形”是复杂度常识推理，不是对本仓某个具体 pattern 语言的实测。 |
+| 14 | `.coi` 的两份文档是否已被维护者采纳为方向 | 超出本次的核实范围（本次只核它们的内容与状态行）。 | 第 8.5 节只断言“`.coi` 零实现”，未断言“该方向不应做”。 |
 | 15 | 第 8.1 节的八栏成本量级 | 与第五节同性质：全部是 `[推理]`，无一项是本轮新跑的数字。分母沿用第二节的实测基线。 | 八项的 ×N 只作量级用。 |
 
 本轮 `[实测]` 的新增项（供复核）：第 8.0 节的元编程面 grep 表、第 8.4 节的两轮 CIC/SMT 实核（含 `ls src/kernel/` 与 `ls build/`）、

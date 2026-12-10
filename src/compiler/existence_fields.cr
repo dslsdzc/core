@@ -34,18 +34,18 @@
 
 fn ef_write(e: int, ek: int, eid: int, er: int, ea: int, lk: int, lr: int, ep: int, erp: int):
     eo := e * ESZ_ENTRY
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_KIND, ek)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_ID, eid)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_RECIPE, er)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_AUTHORITY, ea)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LOCATION_KIND, lk)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LOCATION_REF, lr)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_PERSISTENCE, ep)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_REPLICABILITY, erp)
+    encodeField(g_ir_entries, eo + OFF_ENTRY_IDENTITY_KIND, ek, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_IDENTITY_ID, eid, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_RECIPE, er, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_AUTHORITY, ea, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LOCATION_KIND, lk, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LOCATION_REF, lr, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_PERSISTENCE, ep, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_REPLICABILITY, erp, littleEndianField(4))
 
 // Entry -> owning function row, or -1 for global/anonymous rows.
 fn ef_func_of_entry(e: int) -> int:
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             return -1
@@ -64,7 +64,7 @@ fn ef_local_ord(e: int) -> int:
         if v >= 0:
             return v
         return 0
-    vs := cell_load(g_ir_func_var_start, fi * 8)
+    vs := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
     ord := v - vs
     if ord < 0:
         return v
@@ -84,15 +84,15 @@ fn ef_var_is_int(v: int) -> int:
 // -1 = not a platform allocation, -2 = legacy fixed placement (`alloc_at`)
 // without a platform region row, >= 0 = region row.
 fn ef_platform_of_ptr(pv: int) -> int:
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return -1
         if pa_pts_has(pv, ai) != 0:
-            an := cell_load(g_pa_alloc_nodes, ai * 8)
-            aop := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
+            an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
+            aop := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if aop == IR_ALLOC_AT:
-                abase := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1)
+                abase := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                 ri := platform_region_find_base(abase)
                 if ri >= 0:
                     return ri
@@ -147,12 +147,12 @@ fn ef_apply(e: int):
     v := ent_var(e)
     d := ent_def(e)
     origin := ef_origin(e)
-    er : ., mut = EXIST_RECIPE_RECOMPUTABLE
-    ep : ., mut = EXIST_PERSISTENCE_FREE
-    ea : ., mut = EXIST_AUTHORITY_SINGLE
-    erp : ., mut = EXIST_REPLICABILITY_FREE
-    lk : ., mut = EXIST_LOCATION_FRAME
-    lr : ., mut = ef_local_ord(e)
+    er: mut = EXIST_RECIPE_RECOMPUTABLE
+    ep: mut = EXIST_PERSISTENCE_FREE
+    ea: mut = EXIST_AUTHORITY_SINGLE
+    erp: mut = EXIST_REPLICABILITY_FREE
+    lk: mut = EXIST_LOCATION_FRAME
+    lr: mut = ef_local_ord(e)
     if origin != 0 && origin != 7:
         er = EXIST_RECIPE_UNRECOMPUTABLE
     if origin == 1 || origin == 3 || origin == 5 || origin == 6:
@@ -171,7 +171,7 @@ fn ef_apply(e: int):
         lr = v
     else if origin == 5 || origin == 6:
         lk = EXIST_LOCATION_DEVICE_ENDPOINT
-        ri2 : ., mut = -1
+        ri2: mut = -1
         if d >= 0 && iri_op(d) == IR_DEREF:
             ri2 = ef_platform_of_ptr(iri_s1(d))
         if ri2 >= 0:
@@ -193,15 +193,15 @@ fn ef_apply(e: int):
 fn ef_anonymous_entry(d: int, kind: int):
     grow_entries(g_entry_count + 1)
     eo := g_entry_count * ESZ_ENTRY
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_VAR, -1)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_DEF, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LS, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LE, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_FLAGS, 0)
-    ea : ., mut = EXIST_AUTHORITY_SINGLE
-    lk : ., mut = EXIST_LOCATION_REGISTER_CLASS
-    erp : ., mut = EXIST_REPLICABILITY_FREE
+    encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, -1, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LS, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LE, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, 0, littleEndianField(4))
+    ea: mut = EXIST_AUTHORITY_SINGLE
+    lk: mut = EXIST_LOCATION_REGISTER_CLASS
+    erp: mut = EXIST_REPLICABILITY_FREE
     if kind == 0:
         ea = EXIST_AUTHORITY_SHARED_READONLY
         lk = EXIST_LOCATION_SHARED_CELL
@@ -234,12 +234,12 @@ fn ef_is_expr_result(op: int) -> int:
 fn ef_anonymous_expr_entry(d: int):
     grow_entries(g_entry_count + 1)
     eo := g_entry_count * ESZ_ENTRY
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_VAR, -1)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_DEF, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LS, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_LE, d)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-    cell_store32(g_ir_entries, eo + OFF_ENTRY_FLAGS, 0)
+    encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, -1, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LS, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LE, d, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, 0, littleEndianField(4))
     ef_write(g_entry_count, EXIST_IDENTITY_EXPR, d, EXIST_RECIPE_RECOMPUTABLE, EXIST_AUTHORITY_SINGLE, EXIST_LOCATION_REGISTER_CLASS, d, EXIST_PERSISTENCE_FREE, EXIST_REPLICABILITY_FREE)
     g_entry_count = g_entry_count + 1
 
@@ -248,7 +248,7 @@ fn ef_anonymous_expr_entry(d: int):
 // rematerializable but still an existence fact when it appears as a NOD value.
 // Both use producing-node identity (equal values are not merged).
 fn ef_append_anonymous_consts():
-    d : ., mut = 0
+    d: mut = 0
     loop:
         if d >= g_ir_instr_count:
             break
@@ -264,7 +264,7 @@ fn ef_append_anonymous_consts():
 // is an additional existence fact keyed by the producing node; it does not
 // replace the variable entries and does not change recipe classification.
 fn ef_append_anonymous_exprs():
-    d : ., mut = 0
+    d: mut = 0
     loop:
         if d >= g_ir_instr_count:
             break
@@ -280,7 +280,7 @@ fn prepare_existence_fields():
     populate_nod_objects()
     compute_live_ranges()
     n := g_entry_count
-    e : ., mut = 0
+    e: mut = 0
     loop:
         if e >= n:
             break

@@ -12,7 +12,7 @@ fn x86_init_frame() {
 }
 
 fn x86_mark_enum(var_idx: int) {
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_x86_is_enum_count { break; }
         if r64(g_x86_vars, i * 8) == var_idx { return; }
@@ -24,7 +24,7 @@ fn x86_mark_enum(var_idx: int) {
 }
 
 fn x86_is_enum_var(var_idx: int) -> int {
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_x86_is_enum_count { break; }
         if r64(g_x86_is_enum, i * 8) == var_idx { return 1; }
@@ -34,7 +34,7 @@ fn x86_is_enum_var(var_idx: int) -> int {
 }
 
 fn x86_alloc_stack(var_idx: int) -> int {
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_x86_var_count { break; }
         if r64(g_x86_vars, i * 8) == var_idx {
@@ -50,7 +50,7 @@ fn x86_alloc_stack(var_idx: int) -> int {
 }
 
 fn x86_get_offset(var_idx: int) -> int {
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_x86_var_count { break; }
         if r64(g_x86_vars, i * 8) == var_idx {
@@ -62,7 +62,7 @@ fn x86_get_offset(var_idx: int) -> int {
 }
 
 fn x86_lookup_struct(name_ni: int) -> int {
-    si : ., mut = 0;
+    si: mut = 0;
     loop {
         if si >= g_struct_count { break; }
         if si_name(si) == name_ni { return si; }
@@ -72,14 +72,14 @@ fn x86_lookup_struct(name_ni: int) -> int {
 }
 
 fn x86_label(lbl: int) -> string {
-    s : ., mut = ".L";
+    s: mut = ".L";
     s = s + int_str(lbl);
     s = s + ":";
     return s;
 }
 
 fn x86_jump_label(lbl: int) -> string {
-    s : ., mut = ".L";
+    s: mut = ".L";
     s = s + int_str(lbl);
     return s;
 }
@@ -90,7 +90,7 @@ fn x86_gen_instr(instr_idx: int) -> string {
     s1 := iri_s1(instr_idx);
     s2 := iri_s2(instr_idx);
     s3 := iri_s3(instr_idx);
-    asm : ., mut = "";
+    asm: mut = "";
 
     if op == IR_NOP { return asm; }
 
@@ -100,14 +100,14 @@ fn x86_gen_instr(instr_idx: int) -> string {
         ti := iri_tk(instr_idx);
         if ti == TI_STR {
             //  str_idx (val)  g_ir_str_consts 
-            lbl_idx : ., mut = 0;
-            si2 : ., mut = 0;
+            lbl_idx: mut = 0;
+            si2: mut = 0;
             loop {
                 if si2 >= g_ir_str_const_count { break; }
                 if g_ir_str_consts[si2] == val { lbl_idx = si2; break; }
                 si2 = si2 + 1;
             }
-            lbl : ., mut = ".LC";
+            lbl: mut = ".LC";
             lbl = lbl + int_str(lbl_idx);
             asm = asm + "    lea r10, ";
             asm = asm + lbl;
@@ -213,7 +213,7 @@ fn x86_gen_instr(instr_idx: int) -> string {
         first_arg := s1;
         arg_count := s2;
         arg_regs := ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
-        ai : ., mut = 0;
+        ai: mut = 0;
         loop {
             if ai >= arg_count { break; }
             if ai >= 6 { break; }
@@ -236,11 +236,11 @@ fn x86_gen_instr(instr_idx: int) -> string {
             asm = asm + "    mov rdx, rcx\n";
             asm = asm + "    xor r10, r10\n";
             asm = asm + "    syscall\n";
-        } else if str_eq(func_name, "load8") != 0 ||
-                  str_eq(func_name, "store8") != 0 {
+        } else if streq(func_name, "load8") != 0 ||
+                  streq(func_name, "store8") != 0 {
             // load8/store8  IR_STORE/IR_LOAD 
             asm = asm + "    xor eax, eax\n";
-        } else if str_len(func_name) > 0 {
+        } else if strlen(func_name) > 0 {
             //  __builtin_*   callrt_core.o
             asm = asm + "    call ";
             asm = asm + func_name;
@@ -343,7 +343,7 @@ fn x86_gen_instr(instr_idx: int) -> string {
         off_struct := x86_get_offset(s1);
         off_d := x86_get_offset(dest);
         field_idx := s3;
-        field_off : ., mut = field_idx * 8;
+        field_off: mut = field_idx * 8;
         if x86_is_enum_var(s1) == 1 { field_off = (field_idx + 1) * 8; }
         asm = asm + "    mov r10, [rbp";
         if off_struct >= 0 { asm = asm + "+"; }
@@ -363,7 +363,7 @@ fn x86_gen_instr(instr_idx: int) -> string {
         off_struct := x86_get_offset(s1);
         off_val := x86_get_offset(s2);
         field_idx := s3;
-        field_off : ., mut = field_idx * 8;
+        field_off: mut = field_idx * 8;
         if x86_is_enum_var(s1) == 1 { field_off = (field_idx + 1) * 8; }
         asm = asm + "    mov r10, [rbp";
         if off_struct >= 0 { asm = asm + "+"; }
@@ -597,7 +597,7 @@ fn x86_gen_function(func_idx: int) -> string {
     var_count := r64(g_ir_func_var_count, func_idx * 8);
     var_start := r64(g_ir_func_var_start, func_idx * 8);
 
-    asm : ., mut = "";
+    asm: mut = "";
 
     if func_name == "main" {
         asm = asm + ".globl main\nmain:\n";
@@ -609,14 +609,14 @@ fn x86_gen_function(func_idx: int) -> string {
     asm = asm + "    push rbp\n    mov rbp, rsp\n";
 
     x86_init_frame();
-    vi : ., mut = 0;
+    vi: mut = 0;
     loop {
         if vi >= var_count { break; }
         x86_alloc_stack(var_start + vi);
         vi = vi + 1;
     }
 
-    stack_sz : ., mut = g_x86_stack_size;
+    stack_sz: mut = g_x86_stack_size;
 
     if stack_sz > 0 {
         asm = asm + "    sub rsp, ";
@@ -627,7 +627,7 @@ fn x86_gen_function(func_idx: int) -> string {
     // Save incoming register params to stack slots (x86-64 ABI: rdi, rsi, rdx, rcx, r8, r9)
     regs := ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
     param_count := r64(g_ir_func_param_count, func_idx * 8);
-    pi : ., mut = 0;
+    pi: mut = 0;
     loop {
         if pi >= param_count { break; }
         if pi >= 6 { break; }
@@ -643,7 +643,7 @@ fn x86_gen_function(func_idx: int) -> string {
 
     g_x86_func_idx = func_idx;
 
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= instr_count { break; }
         instr_asm := x86_gen_instr(instr_start + i);
@@ -665,10 +665,10 @@ fn x86_gen_function(func_idx: int) -> string {
 }
 
 fn x86_64_generate() -> string {
-    asm : ., mut = "";
+    asm: mut = "";
     asm = asm + ".intel_syntax noprefix\n.text\n.globl main\n.globl _init_globals\n\n";
 
-    i : ., mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_ir_func_count { break; }
         asm = asm + x86_gen_function(i);
@@ -747,13 +747,13 @@ fn x86_64_generate() -> string {
 
     asm = asm + ".section .rodata\n";
     asm = asm + ".balign 8\n";
-    si : ., mut = 0;
+    si: mut = 0;
     loop {
         if si >= g_ir_str_const_count { break; }
         str_idx := r64(g_ir_str_consts, si * 8);
-        slen := str_len(istr_get(str_idx));
+        slen := strlen(istr_get(str_idx));
         asm = asm + ".quad " + int_str(slen + 1) + "\n";
-        lbl : ., mut = ".LC";
+        lbl: mut = ".LC";
         lbl = lbl + int_str(si);
         lbl = lbl + ": .asciz \"";
         lbl = lbl + istr_get(str_idx);

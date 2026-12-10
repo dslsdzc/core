@@ -16,12 +16,12 @@ fn main() -> int:
     r1 := test_sizeof_int()
     if r1 != 0:
         print("FAIL sizeof_int: ")
-        println(int_str(r1))
+        println(intStr(r1))
         return r1
     r2 := test_sizeof_bool()
     if r2 != 0:
         print("FAIL sizeof_bool: ")
-        println(int_str(r2))
+        println(intStr(r2))
         return r2
     println("ALL PASS")
     return 0

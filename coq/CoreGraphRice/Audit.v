@@ -3,7 +3,7 @@ From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet 
                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
                                         GraphCompleteness OutputLength UniversalInterpreter UniversalInterpreterReader UniversalInterpreterPair UniversalInterpreterCounter UniversalInterpreterLoop UniversalInterpreterCycle UniversalInterpreterMover UniversalInterpreterSegment UniversalInterpreterRound GraphRice GraphTMCompile GraphHaltingSynthetic
                                         TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UniversalPrefix UniversalPrefixComplete UniversalPrefixUMT UTMInputShape UniversalPrefixOutput UniversalPrefixTerm UTMDecode GraphToH10C
-                                        CoreHDFGRefinement.
+                                        CoreHDFGRefinement TMDecider.
 Set Printing Width 120.
 
 Check compile_sbtm.
@@ -243,28 +243,42 @@ Check universal_interpreter_computes_some.
 Check universal_interpreter_reduces_halting.
 Check wait_then_program_correct.
 Check wait_then_graph_correct.
-Check rice_no_total_decider.
+Check tm_self_halting_undecidable.
+Check tm_halting_undecidable.
 Check encode_program.
 Check decode_program_encode.
 Check encode_program_injective.
 Check decode_program_bits_encode.
 Check graph_halts_on_iff_computes.
-Check halting_undecidable.
 Check core_to_formal_graph.
+Check checked_core_to_formal_graph_sound.
 Check RefinementObligations.
 Check core_to_formal_graph_preserves_data.
 Check core_to_formal_graph_preserves_regions.
 Check core_to_formal_graph_preserves_annotations.
 
 Print Assumptions graph_step_preserves_valid.
+Print Assumptions checked_core_to_formal_graph_sound.
 Print Assumptions graph_step_mod_iso_preserves_valid.
 Print Assumptions graph_step_canonical_function_preserves_path_false.
 Print Assumptions path_graph_rewrite_turing_equivalent.
 Print Assumptions graph_computational_completeness.
 Print Assumptions graph_halts_iff_tm_halts.
 Print Assumptions diverge_never_returns.
-Print Assumptions rice_no_total_decider.
-Print Assumptions halting_undecidable.
+Goal True.
+  idtac "BEGIN tm_self_halting_undecidable". exact I.
+Qed.
+Print Assumptions tm_self_halting_undecidable.
+Goal True.
+  idtac "END tm_self_halting_undecidable". exact I.
+Qed.
+Goal True.
+  idtac "BEGIN tm_halting_undecidable". exact I.
+Qed.
+Print Assumptions tm_halting_undecidable.
+Goal True.
+  idtac "END tm_halting_undecidable". exact I.
+Qed.
 Print Assumptions same_semantics_iff_obs_equiv.
 Print Assumptions sbtm_halts_iff_tm_halts.
 Print Assumptions sbtm_step_of_tm_step.

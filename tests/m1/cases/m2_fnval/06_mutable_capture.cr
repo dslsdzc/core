@@ -7,7 +7,7 @@
 // each other's updates (1 then 2).
 
 fn main() -> int:
-    count : ., mut = 0
+    count: mut = 0
     bump := fn() -> int:
         count = count + 1
         return count

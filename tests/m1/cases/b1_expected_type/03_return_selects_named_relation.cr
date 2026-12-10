@@ -21,4 +21,4 @@ fn make_sbox() -> SBox:
 
 fn main() -> int:
     b := make_sbox()
-    return str_len(b.val) - 5
+    return strlen(b.val) - 5

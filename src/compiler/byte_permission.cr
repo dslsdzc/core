@@ -44,7 +44,7 @@ g_bp_param_alias : string, mut
 // Meet of two permission states: a bit survives only when both inputs have it.
 // Permissions can only decrease, so this is the combination used everywhere.
 fn bp_meet(a: int, b: int) -> int:
-    r : ., mut = 0
+    r: mut = 0
     if (a % 2) == 1 && (b % 2) == 1:
         r = 1
     if ((a / 2) % 2) == 1 && ((b / 2) % 2) == 1:
@@ -62,10 +62,10 @@ fn bp_can_write(state: int) -> int:
 fn bp_meet_var(var: int, state: int) -> int:
     if var < 0 || var >= g_ir_var_count:
         return 0
-    cur := cell_load(g_bp_var_perm, var * 8)
+    cur := decodeField(g_bp_var_perm, var * 8, signedLittleEndianField(8))
     nxt := bp_meet(cur, state)
     if nxt != cur:
-        cell_store(g_bp_var_perm, var * 8, nxt)
+        encodeField(g_bp_var_perm, var * 8, nxt, littleEndianField(8))
         return 1
     return 0
 
@@ -84,11 +84,11 @@ fn bp_var_is_string(var: int) -> int:
 fn bp_global_row_of_var(var: int) -> int:
     if var < 0:
         return -1
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             return -1
-        if cell_load(g_ir_globals, gi * 24 + 8) == var:
+        if backendGlobalVarAt(gi) == var:
             return gi
         gi = gi + 1
 
@@ -102,7 +102,7 @@ fn bp_global_var_is_ro(var: int) -> int:
         return 0
     if g_bp_global_perm == "":
         return 0
-    if cell_load(g_bp_global_perm, row * 8) == BP_READ:
+    if decodeField(g_bp_global_perm, row * 8, signedLittleEndianField(8)) == BP_READ:
         return 1
     return 0
 
@@ -111,12 +111,12 @@ fn bp_global_var_is_ro(var: int) -> int:
 fn bp_pts_can_read(var: int) -> int:
     if var < 0:
         return 1
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return 1
         if pa_pts_has(var, ai) != 0:
-            if bp_can_read(cell_load(g_bp_alloc_perm, ai * 8)) == 0:
+            if bp_can_read(decodeField(g_bp_alloc_perm, ai * 8, signedLittleEndianField(8))) == 0:
                 return 0
         ai = ai + 1
     return 1
@@ -125,12 +125,12 @@ fn bp_pts_can_read(var: int) -> int:
 fn bp_pts_can_write(var: int) -> int:
     if var < 0:
         return 1
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return 1
         if pa_pts_has(var, ai) != 0:
-            if bp_can_write(cell_load(g_bp_alloc_perm, ai * 8)) == 0:
+            if bp_can_write(decodeField(g_bp_alloc_perm, ai * 8, signedLittleEndianField(8))) == 0:
                 return 0
         ai = ai + 1
     return 1
@@ -152,20 +152,20 @@ fn bp_pointer_is_readonly(var: int, at_node: int, lo: int, depth: int) -> int:
         dc := g_rc_rd_def_count
         if dc <= 0:
             return 0
-        all_ro : ., mut = 1
-        i : ., mut = 0
+        all_ro: mut = 1
+        i: mut = 0
         loop:
             if i >= dc:
                 if all_ro != 0:
                     return 1
                 return 0
-            dn := cell_load(g_rc_rd_defs, (base + i) * 8)
-            op := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_OPCODE)
-            d  := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_DEST)
-            s1 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S2)
+            dn := decodeField(g_rc_rd_defs, (base + i) * 8, signedLittleEndianField(8))
+            op := decodeField(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            d  := decodeField(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
             if op == IR_REF && d == var:
-                ro_ref : ., mut = 0
+                ro_ref: mut = 0
                 if s1 >= 0 && rc_is_global_var(s1) != 0 && bp_global_var_is_ro(s1) != 0:
                     ro_ref = 1
                 if ro_ref == 0:
@@ -185,11 +185,11 @@ fn bp_pointer_is_readonly(var: int, at_node: int, lo: int, depth: int) -> int:
                 all_ro = 0
             i = i + 1
         return 0
-    prod := cell_load(g_df_var_producer, var * 8)
+    prod := decodeField(g_df_var_producer, var * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
-    op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
-    s1 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
+    op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+    s1 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
     if op == IR_REF && s1 >= 0:
         if rc_is_global_var(s1) != 0 && bp_global_var_is_ro(s1) != 0:
             return 1
@@ -199,21 +199,21 @@ fn bp_pointer_is_readonly(var: int, at_node: int, lo: int, depth: int) -> int:
     return 0
 
 fn bp_reset_last_store(vstart: int, vcount: int):
-    vi : ., mut = vstart
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             return
         if vi >= 0 && vi < g_ir_var_count:
-            cell_store(g_bp_last_store, vi * 8, -1)
+            encodeField(g_bp_last_store, vi * 8, -1, littleEndianField(8))
         vi = vi + 1
 
 fn bp_init_var_range(vstart: int, vcount: int):
-    vi : ., mut = vstart
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             return
         if vi >= 0 && vi < g_ir_var_count && rc_is_global_var(vi) == 0:
-            cell_store(g_bp_var_perm, vi * 8, BP_RW)
+            encodeField(g_bp_var_perm, vi * 8, BP_RW, littleEndianField(8))
         vi = vi + 1
 
 // Record the latest defining node for a variable and for the target of a
@@ -221,9 +221,9 @@ fn bp_init_var_range(vstart: int, vcount: int):
 // temporaries are reused across calls.
 fn bp_note_def(ni: int, op: int, d: int, s1: int):
     if op == IR_STORE && s1 >= 0 && s1 < g_ir_var_count:
-        cell_store(g_bp_last_store, s1 * 8, ni)
+        encodeField(g_bp_last_store, s1 * 8, ni, littleEndianField(8))
     if d >= 0 && d < g_ir_var_count:
-        cell_store(g_bp_last_store, d * 8, ni)
+        encodeField(g_bp_last_store, d * 8, ni, littleEndianField(8))
 
 // Resolve the immediate source value stored into a call-argument temp. `_arg`
 // variables are reused per call, so their own permission is not trusted; the
@@ -231,18 +231,18 @@ fn bp_note_def(ni: int, op: int, d: int, s1: int):
 fn bp_arg_value(arg: int, at_node: int, lo: int, depth: int) -> int:
     if arg < 0 || depth > RC_MAX_DEPTH:
         return arg
-    si := cell_load(g_bp_last_store, arg * 8)
+    si := decodeField(g_bp_last_store, arg * 8, signedLittleEndianField(8))
     if si >= 0 && si < at_node:
-        op := cell_load(g_df_nodes, si * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, si * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, si * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, si * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, si * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, si * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s1 == arg && s2 >= 0:
             return bp_arg_value(s2, si, lo, depth + 1)
-    prod := cell_load(g_df_var_producer, arg * 8)
+    prod := decodeField(g_df_var_producer, arg * 8, signedLittleEndianField(8))
     if prod >= 0:
-        op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s1 == arg && s2 >= 0:
             return bp_arg_value(s2, prod, lo, depth + 1)
     return arg
@@ -253,11 +253,11 @@ fn bp_arg_value(arg: int, at_node: int, lo: int, depth: int) -> int:
 fn bp_def_state(def_node: int, var: int, depth: int) -> int:
     if depth > RC_MAX_DEPTH:
         return BP_RW
-    op := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_OPCODE)
-    d  := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_DEST)
-    s1 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S1)
-    s2 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S2)
-    s3 := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S3)
+    op := decodeField(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+    d  := decodeField(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+    s1 := decodeField(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+    s2 := decodeField(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+    s3 := decodeField(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
     if op == IR_CONST && d == var && bp_var_is_string(var) != 0:
         return BP_READ
     if op == IR_STORE && s1 == var:
@@ -265,7 +265,7 @@ fn bp_def_state(def_node: int, var: int, depth: int) -> int:
             return bp_value_state_at(s2, def_node, depth + 1)
         return BP_RW
     if op == IR_PHI && d == var:
-        st : ., mut = BP_RW
+        st: mut = BP_RW
         if s1 >= 0:
             st = bp_value_state_at(s1, def_node, depth + 1)
         if s2 >= 0:
@@ -280,10 +280,10 @@ fn bp_def_state(def_node: int, var: int, depth: int) -> int:
             return BP_RW
         callee := rc_func_by_name(s3)
         if callee >= 0:
-            pc := cell_load(g_ir_func_param_count, callee * 8)
-            st2 : ., mut = BP_RW
-            seen : ., mut = 0
-            j : ., mut = 0
+            pc := decodeField(g_ir_func_param_count, callee * 8, signedLittleEndianField(8))
+            st2: mut = BP_RW
+            seen: mut = 0
+            j: mut = 0
             loop:
                 if j >= pc || j >= s2 || j >= 64:
                     break
@@ -318,12 +318,12 @@ fn bp_value_state_at(var: int, at_node: int, depth: int) -> int:
         base := rc_rd_collect(var, at_node, depth)
         dc := g_rc_rd_def_count
         if dc > 0:
-            st : ., mut = BP_RW
-            i : ., mut = 0
+            st: mut = BP_RW
+            i: mut = 0
             loop:
                 if i >= dc:
                     return st
-                dn := cell_load(g_rc_rd_defs, (base + i) * 8)
+                dn := decodeField(g_rc_rd_defs, (base + i) * 8, signedLittleEndianField(8))
                 ds := bp_def_state(dn, var, depth + 1)
                 if i == 0:
                     st = ds
@@ -331,7 +331,7 @@ fn bp_value_state_at(var: int, at_node: int, depth: int) -> int:
                     st = bp_meet(st, ds)
                 i = i + 1
             return st
-    prod := cell_load(g_df_var_producer, var * 8)
+    prod := decodeField(g_df_var_producer, var * 8, signedLittleEndianField(8))
     if prod >= 0:
         return bp_def_state(prod, var, depth + 1)
     return bp_value_perm(var)
@@ -343,7 +343,7 @@ fn bp_arg_state(arg: int, at_node: int, lo: int, depth: int) -> int:
 fn bp_value_perm(var: int) -> int:
     if var < 0 || var >= g_ir_var_count:
         return BP_RW
-    return cell_load(g_bp_var_perm, var * 8)
+    return decodeField(g_bp_var_perm, var * 8, signedLittleEndianField(8))
 
 fn bp_is_builtin_name(s3: int, name: string) -> int:
     if s3 < 0:
@@ -352,7 +352,7 @@ fn bp_is_builtin_name(s3: int, name: string) -> int:
     // checked instead of treating the call as the runtime builtin.
     if rc_func_by_name(s3) >= 0:
         return 0
-    if str_eq(istr_get(s3), name) != 0:
+    if streq(istr_get(s3), name) != 0:
         return 1
     return 0
 
@@ -368,7 +368,7 @@ fn bp_is_read_builtin(s3: int) -> int:
         return 1
     if bp_is_builtin_name(s3, "load8") != 0:
         return 1
-    if bp_is_builtin_name(s3, "str_len") != 0:
+    if bp_is_builtin_name(s3, "strlen") != 0:
         return 1
     return 0
 
@@ -376,22 +376,22 @@ fn bp_is_read_builtin(s3: int) -> int:
 // small fixed point over the linear node list reaches the meet of all reaching
 // definitions; loops need no special case.
 fn bp_infer_strings(nstart: int, ncount: int, vstart: int, vcount: int):
-    changed : ., mut = 1
-    rounds : ., mut = 0
+    changed: mut = 1
+    rounds: mut = 0
     loop:
         if changed == 0 || rounds > RC_MAX_DEPTH:
             return
         changed = 0
         rounds = rounds + 1
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-            d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
             if op == IR_CONST && d >= 0 && bp_var_is_string(d) != 0:
                 if bp_meet_var(d, BP_READ) != 0:
                     changed = 1
@@ -410,8 +410,8 @@ fn bp_infer_strings(nstart: int, ncount: int, vstart: int, vcount: int):
             if op == IR_CALL && d >= 0:
                 callee := rc_func_by_name(s3)
                 if callee >= 0:
-                    pc := cell_load(g_ir_func_param_count, callee * 8)
-                    j : ., mut = 0
+                    pc := decodeField(g_ir_func_param_count, callee * 8, signedLittleEndianField(8))
+                    j: mut = 0
                     loop:
                         if j >= pc || j >= s2 || j >= 64:
                             break
@@ -426,23 +426,23 @@ fn bp_infer_strings(nstart: int, ncount: int, vstart: int, vcount: int):
 // Parameter aliases for the byte-write summary (copies, phis, lazy wrappers,
 // and call results that return a parameter).
 fn bp_alias_compute(fi: int):
-    pc := cell_load(g_ir_func_param_count, fi * 8)
+    pc := decodeField(g_ir_func_param_count, fi * 8, signedLittleEndianField(8))
     if pc <= 0:
         return
-    nstart := cell_load(g_df_func_node_start, fi * 8)
-    ncount := cell_load(g_df_func_node_count, fi * 8)
+    nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+    ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
     rc_ctl_prepare(nstart, ncount)
-    vstart := cell_load(g_ir_func_var_start, fi * 8)
-    vcount := cell_load(g_ir_func_var_count, fi * 8)
-    vi : ., mut = vstart
+    vstart := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+    vcount := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
+    vi: mut = vstart
     loop:
         if vi >= vstart + vcount:
             break
         if vi >= 0 && vi < g_ir_var_count:
-            cell_store(g_bp_param_alias, vi * 2 * 8, 0)
-            cell_store(g_bp_param_alias, (vi * 2 + 1) * 8, 0)
+            encodeField(g_bp_param_alias, vi * 2 * 8, 0, littleEndianField(8))
+            encodeField(g_bp_param_alias, (vi * 2 + 1) * 8, 0, littleEndianField(8))
         vi = vi + 1
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= pc || j >= 64:
             break
@@ -450,20 +450,20 @@ fn bp_alias_compute(fi: int):
         if pv >= 0 && pv < g_ir_var_count:
             rc_mask_set(g_bp_param_alias, pv * 2, j)
         j = j + 1
-    changed : ., mut = 1
+    changed: mut = 1
     loop:
         if changed == 0:
             return
         changed = 0
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-            d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
             if op == IR_STORE && s1 >= 0 && s2 >= 0:
                 if s1 < g_ir_var_count && s2 < g_ir_var_count:
                     if rc_mask_or(g_bp_param_alias, s1 * 2, s2 * 2) != 0:
@@ -482,8 +482,8 @@ fn bp_alias_compute(fi: int):
             if op == IR_CALL && d >= 0 && d < g_ir_var_count && s2 > 0:
                 callee := rc_func_by_name(s3)
                 if callee >= 0:
-                    cpc := cell_load(g_ir_func_param_count, callee * 8)
-                    jj : ., mut = 0
+                    cpc := decodeField(g_ir_func_param_count, callee * 8, signedLittleEndianField(8))
+                    jj: mut = 0
                     loop:
                         if jj >= cpc || jj >= s2 || jj >= 64:
                             break
@@ -499,29 +499,29 @@ fn bp_alias_compute(fi: int):
 // be written through a store builtin or a callee that writes its own argument.
 // Returns 1 when the summary changed, so the caller can iterate to a fixed point.
 fn bp_summary_func(fi: int) -> int:
-    pc := cell_load(g_ir_func_param_count, fi * 8)
+    pc := decodeField(g_ir_func_param_count, fi * 8, signedLittleEndianField(8))
     if pc <= 0:
         return 0
-    nstart := cell_load(g_df_func_node_start, fi * 8)
-    ncount := cell_load(g_df_func_node_count, fi * 8)
-    vstart := cell_load(g_ir_func_var_start, fi * 8)
-    vcount := cell_load(g_ir_func_var_count, fi * 8)
+    nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+    ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
+    vstart := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+    vcount := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
     rc_ctl_prepare(nstart, ncount)
     bp_reset_last_store(vstart, vcount)
-    old0 := cell_load(g_bp_param_write, fi * 2 * 8)
-    old1 := cell_load(g_bp_param_write, (fi * 2 + 1) * 8)
+    old0 := decodeField(g_bp_param_write, fi * 2 * 8, signedLittleEndianField(8))
+    old1 := decodeField(g_bp_param_write, (fi * 2 + 1) * 8, signedLittleEndianField(8))
     out := alloc(16)
-    cell_store(out, 0, 0)
-    cell_store(out, 8, 0)
-    ni : ., mut = nstart
+    encodeField(out, 0, 0, littleEndianField(8))
+    encodeField(out, 8, 0, littleEndianField(8))
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         bp_note_def(ni, op, d, s1)
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
@@ -534,8 +534,8 @@ fn bp_summary_func(fi: int) -> int:
             else:
                 callee := rc_func_by_name(s3)
                 if callee >= 0:
-                    cpc := cell_load(g_ir_func_param_count, callee * 8)
-                    j : ., mut = 0
+                    cpc := decodeField(g_ir_func_param_count, callee * 8, signedLittleEndianField(8))
+                    j: mut = 0
                     loop:
                         if j >= cpc || j >= s2 || j >= 64:
                             break
@@ -546,12 +546,12 @@ fn bp_summary_func(fi: int) -> int:
                                 rc_mask_or_from(out, 0, g_bp_param_alias, val * 2)
                         j = j + 1
         ni = ni + 1
-    new0 := cell_load(out, 0)
-    new1 := cell_load(out, 8)
+    new0 := decodeField(out, 0, signedLittleEndianField(8))
+    new1 := decodeField(out, 8, signedLittleEndianField(8))
     if new0 == old0 && new1 == old1:
         return 0
-    cell_store(g_bp_param_write, fi * 2 * 8, new0)
-    cell_store(g_bp_param_write, (fi * 2 + 1) * 8, new1)
+    encodeField(g_bp_param_write, fi * 2 * 8, new0, littleEndianField(8))
+    encodeField(g_bp_param_write, (fi * 2 + 1) * 8, new1, littleEndianField(8))
     return 1
 
 // Check each argument passed to a callee parameter that the summary marks as
@@ -561,8 +561,8 @@ fn bp_check_call(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
     callee := rc_func_by_name(fn_ni)
     if callee < 0:
         return
-    pc := cell_load(g_ir_func_param_count, callee * 8)
-    j : ., mut = 0
+    pc := decodeField(g_ir_func_param_count, callee * 8, signedLittleEndianField(8))
+    j: mut = 0
     loop:
         if j >= pc || j >= argc || j >= 64:
             return
@@ -576,20 +576,20 @@ fn bp_check_call(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi
 // Nodes inside `unsafe` are skipped; stores and calls are checked against the
 // reaching-definition permission of their target.
 fn bp_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int):
-    t0 : ., mut = 0
+    t0: mut = 0
     if cli_has("timing") != 0:
         t0 = timing_now_ms()
     rc_ctl_prepare(nstart, ncount)
     bp_reset_last_store(vstart, vcount)
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         bp_note_def(ni, op, d, s1)
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
@@ -636,9 +636,9 @@ fn bp_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int):
         d := timing_now_ms() - t0
         if d >= 10:
             print("[bp] ")
-            print(istr_get(cell_load(g_ir_func_name_idx, fi * 8)))
+            print(istr_get(decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))))
             print(" ")
-            print(int_str(d))
+            print(intStr(d))
             println("ms")
 
 // Build the permission tables, infer string permissions per function, iterate
@@ -666,41 +666,41 @@ fn byte_permission_all():
     else:
         g_bp_param_write = ""
 
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
-        cell_store(g_bp_alloc_perm, ai * 8, BP_RW)
+        encodeField(g_bp_alloc_perm, ai * 8, BP_RW, littleEndianField(8))
         ai = ai + 1
 
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             break
-        cell_store(g_bp_global_perm, gi * 8, BP_RW)
+        encodeField(g_bp_global_perm, gi * 8, BP_RW, littleEndianField(8))
         gi = gi + 1
 
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= g_ir_var_count:
             break
         // Immutable string globals were lowered to BP_READ above; everything
         // else starts read-write. Uninitialized cells must never be mistaken
         // for a lowered state.
-        cur := cell_load(g_bp_var_perm, vi * 8)
+        cur := decodeField(g_bp_var_perm, vi * 8, signedLittleEndianField(8))
         if rc_is_global_var(vi) == 0 || cur != BP_READ:
-            cell_store(g_bp_var_perm, vi * 8, BP_RW)
-        cell_store(g_bp_last_store, vi * 8, -1)
-        cell_store(g_bp_param_alias, vi * 2 * 8, 0)
-        cell_store(g_bp_param_alias, (vi * 2 + 1) * 8, 0)
+            encodeField(g_bp_var_perm, vi * 8, BP_RW, littleEndianField(8))
+        encodeField(g_bp_last_store, vi * 8, -1, littleEndianField(8))
+        encodeField(g_bp_param_alias, vi * 2 * 8, 0, littleEndianField(8))
+        encodeField(g_bp_param_alias, (vi * 2 + 1) * 8, 0, littleEndianField(8))
         vi = vi + 1
 
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        cell_store(g_bp_param_write, fi * 2 * 8, 0)
-        cell_store(g_bp_param_write, (fi * 2 + 1) * 8, 0)
+        encodeField(g_bp_param_write, fi * 2 * 8, 0, littleEndianField(8))
+        encodeField(g_bp_param_write, (fi * 2 + 1) * 8, 0, littleEndianField(8))
         fi = fi + 1
 
     fi = 0
@@ -710,12 +710,12 @@ fn byte_permission_all():
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
-        vstart := cell_load(g_ir_func_var_start, fi * 8)
-        vcount := cell_load(g_ir_func_var_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
+        vstart := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+        vcount := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         rc_ctl_prepare(nstart, ncount)
-        tfi : ., mut = 0
+        tfi: mut = 0
         if cli_has("timing") != 0:
             tfi = timing_now_ms()
         bp_init_var_range(vstart, vcount)
@@ -725,15 +725,15 @@ fn byte_permission_all():
             dfi := timing_now_ms() - tfi
             if dfi >= 10:
                 print("[bpa] ")
-                print(istr_get(cell_load(g_ir_func_name_idx, fi * 8)))
+                print(istr_get(decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))))
                 print(" ")
-                print(int_str(dfi))
+                print(intStr(dfi))
                 println("ms")
         fi = fi + 1
     timing_mark("bp_init")
 
-    changed : ., mut = 1
-    rounds : ., mut = 0
+    changed: mut = 1
+    rounds: mut = 0
     loop:
         if changed == 0 || rounds > RC_MAX_DEPTH:
             break
@@ -755,10 +755,10 @@ fn byte_permission_all():
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
-        vstart := cell_load(g_ir_func_var_start, fi * 8)
-        vcount := cell_load(g_ir_func_var_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
+        vstart := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+        vcount := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         bp_check_func(nstart, ncount, vstart, vcount, fi)
         fi = fi + 1
     timing_mark("bp_check_done")

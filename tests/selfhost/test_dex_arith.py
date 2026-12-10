@@ -88,7 +88,7 @@ MOD_SRC = (
 # 判别点：u = 1.0000006 → bits×1e6 ≈ 1000000.6 → 舍入 1000001（"1.000001"）；
 # 截断实现会得 1000000（"1"）。负半进：-0.5 → -1。
 APX_PRINT_SRC = (
-    "import io\nimport fmt\nimport dex\nfn main() -> int:\n    w : dex, apx = 0.1\n    if !str_eq(dex_str(w), \"0.1\"):\n        return 1\n    x : dex, apx = 1.0\n    y : dex, apx = 3.0\n    if !str_eq(dex_str(x / y), \"0.333333\"):\n        return 2\n    u : dex, apx = 1.0000006\n    if !str_eq(dex_str(u), \"1.000001\"):\n        return 3\n    n : dex, apx = 0.1\n    v : dex, apx = 0.0 - n\n    if !str_eq(dex_str(v), \"-0.1\"):\n        return 4\n    return 0\n"
+    "import io\nimport fmt\nimport dex\nfn main() -> int:\n    w : dex, apx = 0.1\n    if !streq(dex_str(w), \"0.1\"):\n        return 1\n    x : dex, apx = 1.0\n    y : dex, apx = 3.0\n    if !streq(dex_str(x / y), \"0.333333\"):\n        return 2\n    u : dex, apx = 1.0000006\n    if !streq(dex_str(u), \"1.000001\"):\n        return 3\n    n : dex, apx = 0.1\n    v : dex, apx = 0.0 - n\n    if !streq(dex_str(v), \"-0.1\"):\n        return 4\n    return 0\n"
 )
 
 # apx 跨函数边界转换（b1/b2 场景）：

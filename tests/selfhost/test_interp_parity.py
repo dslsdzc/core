@@ -87,7 +87,7 @@ CASES = [
     (
         "ptr_store_callee",
         "",
-        "x : ., mut = 5\np := &x\n*p = 42\nreturn x\n",
+        "x: mut = 5\np := &x\n*p = 42\nreturn x\n",
         "parity", 42, 42,
     ),
     (
@@ -163,11 +163,11 @@ CASES = [
         "parity", 7, 7,
     ),
     (
-        # Interpreter builtin dispatch must not call the AOT-compiled str_eq:
+        # Interpreter builtin dispatch must not call the AOT-compiled streq:
         # that path crashed on interned strings. Both equal and unequal legs.
         "str_eq_direct_callee",
         "",
-        'return str_eq("a", "a") + str_eq("a", "b")',
+        'return streq("a", "a") + streq("a", "b")',
         "parity", 1, 1,
     ),
     (
@@ -208,7 +208,7 @@ CASES = [
         # 条件分支已统一为 IR_MATCH）
         "loop_in_callee",
         "",
-        "s : ., mut = 0\nfor i := 0..5:\n    s = s + i\nreturn s\n",
+        "s: mut = 0\nfor i := 0..5:\n    s = s + i\nreturn s\n",
         "parity", 10, 10,
     ),
     (

@@ -474,87 +474,7 @@ class X86_64StackAsmGen:
             if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
             if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
             return
-        if instr.func == 'load64':
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov rax, [rdi + rsi]")
-            if self.bigint_mode:
-                self.emit("    add rax, rax")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-            return
-        if instr.func == 'load_str_ptr':
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov rax, [rdi + rsi]")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-            return
-        if instr.func == 'store_str_ptr':
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov [rdi + rsi], rdx")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            return
-        if instr.func == 'r64':
-            # r64(buf, pos) → read 8 bytes
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov rax, [rdi + rsi]")
-            if self.bigint_mode:
-                self.emit("    add rax, rax")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-        elif instr.func == 'w64':
-            # w64(buf, pos, val) → write 8 bytes
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-                self.emit("    sar rdx, 1")
-            self.emit("    mov [rdi + rsi], rdx")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-        elif instr.func == 'r32':
-            # r32(buf, pos) → read 4 bytes (zero-extended)
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov eax, [rdi + rsi]")
-            if self.bigint_mode:
-                self.emit("    add rax, rax")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-        elif instr.func == 'w32':
-            # w32(buf, pos, val) → write 4 bytes
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-                self.emit("    sar rdx, 1")
-            self.emit("    mov [rdi + rsi], edx")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-        elif instr.func == 'bu8':
-            # bu8(buf, pos) → read 1 byte (zero-extended)
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    movzx eax, BYTE PTR [rdi + rsi]")
-            if self.bigint_mode:
-                self.emit("    add rax, rax")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-        elif instr.func == 'w8':
-            # w8(buf, pos, val) → write 1 byte
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-                self.emit("    sar rdx, 1")
-            self.emit("    mov BYTE PTR [rdi + rsi], dl")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-        elif instr.func == '_dyncpy':
-            # _dyncpy(src, nbytes, dst) → memcpy via rep movsb
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    mov rcx, rsi")    # rcx = byte count
-            self.emit("    mov rsi, rdi")    # rsi = source
-            self.emit("    mov rdi, rdx")    # rdi = dest
-            self.emit("    cld")
-            self.emit("    rep movsb")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-        elif instr.func == 'syscall3':
+        if instr.func == 'syscall3':
             # Inline syscall: after arg setup rdi=nr, rsi=arg1, rdx=arg2, rcx=arg3
             # Need: rax=nr, rdi=arg1, rsi=arg2, rdx=arg3
             if self.bigint_mode:
@@ -608,23 +528,6 @@ class X86_64StackAsmGen:
                 self.emit("    add rax, rax")
             if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
             if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
-        elif instr.func == 'load8':
-            # load8(string_ptr, idx) → byte at ptr+idx (zero-extended)
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-            self.emit("    movzx rax, BYTE PTR [rdi + rsi]")
-            if self.bigint_mode:
-                self.emit("    add rax, rax")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov qword ptr {self._ref(instr.dest)}, rax")
-        elif instr.func == 'store8':
-            # store8(string_ptr, idx, val) → store low byte of val at ptr+idx
-            if self.bigint_mode:
-                self.emit("    sar rsi, 1")
-                self.emit("    sar rdx, 1")
-            self.emit("    mov BYTE PTR [rdi + rsi], dl")
-            if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
-            if instr.dest: self.emit(f"    mov qword ptr {self._ref(instr.dest)}, 0")
         elif instr.func:
             self.emit(f"    call {instr.func}")
             self._clobber_regs()
@@ -657,9 +560,12 @@ class X86_64StackAsmGen:
         # Size 0 still allocates: the allocator header (ptr-8) is what
         # sequenceCount reads, so an empty slice must not be a null pointer.
         if isinstance(instr.type, ArrayType):
-            size = instr.type.size * 8
-            self.emit(f"    mov edi, {size}")
-            self.emit("    call alloc")
+            # A fixed sequence is a sequence value too: a record whose data buffer
+            # holds `size` zeroed elements.
+            self.emit(f"    mov rdi, {instr.type.size}")
+            self.emit(f"    mov rsi, {instr.type.size}")
+            self.emit("    call __seq_new")
+            self._clobber_regs()
             self.emit(f"    mov {self._ref(instr.dest)}, rax")
 
     def gen_alloc_struct(self, instr: AllocStructInstr):
@@ -673,10 +579,11 @@ class X86_64StackAsmGen:
     def gen_alloc_array(self, instr: AllocArrayInstr):
         if not self.is_global(instr.dest):
             self._get_stack_off(instr.dest)
-        # Always allocate, even for an empty sequence: sequenceCount reads the
-        # allocation header at ptr-8, so a null sequence would crash.
-        self.emit(f"    mov edi, {instr.size * 8}")
-        self.emit("    call alloc")
+        # A fresh sequence value of `size` zeroed elements.
+        self.emit(f"    mov rdi, {instr.size}")
+        self.emit(f"    mov rsi, {instr.size}")
+        self.emit("    call __seq_new")
+        self._clobber_regs()
         self.emit(f"    mov {self._ref(instr.dest)}, rax")
 
     def gen_load(self, instr: LoadInstr):
@@ -699,6 +606,36 @@ class X86_64StackAsmGen:
         fi = instr.field_index if instr.field_index >= 0 else 0
         self.emit(f"    mov [r10 + {fi * 8}], r11")
 
+    def gen_seq_len(self, instr: SeqLenInstr):
+        # A sequence value is a record `<data, length>`: the count is the
+        # record's length word, already in elements.
+        self.load_to_r10(instr.array)
+        self.emit("    mov r11, [r10 + 8]")
+        if self.bigint_mode:
+            self.emit("    add r11, r11")
+        self.emit(f"    mov {self._ref(instr.dest)}, r11")
+
+    def gen_seq_new(self, instr: SeqNewInstr):
+        self.emit(f"    mov rdi, {instr.length}")
+        self.emit(f"    mov rsi, {instr.capacity}")
+        self.emit("    call __seq_new")
+        self._clobber_regs()
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
+    def gen_seq_append(self, instr: SeqAppendInstr):
+        self.emit(f"    mov rdi, {self._ref(instr.sequence)}")
+        self.emit(f"    mov rsi, {self._ref(instr.value)}")
+        self.emit("    call __seq_append")
+        self._clobber_regs()
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
+    def gen_seq_concat(self, instr: SeqConcatInstr):
+        self.emit(f"    mov rdi, {self._ref(instr.left)}")
+        self.emit(f"    mov rsi, {self._ref(instr.right)}")
+        self.emit("    call __seq_concat")
+        self._clobber_regs()
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
     def gen_load_index(self, instr: LoadIndexInstr):
         self.load_to_r10(instr.array)
         if self._is_string_var(instr.array):
@@ -706,6 +643,7 @@ class X86_64StackAsmGen:
             if self.bigint_mode:
                 self.emit("    add r11, r11")
         else:
+            self.emit("    mov r10, [r10]")
             self.emit(f"    mov r11, [r10 + {instr.index * 8}]")
         self.emit(f"    mov {self._ref(instr.dest)}, r11")
 
@@ -717,6 +655,7 @@ class X86_64StackAsmGen:
                 self.emit("    sar r11, 1")
             self.emit(f"    mov [r10 + {instr.index}], r11b")
         else:
+            self.emit("    mov r10, [r10]")
             self.emit(f"    mov [r10 + {instr.index * 8}], r11")
 
     def gen_load_index_var(self, instr: LoadIndexVarInstr):
@@ -729,6 +668,7 @@ class X86_64StackAsmGen:
             if self.bigint_mode:
                 self.emit("    add r12, r12")
         else:
+            self.emit("    mov r10, [r10]")
             self.emit("    mov r12, [r10 + r11 * 8]")
         self.emit(f"    mov {self._ref(instr.dest)}, r12")
 
@@ -743,6 +683,7 @@ class X86_64StackAsmGen:
                 self.emit("    sar r12, 1")
             self.emit("    mov [r10 + r11], r12b")
         else:
+            self.emit("    mov r10, [r10]")
             self.emit("    mov [r10 + r11 * 8], r12")
 
     def gen_branch(self, instr: BranchInstr):
@@ -781,8 +722,24 @@ class X86_64StackAsmGen:
             self.emit(f"    mov [r11 + {(i + 1) * 8}], r10")
 
     def gen_optional_sentinel(self, instr):
+        # `none` is the address of this one global, and every other word is a
+        # payload. Zero is a valid payload (`Some(0)`), so the sentinel cannot be
+        # zero, and it cannot be a second value either: the `none` literal and the
+        # sentinel a boxed optional stores must be the same word.
         self.emit(f"    lea rax, [rip + {self._global_label('_g_v6_optional_zero')}]")
         self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
+    def gen_ref_field(self, instr: RefFieldInstr):
+        self.load_to_r10(instr.struct)
+        fi = instr.field_index if instr.field_index >= 0 else 0
+        inner = instr.dest.type.inner if isinstance(instr.dest.type, RefType) else None
+        if isinstance(inner, (PathType, ArrayType, RefType, SliceType)):
+            # The field already stores the object address; the reference is that value.
+            self.emit(f"    mov r11, [r10 + {fi * 8}]")
+            self.emit(f"    mov {self._ref(instr.dest)}, r11")
+        else:
+            self.emit(f"    lea r11, [r10 + {fi * 8}]")
+            self.emit(f"    mov {self._ref(instr.dest)}, r11")
 
     def gen_ref(self, instr: RefInstr):
         # Record/array/reference variables already hold the address of the
@@ -950,6 +907,10 @@ class X86_64StackAsmGen:
         elif isinstance(instr, LoadFieldInstr): self.gen_load_field(instr)
         elif isinstance(instr, StoreFieldInstr): self.gen_store_field(instr)
         elif isinstance(instr, LoadIndexInstr): self.gen_load_index(instr)
+        elif isinstance(instr, SeqLenInstr): self.gen_seq_len(instr)
+        elif isinstance(instr, SeqNewInstr): self.gen_seq_new(instr)
+        elif isinstance(instr, SeqAppendInstr): self.gen_seq_append(instr)
+        elif isinstance(instr, SeqConcatInstr): self.gen_seq_concat(instr)
         elif isinstance(instr, StoreIndexInstr): self.gen_store_index(instr)
         elif isinstance(instr, LoadIndexVarInstr): self.gen_load_index_var(instr)
         elif isinstance(instr, StoreIndexVarInstr): self.gen_store_index_var(instr)
@@ -960,6 +921,7 @@ class X86_64StackAsmGen:
         elif isinstance(instr, FuncAddrInstr): self.gen_func_addr(instr)
         elif isinstance(instr, OptionalSentinelInstr): self.gen_optional_sentinel(instr)
         elif isinstance(instr, RefInstr): self.gen_ref(instr)
+        elif isinstance(instr, RefFieldInstr): self.gen_ref_field(instr)
         elif isinstance(instr, PhiInstr): self.gen_phi(instr)
         elif isinstance(instr, ApproxInstr):
             pass  # pure annotation — no codegen

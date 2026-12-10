@@ -70,7 +70,7 @@ fn worker(req: string) -> int:
 
 fn main() -> int:
     sched_init()
-    cap : ., mut = 1
+    cap: mut = 1
     req := chan_make(8, cap)
     cap = 2
     h := go worker(req)
@@ -245,7 +245,7 @@ fn worker(req: string) -> int:
 
 fn main() -> int:
     sched_init()
-    a : ., mut = chan_make(8, 1)
+    a: mut = chan_make(8, 1)
     a = make_ch()
     h := go worker(a)
     return 0
@@ -346,8 +346,8 @@ fn worker(req: string) -> int:
 
 fn main() -> int:
     sched_init()
-    cap : ., mut = 0
-    i : ., mut = 0
+    cap: mut = 0
+    i: mut = 0
     loop:
         if i >= 1:
             break
@@ -370,7 +370,7 @@ fn worker(req: string) -> int:
 
 fn main() -> int:
     sched_init()
-    cap : ., mut = 1
+    cap: mut = 1
     bump(&cap)
     req := chan_make(8, cap)
     h := go worker(req)
@@ -415,7 +415,7 @@ fn worker(req: string) -> int:
 fn main() -> int:
     sched_init()
     req := chan_make(8, 1)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 1:
             break

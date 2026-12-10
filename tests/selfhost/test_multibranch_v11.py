@@ -66,7 +66,7 @@ NOD_TAG = 5
 # Two independent ifs give several LABEL nodes and a nonempty STR table, so a
 # synthetic CASE can point at real graph labels and a real string.
 BRANCH_SOURCE = """fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     if x == 2:
         return 9
     if x == 3:
@@ -172,7 +172,7 @@ def _label_nodes(data):
     return [i for i, rec in enumerate(_nod_records(data)) if rec[0] == IR_LABEL]
 
 
-def _load_result(data, tmp, name, args=("--dump-nod-types",)):
+def _load_result(data, tmp, name, args=("--debug", "nod-types",)):
     ccr = tmp / f"{name}.ccr"
     ccr.write_bytes(data)
     return _run([COREARCH, ccr, *args])
@@ -1247,7 +1247,7 @@ fn main() -> int:
 """
 
 # Scalar field kinds: bool/char/string/int literals all compare through the
-# sequential path (strings via str_eq, not a CASE row).
+# sequential path (strings via streq, not a CASE row).
 MATCH_STRUCT_SCALARS_SOURCE = """struct Rec:
     flag: bool
     ch: char
@@ -1369,7 +1369,7 @@ fn main() -> int:
         Point { x = 1 } => 1
 """
 
-# Runtime-constructed string field: the pattern must compare contents via str_eq,
+# Runtime-constructed string field: the pattern must compare contents via streq,
 # not intern indices/pointers. Also exercises partial, reordered fields and a
 # non-int ident binding (string).
 MATCH_STRUCT_MISC_SOURCE = """struct Point:
@@ -1444,7 +1444,7 @@ fn main() -> int:
 
 # Task 5b2: tuple patterns. Positional wrappers bind elements and test scalar
 # literals; `_` skips an element. The literal string is built at runtime inside
-# main so the comparison must use str_eq (content), not intern indices.
+# main so the comparison must use streq (content), not intern indices.
 MATCH_TUPLE_SOURCE = """fn bind(n: int, s: string) -> int:
     t := (n, s)
     return match t:
@@ -1553,7 +1553,7 @@ MATCH_TUPLE_WILDCARD_ORDER_SOURCE = """fn main() -> int:
 
 MATCH_TUPLE_GROUPING_SOURCE = """fn main() -> int:
     n := 7
-    r : ., mut = match n:
+    r: mut = match n:
         (a) => a
     if r != 7:
         return 1
@@ -1589,7 +1589,7 @@ MATCH_TUPLE_BAD_EMPTY_SOURCE = """fn main() -> int:
 """
 
 MATCH_TUPLE_BAD_TRAILING_SOURCE = """fn main() -> int:
-    n : ., mut = 1
+    n: mut = 1
     return match n:
         (a,) => 1,
         _ => 0
@@ -2124,7 +2124,7 @@ CONDITION_MATCH_FIXTURES = [
         "if_nested",
         """fn main() -> int:
     x := 2
-    y : ., mut = 0
+    y: mut = 0
     if x > 0:
         if x == 2:
             y = 20
@@ -2160,7 +2160,7 @@ CONDITION_MATCH_FIXTURES = [
         "a"
     else:
         "b"
-    if str_len(s) == 1:
+    if strlen(s) == 1:
         return 42
     return 0
 """,
@@ -2183,7 +2183,7 @@ CONDITION_MATCH_FIXTURES = [
     (
         "if_loop",
         """fn main() -> int:
-    n : ., mut = 0
+    n: mut = 0
     for i in 0..5:
         if i == 3:
             n = n + 1
@@ -2196,7 +2196,7 @@ CONDITION_MATCH_FIXTURES = [
     (
         "if_region",
         """fn main() -> int:
-    n : ., mut = 0
+    n: mut = 0
     for i in 0..3:
         if i == 1:
             xs := [1, 2, 3]
@@ -2267,7 +2267,7 @@ COND_BRANCH_FIXTURES = [
     (
         "while_match",
         """fn main() -> int:
-    n : ., mut = 0
+    n: mut = 0
     while n < 3:
         n = n + 1
     return n
@@ -2277,7 +2277,7 @@ COND_BRANCH_FIXTURES = [
     (
         "for_match",
         """fn main() -> int:
-    n : ., mut = 0
+    n: mut = 0
     for i in 0..3:
         n = n + 1
     return n
@@ -2612,7 +2612,7 @@ def test_string_match_uses_dispatch_tree():
         tmp = Path(td)
         data = _build_ccr(tmp, MATCH_STRING_SOURCE, "match_string")
         assert _pattern_match_nodes(data) == [], "string patterns must not become CASE rows"
-        assert "str_len" in _user_call_names(data, "pick")
+        assert "strlen" in _user_call_names(data, "pick")
         assert "load8" in _user_call_names(data, "pick")
         _assert_program(
             tmp, MATCH_STRING_SOURCE, 42, opts=(0, 2), name="match_string"
@@ -2629,20 +2629,20 @@ def test_string_dispatch_tree_shares_length_and_first_byte_tests():
         bins = _func_op_records(data, "pick", 2)  # IR_BINARY
         assert len(bins) == 5, f"expected 5 bucket comparisons, got {len(bins)}"
         calls = _func_op_records(data, "pick", 4)  # IR_CALL
-        assert len(calls) == 6, f"expected str_len+load8+4*str_eq, got {len(calls)}"
+        assert len(calls) == 6, f"expected strlen+load8+4*streq, got {len(calls)}"
         names = _user_call_names(data, "pick")
-        assert {"str_len", "load8", "str_eq"} <= names, names
+        assert {"strlen", "load8", "streq"} <= names, names
         _assert_program(
             tmp, MATCH_STRING_DISPATCH_SOURCE, 42, opts=(0, 2), name="dt_string"
         )
 
 
 def test_string_match_uses_length_bucket():
-    """The string arm chain computes str_len once before per-arm str_eq calls."""
+    """The string arm chain computes strlen once before per-arm streq calls."""
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         data = _build_ccr(tmp, MATCH_STRING_LENGTHS_SOURCE, "match_string_lengths")
-        assert "str_len" in _user_call_names(data, "pick"), (
+        assert "strlen" in _user_call_names(data, "pick"), (
             "string match did not emit the length bucket"
         )
         _assert_program(
@@ -2662,7 +2662,7 @@ def test_string_match_uses_first_byte_bucket():
             tmp, MATCH_STRING_FIRST_BYTE_SOURCE, "match_string_first_byte"
         )
         calls = _user_call_names(data, "pick")
-        assert "str_len" in calls and "load8" in calls, calls
+        assert "strlen" in calls and "load8" in calls, calls
         _assert_program(
             tmp,
             MATCH_STRING_FIRST_BYTE_SOURCE,
@@ -3042,7 +3042,7 @@ def test_dump_objects_prints_match_cases():
         data = _build_ccr(tmp, MATCH_INT_SOURCE, "match_dump")
         ccr = tmp / "match_dump.ccr"
         ccr.write_bytes(data)
-        r = _run([COREARCH, ccr, "--dump-objects"])
+        r = _run([COREARCH, ccr, "--debug", "objects"])
         assert r.returncode == 0, r.stdout + r.stderr
         lines = r.stdout.splitlines()
         nodes = _nod_records(data)
@@ -3108,7 +3108,7 @@ fn main() -> int:
 # extra `x = x` adds one node but no variable, so pick_b's var baseline is
 # unchanged while its node/instruction baseline shifts by one.
 SHIFT_PAD_V1 = """fn pad(b: bool) -> int:
-    x : ., mut = 1
+    x: mut = 1
     x = x
     if b:
         return 1
@@ -3116,7 +3116,7 @@ SHIFT_PAD_V1 = """fn pad(b: bool) -> int:
 """
 
 SHIFT_PAD_V2 = """fn pad(b: bool) -> int:
-    x : ., mut = 1
+    x: mut = 1
     x = x
     x = x
     if b:

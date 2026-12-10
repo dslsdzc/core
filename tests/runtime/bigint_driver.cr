@@ -6,7 +6,7 @@ fn expect_cmp(v: int, text: string, code: int) -> int:
     return 0
 
 fn expect_dec(v: int, text: string, code: int) -> int:
-    if str_eq(bi_to_dec(v), text) == 0:
+    if streq(bi_to_dec(v), text) == 0:
         return code
     return 0
 

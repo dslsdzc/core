@@ -8,8 +8,8 @@ fn test_fields_basic() -> int:
     print("fields=[")
     print(flds)
     print("] len=")
-    println(int_str(str_len(flds)))
-    if str_len(flds) != 3:
+    println(int_str(strlen(flds)))
+    if strlen(flds) != 3:
         return 1
     return 0
 

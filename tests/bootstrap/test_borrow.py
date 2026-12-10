@@ -51,7 +51,7 @@ fn main() -> int:
 # Mutable borrow should prevent use of original
 test('''
 fn main() -> int:
-    x : ., mut = 10
+    x: mut = 10
     rm := &mut x
     return x
 ''', 'mut borrow then use original', True)
@@ -68,7 +68,7 @@ fn main() -> int:
 # Immutable borrow then mutable borrow should fail
 test('''
 fn main() -> int:
-    x : ., mut = 10
+    x: mut = 10
     r1 := &x
     r2 := &mut x
     return 0

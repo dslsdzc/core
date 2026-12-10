@@ -51,7 +51,7 @@ jj/git 不追踪空目录；Task 2+ 落 entry/callseq/syscall）。
 置放序（最终）：`g_source_dir 到 src/stdlib 到 src/runtime 到 src/format/elf 到 src/arch/x86_64
 到 src/os/linux 到 src/compiler 到 src/arch/hit 到 src/lattice 到 src/targets/x86_64-linux 到 cwd`。
 
-「既有条目命中不漂」核验：三轴目录为新建，其文件名（instr/sizes/regalloc/elf/resolve/ld）在
+“既有条目命中不漂”核验：三轴目录为新建，其文件名（instr/sizes/regalloc/elf/resolve/ld）在
 前三级（g_source_dir / src/stdlib / src/runtime）无同名文件；既有 `src/compiler/elf.cr`
 命中面无 importer（全仓 `import elf` 仅一处 = 目标单元 `_import.cr`，原先靠同目录命中）。
 
@@ -120,7 +120,7 @@ rc=127 = 链接面而非解析面，与本次改动无关），记录为 `corec 
 - `grep -rn "arch/linux" src tests tools build_selfhost_native.py` 到 空（活代码全清）。
 - 非 `.md` 面（`*.py`/`*.cr`/`*.sh`/`*.yml`）全仓再无该串；CI workflow / PKGBUILD / `src/kernel/`
   无该路径引用。
-- 有意未改（brief 明示 `.md` = docs 留档 + Task 7「文档同步」面）：`CLAUDE.md:160,165`
+- 有意未改（brief 明示 `.md` = docs 留档 + Task 7“文档同步”面）：`CLAUDE.md:160,165`
   （现为陈旧结构描述，建议 Task 7 一并更新）、`TODO.md:25,26,130,131,135,288`（含 #6 挂账原文，
   Task 7 同步）、`CHANGELOG.md:260`，及 `docs/`（compcert-reference / ir-op-semantics /
   numeric-migration-inventory / crasm / project-book / pseudocode 对照表 / plans / specs），
@@ -135,10 +135,10 @@ jj 全程（`jj status` 28 文件；`R` 记名重命名 10 处）；构建/测�
 ## 6. 挂账与需评审确认项
 
 1. `src/compiler/elf.cr` 遗留死文件（566 行，零 importer，不入 concat），预存 landmine，
-   本次因其暴露（第2.1）。当前由回退链序保证正确命中；建议后续波次清理或加「deleted/legacy」注记
+   本次因其暴露（第2.1）。当前由回退链序保证正确命中；建议后续波次清理或加“deleted/legacy”注记
    （非本任务范围，删文件需用户许可）。
 2. 回退链序偏离 brief 两处（第2.1/第2.2），请评审确认该 root-fix 与 brief 意图一致
-   （brief 的「置放序保持既有命中不漂」意图已逐条核验满足，见 第2.1 末段）。
+   （brief 的“置放序保持既有命中不漂”意图已逐条核验满足，见 第2.1 末段）。
 3. `build/corearch` 尺寸与 token 流双证零变化，但 corec/corelsp 因 `module.cr` 入 concat
    而变化，属预期（回退链是本次唯一实代码改动）。
 4. 文档面（CLAUDE.md/TODO.md 结构描述）仍为旧目录，Task 7 文档清账面。
@@ -161,7 +161,7 @@ self-hosted corec 的 project-mode 构建（TODO #6 ③ 的真正事发层）；
 | # | 文件 | 改动 |
 |---|---|---|
 | 1 | `tests/selfhost/test_backend_bootstrap.py:17-45`（`run_checked`） | rc==0 时扫 stdout+stderr 合并 的 `error[` 行；命中 到 `[FAIL]` + 打印违规行（≤40 行）+ 返回 False。事发层闭合，stage 链全部经此函数（stage0 `corec build <组合根>` 即被评的 project-mode 面；后续 Task 2-6 改 import 集即过此门） |
-| 2 | `build_selfhost_native.py:135-156`（守卫② 注释 + `guard_build_log` docstring） | 措辞对齐现实：本门 = bootstrap-concat 日志门（计数面 = `error[` + 加宽未定义标记 `Undefined name:`/`Undefined function`，作用域 = `compile_and_assemble` 的 `_LogTee` 缓冲）；明写 project-mode 面不经此路径、交叉引用 `run_checked`（两门互补，改一须同步另一）；删除原「TODO #6 建议③实施」的越界表述 |
+| 2 | `build_selfhost_native.py:135-156`（守卫② 注释 + `guard_build_log` docstring） | 措辞对齐现实：本门 = bootstrap-concat 日志门（计数面 = `error[` + 加宽未定义标记 `Undefined name:`/`Undefined function`，作用域 = `compile_and_assemble` 的 `_LogTee` 缓冲）；明写 project-mode 面不经此路径、交叉引用 `run_checked`（两门互补，改一须同步另一）；删除原“TODO #6 建议③实施”的越界表述 |
 | 3 | `CLAUDE.md:160-169` | `### ELF Backend (src/arch/linux/ld/)` + 旧平铺树 到 三轴布局（`src/arch/x86_64/` × `src/format/elf/` × `src/os/linux/`）+ 组合根 `src/targets/x86_64-linux/`，逐轴列文件与职责（Task 2-6 的基线） |
 | 4 | `TODO.md:138-142` | 新 #7：死文件 `src/compiler/elf.cr`（566 行 / 零 importer / 不入清单），遮蔽隐患（`w8/w16/w32/w64` 撞 dyn_arr.cr；`elf_*` 面撞 `src/format/elf/elf.cr`）+ `module.cr:544-553` 顺序保护 = 顺序依赖而非结构保证 + pseudocode ROOTS 整目录 glob 致 `标识符对照表.md` 20 行归属误导；修复方向 = 删除（需用户许可，铁律 #3）/ 迁出活树 |
 
@@ -197,5 +197,5 @@ self-hosted corec 的 project-mode 构建（TODO #6 ③ 的真正事发层）；
   （否则三轴标题下仍挂着已不存在的 `src/arch/linux/ld/` 条目 = 新误导源）；未重构其他小节。
 - 同类残留（本次未改，建议后续波次或 Task 7 收口）：`test_mw_task2.py:169`、
   `test_compile.py:127`、`test_live_ranges.py:52,73` 等驱动仍为 rc-only 判定，文件模式构建
-  同属「rc=0 + `error[` 不报错地」类。本次按 finding 范围只闭合 project-mode 事发层
+  同属“rc=0 + `error[` 不报错地”类。本次按 finding 范围只闭合 project-mode 事发层
   （test_backend_bootstrap 的 stage 链）。

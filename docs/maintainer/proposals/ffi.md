@@ -1,6 +1,6 @@
 # Core FFI
 
-> 定位：受众 = 维护者/贡献者；状态 = partial（仅 extern fn）。`@ffi` 统一入口为设计态未实现；当前 C ABI 走 `extern fn`（`IR_CALL`/syscall）；细节见 src/stdlib/io.cr extern 声明。
+> 定位：受众 = 维护者、贡献者；状态 = partial（仅 extern fn）。`@ffi` 统一入口为设计态未实现；当前 C ABI 走 `extern fn`（`IR_CALL`/syscall）；细节见 src/stdlib/io.cr extern 声明。
 
 ## 设计原则
 
@@ -42,7 +42,7 @@ extern fn read_file(path: *const u8) -> *mut u8
 | @ffi 参数 | 编译器的行为 | 开销 |
 |-----------|------------|------|
 | `"C"` | 直通，什么都不插 | 0 |
-| `"Python"` | 参数/返回值自动 PyObject* 转换，refcount 管理 | 每次调用 |
+| `"Python"` | 参数与返回值自动转 PyObject*，refcount 管理 | 每次调用 |
 | `"Java"` | JNIEnv 线程绑定，exception 检查 | 每次调用 |
 | `"Lua"` | 参数到 Lua stack 的映射 | 每次调用 |
 | `"Rust"` | 直通，等价于 C ABI | 0 |

@@ -1,7 +1,7 @@
 # Core 前端语义设计
 
 > 定位：受众 = maintainer；状态 = active（设计基线，部分实现）；出处 = 本页与相关设计文档。
-> 范围：类型项、推断、接口、可选/文本、数值、模式匹配、效应、并发、内存、未定义行为、模块、错误、FFI、规约、全局一致性。
+> 范围：类型项、推断、接口、可选与文本、数值、模式匹配、效应、并发、内存、未定义行为、模块、错误、FFI、规约、全局一致性。
 > 不包含：编译器后端正确性证明、优化正确性证明、文档与实现逐条审计、测试覆盖。
 
 ## 概述
@@ -41,14 +41,14 @@ Core 前端以 HDFG 为唯一真相源。类型是图节点上的标注，类型
 
 ### 变型
 
-- product/struct：只读字段协变，可变字段不变。
-- sum/enum：只读 payload 协变，可变 payload 不变。
-- sequence/array/slice：只读视图协变，可写视图不变。
+- product 与 struct：只读字段协变，可变字段不变。
+- sum 与 enum：只读 payload 协变，可变 payload 不变。
+- sequence、array 和 slice：只读视图协变，可写视图不变。
 - `ref T`：不可变引用协变，可变引用不变。
 - `ptr T`：不变。
 - 函数类型：参数逆变，返回协变。
 - 接口方法：按签名变型，接收者模式参与。
-- named/generic：名义身份加声明变型。
+- named 与 generic：名义身份加声明变型。
 - 只采用声明点变型；默认不变。
 
 ## 函数
@@ -57,13 +57,13 @@ Core 前端以 HDFG 为唯一真相源。类型是图节点上的标注，类型
 - 类型层使用函数值集合语义；运行时不假设已有一等函数值。
 - effect、region、ownership 不进入函数类型。
 - 高阶参数使用签名；不做 HKT。
-- 函数值和闭包暂缓；`fn.xxx` 子图引用可作为调用目标或运行时/FFI 边界实参，语言层没有取地址表达式。
+- 函数值和闭包暂缓；`fn.xxx` 子图引用可作为调用目标或运行时、FFI 边界实参，语言层没有取地址表达式。
 - McTT 只验证不变片段或编码后的契约；函数逆变是类型层规则，不在 McTT Pi 中直接检查。
 
 ## 接口与满足
 
 - `interface` 是命名契约；`impl` 是图上的满足证据边。
-- 命名接口的权威证据是显式 `impl` 边，或图 pass 物化出的唯一推导边。
+- 命名接口的权威证据是显式 `impl` 边，或图 pass 物化（materialization，让条目成为有位置的存在）产生的唯一推导边。
 - 推导接口是函数体和用法产生的局部 shape，直接由结构证据满足。
 - 推导接口可以提升为命名接口；命名接口不做隐式结构 fallback。
 - `iface_satisfies` 返回证据或义务，不返回裸布尔值。
@@ -94,7 +94,7 @@ infer(graph) -> Solved | NeedAnnotation | Ambiguous | Unknown
 - `Unknown` 不视为成功。
 - 不做隐式接口搜索。
 - 自动泛化只在约束可解时发生；方案由推断变量和约束生成，不引入源码级类型参数。
-- 类型推断的代数实现可替换；MLstruct 风格 Boolean algebra 是首选，局部/双向推断作为补全和回退。
+- 类型推断的代数实现可替换；MLstruct 风格 Boolean algebra 是首选，局部推断与双向推断作为补全和回退。
 - `MAX_GENERICS` 之类的固定上限是内部护栏，不是语言语义。
 
 ## 可选与文本
@@ -158,7 +158,7 @@ coverage(scrutinee, arms) -> Exhaustive | Missing | Redundant | Unknown
 
 ## 效应与纯度
 
-状态：草案。以下为当前基线，不是完整定案。
+状态：草案；当前基线不是完整定案。
 
 - 效应、纯度和 state 是图事实，不是类型语义。
 - `purity_op_effect` 是 effectful opcode 的单一依据；新增 opcode 同步更新。
@@ -176,7 +176,7 @@ state_chain(graph, function) -> [DFEdge kind=1]
 effect_equiv(a, b) -> bool | unknown
 ```
 
-- `.ccr` v11 没有 EFF 段；效应事实从既有 NOD/EDG/ENT 推导，REG 已不落盘；新增持久化字段需要升版本。
+- `.ccr` v11 没有 EFF 段；效应事实从既有 NOD、EDG 和 ENT 推导，REG 已不落盘；新增持久化字段需要升版本。
 
 ## 并发
 
@@ -198,7 +198,7 @@ effect_equiv(a, b) -> bool | unknown
 - 存储语义的本体是存在格；缓存、寄存器、RAM、VRAM 是映射实例。
 - 存在结构使用 ENT、NOD、REG：
   - ENT 记录条目、版本、存在区间和 home；
-  - NOD 记录图事件和数据边/state 边；
+  - NOD 记录图事件和数据边与 state 边；
   - REG 记录区域嵌套和条目范围。
 - 区域是图绑定的字节域，不是词法作用域；arena 使用 bump 分配。
 - 区域支持 split、merge、share 和 outlives。
@@ -206,8 +206,8 @@ effect_equiv(a, b) -> bool | unknown
 - 字节权限只有两个独立位：`readable` 和 `writable`。
 - 权限状态是 `none`、read-only、write-only、read-write；只允许下降。
 - 可执行属性不是字节权限；可执行代码可读。
-- `Nonempty`/`Empty` 归 ENT/REG；`Freeable` 归区域所有权；`shared`/`volatile` 归区域、effect 或 HIT。
-- 当前实现差距包括流不敏感 points-to、字节权限的持久化/运行期表示和 split/merge/share。
+- `Nonempty` 与 `Empty` 归 ENT 与 REG；`Freeable` 归区域所有权；`shared` 与 `volatile` 归区域、effect 或 HIT。
+- 当前实现差距包括流不敏感 points-to、字节权限的持久化与运行期表示，以及 split、merge、share。
 
 ## 未定义行为
 
@@ -216,27 +216,27 @@ effect_equiv(a, b) -> bool | unknown
 - trap 是定义行为，不是 UB。
 - 整数除零和模零是运行期 trap。
 - 越界访问是静态拒绝或运行期 trap。
-- `null` 解引用只在 unsafe/FFI 边界；`T?` 使用 `none`。
+- `null` 解引用只在 unsafe 或 FFI 边界；`T?` 使用 `none`。
 - 未初始化读在 safe Core 中拒绝；分配块零初始化。
 - 移位使用数学语义；编码无法实现时 trap 或拒绝，不静默使用机器掩码。
-- 未对齐访问在 safe Core 由布局保证；raw/FFI 未对齐属于边界契约。
+- 未对齐访问在 safe Core 由布局保证；raw 或 FFI 未对齐属于边界契约。
 - 数据竞争按并发规则拒绝或显式声明。
 - FFI、asm 和外部指针属于信任边界。
 
 ## 模块与单独编译
 
 - 模块身份是项目名加模块路径。
-- 顶层声明默认属于当前库内部；跨库导出使用 `pub`（函数/全局尾部标签，类型尾部 `, pub`（`struct S, pub:` / `enum E, pub:` / `interface I, pub:`；`pub struct` 前缀仅兼容旧源））。
+- 顶层声明默认属于当前库内部；跨库导出使用 `pub`（函数与全局尾部标签，类型尾部 `, pub`（`struct S, pub:`、`enum E, pub:` 和 `interface I, pub:`；`pub struct` 前缀仅兼容旧源））。
 - `pub` 出现在函数、类型和全局声明上时表示跨库导出；未标记的顶层声明只在所属库内可见。
-- `pub` 是声明标签，不参与类型身份/布局/ABI。结构体字段默认库内私有；`pub` 结构体的字段需要 `, pub` 才能跨库读写。非 `pub` 结构体整体不可见。
-- 跨库同名声明按声明/库限定身份：类型唯一名进入 `TYP_NAMED`，函数/方法使用 link 名，全局槽按 `(name, owner)` 区分。查找先本库，再唯一可见的 `pub` 导入。
-- `pub` 函数/全局的签名暴露同库私有类型时输出 warning（不阻断构建）；接口 `impl` 执行孤儿与重复检查。
-- 库依赖方向显式：`@core` 与 `@user` 可读取 `@std`；`@std`/`@user` 不读取 `@core` 内部（即使符号带 `pub`）。库依赖图是无环 DAG；自环与回边拒绝。
+- `pub` 是声明标签，不参与类型身份、布局和 ABI。结构体字段默认库内私有；`pub` 结构体的字段需要 `, pub` 才能跨库读写。非 `pub` 结构体整体不可见。
+- 跨库同名声明按声明或库限定身份：类型唯一名进入 `TYP_NAMED`，函数和方法使用 link 名，全局槽按 `(name, owner)` 区分。查找先本库，再唯一可见的 `pub` 导入。
+- `pub` 函数与全局的签名暴露同库私有类型时输出 warning（不阻断构建）；接口 `impl` 执行孤儿与重复检查。
+- 库依赖方向显式：`@core` 与 `@user` 可读取 `@std`；`@std` 与 `@user` 不读取 `@core` 内部（即使符号带 `pub`）。库依赖图是无环 DAG；自环与回边拒绝。
 - 模块依赖图是无环 DAG；循环导入拒绝：导入主文件报 cycle，已加载兄弟文件按路径去重。
 - 初始化顺序按模块依赖拓扑序；循环初始化拒绝。
-- 模块摘要包含模块 ID、依赖、全部顶层导出、签名/类型/接口、错误摘要、效应摘要、初始化依赖、FFI 边界和摘要哈希。
+- 模块摘要包含模块 ID、依赖、全部顶层导出、签名、类型、接口、错误摘要、效应摘要、初始化依赖、FFI 边界和摘要哈希。
 - v1 的前端单独编译只生成模块摘要；最终仍构建全程序 HDFG 和 `.ccr`。
-- 不定义跨模块 points-to/region graph fact ABI；这些事实在链接后的全程序图上重算。
+- 不定义跨模块 points-to 和 region graph fact 的 ABI；这些事实在链接后的全程序图上重算。
 - 模块摘要缓存键包含编译器版本、配置、源哈希和依赖摘要哈希。
 - 全程序图缓存键包含全部模块源或函数体哈希。
 - 缺失摘要、重复模块、重复符号和摘要版本不匹配都拒绝。
@@ -256,7 +256,7 @@ effect_equiv(a, b) -> bool | unknown
 - 有限错误集可检查覆盖性；开放错误需要 catch-all。
 - `main` 未处理错误运行期 abort。
 - 顶层声明默认属于当前库内部，外部不可见；跨库导出使用 `pub`。
-- V4 语法文档和 EBNF 已同步；LEXER、parser、checker 的 Ok/Err 和 catch 语义仍待实现。
+- V4 语法文档和 EBNF 已同步；LEXER、parser、checker 的 Ok 或 Err 和 catch 语义仍待实现。
 
 ## FFI、ABI 与 dyn
 
@@ -304,7 +304,7 @@ effect_equiv(a, b) -> bool | unknown
 - 类型判定严格三态；`-1` 不作 0 或 1 使用；`-1` 触发 `ICE04` 或显式 `Unknown`。
 - 除声明的子类型和显式转换外，不自动转换。
 - checker 和类型引擎对同一判定不给出相反结论。
-- 信任边界包括 McTT、parser/checker、`.ccr`/`.csr`、后端、runtime、FFI/asm 和显式公理。自举 stage2 与 stage3 相同只是经验证据，不是 soundness 证明。
+- 信任边界包括 McTT、parser 和 checker、`.ccr` 与 `.csr`、后端、runtime、FFI 与 asm，以及显式公理。自举 stage2 与 stage3 相同只是经验证据，不是 soundness 证明。
 
 ## 实现状态
 
@@ -316,15 +316,15 @@ effect_equiv(a, b) -> bool | unknown
 | 推断与自动泛化 | 设计基线；推断接口未实现 |
 | 可选与文本 | 方向确定；`char` 迁移和 bootstrap 未完成 |
 | 数值 | 语义确定；dex 任意精度未实现 |
-| 模式匹配 | 设计基线；字符串/struct/tuple 模式未完整 |
+| 模式匹配 | 设计基线；字符串、struct、tuple 模式未完整 |
 | 效应与纯度 | 草案；跨函数 state 链未连接 |
-| 并发 | 设计定稿；merge/select 未实现 |
-| 内存与区域 | 部分实现；参数逃逸、权限、split/merge/share 未完成 |
+| 并发 | 设计定稿；merge 与 select 未实现 |
+| 内存与区域 | 部分实现；参数逃逸、权限、split、merge 和 share 未完成 |
 | UB | 分类基线；部分 opcode 未同步 |
 | 模块 | 设计基线；源码拼接仍存在 |
 | 错误处理 | 语法文档已同步；实现未同步 |
-| FFI/dyn | 边界基线；旧 dyn 路径未清理 |
-| 规约 | 设计基线；McTT 翻译/SMT/.csr 未实现 |
+| FFI 与 dyn | 边界基线；旧 dyn 路径未清理 |
+| 规约 | 设计基线；McTT 翻译、SMT 和 `.csr` 未实现 |
 
 ## 不包含
 
@@ -338,13 +338,13 @@ effect_equiv(a, b) -> bool | unknown
 
 1. 类型推导的 principal 性边界和自动泛化范围。
 2. 接口推导证据与命名接口提升规则。
-3. `.ccr` 的只读/可写视图编码。
-4. McTT 的 BAS/十进制/结构体/枚举编码。
+3. `.ccr` 的只读和可写视图编码。
+4. McTT 的 BAS、十进制、结构体和枚举编码。
 5. 跨函数 state 链和 effect 等价。
 6. 多 M、SPSC 强制和锁-free MPMC。
 7. 字节权限的持久化表示。
 8. 模块摘要的 `.ccr` 字段和缓存边界。
-9. 错误处理的实现落地和 extern 错误契约。
+9. 错误处理的实现和 extern 错误契约。
 10. FFI 所有权边界和 ABI 映射表。
 
 ## 参考

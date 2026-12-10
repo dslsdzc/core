@@ -27,13 +27,13 @@ cd ~/mctt && make          # 先构建 theories（Coq 证明 + extraction），�
 
 ### 对官方方法的必要修正
 
-1. `opam install` 须显式补装 `dune`：官方方法漏列该项，新建 switch 若无 dune，`dune build` 必然失败。
-2. ppx_inline_test/ppx_expect 须保留，不得跳过：检查结论为 driver/dune 的 McttLib 库存在库级
+1. `opam install` 需要显式补装 `dune`：官方方法漏列该项，新建 switch 若无 dune，`dune build` 必然失败。
+2. ppx_inline_test 与 ppx_expect 需要保留，不能跳过：检查结论为 driver/dune 的 McttLib 库存在库级
    `(preprocess (pps ppx_expect))` 指令，而 `mctt.exe` 链接 McttLib，所以主构建在 dune 编译期需要
    ppx_expect 可执行文件（ppx 虽然是 Test.ml inline-tests 的测试框架，但预处理指令作用于整个库）。
-   结论为主构建依赖 ppx，不能跳过；已安装成功（ppxlib.0.35.0 / ppx_inline_test.v0.16.1 /
+   结论为主构建依赖 ppx，不能跳过；已安装成功（ppxlib.0.35.0、ppx_inline_test.v0.16.1、
    ppx_expect.v0.16.2）。
-3. CPU 限制（仓库规则 #6）为外层 `nice -n 19` 配合 `OPAMJOBS=2`（opam 内 OCaml/Coq 编译）、
+3. CPU 限制（仓库规则 #6）为外层 `nice -n 19` 配合 `OPAMJOBS=2`（opam 内编译 OCaml 与 Coq）、
    `make -C theories J=2` 与 `dune build -j 2`。本机 4 核，全量构建约 2-3 小时。
 
 ### 网络问题与修复（github.com 主域 TLS 间歇重置）
@@ -84,7 +84,7 @@ $ echo $?    # 0
 
 ## extracted 模块清单（构建完成，`ls driver/extracted/*.mli` 实测 40 个）
 
-提取代码由构建期生成（McTT 仓库的 `driver/extracted/` 本身不含任何 `.ml`/`.mli`：icfp25 与
+提取代码由构建期生成（McTT 仓库的 `driver/extracted/` 本身不含任何 `.ml` 与 `.mli`：icfp25 与
 icfp25-artifact 标签树均已核对，只有 dune/.gitignore/.ocamlformat 三个文件）。
 
 McTT 核心（Task 3 harness 的差分对拍目标）：
@@ -100,12 +100,12 @@ Coq 标准库提取（依赖）：
 ## 环境备注
 
 - switch `coq-8.20.0`（OCaml 4.14.2，独立于 default switch 5.4.1）。
-- 本仓库禁止 git（hook 机械拦截）；McTT 的克隆与构建属第三方仓库操作，git/curl 均只作用于 `~/mctt`。
+- 本仓库禁止 git（hook 机械拦截）；McTT 的克隆与构建属第三方仓库操作，git 与 curl 均只作用于 `~/mctt`。
 
 ## Task 3 补充：harness 入口签名（侦查实测，以提取 .mli 为准）
 
 harness 接线用到的真实模块与签名（`driver/extracted/*.mli`，均位于 wrapped 库
-`McttExtracted` 内，外部须经 `McttExtracted.Module` 引用）：
+`McttExtracted` 内，外部需经 `McttExtracted.Module` 引用）：
 
 | 模块 | 签名（M1 用到的入口） |
 |------|----------------------|
@@ -119,10 +119,10 @@ harness 接线用到的真实模块与签名（`driver/extracted/*.mli`，均位
 要点（构建和调试中实测）：
 
 1. 提取库是 wrapped：`(library (name McttExtracted) (public_name mctt.extracted))`
-   没有 `wrapped false`；外部必须写 `McttExtracted.TypeCheck` 等（driver/Main.ml 即
+   没有 `wrapped false`；外部需要写 `McttExtracted.TypeCheck` 等（driver/Main.ml 即
    `module Parser = McttExtracted.Parser` 的写法）。
 2. `type_check` 的参数序是 (ctx, 类型, 项)：协议行 `check <ctx> <项> <类型>`
-   接线时必须交换实参（实测不交换时 `check (ctx) (zero) (nat)` 会因
+   接线时需要交换实参（实测不交换时 `check (ctx) (zero) (nat)` 会因
    `nbe_ty (zero)` 触发 Readback.ml:60 assert 崩溃）。
 3. 语义总化：提取代码对前提不满足的输入触发 `assert false`
    （Readback.ml:17/27/28/60、Evaluation.ml:33/45/46）；harness 统一捕获
@@ -137,7 +137,7 @@ harness 接线用到的真实模块与签名（`driver/extracted/*.mli`，均位
 - 源文件：本目录 `harness.ml` 与 `dune`（dune 内容为 `(executable (name harness)
   (libraries McttExtracted))`；brief 假设的 `mctt_driver` 库名不存在，实际为
   `McttExtracted`）。
-- 构建（需要 opam switch 环境；不在 switch 下的命令须用
+- 构建（需要 opam switch 环境；不在 switch 下的命令需要用
   `opam exec --switch=coq-8.20.0 --` 前缀）：
 
 ```bash
@@ -169,7 +169,7 @@ brief 标注“第 7 行预期 reject 存在不确定性”，实测确认 rejec
 
 ## Task 3 补充：全量语料验证（2026-08-16）
 
-三个语料文件全部通过（无 stderr、exit 0；输出行数 = 查询行数 - `#` 注释行）：
+三个语料文件全部通过（无 stderr、exit 0；输出行数等于查询行数减去 `#` 注释行）：
 
 | 语料 | 查询行 | 注释行 | 输出行 | 耗时 |
 |------|--------|--------|--------|------|

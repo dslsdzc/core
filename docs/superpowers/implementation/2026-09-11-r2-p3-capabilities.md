@@ -57,7 +57,7 @@ R2 P3 能力阶段分 P3a 和 P3b 两个阶段。P3a 交付 Task 0、Task 1、Ta
 | 任务 | 状态 | 提交 | 验收要点 | 报告 |
 |---|---|---|---|---|
 | Task 0 引擎展开层 | 已完成，已交付 | `61d3a8b4` | 纯新增 502 行，删除 0 行。用例从 212 增加到 229。72 档语料在三个面上的 diff 为空。 | `docs/archive/sdd/p3-task0-report.md` |
-| Task 1 定长移除结束 | 已完成，已交付 | `ef61f002` | 用例从 229 增加到 249。收紧 6 项，放宽 0 项。修复「切片到固定长」不报错地放宽。 | `docs/archive/sdd/p3-task1-report.md` |
+| Task 1 定长移除结束 | 已完成，已交付 | `ef61f002` | 用例从 229 增加到 249。收紧 6 项，放宽 0 项。修复“切片到固定长”不报错地放宽。 | `docs/archive/sdd/p3-task1-report.md` |
 | Task 0b（P3b）`iface_satisfies` 契约回补 | 已完成，已交付 | `9aa1786c` | 三态契约。分派轴为 A>C>B。实例化点 `T: I` 做真判定。全语料零命中，收紧 6 项，放宽 0 项。ELF 和 `.ccr` 逐字节相同。 | `docs/archive/sdd/p3b-task0-report.md` |
 | Task 2 横切接口 | 已完成，已交付（P3b） | `44100ba4` | 用例从 304 增加到 319。六形状项包括 `⊤ₖ` 形和只读与可写分野。索引与切片消费点换位。收紧 0 项，放宽 0 项。行为保持：12 个用例在旧、新两个二进制上相同，全语料零差异。ELF 和 `.ccr` 逐字节相同。 | `docs/archive/sdd/p3b-task2-report.md` |
 | Task 3 穷尽性真判定 | 已完成，已交付 | `e9818d62` | 用例从 249 增加到 263。收紧 6 项，另有 1 项软收紧（TM04）。TM03 为强制门。新增套件 16 例。 | `docs/archive/sdd/p3-task3-report.md` |

@@ -156,27 +156,27 @@ PC_R_RESERVED    : int = 9
 fn pc_grow_recs(needed: int):
     if needed <= g_pc_rec_cap:
         return
-    nc : ., mut = g_pc_rec_cap * 2
+    nc: mut = g_pc_rec_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * PC_REC_FIELDS * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * PC_REC_FIELDS:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_pc_rec_cap > 0:
-        cell_copy(g_pc_recs, g_pc_rec_cap * PC_REC_FIELDS * 8, nb)
+        byteCopy(g_pc_recs, 0, nb, 0, g_pc_rec_cap * PC_REC_FIELDS * 8)
     g_pc_recs = nb
     g_pc_rec_cap = nc
 
 fn pc_rec_get(i: int, foff: int) -> int:
     if i < 0 || i >= g_pc_rec_count:
         return -1
-    return cell_load(g_pc_recs, (i * PC_REC_FIELDS + foff) * 8)
+    return decodeField(g_pc_recs, (i * PC_REC_FIELDS + foff) * 8, signedLittleEndianField(8))
 
 fn pc_clear_receipts():
     g_pc_rec_count = 0
@@ -187,16 +187,16 @@ fn pc_register_receipt(kind: int, status: int, checker: int, graph_id: int, cons
     pc_grow_recs(g_pc_rec_count + 1)
     i := g_pc_rec_count
     base := i * PC_REC_FIELDS
-    cell_store(g_pc_recs, (base + PC_R_KIND) * 8, kind)
-    cell_store(g_pc_recs, (base + PC_R_STATUS) * 8, status)
-    cell_store(g_pc_recs, (base + PC_R_CHECKER) * 8, checker)
-    cell_store(g_pc_recs, (base + PC_R_GRAPH) * 8, graph_id)
-    cell_store(g_pc_recs, (base + PC_R_CONSTRAINT) * 8, constraint_id)
-    cell_store(g_pc_recs, (base + PC_R_SOLUTION) * 8, solution_id)
-    cell_store(g_pc_recs, (base + PC_R_CERT) * 8, cert_id)
-    cell_store(g_pc_recs, (base + PC_R_CANDIDATE) * 8, candidate_only)
-    cell_store(g_pc_recs, (base + PC_R_PROOFKIND) * 8, kind)
-    cell_store(g_pc_recs, (base + PC_R_RESERVED) * 8, 0)
+    encodeField(g_pc_recs, (base + PC_R_KIND) * 8, kind, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_STATUS) * 8, status, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_CHECKER) * 8, checker, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_GRAPH) * 8, graph_id, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_CONSTRAINT) * 8, constraint_id, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_SOLUTION) * 8, solution_id, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_CERT) * 8, cert_id, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_CANDIDATE) * 8, candidate_only, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_PROOFKIND) * 8, kind, littleEndianField(8))
+    encodeField(g_pc_recs, (base + PC_R_RESERVED) * 8, 0, littleEndianField(8))
     g_pc_rec_count = i + 1
     return i
 
@@ -206,7 +206,7 @@ fn pc_register_receipt(kind: int, status: int, checker: int, graph_id: int, cons
 fn pc_find_receipt(kind: int, graph_id: int, constraint_id: int, solution_id: int) -> int:
     // Newest registration wins: a later receipt can override an earlier one
     // (used by the self-test to turn a verified receipt into an unproven one).
-    i : ., mut = g_pc_rec_count - 1
+    i: mut = g_pc_rec_count - 1
     loop:
         if i < 0:
             return -1
@@ -216,7 +216,7 @@ fn pc_find_receipt(kind: int, graph_id: int, constraint_id: int, solution_id: in
     return -1
 
 fn pc_has_kind(kind: int) -> int:
-    i : ., mut = g_pc_rec_count - 1
+    i: mut = g_pc_rec_count - 1
     loop:
         if i < 0:
             return 0
@@ -228,20 +228,20 @@ fn pc_has_kind(kind: int) -> int:
 // --- Identity helpers ---
 
 fn pc_mix(h: int, v: int) -> int:
-    x : ., mut = v % 1000000007
+    x: mut = v % 1000000007
     if x < 0:
         x = x + 1000000007
     return (h * 131 + x) % 1000000007
 
 fn pc_region_graph_identity(si: int) -> int:
-    kind : ., mut = 0
-    start : ., mut = 0
-    count : ., mut = 0
+    kind: mut = 0
+    start: mut = 0
+    count: mut = 0
     if si >= 0 && si < g_sg_count:
-        kind = cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
-        start = cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
-        count = cell_load(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT)
-    h : ., mut = 0
+        kind = decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+        start = decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+        count = decodeField(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
+    h: mut = 0
     h = pc_mix(h, si)
     h = pc_mix(h, kind)
     h = pc_mix(h, start)
@@ -253,7 +253,7 @@ fn pc_constraint_identity(si: int, kind: int, dep: int, loop_sem: int, relation:
     // Identify the graph constraint, not the classification result: certification
     // upgrades loop/relation, and a receipt must stay valid before and after that
     // upgrade. loop_sem/relation are intentionally not part of the identity.
-    h : ., mut = 0
+    h: mut = 0
     h = pc_mix(h, pc_region_graph_identity(si))
     h = pc_mix(h, kind)
     h = pc_mix(h, dep)
@@ -261,7 +261,7 @@ fn pc_constraint_identity(si: int, kind: int, dep: int, loop_sem: int, relation:
     return h
 
 fn pc_solution_identity(graph_id: int, constraint_id: int, kind: int) -> int:
-    h : ., mut = 0
+    h: mut = 0
     h = pc_mix(h, graph_id)
     h = pc_mix(h, constraint_id)
     h = pc_mix(h, kind)
@@ -273,11 +273,11 @@ fn pc_evidence_for(si: int, kind: int, dep: int, loop_sem: int, relation: int, f
     cid := pc_constraint_identity(si, kind, dep, loop_sem, relation, feedback)
     sid := pc_solution_identity(gid, cid, kind)
     idx := pc_find_receipt(kind, gid, cid, sid)
-    r : ., mut = PC_R_NONE
-    status : ., mut = PC_STATUS_NONE
-    verified : ., mut = 0
-    checker : ., mut = -1
-    cert : ., mut = -1
+    r: mut = PC_R_NONE
+    status: mut = PC_STATUS_NONE
+    verified: mut = 0
+    checker: mut = -1
+    cert: mut = -1
     if idx < 0:
         if pc_has_kind(kind) != 0:
             r = PC_R_IDENTITY_MISMATCH
@@ -316,7 +316,7 @@ fn pc_evidence_for(si: int, kind: int, dep: int, loop_sem: int, relation: int, f
 
 fn pc_verified_receipt(si: int, kind: int, dep: int, loop_sem: int, relation: int, feedback: int) -> VerifiedProofReceipt:
     ev := pc_evidence_for(si, kind, dep, loop_sem, relation, feedback)
-    cand : ., mut = 0
+    cand: mut = 0
     if ev.receipt >= 0:
         cand = pc_rec_get(ev.receipt, PC_R_CANDIDATE)
     return <
@@ -356,7 +356,7 @@ fn pc_certified_unknown(si: int, reason: int) -> CertifiedClassification:
 // dimension it proves. Structural mismatch (e.g. a FIXPT receipt for an acyclic
 // region) never upgrades.
 fn pc_certify_region(si: int, dep: int, loop_sem: int, relation: int, feedback: int) -> CertifiedClassification:
-    fail_reason : ., mut = PC_R_NONE
+    fail_reason: mut = PC_R_NONE
     if dep == CLS_DEP_CYCLIC:
         ev := pc_verified_receipt(si, PC_KIND_FIXPT, dep, loop_sem, relation, feedback)
         if ev.verified != 0:
@@ -437,11 +437,11 @@ fn pc_op(kind: int, x: int) -> int:
     return -1
 
 fn pc_op_monotone(kind: int) -> int:
-    a : ., mut = 0
+    a: mut = 0
     loop:
         if a >= PC_LATTICE_SIZE:
             break
-        b : ., mut = 0
+        b: mut = 0
         loop:
             if b >= PC_LATTICE_SIZE:
                 break
@@ -455,8 +455,8 @@ fn pc_least_fixpoint(kind: int) -> int:
     // Bottom iteration: in a finite lattice a monotone operator reaches its
     // least fixpoint from bottom. The result is cross-checked against an
     // exhaustive scan of all fixpoints.
-    y : ., mut = 0
-    step : ., mut = 0
+    y: mut = 0
+    step: mut = 0
     loop:
         if step >= PC_LATTICE_SIZE + 2:
             break
@@ -465,9 +465,9 @@ fn pc_least_fixpoint(kind: int) -> int:
             break
         y = ny
         step = step + 1
-    found : ., mut = 0
-    least : ., mut = PC_LATTICE_SIZE
-    x : ., mut = 0
+    found: mut = 0
+    least: mut = PC_LATTICE_SIZE
+    x: mut = 0
     loop:
         if x >= PC_LATTICE_SIZE:
             break
@@ -507,13 +507,13 @@ fn pc_rel(kind: int, x: int, y: int) -> int:
     return 0
 
 fn pc_mutual_proved(kind: int) -> int:
-    right : ., mut = 1
-    x : ., mut = 0
-    y : ., mut = 0
+    right: mut = 1
+    x: mut = 0
+    y: mut = 0
     loop:
         if x >= PC_LATTICE_SIZE:
             break
-        any : ., mut = 0
+        any: mut = 0
         y = 0
         loop:
             if y >= PC_LATTICE_SIZE:
@@ -524,12 +524,12 @@ fn pc_mutual_proved(kind: int) -> int:
         if any == 0:
             right = 0
         x = x + 1
-    left : ., mut = 1
+    left: mut = 1
     y = 0
     loop:
         if y >= PC_LATTICE_SIZE:
             break
-        any : ., mut = 0
+        any: mut = 0
         x = 0
         loop:
             if x >= PC_LATTICE_SIZE:
@@ -540,7 +540,7 @@ fn pc_mutual_proved(kind: int) -> int:
         if any == 0:
             left = 0
         y = y + 1
-    count : ., mut = 0
+    count: mut = 0
     x = 0
     loop:
         if x >= PC_LATTICE_SIZE:
@@ -578,15 +578,15 @@ fn pc_csr_kind_for(kind: int) -> int:
 
 fn pc_csr_generator(kind: int, receipt: int) -> string:
     if kind == PC_KIND_FIXPT:
-        return "proof-carrying[inferred;fixed-point;receipt=" + int_str(receipt) + ";trust-required]"
-    return "proof-carrying[inferred;mutual;joint;receipt=" + int_str(receipt) + ";trust-required]"
+        return "proof-carrying[inferred;fixed-point;receipt=" + intStr(receipt) + ";trust-required]"
+    return "proof-carrying[inferred;mutual;joint;receipt=" + intStr(receipt) + ";trust-required]"
 
 // Append CSR1 obligations for every currently certified region. With no
 // receipts this is a no-op; a real receipt producer enables it without any
 // CSR1 format change. Every row is unsupported and carries no CERT.
 fn pc_append_csr_obligations() -> int:
-    n : ., mut = 0
-    si : ., mut = 0
+    n: mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
@@ -596,12 +596,12 @@ fn pc_append_csr_obligations() -> int:
             fi := f.owner_func
             fnode := m4_fnode_of_ir_func(fi)
             name_ni := m4_ir_func_name_ni(fi)
-            line : ., mut = 0
-            col : ., mut = 0
+            line: mut = 0
+            col: mut = 0
             if fnode >= 0:
                 line = sm_span_line(ast_lo(fnode))
                 col = sm_span_col(ast_lo(fnode))
-            graph := "pc#region#" + int_str(si) + "/kind=" + int_str(cert.kind) + "/receipt=" + int_str(cert.receipt) + "/g=" + int_str(cert.graph_identity) + "/c=" + int_str(cert.constraint_identity) + "/s=" + int_str(cert.solution_identity)
+            graph := "pc#region#" + intStr(si) + "/kind=" + intStr(cert.kind) + "/receipt=" + intStr(cert.receipt) + "/g=" + intStr(cert.graph_identity) + "/c=" + intStr(cert.constraint_identity) + "/s=" + intStr(cert.solution_identity)
             o := pc_csr_obligation(cert.kind)
             a := m4_vc_append(o.inferred_kind, fnode, name_ni, line, col, graph, pc_csr_generator(cert.kind, cert.receipt), si, -1, "", "")
             b := m4_vc_append(o.proof_kind, fnode, name_ni, line, col, graph + "/proof", pc_csr_generator(cert.kind, cert.receipt), si, -1, "", "")
@@ -641,7 +641,7 @@ fn pc_ast_i(v: int) -> int:
 fn pc_csr_row(csr_kind: int, label: string, expr: int, agg: int) -> int:
     name_ni := str_intern("pc-selftest")
     graph := "pc-selftest#" + label
-    gen := "pc-selftest[" + label + ";kind=" + int_str(csr_kind) + ";kernel-checked]"
+    gen := "pc-selftest[" + label + ";kind=" + intStr(csr_kind) + ";kernel-checked]"
     idx := m4_vc_append_expr(csr_kind, -1, name_ni, 0, 0, graph, gen, -1, -1, "", "", expr, 1)
     if agg >= 0:
         m4_vc_set_link(idx, agg, 0)   // proof_lemma
@@ -651,7 +651,7 @@ fn pc_csr_row(csr_kind: int, label: string, expr: int, agg: int) -> int:
 // side (fixed_point / other). The aggregate is appended first so sub-obligation
 // DEPS edges point at a lower index (acyclic).
 fn pc_append_pc_rows() -> int:
-    n : ., mut = 0
+    n: mut = 0
     // FIXPT aggregate: least fixpoint of the identity operator is 0.
     fix_agg := pc_csr_row(10, "fixpt.fixpoint", pc_ast_eq(pc_ast_i(0), pc_ast_i(0)), -1)
     n = n + 1
@@ -681,10 +681,10 @@ fn pc_append_pc_rows() -> int:
 // runs), and only registers VerifiedProofReceipts when every obligation is
 // proved and has a CERT. The command exits 1 on any unproven/unsupported row.
 fn pc_selftest_run(path: string) -> int:
-    if str_len(path) == 0:
+    if strlen(path) == 0:
         path = "build/pc-selftest.csr"
     g_source_name = "<pc-selftest>"
-    g_source = ""
+    sm_reset()
     pc_clear_receipts()
     g_m4_vc_base = g_spec_count
     g_m4_vc_n = 0
@@ -695,27 +695,27 @@ fn pc_selftest_run(path: string) -> int:
     if rc != 0:
         print("[pc-selftest] csr-write=failed\n")
         return 1
-    proved : ., mut = 0
-    certs : ., mut = 0
-    total : ., mut = 0
-    i : ., mut = 0
+    proved: mut = 0
+    certs: mut = 0
+    total: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        st := cell_load(g_csr1_vc_res, i * 8)
+        st := decodeField(g_csr1_vc_res, i * 8, signedLittleEndianField(8))
         if st == 1:
             proved = proved + 1
-            if cell_load(g_csr1_vc_cert, i * 8) != 4294967295:
+            if decodeField(g_csr1_vc_cert, i * 8, signedLittleEndianField(8)) != 4294967295:
                 certs = certs + 1
         total = total + 1
         print("[pc-selftest] obligation=")
-        print(int_str(i))
+        print(intStr(i))
         print(" kind=")
-        kk : ., mut = csr1_kind_of(i)
+        kk: mut = csr1_kind_of(i)
         ok := m4_vc_kind_override(i)
         if ok >= 0:
             kk = ok
-        print(int_str(kk))
+        print(intStr(kk))
         print(" result=")
         if st == 1:
             print("proved")
@@ -728,18 +728,18 @@ fn pc_selftest_run(path: string) -> int:
     print("[pc-selftest] path=")
     print(path)
     print(" total=")
-    print(int_str(total))
+    print(intStr(total))
     print(" proved=")
-    print(int_str(proved))
+    print(intStr(proved))
     print(" certs=")
-    print(int_str(certs))
+    print(intStr(certs))
     print(" kernel=")
-    if str_len(g_csr1_kernel_build) > 0:
+    if strlen(g_csr1_kernel_build) > 0:
         print("checked")
     else:
         print("unavailable")
     println("")
-    if total == 10 && proved == 10 && certs == 10 && str_len(g_csr1_kernel_build) > 0:
+    if total == 10 && proved == 10 && certs == 10 && strlen(g_csr1_kernel_build) > 0:
         // Only the all-verified test path may produce receipts.
         pc_register_receipt(PC_KIND_FIXPT, PC_STATUS_VERIFIED, 1, 1, 2, 3, 4, 0)
         pc_register_receipt(PC_KIND_MUTUAL, PC_STATUS_VERIFIED, 1, 5, 6, 7, 8, 0)
@@ -804,8 +804,8 @@ fn pc_selftest() -> int:
     // Classifier consumption: use a real cyclic region when the current program
     // has one. The receipt is built from that region's own identities, so a
     // successful upgrade is a genuine classifier gate result.
-    cyc : ., mut = -1
-    i : ., mut = 0
+    cyc: mut = -1
+    i: mut = 0
     loop:
         if i >= g_sg_count:
             break
@@ -838,7 +838,7 @@ fn pc_selftest() -> int:
         base_save := g_m4_vc_base
         g_m4_vc_base = g_spec_count
         n_emit := pc_append_csr_obligations()
-        kind_ok : ., mut = 0
+        kind_ok: mut = 0
         if n_emit > 0 && g_spec_count >= spec_save + 2:
             if m4_vc_kind_override(spec_save) == 7 && m4_vc_kind_override(spec_save + 1) == 10:
                 kind_ok = 1
@@ -850,7 +850,7 @@ fn pc_selftest() -> int:
         classification_analyze()
         noncausal_analyze()
     // MUTUAL joint-proof consumption on a real cross-coupled region.
-    mrow : ., mut = -1
+    mrow: mut = -1
     i = 0
     loop:
         if i >= g_sg_count:
@@ -880,7 +880,7 @@ fn pc_selftest() -> int:
 fn pc_append_dump():
     dump_buf_append("[m4-pc] schema=1 model=finite-lattice-2 status=interface\n")
     dump_buf_append("[m4-pc] fixpt op=identity monotone=1 lfp=")
-    dump_buf_append(int_str(pc_least_fixpoint(1)))
+    dump_buf_append(intStr(pc_least_fixpoint(1)))
     dump_buf_append(" result=verified\n")
     dump_buf_append("[m4-pc] fixpt op=nonmonotone monotone=0 result=rejected\n")
     dump_buf_append("[m4-pc] mutual rel=equality joint=1 result=verified\n")

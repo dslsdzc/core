@@ -36,12 +36,31 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parents[2]
 COREC = BASE / "build" / "corec"
 COREARCH = BASE / "build" / "corearch"
+COREARCH_TEST = BASE / "build" / "corearch-test"
+
+
+# Legacy backend switches mapped to the new --debug channel names.
+DEBUG_CHANNELS = {
+    "--dump-entries": "entries",
+    "--dump-existence": "existence",
+    "--dump-coexist": "coexist",
+    "--dump-regassign": "regassign",
+    "--check-regalloc": "check-regalloc",
+    "--inject-home-conflict": "inject-home-conflict",
+    "--inject-reg-conflict": "inject-reg-conflict",
+    "--inject-read-gap": "inject-read-gap",
+    "--inject-coexist-oob": "inject-coexist-oob",
+    "--dump-objects": "objects",
+    "--dump-nod-types": "nod-types",
+    "--dump-alloc-strides": "alloc-strides",
+    "--dump-types": "types",
+    "--dump-ifaces": "ifaces",
+}
 
 
 def corearch_chan(source: str, *flags) -> tuple:
-    """数据面/判定调试通道（随迁 corearch）：corec ccr 产 .ccr（-O0 无 opt
-    pass 干扰——NOD = pre-CSE 流）→ corearch load 后自算执行 flag。返回
-    (rc, stdout+stderr)。"""
+    """Debug channel (corearch): corec ccr produces .ccr (-O0, no opt pass), then
+    corearch loads it and runs the requested channels. Returns (rc, output)."""
     with tempfile.NamedTemporaryFile("w", suffix=".cr", delete=False) as f:
         f.write(source)
         path = f.name
@@ -51,8 +70,18 @@ def corearch_chan(source: str, *flags) -> tuple:
                            capture_output=True, text=True, cwd=BASE, timeout=120)
         if b.returncode != 0:
             return 999, f"corec ccr failed:\n{b.stdout[-500:]}\n{b.stderr[-500:]}"
-        r = subprocess.run([str(COREARCH), ccr] + list(flags),
-                           capture_output=True, text=True, cwd=BASE, timeout=120)
+        channels = []
+        for flag in flags:
+            if flag in DEBUG_CHANNELS:
+                channels.append(DEBUG_CHANNELS[flag])
+            elif flag.startswith("--"):
+                channels.append(flag[2:])
+        dev = any(channel.startswith("inject-") for channel in channels)
+        binary = str(COREARCH_TEST) if dev and COREARCH_TEST.exists() else str(COREARCH)
+        argv = [binary, ccr]
+        if channels:
+            argv += ["--debug", ",".join(channels)]
+        r = subprocess.run(argv, capture_output=True, text=True, cwd=BASE, timeout=120)
         return r.returncode, r.stdout + r.stderr
     finally:
         for p in (path, ccr):
@@ -128,7 +157,7 @@ def check_versioned_entries() -> tuple:
     会因临时值条目数变化而脆弱）；每个 def'd 条目 ls == def 与同组版本链
     不变量仍全表成立。
     """
-    src = "fn identity(n:int)->int:\n    return n\nfn main()->int:\n    x : ., mut = 1\n    x=x+1\n    x=x+2\n    return x\n"
+    src = "fn identity(n:int)->int:\n    return n\nfn main()->int:\n    x: mut = 1\n    x=x+1\n    x=x+2\n    return x\n"
     rc, out = dump_entries(src)
     if rc != 0:
         return False, f"cir --dump-entries rc={rc}\n{out[-500:]}"
@@ -389,7 +418,7 @@ def check_regalloc_real_use() -> tuple:
 
 
 LOOP_CARRY_SRC = (
-    "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    loop:\n        if i>=4:\n            break\n        i = i + 1\n        d := 5\n        s = s + d\n    return s\n"
+    "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    loop:\n        if i>=4:\n            break\n        i = i + 1\n        d := 5\n        s = s + d\n    return s\n"
 )
 
 
@@ -429,8 +458,8 @@ def check_regalloc_cond_def_carry() -> tuple:
     断言 O2（真实分配）== 期望；O1（无分配路径基线）同断言。
     """
     for name, src, expect in (
-        ("v_noz", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=2:\n            break\n        if i==0:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 14),
-        ("conddef-z", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=2:\n            break\n        if i==0:\n            x = 7\n        s = s + x\n        i = i + 1\n        z := 5\n        s = s + z\n    return s\n", 24),
+        ("v_noz", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=2:\n            break\n        if i==0:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 14),
+        ("conddef-z", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=2:\n            break\n        if i==0:\n            x = 7\n        s = s + x\n        i = i + 1\n        z := 5\n        s = s + z\n    return s\n", 24),
     ):
         for mode, flags in (("O1-baseline", []), ("O2-regalloc", ["--opt-level", "2"])):
             rc = build_and_run(src, flags)
@@ -460,8 +489,8 @@ def check_regalloc_else_def_carry() -> tuple:
     断言 O2（真实分配）== 期望；O1（无分配路径基线）同断言。
     """
     for name, src, expect in (
-        ("else1", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=4:\n            break\n        if i<2:\n            s = s + 1\n        else:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 22),
-        ("else-while", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    while i < 4:\n        if i<2:\n            s = s + 1\n        else:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 22),
+        ("else1", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=4:\n            break\n        if i<2:\n            s = s + 1\n        else:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 22),
+        ("else-while", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    while i < 4:\n        if i<2:\n            s = s + 1\n        else:\n            x = 7\n        s = s + x\n        i = i + 1\n    return s\n", 22),
     ):
         for mode, flags in (("O1-baseline", []), ("O2-regalloc", ["--opt-level", "2"])):
             rc = build_and_run(src, flags)
@@ -483,8 +512,8 @@ def check_regalloc_else_controls() -> tuple:
     断言 O2（真实分配）== 期望。
     """
     for name, src, expect in (
-        ("then2", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=4:\n            break\n        if i<2:\n            x = 7\n        else:\n            s = s + 1\n        s = s + x\n        i = i + 1\n    return s\n", 30),
-        ("cont", "fn main()->int:\n    i : ., mut = 0\n    s : ., mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=5:\n            break\n        if i==0:\n            i = i + 1\n            continue\n        if i<2:\n            x = 7\n        else:\n            s = s + 1\n        s = s + x\n        i = i + 1\n    return s\n", 31),
+        ("then2", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=4:\n            break\n        if i<2:\n            x = 7\n        else:\n            s = s + 1\n        s = s + x\n        i = i + 1\n    return s\n", 30),
+        ("cont", "fn main()->int:\n    i: mut = 0\n    s: mut = 0\n    x : int, mut = 3\n    loop:\n        if i>=5:\n            break\n        if i==0:\n            i = i + 1\n            continue\n        if i<2:\n            x = 7\n        else:\n            s = s + 1\n        s = s + x\n        i = i + 1\n    return s\n", 31),
     ):
         rc = build_and_run(src, ["--opt-level", "2"])
         ok = rc == expect

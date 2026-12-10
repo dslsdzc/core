@@ -2,7 +2,7 @@
 
 > 定位：受众 = 维护者；状态 = active；出处 = 本页。
 
-> 术语注记（2026-08-15）：本规格中的"RVSDG 式"为当时设计路线的真实记录（参考 RVSDG 的嵌套 region 特征）；该结构后定名为 HDFG（Holographic Dataflow Graph），术语演进见 `docs/project-book.md`。正文保留历史原样。
+> 术语注记（2026-08-15）：本规格中的“RVSDG 式”为当时设计路线的真实记录（参考 RVSDG 的嵌套 region 特征）；该结构后定名为 HDFG（Holographic Dataflow Graph），术语演进见 `docs/project-book.md`。正文保留历史原样。
 
 日期：2026-08-08
 状态：已批准（brainstorming 会话，五节逐节确认）
@@ -103,7 +103,7 @@ ELF 后端零改动。`label`/`jump` 保留给后端线性化（`res_labels`）�
 - 新增 `SG` 段：`sg_count × 24B`（6×i32：`kind`/`enter`/`exit`/`parent`/`nstart`/`ncount`，内存格式 48B 与磁盘格式 24B 分开，磁盘格式使用 `ESZ_SG_DISK`）
 - `DFEdge` 序列化带 `kind`
 - v1 兼容：加载 v1 文件按旧格式解析，region 树退化为单 FUNC region
-- 影响面：`ccr_io.cr`（save/load）、`ir-schema` 文档
+- 影响范围：`ccr_io.cr`（save/load）、`ir-schema` 文档
 
 ## 验证 Pass 迁移（P5）
 

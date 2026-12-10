@@ -95,8 +95,8 @@
 
 | 词 | 本文的义 | 仓库既有物 | 处置 |
 |---|---|---|---|
-| metadata（V8 义） | V8 的 relation 元数据（`producer` / `epoch` / `evidence_ref`），不进 relation 的数学含义 | 无实现（V8 未实现） | 本文写「relation metadata」 |
-| metadata（现行义） | 优化参数集合 = `g_opt_meta` | `[已实现]`：声明 `src/compiler/globals.cr:378`（注释原文 `metadata buffer for .ccr v3+`）、节注 `:376`、计数/容量 `:379`；键表 `src/compiler/ast.cr:659-663`；表示 = SYM 段第 6 子节（写点 `src/compiler/ccr_io.cr:749`、读点 `:1269`） | 本文一律写 `g_opt_meta` / opt_meta 子节，不单独写「metadata」 |
+| metadata（V8 义） | V8 的 relation 元数据（`producer` / `epoch` / `evidence_ref`），不进 relation 的数学含义 | 无实现（V8 未实现） | 本文写“relation metadata” |
+| metadata（现行义） | 优化参数集合 = `g_opt_meta` | `[已实现]`：声明 `src/compiler/globals.cr:378`（注释原文 `metadata buffer for .ccr v3+`）、节注 `:376`、计数/容量 `:379`；键表 `src/compiler/ast.cr:659-663`；表示 = SYM 段第 6 子节（写点 `src/compiler/ccr_io.cr:749`、读点 `:1269`） | 本文一律写 `g_opt_meta` / opt_meta 子节，不单独写“metadata” |
 
 V8 规格第 9 节 C-10 原文：“`metadata` 与现行 `g_opt_meta` 同名不同物（且同处一个 `.ccr` 内）”；
 其“本次核实结论 3”给的是建议：“V8 侧的对外名称至少加限定（如 `relation metadata` / `relations.metadata`），
@@ -121,9 +121,9 @@ V8 规格第 9 节 C-10 原文：“`metadata` 与现行 `g_opt_meta` 同名不�
 
 | 词 | 本文的义 | `execution-mapping-design.md` 的义 | 处置 |
 |---|---|---|---|
-| 域 / domain | 注意：本文不用此词。本文只有「优化域」（第 6 节：generic / target-specific），且明说它不是执行域 | ExecutionDomain = 计算，执行域的放置单位（`gpu0` 等）；RelationDomain = V8 的关系域 | 本文写「优化域（generic / target-specific）」，永不单独写「域」 |
-| 能力 / capability | 本文只引用能力名（目标谓词的词汇，第 11 节），不定义它们 | CapabilityDomain（第 3.7 节）+ 能力格（第 4 节） | 本文写「能力谓词」（引用位）；定义真源归第 19 节 #10 指名的硬件模型面 |
-| 代价 / cost | `.coi` 记录的代价缓存（带 `model_id` / `model_ver` 溯源） | PerformanceProfile（第 3.8 节）+ 第 5.2 节 Cost Model + S-D 的 `cost_model_query` | 本文写「代价记录」（缓存位）；模型真源归 S-D，见第 13 节 |
+| 域 / domain | 注意：本文不用此词。本文只有“优化域”（第 6 节：generic / target-specific），且明说它不是执行域 | ExecutionDomain = 计算，执行域的放置单位（`gpu0` 等）；RelationDomain = V8 的关系域 | 本文写“优化域（generic / target-specific）”，永不单独写“域” |
+| 能力 / capability | 本文只引用能力名（目标谓词的词汇，第 11 节），不定义它们 | CapabilityDomain（第 3.7 节）+ 能力格（第 4 节） | 本文写“能力谓词”（引用位）；定义真源归第 19 节 #10 指名的硬件模型面 |
+| 代价 / cost | `.coi` 记录的代价缓存（带 `model_id` / `model_ver` 溯源） | PerformanceProfile（第 3.8 节）+ 第 5.2 节 Cost Model + S-D 的 `cost_model_query` | 本文写“代价记录”（缓存位）；模型真源归 S-D，见第 13 节 |
 
 >  本文展开，为什么需要划这条线：原文第 19 节第 10/11 条明确把硬件能力模型与运行时机器状态排除在 `.coi` 之外。
 > 而“目标特定优化信息”（原文第 3.2 节）又需要引用 ISA、微架构、加速器家族。因此唯一自洽的读法是：
@@ -234,7 +234,7 @@ Forbidden direction:   .ccr -> required .coi
 | `Source`，图层（`.cir` 语义位） | `[已实现]`：lexer，parser，checker，ir_gen，dataflow 构 HDFG | 一致 |
 | `.ccr` = relations 的表示 | `[已实现]`：`src/compiler/ccr_io.cr`；段表 8 段（第 3.2 节） | 一致 |
 | `.ccr`，`backend`，`encoding` | `[已实现]`：`corec` 产 `.ccr`，因此 `corearch` 读 `.ccr`，因此 ELF 发射 | 一致 |
-| `.cir` 在图中位于 `.ccr` 之前 | 注意：需区分两个「`.cir`」 | 注意：见下 |
+| `.cir` 在图中位于 `.ccr` 之前 | 注意：需区分两个“`.cir`” | 注意：见下 |
 | `target model + profile` | `[已设计未实现]`：`execution-mapping-design.md` 第 3.8 节/第 3.9 节；HIT 表 `[已实现]`（表机制面） | 注意：见第 0.2 节 |
 | `.coi` | 零命中（实测：全仓 `grep -i '\.coi\b'` 于 `*.cr`/`*.md`/`*.py`/`*.sh` = 0 行） | `[提案]` |
 
@@ -312,7 +312,7 @@ Forbidden direction:   .ccr -> required .coi
 | 行数：`grep -c 'g_opt_meta'` · 行 · 全仓 `*.cr` | 97 | `regalloc.cr` 54 · `ccr_io.cr` 12 · `ent_kernel.cr` 10 · `instr.cr` 7 · `corearch.cr` 6 · `dyn_arr.cr` 4 · `regalloc-consistency.cr` 2 · `globals.cr` 2 |
 | 行数：同上 · 行 · 后端三轴（`src/arch/*` + `src/compiler/corearch.cr`） | 67 | `regalloc.cr` 54 · `instr.cr` 7 · `corearch.cr` 6 |
 | 读侧表达式（按行）：`r32\(g_opt_meta\|r64\(g_opt_meta\|load8\(g_opt_meta` · 行 · 后端三轴 | 18 | `regalloc.cr` 10 · `instr.cr` 4 · `corearch.cr` 4 |
-| 读侧表达式（按出现次数）：同上匹配式 · 出现次数 · 后端三轴 | 19 | `regalloc.cr` 11 · `instr.cr` 4 · `corearch.cr` 4（一行可含 2 次，因此与「按行」不同） |
+| 读侧表达式（按出现次数）：同上匹配式 · 出现次数 · 后端三轴 | 19 | `regalloc.cr` 11 · `instr.cr` 4 · `corearch.cr` 4（一行可含 2 次，因此与“按行”不同） |
 | 写侧表达式（按行）：`w32\(g_opt_meta\|w64\(g_opt_meta\|store8\(g_opt_meta` · 行 · 后端三轴 | 26 | 全在 `regalloc.cr`（`instr.cr`/`corearch.cr` = 0，因此二者纯读） |
 | 三档行数和：`grep -c` · 行 · `regalloc.cr` + `instr.cr` + `ent_kernel.cr` | 71 | 54 + 7 + 10 |
 
@@ -347,7 +347,7 @@ Forbidden direction:   .ccr -> required .coi
 | 项 | 行 | 值 / 语义 |
 |---|---|---|
 | `CCR_MAGIC` | `:134` | `827474755`（`"CCR1"`） |
-| `CCR_VERSION` | `:135` | `9`，v9-only：load 校验 `== 9`，`version ≠ 9` 整类拒收（D10 先例：不得不报错地当「段/字段缺席 = 空表」） |
+| `CCR_VERSION` | `:135` | `9`，v9-only：load 校验 `== 9`，`version ≠ 9` 整类拒收（D10 先例：不得不报错地当“段/字段缺席 = 空表”） |
 | `CCR_SEG_COUNT` | `:138` | `8`，`STR SYM NOD ENT REG EDG TYPE IFACE`（规范序 tag 1..8） |
 | `CCR_SEG_TYPE` / `CCR_SEG_IFACE` | `:139` / `:140` | `7` / `8` |
 | 文件头 | `:33-34`（头注） | `[magic u32 \| version u32 \| seg_count u32 \| reserved u32]` = 16B |
@@ -412,8 +412,8 @@ Forbidden direction:   .ccr -> required .coi
 | magic | `:50` | `CIR_CACHE_MAGIC = -4485090715960753727` |
 | 版本 | `:135` | `CIR_CACHE_VER = 22`（历史链 12，…，20，21，22，每一代的 bump 理由逐条记在 `:3-134` 头注） |
 | 身份检查 | `:179` `fn cir_compiler_identity` | 写运行中编译器自身 ELF（`/proc/self/exe`）全文件内容哈希；load 时比对，不等，因此 cache miss |
-| 退化路径 | `:172-178`（注） | 取不到身份，因此身份 = 0，因此两端点均关缓存，绝不落「身份 0」条目（否则两个同样取不到身份的编译器互相当同身份命中） |
-| 分工（原文 `:170-172`） | 无 | VER = 手工粗粒度（格式/语义生成代）· 身份 = 自动细粒度（编译器内容驱动，「同格式、不同前端行为」也覆盖）。两者都匹配才命中 |
+| 退化路径 | `:172-178`（注） | 取不到身份，因此身份 = 0，因此两端点均关缓存，绝不落“身份 0”条目（否则两个同样取不到身份的编译器互相当同身份命中） |
+| 分工（原文 `:170-172`） | 无 | VER = 手工粗粒度（格式/语义生成代）· 身份 = 自动细粒度（编译器内容驱动，“同格式、不同前端行为”也覆盖）。两者都匹配才命中 |
 | 目录 | `cir_cache.cr:890-896` · `main.cr:528` | `.core/cache/cir/`，相对 cwd；清理 `main.cr:417` |
 
 注意：负面前例（本文需要继承的教训） `[已实现]`（`cir_cache.cr:104-116` 头注原文要点）：
@@ -579,13 +579,13 @@ Forbidden direction:   .ccr -> required .coi
 
 | 信息类 | 今天在哪 | 为什么归 `.coi` | 争议 |
 |---|---|---|---|
-| 分配决策（var，物理寄存器） | 注意：今天在 `.ccr` 的 `g_opt_meta`（`OPT_KEY_REG_ASSIGN`） | 它是优化知识、可丢可重算；且定义已声明「分配决策不写回格式」（第 3.3 节） | 注意：最大争议项：现行物理位置在 `.ccr`；搬迁 = `.ccr` 字节变 |
+| 分配决策（var，物理寄存器） | 注意：今天在 `.ccr` 的 `g_opt_meta`（`OPT_KEY_REG_ASSIGN`） | 它是优化知识、可丢可重算；且定义已声明“分配决策不写回格式”（第 3.3 节） | 注意：最大争议项：现行物理位置在 `.ccr`；搬迁 = `.ccr` 字节变 |
 | 栈共享决策 | 键已声明（`OPT_KEY_STACK_SHARE`，`ast.cr:662`） | 同上；实测零写点（第 3.1 节写侧只有 `REG_ASSIGN`） | 注意：零写点 = 废弃还是待迁？待裁 E |
 | CSE 结果 | 键已声明（`OPT_KEY_CSE`，`ast.cr:663`） | 同上；实测零写点 | 注意：同上 |
 | 泛型优化知识（原文第 3.1 节十类） | 无 | 原文第 3.1 节 | — |
 | 目标特定优化知识（原文第 3.2 节十类） | 无 | 原文第 3.2 节 | 注意：其谓词词汇表真源未决（第 25 节） |
 | 代价记录 | 无 | 原文第 10 节 | 注意：与 S-D `cost_model_query` 重叠，边界见第 13 节 |
-| 索引（加速结构） | 无 | 原文第 13 节（「representation-level acceleration structures…may be rebuilt」） | — |
+| 索引（加速结构） | 无 | 原文第 13 节（“representation-level acceleration structures…may be rebuilt”） | — |
 
 ### 5.3注意：两者都不属于（原文第 4 节与第 19 节都点名）
 
@@ -792,7 +792,7 @@ fingerprint mismatch -> record invalid
 | 检查 | 内容 | 借鉴来源 |
 |---|---|---|
 | 检查 1：结构指纹 | 对记录引用的结构区间（NOD/ENT/REG/TYPE 坐标 + 其内容）做结构化摘要 | 原文第 6 节的六个候选 |
-| 检查 2：生产者身份 | 生成该记录的编译器/优化器的内容身份（沿用 `.cir` 的「运行中二进制全文件哈希」形态） | `cir_cache.cr:179` `[已实现]` |
+| 检查 2：生产者身份 | 生成该记录的编译器/优化器的内容身份（沿用 `.cir` 的“运行中二进制全文件哈希”形态） | `cir_cache.cr:179` `[已实现]` |
 
 两检查都匹配才命中。理由引 `cir_cache.cr:170-172` 原文：“VER = 手工粗粒度…身份 = 自动细粒度…
 两者都需要匹配才命中，格式变更手工 bump，行为变更由身份自动接管，不必再记得 bump”。
@@ -853,9 +853,9 @@ a global redesign for each new optimizer.”
 
 | 版本 | 实现方式 | 不匹配时的行为 | 借鉴 |
 |---|---|---|---|
-| `format version` | 文件头（容器级） | 整档拒收（不是「尽力解析」） | `.ccr` `CCR_VERSION`：`version ≠ 9` 整类拒收（`ccr_io.cr:979`）· `.cir` magic（`cir_cache.cr:575`） |
+| `format version` | 文件头（容器级） | 整档拒收（不是“尽力解析”） | `.ccr` `CCR_VERSION`：`version ≠ 9` 整类拒收（`ccr_io.cr:979`）· `.cir` magic（`cir_cache.cr:575`） |
 | `producer version` | 文件头 | 整档不用（= 无 `.coi` 态）；注意：若采第 9.2 节的内容身份，此项可自动化，不必手工 bump | `cir_cache.cr:179` 身份检查 |
-| `optimization record version` | 每记录 | 跳过该记录（≠ 整档拒收） | 原文第 7 节「unknown record kinds SHOULD be skippable」 |
+| `optimization record version` | 每记录 | 跳过该记录（≠ 整档拒收） | 原文第 7 节“unknown record kinds SHOULD be skippable” |
 | `target descriptor version` | 每目标描述符 | 跳过该目标组（其下记录一并跳过） | 原文第 8 节的部分匹配 |
 
 > 注意：两条纪律（本文展开，源自本仓 `.ccr` 的既有原则）：
@@ -1124,7 +1124,7 @@ coi {
 |---|---|---|
 | magic | `827474755`（`"CCR1"`） | 不同值（防串档） |
 | 版本检查 | `CCR_VERSION = 9`，load 校验 `== 9` | 独立版本位；不匹配，因此整档不用（第 10.2 节） |
-| 段号空间 | `1..8`（规范序，封闭且有检查） | 可扩展（未知段 = 跳过，满足 #8），因此注意：与 `.ccr` 的「未知 tag，因此 `return -1`」方向相反 |
+| 段号空间 | `1..8`（规范序，封闭且有检查） | 可扩展（未知段 = 跳过，满足 #8），因此注意：与 `.ccr` 的“未知 tag，因此 `return -1`”方向相反 |
 
 > 注意：本文展开，为什么段号纪律需要相反：`.ccr` 的 `load` 对 `tg > CCR_SEG_COUNT` 拒收
 > （`ccr_io.cr:1006`），因为 `.ccr` 的段是语义面，未知段 = 有语义没读，因此需要拒。
@@ -1359,12 +1359,12 @@ For future unknown hardware:
 | 序 | 做什么 | 若后置的返工范围（= 为什么要先做） |
 |---|---|---|
 | 1 | 身份与失效方案（第 9 节：数值坐标主定位点 + 双检查） | 记录格式的一切字段都依赖它。若后置，全部已写记录的 schema 都要重做 |
-| 2 | 容器框架 + 未知段/未知 kind 的跳过能力（第 15.2 节、#8） | 跳过能力若后置，第一组记录会固定为「必须全懂」的语义，之后每加一个 kind 都要 bump 格式 |
-| 3 | 物理分节（generic 段 / target 段 / 每目标组）（第 18 节） | 分节若后置，第 18 节剥离、第 19 节分节替换、第 20 节合并三处全部返工（它们都要求「不改 `.ccr` 就能改 `.coi`」） |
+| 2 | 容器框架 + 未知段/未知 kind 的跳过能力（第 15.2 节、#8） | 跳过能力若后置，第一组记录会固定为“必须全懂”的语义，之后每加一个 kind 都要 bump 格式 |
+| 3 | 物理分节（generic 段 / target 段 / 每目标组）（第 18 节） | 分节若后置，第 18 节剥离、第 19 节分节替换、第 20 节合并三处全部返工（它们都要求“不改 `.ccr` 就能改 `.coi`”） |
 | 4 | 单条泛型记录的端到端只读通道（能读、能忽略、暂不参与优化） | 此时即可实证 #3 与 #4（可选性 / 非权威），在没有任何优化收益之前就能把它们确定下来 |
 | 5 | 目标谓词 + 目标记录 + 候选集合并（第 11 节、第 12 节、第 20 节） | 此时可实证 #5 / #6 / #10（共存 / 兼容声明 / 词汇检查） |
 | 6 | 失效检测的负向检查项（第 9.2 节双检查 + #7 的反向检查项） | 此时可实证 #7（陈旧可丢弃），且是为第 7 步提供可信的观测面 |
-| 7 | 可测量的收益 + 代价记录（第 13 节）+ 索引（第 16 节） | 最后做，因为它不改格式：收益是「装载后工作量下降」的观测，索引是可重建的加速结构。注意：若前 6 步做对，此步零格式风险 |
+| 7 | 可测量的收益 + 代价记录（第 13 节）+ 索引（第 16 节） | 最后做，因为它不改格式：收益是“装载后工作量下降”的观测，索引是可重建的加速结构。注意：若前 6 步做对，此步零格式风险 |
 
 注意：两处需要提前的例外（顺序里的硬约束，不是偏好）：
 - #8（未知 kind 跳过）需要在第 2 步，见上表第 2 行理由；它是格式的不可逆决策。
@@ -1378,10 +1378,10 @@ For future unknown hardware:
 
 | # | 性质（原文逐字） | 验收检查（本文展开） | 反向检查项（防误报通过） |
 |---|---|---|---|
-| 1 | `.coi` can be removed safely | 删除全部 `.coi`，因此 rc=0 且 ELF + `.ccr` sha256 相同（同源 pre/post 对拍） | 把全部 `.coi` 读点强制「未命中」，因此产物仍逐字节相同（证明不是「这次恰好没影响」） |
+| 1 | `.coi` can be removed safely | 删除全部 `.coi`，因此 rc=0 且 ELF + `.ccr` sha256 相同（同源 pre/post 对拍） | 把全部 `.coi` 读点强制“未命中”，因此产物仍逐字节相同（证明不是“这次恰好没影响”） |
 | 2 | generic and target-specific records can coexist | 同一 region 同时挂 generic + 2 个不同 target，因此候选集 = 3 条 | 目标未知，因此候选集 = 1 条（generic）；且不兼容的目标记录不在候选集 |
-| 3 | stale records are detected and ignored | 改动被引用结构的 1 字节，因此该记录失效，产物 = 无 `.coi` 态 | 不改动，因此该记录必须命中（防「恒失效」误报通过） |
-| 4 | loading `.coi` measurably reduces rediscovery/matching work | 同语料空缓存/有缓存两次编译：有缓存状态的分析/匹配计数下降，产物逐字节相同 | `.coi` 全失效时计数必须回到空缓存状态水平（防「计数器恒降」误报通过） |
+| 3 | stale records are detected and ignored | 改动被引用结构的 1 字节，因此该记录失效，产物 = 无 `.coi` 态 | 不改动，因此该记录必须命中（防“恒失效”误报通过） |
+| 4 | loading `.coi` measurably reduces rediscovery/matching work | 同语料空缓存/有缓存两次编译：有缓存状态的分析/匹配计数下降，产物逐字节相同 | `.coi` 全失效时计数必须回到空缓存状态水平（防“计数器恒降”误报通过） |
 
 > 注意：第 4 条的两个已知陷阱（本文展开，必读）：
 > 1. 有缓存状态读数前需要清缓存：本仓实测，有缓存状态 `.cir` 重放的首次 intern 在 gen 期的合成串会取到别串，
@@ -1404,15 +1404,15 @@ For future unknown hardware:
 | 2 | compression strategy | v1 不压缩。若将来要：仅整段压缩（不做流式），且压缩段必须可跳过（不知压缩格式时，跳过该段得到空内容） | 第 17 节的解析复杂度纪律（压缩器 = 攻击面 + 复杂度）；#8 的跳过纪律 | 结论（子项待裁 A2：是否留 per-section 压缩标志位） |
 | 3 | stable entity/reference identity scheme | 不新建身份：直接引用 `.ccr` 的空间坐标（NOD 文件序 / ENT id / REG 行 id / SYM 函数行号 / TYPE 项索引）作主定位点；字符串名只作诊断（`debug_name`，不参与失效判定） | 第 9.3 节（NOD id = 文件序，另立身份 = 第二真源）；第 9.4 节（STR 陷阱） | 结论（子项待裁 A3：是否需要跨重编稳定的 id） |
 | 4 | fingerprint algorithm and granularity | 双检查：结构指纹（覆盖记录自己声明的引用区间）+ 生产者内容身份。禁止只靠自造指纹 | 第 9.2 节；`cir_cache.cr:104-116` 的 stub 负面前例 + `:179` 身份检查 `[已实现]` | 结论（子项待裁 A4：指纹算法与确定性规则） |
-| 5 | record namespace/versioning rules | 两层：文件级 `format_version`（容器，不匹配，因此整档不用）+ 记录级 `kind`（点分命名空间，可追加）+ `record_version`。未知 kind，因此跳过 | 第 10.2 节；#8；原文第 11 节「非固定枚举」 | 结论（无待裁） |
-| 6 | target predicate language | 不新造语言：谓词 = 「能力名 × 区间」的 DNF（`&`/`\|`/`>=`/`<=`/`==`/`!=`）；`feature_exclusions` 用 `!=` 表达；`family`/`revision` 统一为「名 + 区间」 | 第 11.2 节；#10（词汇表不归 `.coi`） | 结论（子项待裁 A5：词汇表真源 = HIT 还是 `CapabilityDomain`） |
-| 7 | whether generic and target-specific data use one file or separable sections | 一个文件 + 物理分节（generic 段 / target 段 / 每目标组可分） | 第 18 节（「一个文件含多目标」+「剥离而不改 `.ccr`」两条同时成立，因此剥离必须是段级操作） | 结论（无待裁） |
+| 5 | record namespace/versioning rules | 两层：文件级 `format_version`（容器，不匹配，因此整档不用）+ 记录级 `kind`（点分命名空间，可追加）+ `record_version`。未知 kind，因此跳过 | 第 10.2 节；#8；原文第 11 节“非固定枚举” | 结论（无待裁） |
+| 6 | target predicate language | 不新造语言：谓词 = “能力名 × 区间”的 DNF（`&`/`\|`/`>=`/`<=`/`==`/`!=`）；`feature_exclusions` 用 `!=` 表达；`family`/`revision` 统一为“名 + 区间” | 第 11.2 节；#10（词汇表不归 `.coi`） | 结论（子项待裁 A5：词汇表真源 = HIT 还是 `CapabilityDomain`） |
+| 7 | whether generic and target-specific data use one file or separable sections | 一个文件 + 物理分节（generic 段 / target 段 / 每目标组可分） | 第 18 节（“一个文件含多目标”+“剥离而不改 `.ccr`”两条同时成立，因此剥离必须是段级操作） | 结论（无待裁） |
 | 8 | merge precedence rules | 优先序四条 = 候选集内的排序键（不是过滤器）：`validity` > `specificity` > `schema` > `verified`。不做冲突消解（原文：冲突不是语义冲突） | 第 20.2 节；原文第 17 节 | 结论（子项待裁 A6：同 `(source_ref, kind)` payload 不同，因此保留两条还是取一） |
-| 9 | whether vendor-provided optimization packages are signed | v1 不引入签名。理由：`.coi` 一律视为 untrusted input（原文第 14 节），正确性不依赖来源，因此签名只提供「来源声明」，不提供「可信度提升」。但为签名留位（未知段跳过，因此天然可留） | 原文第 14 节（必须独立验证）+ #4/#9 | 结论（子项待裁 A7：是否加来源声明字段，非签名，仅溯源） |
-| 10 | whether expensive analysis summaries should have TTL/version constraints | 不用 TTL（时间），用版本检查（内容）。明令禁止用挂钟时间做失效检查；`environment_signature` 里的时间戳只能是诊断信息，不得参与判定 | 第 9.2 节（`.cir` 的教训：身份检查 = 内容驱动、自动、可复现；TTL = 时钟驱动、不可复现）；本仓「检查引用非确定值」失效形态 | 结论（无待裁） |
+| 9 | whether vendor-provided optimization packages are signed | v1 不引入签名。理由：`.coi` 一律视为 untrusted input（原文第 14 节），正确性不依赖来源，因此签名只提供“来源声明”，不提供“可信度提升”。但为签名留位（未知段跳过，因此天然可留） | 原文第 14 节（必须独立验证）+ #4/#9 | 结论（子项待裁 A7：是否加来源声明字段，非签名，仅溯源） |
+| 10 | whether expensive analysis summaries should have TTL/version constraints | 不用 TTL（时间），用版本检查（内容）。明令禁止用挂钟时间做失效检查；`environment_signature` 里的时间戳只能是诊断信息，不得参与判定 | 第 9.2 节（`.cir` 的教训：身份检查 = 内容驱动、自动、可复现；TTL = 时钟驱动、不可复现）；本仓“检查引用非确定值”失效形态 | 结论（无待裁） |
 | 11 | maximum parser complexity | 线性单遍 + 无回溯 + 先验边界校验；payload 不透明（格式层永不递归解析）；无递归下降；内存 `O(文件大小)`；fuzz，因此 rc≠0 或安全跳过，不得 SIGSEGV | 第 17.2 节；`.ccr` 的 `ccr_has_bytes` 形态 `[已实现]`；`coexist-oob-guard` 的越界先例 | 结论（无待裁） |
 | 12 | incremental update strategy | 段级独立替换 = 增量的最小可用形态（第 16 节的六个操作全是段级/档级）。记录级 diff 不做（当前身份方案下做不到，且第 16 节不要求）。失效判定的粒度（记录级）与文件更新的粒度（段级）可以不同 | 第 19 节；第 9.3 节 | 结论（无待裁） |
-| 13 | exact boundary between .coi cost data and runtime/profile data | 检查 = 可复现性（不是「是不是数字」）。`static-model` / `compiler-estimate` / `heuristic`，因此 canonical 段；`measured` / `profile`，因此条件段 + 必带 `environment_signature`，消费方须独立确认签名匹配，否则降级为 heuristic。原文第 10 节的六项运行时状态一律不入 canonical | 第 13.2 节；原文第 10 节；第 19 节 #11 | 结论（子项待裁 A8：`band` 与 `confidence` 是否并存） |
+| 13 | exact boundary between .coi cost data and runtime/profile data | 检查 = 可复现性（不是“是不是数字”）。`static-model` / `compiler-estimate` / `heuristic`，因此 canonical 段；`measured` / `profile`，因此条件段 + 必带 `environment_signature`，消费方须独立确认签名匹配，否则降级为 heuristic。原文第 10 节的六项运行时状态一律不入 canonical | 第 13.2 节；原文第 10 节；第 19 节 #11 | 结论（子项待裁 A8：`band` 与 `confidence` 是否并存） |
 
 计数：13 条中 13 条有结论，其中 8 条带子项待裁（A1–A8，进第 24 节）。
 注意：按枚举计数纪律，读作“至少 13 条”。
@@ -1430,12 +1430,12 @@ For future unknown hardware:
 | A2 | 是否留 per-section 压缩标志位 | （a） 不留（v1 完全不压缩）（b） 留位但恒 0（将来不用 bump 格式） | (b），留位成本 = 1 bit，改格式成本 = 全量重生成 | 容器头布局（改后不可逆） |
 | A3 | 是否需要跨重编稳定的实体 id | （a） 不需要（用 `.ccr` 文件序坐标，重编即失效）（b） 需要（引入稳定 id 层） | (a），（b） 会引入新身份层 = 第二真源（第 9.3 节） | 失效率（（a） 下任何上游改动整档失效） |
 | A4 | 结构指纹的算法与确定性规则 | （a） 复用本仓既有哈希族（如 `tt_hash5` 风格）（b） 新定一套 | 无倾向（需实测确定性） | 指纹实现与检查 |
-| A5 | 能力谓词的词汇表真源 | （a） HIT 表文件（`core-x86.toml`，`[已实现]`，已有「值域校验错误全部拒绝加载」纪律）（b） `execution-mapping-design.md` 第 3.7 节 `CapabilityDomain`（`[已设计未实现]`）（c） 两者合一，HIT 为实例、CapabilityDomain 为维度 | （a） 为首阶段，长程向 （c） 收敛 | #10 的词汇检查对应位置；与第 0.2 节的划界 |
+| A5 | 能力谓词的词汇表真源 | （a） HIT 表文件（`core-x86.toml`，`[已实现]`，已有“值域校验错误全部拒绝加载”纪律）（b） `execution-mapping-design.md` 第 3.7 节 `CapabilityDomain`（`[已设计未实现]`）（c） 两者合一，HIT 为实例、CapabilityDomain 为维度 | （a） 为首阶段，长程向 （c） 收敛 | #10 的词汇检查对应位置；与第 0.2 节的划界 |
 | A6 | 同 `(source_ref, kind)` payload 不同时：保留两条还是取一 | （a） 保留全部（原文第 17 节支持）（b） 取 validity 高者 | （a） + 上界纪律，（a） 会让候选集无界，须配一条上界 | 候选集大小 / 优化器评估成本 |
-| A7 | 是否加「来源声明」字段（非签名，仅溯源） | （a） 加（如 `producer_name`，纯诊断）（b） 不加 | (a），与 A2 同理：留位便宜、改格式贵 | 记录头布局 |
+| A7 | 是否加“来源声明”字段（非签名，仅溯源） | （a） 加（如 `producer_name`，纯诊断）（b） 不加 | (a），与 A2 同理：留位便宜、改格式贵 | 记录头布局 |
 | A8 | 代价记录里 `band`（S-D 必填）与 `confidence`（原文第 10 节规则）是否并存 | （a） 并存（两规则都有）（b） 只用 `band`（向 S-D 处理完成）（c） 只用 `confidence`（保持原文） | (a），但两实现方式 = 同一信息两个来源，须确定优先级 | 第 13 节的代价记录 schema |
 | A9 | 注意：`g_opt_meta` 搬迁的时机 | （a） 与 V8 实现同阶段搬 （b） 与 `.coi` 实现阶段搬 （c） 先只标记（在两处都注明归属），后搬 | 无倾向（须维护者裁） | 注意：`.ccr` 字节变（SYM 段 −4B），因此 canary ELF 检查链 + 逐字节对拍定位点（第 3.3 节） |
-| A10 | 注意：`OPT_KEY_STACK_SHARE` / `OPT_KEY_CSE` 的处置 | （a） 废弃（实测零写点）（b） 迁入 `.coi` 首阶段 kind （c） 保留在 `.ccr` | （a） 或 (b），实测零写点（第 3.1 节）；留在 `.ccr` 只会维持「空实现方式」状态 | 键表 + 文档面 |
+| A10 | 注意：`OPT_KEY_STACK_SHARE` / `OPT_KEY_CSE` 的处置 | （a） 废弃（实测零写点）（b） 迁入 `.coi` 首阶段 kind （c） 保留在 `.ccr` | （a） 或 (b），实测零写点（第 3.1 节）；留在 `.ccr` 只会维持“空实现方式”状态 | 键表 + 文档面 |
 | A11 | 注意：`.coi` 的默认发现路径 / 命名约定 | （a） 默认 `<program>.coi`（与 `<program>.ccr` 同名同目录）（b） 无默认，必须显式列出（支持第 17 节的多源 `vendor-gpu.coi` 等）（c） 默认 + 可追加 | （a） + （c）（默认同名，另可显式追加多源） | 打包/分发工具链；与第 18 节三个包配置的对应 |
 | A12 | 注意：`.cir` 是否入分发包（第 2.2 节的读法确认） | （a） 不入（本文读法，与原文第 15 节逐字一致）（b） 入 | (a），但未经维护者确认（列入第 25 节） | 分发格式面 |
 
@@ -1450,18 +1450,18 @@ For future unknown hardware:
 
 | # | 未核实项 | 为什么未核实 | 补核方式 |
 |---|---|---|---|
-| U1 | 「后端 71 处直读 `g_opt_meta`」这一计数，已解决（2026-09-23） | 已澄清：71 可复现 = `regalloc.cr` 54 + `instr.cr` 7 + `ent_kernel.cr` 10 的行数和；
+| U1 | “后端 71 处直读 `g_opt_meta`”这一计数，已解决（2026-09-23） | 已澄清：71 可复现 = `regalloc.cr` 54 + `instr.cr` 7 + `ent_kernel.cr` 10 的行数和；
 注意：但该数法名（“读侧表达式”）对不上，按行数读侧表达式 = 18、按出现次数 = 19；且 `ent_kernel.cr` 那 10 行全是注释（该档读/写表达式均 = 0）。
  本文先前报的“全仓 93 行”经查是本文的加法错误（自打印逐档数之和 = 97）。因此正确值 = 97（全仓）/ 67（后端三轴），见第 3.1 节规则表 | 两处都不改数、只写清数法；已实现为第 3.1 节的规则表（匹配式 · 单位 · 文件范围三列齐全） |
-| U2 | `g_opt_meta` 在 corec 侧是否真的恒空 | 本文有两级证据（写侧清单：`regalloc.cr` 不在 `corec_files`；产物实测：1872/1872 `opt_count=0`），但未在 corec 上加计数器实测「写 `.ccr` 前 `g_opt_meta_count == 0`」 | 在 `save_ccr` 入口加一条诊断打印（或一次性探针），跑 `corec build` 实读 |
+| U2 | `g_opt_meta` 在 corec 侧是否真的恒空 | 本文有两级证据（写侧清单：`regalloc.cr` 不在 `corec_files`；产物实测：1872/1872 `opt_count=0`），但未在 corec 上加计数器实测“写 `.ccr` 前 `g_opt_meta_count == 0`” | 在 `save_ccr` 入口加一条诊断打印（或一次性探针），跑 `corec build` 实读 |
 | U3 | 产物实测样本的编译器代次 | 1872 个 `ver=9` 产物的 mtime ∈ 2026-09-15…2026-09-22，未逐一核对其由哪个编译器修订产生（只核了 `ver=9`） | 用当前 `develop@origin` 重建 `corec` 后新产一个 `.ccr`，重跑本解析器 |
 | U4 | 能力谓词词汇表的真源（A5） | `core-x86.toml` 的键是否足以表达第 11.1 节的七个维度（尤其 `implementation family` / `min|max revision` / `backend ABI`）未逐键核对 | 逐键对拍 `core-x86.toml` 与原文第 8 节的七维度 |
-| U5 | `.cir` 是否入分发包（A12） | 原文第 15 节的三个包配置里没有 `.cir`；本文按「不入」读，但原文第 2 节的图里 `.cir` 在管线中。维护者未确认此读法 | 请维护者确认 |
+| U5 | `.cir` 是否入分发包（A12） | 原文第 15 节的三个包配置里没有 `.cir`；本文按“不入”读，但原文第 2 节的图里 `.cir` 在管线中。维护者未确认此读法 | 请维护者确认 |
 | U6 | `execution-mapping-design.md` 的第 3.7 节/第 3.8 节/第 3.9 节与本文第 5.3 节的逐字段边界 | 本文只核了节标题与节号（`:553` `CapabilityDomain` / `:596` `PerformanceProfile` / `:622` `RuntimeState` / `:765` `Cost Model`），未逐字段对拍 | 逐字段对拍，补一张第 5.3 节的字段级表 |
 | U7 | S-D 的 `cost_model_query` 返回结构（`band`/`assumptions[]`）的现行文本 | 本文引的是 `execution-mapping-design.md` 与 S-C 中的转述，未读 S-D 原文档 | 读 `2026-09-11-explain-predict-incremental-design.md` 第 1.7.3 节/第 2.6 节 |
 | U8 | V8 规格档的 C-10 是否已在别处被裁决/改名 | 该档未推（不在 `develop@origin`）；本文读的是其 `ccrv8-ws` 工作副本，该副本可能落后于其作者的最新稿 | 与其作者（`ccrv8b`）对齐，或待其推送后以修订为准 |
-| U9 | 「`.coi` 是对 v7 规格开放点 3 的答复」这一读法 | 该读法是本文展开（第 3.3 节），不是维护者原话；v7 规格的「开放点 3」措辞是否涵盖本场景，未获确认 | 请维护者确认 |
-| U10 | `.ccr` 的 `IFACE(8)` 段「Task 3 已落内容面」的完成度 | 本文核到 `ccr_io.cr:1592-1609` 已有 D14 五小节解析 + `IFACE_ENTRY_COUNT` 校验（`[已实现]`），但其内容是否已覆盖全部计划项未核 | 对拍 R2 P4 Task 3 计划与实际 |
+| U9 | “`.coi` 是对 v7 规格开放点 3 的答复”这一读法 | 该读法是本文展开（第 3.3 节），不是维护者原话；v7 规格的“开放点 3”措辞是否涵盖本场景，未获确认 | 请维护者确认 |
+| U10 | `.ccr` 的 `IFACE(8)` 段“Task 3 已落内容面”的完成度 | 本文核到 `ccr_io.cr:1592-1609` 已有 D14 五小节解析 + `IFACE_ENTRY_COUNT` 校验（`[已实现]`），但其内容是否已覆盖全部计划项未核 | 对拍 R2 P4 Task 3 计划与实际 |
 | U11 | 1872 个产物中是否有非 corec 产出的 `.ccr` | 未逐一追溯来源（可能是 `corec2`/`corec3`/测试临时产物） | 按需追溯 |
 
 未核实项计数 = 11（U1–U11）。注意：读作“至少 11 项”。

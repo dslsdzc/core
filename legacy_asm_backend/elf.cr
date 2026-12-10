@@ -13,7 +13,7 @@ PF_RW : int = 6;
 TEXT_BASE : int = 4194304;  // 0x400000 - base address of code segment
 
 fn w8_signed(buf: string, pos: int, val: int) {
-    uv : ., mut = val;
+    uv: mut = val;
     if uv < 0 { uv = uv + 4294967296; }
     w8(buf, pos, uv % 256); w8(buf, pos+1, (uv/256) % 256);
     w8(buf, pos+2, (uv/65536) % 256); w8(buf, pos+3, (uv/16777216) % 256);
@@ -119,7 +119,7 @@ fn elf_gen(buf: string) -> int {
 
     // Phase 2: measure total code size and build function offset table
     g_x86_func_off_count = 0;
-    total_code : ., mut = 14;  // _start stub
+    total_code: mut = 14;  // _start stub
 
     fi := 0; loop { if fi >= g_ir_func_count { break; }
         ni := r64(g_ir_func_name_idx, fi * 8);
@@ -259,7 +259,7 @@ fn elf_gen(buf: string) -> int {
     // ── .rodata ──
     si = 0; loop { if si >= g_x86_str_count { break; }
         s := istr_get(g_x86_str_offs[si)];
-        sl := str_len(s);
+        sl := strlen(s);
         ci := 0; loop { if ci >= sl { break; } w8(buf, cp, load8(s, ci)); ci = ci + 1; cp = cp + 1; }
         w8(buf, cp, 0); cp = cp + 1;
     si = si + 1; }

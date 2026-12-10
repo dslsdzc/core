@@ -47,14 +47,14 @@ CASES = [
     ("A1_module_call_as_arg", "crash", 0, """
 import fmt
 fn main() -> int:
-    if !str_eq(fmt.int_str(7), "7"):
+    if !streq(fmt.intStr(7), "7"):
         return 3
     return 0
 """),
     ("A2_two_module_calls_as_args", "crash", 0, """
 import fmt
 fn main() -> int:
-    if !str_eq(fmt.int_str(7), fmt.int_str(7)):
+    if !streq(fmt.intStr(7), fmt.intStr(7)):
         return 3
     return 0
 """),
@@ -69,7 +69,7 @@ fn m_eq(a: int, b: int) -> int:
         return 1
     return 0
 fn main() -> int:
-    s : ., mut = S { f = 0 }
+    s: mut = S { f = 0 }
     if m_eq(s.m(6), 7) == 0:
         return 3
     return 0
@@ -77,11 +77,11 @@ fn main() -> int:
     ("A4_helper_one_module_call", "crash", 0, """
 import fmt
 fn one(a: string) -> int:
-    if !str_eq(a, "7"):
+    if !streq(a, "7"):
         return 3
     return 0
 fn main() -> int:
-    return one(fmt.int_str(7))
+    return one(fmt.intStr(7))
 """),
     ("A5_helper_method_result", "crash", 0, """
 struct P:
@@ -92,22 +92,22 @@ impl P:
 fn show(x: int) -> int:
     return x
 fn main() -> int:
-    p : ., mut = P { v = 0 }
+    p: mut = P { v = 0 }
     return show(p.get())
 """),
     ("A6_three_arg_outer", "crash", 0, """
 import fmt
 fn str_neq_3(a: string, b: string, c: int) -> int:
-    if !str_eq(a, b):
+    if !streq(a, b):
         return 1
     return 0
 fn main() -> int:
-    return str_neq_3(fmt.int_str(7), "7", 1)
+    return str_neq_3(fmt.intStr(7), "7", 1)
 """),
     ("A7_module_call_arg_in_let", "crash", 0, """
 import fmt
 fn main() -> int:
-    b := str_eq(fmt.int_str(7), "7")
+    b := streq(fmt.intStr(7), "7")
     if !b:
         return 3
     return 0
@@ -115,7 +115,7 @@ fn main() -> int:
     ("A8_module_call_arg_in_if", "crash", 0, """
 import fmt
 fn main() -> int:
-    if !str_eq(fmt.int_str(7), "7"):
+    if !streq(fmt.intStr(7), "7"):
         return 3
     return 0
 """),
@@ -131,42 +131,42 @@ fn main() -> int:
     ("C1_binding_form", "green", 0, """
 import fmt
 fn main() -> int:
-    x := fmt.int_str(7)
-    if !str_eq(x, "7"):
+    x := fmt.intStr(7)
+    if !streq(x, "7"):
         return 3
     return 0
 """),
     ("C2_binding_form_stmt", "green", 0, """
 import fmt
 fn main() -> int:
-    x := fmt.int_str(7)
+    x := fmt.intStr(7)
     return 0
 """),
     ("C3_module_outer_single_arg", "green", 0, """
 import fmt
 import io
 fn main() -> int:
-    println(fmt.int_str(7))
+    println(fmt.intStr(7))
     return 0
 """),
     ("C4_direct_nested", "green", 0, """
 import fmt
 fn main() -> int:
-    if !str_eq(int_str(7), "7"):
+    if !streq(intStr(7), "7"):
         return 3
     return 0
 """),
     ("C6_direct_in_if", "green", 0, """
 import fmt
 fn main() -> int:
-    if !str_eq(int_str(7), "7"):
+    if !streq(intStr(7), "7"):
         return 3
     return 0
 """),
     ("C7_module_outer_infers_args", "silent_control", None, """
 import fmt
 fn main() -> int:
-    x := fmt.int_str(nosuchfn(1))
+    x := fmt.intStr(nosuchfn(1))
     return 0
 """),
     ("C8_position_independence_exact", "green", 7, """
@@ -182,14 +182,14 @@ impl S:
     fn m2(self, x: int) -> int:
         return x
 fn main() -> int:
-    s : ., mut = S { f = 0 }
+    s: mut = S { f = 0 }
     return s.m2(nosuchfn(1))
 """),
     ("A9_local_helper_wrapping_io", "crash", 0, """
 import fmt
 import io
 fn main() -> int:
-    log2(fmt.int_str(7))
+    log2(fmt.intStr(7))
     return 0
 fn log2(s: string) -> int:
     println(s)

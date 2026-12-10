@@ -3,7 +3,7 @@
 提交：`be0caa53 lsp: semanticTokens 差分编码`（commit id be0caa534975513a56100c419bf67fa2b3ee6cc6，change id wmzlmqno）
 
 改动文件：`src/lsp/analysis.cr`、`src/lsp/lsp.cr`、`src/lsp/rpc.cr`、`tests/selfhost/test_lsp.py`
-（rpc.cr 属 brief「src/lsp/」范围：能力声明 + 分发行）
+（rpc.cr 属 brief“src/lsp/”范围：能力声明 + 分发行）
 
 ---
 
@@ -27,12 +27,12 @@
 ## 2. 差分编码实现要点（analysis_semantic_tokens）
 
 - data 格式：`{"data":[delta_line, delta_start, length, tokenType, tokenModifiers, ...]}`，每组 5 整数；首令牌相对 (0,0)；delta 恒相对上一令牌起点（LSP 规范）；行/列 从 1-based 换算为 0-based（减 1）后取差；tokenModifiers 恒 0。
-- 范围过滤（关键发现）：`res_imports()` 会把 stdlib `_import.cr` 的导入（如 fmt.cr）拼接进 `g_source` 并在末尾重 tokenize，`g_tokens` 覆盖全部拼接源（主文件 + 所有导入文件，测试源实测 1866 组 vs 主文件 11 组）。LSP 文档即主文件，故按「令牌起始字节偏移 < `g_seg_starts[1]`」（段 1 = 首个导入文件的拼接坐标偏移；无导入时 g_seg_count==1，覆盖全源）过滤，与 documentSymbol 的「段偏移 0」约定同构。
+- 范围过滤（关键发现）：`res_imports()` 会把 stdlib `_import.cr` 的导入（如 fmt.cr）拼接进 `g_source` 并在末尾重 tokenize，`g_tokens` 覆盖全部拼接源（主文件 + 所有导入文件，测试源实测 1866 组 vs 主文件 11 组）。LSP 文档即主文件，故按“令牌起始字节偏移 < `g_seg_starts[1]`”（段 1 = 首个导入文件的拼接坐标偏移；无导入时 g_seg_count==1，覆盖全源）过滤，与 documentSymbol 的“段偏移 0”约定同构。
 - 定位：令牌按源顺序，单遍扫 `g_source` 求每个令牌的起始字节偏移（列按字节计，与 lexer `skip_ws` 的 g_col 口径一致；'\r' 计列、'\n' 换行，与 skip_ws 相同）。
 - 长度（三个问题，执行时实测确认）：
   1. 运算符与 int/float 字面量令牌 `lexeme = -1`（`add_tok`/`add_tok_int`）；
   2. 字符串/字符令牌 lexeme 是解码后的值（转义使源长度 ≠ 词素长度，`"hi\n"` 源长 6 ≠ 词素 4）；
-  3. 「下一令牌起点 − 本令牌起点」的朴素差分会把令牌间空白计入长度（`fn ` 得 3）。
+  3. “下一令牌起点 − 本令牌起点”的朴素差分会把令牌间空白计入长度（`fn ` 得 3）。
   解法 `analysis_tok_span(ti, st, sl)`：字符串/字符扫到未转义闭合引号（镜像 lexer：`\x` 4 字节、`${...}` 插值跳至 '}' 并多吃一字节、换行终止未闭合串）；数字镜像 lexer 数字分支（'.' 起始、hex/oct/bin 前缀、小数、字母后缀）；lexeme ≥ 0 者直接取 `str_len(istr_get(lex))`（标识符/关键字 = 源文本）；运算符按 kind 定长表（2 字符 15 个 + T_DOTDOTDOT 3 + 其余 1）。
 - 验证过的 lexer 特殊行为：`0xFFu8` 被 lexer 切成 `0xFFu` + `8` 两个令牌（后缀扫描仅收 alpha，'8' 另起数字令牌），span 函数逐字节镜像，输出与 lexer 一致。
 
@@ -62,16 +62,16 @@ test_semantic_tokens         PASS（新增）
 
 1. 新增 rpc.cr 改动（brief 文件清单只列 analysis.cr/lsp.cr）：分发行 `textDocument/semanticTokens/full` 调用 `lsp_semantic_tokens` 在 `rpc_dispatch` 里（Task 4/5 同构），且 initialize 能力声明加 `semanticTokensProvider{legend,full:true}`，客户端据此才发 semanticTokens 请求。均在 `src/lsp/` 路径内，提交覆盖。
 2. legend 增加 number(7) 类：brief 列了 keyword/type/function/variable/comment/string/operator 七类，但 T_INT/T_FLOAT 字面量必须归类，采用 LSP 标准 `number` 类（客户端主题可直接上色）。
-3. 范围限定主文件：brief 未提拼接源问题，但 res_imports 拼接 stdlib 使 g_tokens 含全部导入文件令牌（行号超出文档），不滤则输出 1800+ 组无效令牌。按 documentSymbol 既有「主文件」约定过滤。
-4. 长度实现变更：brief 泛称「差分编码」，未指定长度来源，lexeme 不可用（见第 2 节的三个问题），改按 kind 扫源文本（逐字节镜像 lexer）。
+3. 范围限定主文件：brief 未提拼接源问题，但 res_imports 拼接 stdlib 使 g_tokens 含全部导入文件令牌（行号超出文档），不滤则输出 1800+ 组无效令牌。按 documentSymbol 既有“主文件”约定过滤。
+4. 长度实现变更：brief 泛称“差分编码”，未指定长度来源，lexeme 不可用（见第 2 节的三个问题），改按 kind 扫源文本（逐字节镜像 lexer）。
 5. 测试源带尾空格：`fn main() -> int { return 42; }` 实为 31 字符（`42; }`），`}` 在 (0,30)，断言按实际 11 令牌写。
 
 ## 6. 自审发现
 
 - 能力 JSON 闭括号缺失：初版 `"full":true}}}` 少一层（semanticTokensProvider 是对象需自闭一括号），JSONDecodeError 暴露，已修。
-- 长度含空白 bug：初版用「下一令牌起点 − 本令牌起点」，令牌间空白计入（`fn `=3），改为按 kind 扫源。
+- 长度含空白 bug：初版用“下一令牌起点 − 本令牌起点”，令牌间空白计入（`fn `=3），改为按 kind 扫源。
 - 拼接源越界：初版未滤主文件范围，输出了全部 stdlib 令牌，加 `g_seg_starts[1]` 过滤。
-- span 函数初版分支错误：`k >= T_FN` 误覆盖运算符（T_LPAREN=24 ≥ 5），改为「lexeme ≥ 0 即源文本」不变量 + 定长表。
+- span 函数初版分支错误：`k >= T_FN` 误覆盖运算符（T_LPAREN=24 ≥ 5），改为“lexeme ≥ 0 即源文本”不变量 + 定长表。
 - 边界安全：所有扫描读均在 [0, sl]（含终止符）内，`load8(sl+1)` 因短路不执行；`alloc(0)` 防（n==0 早退）；walker 越界钳制在 sl。
 - 已知问题规避：不使用名为 `match` 的变量（保留字会导致 SIGSEGV）；字符串累加全部字面量初始化累加器；本次未改被 import 的编译器文件（仅 src/lsp/），无需 clean-cache。
 

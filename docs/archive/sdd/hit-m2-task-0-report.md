@@ -1,9 +1,9 @@
 # HIT M2 Task 0 盘点执行报告
 
-状态：DONE（附 2 条注意项，见「Concerns」）
+状态：DONE（附 2 条注意项，见“Concerns”）
 日期：2026-09-07
 提交：jj change `slwknmso`（short SHA `bdd33bcf`），`docs: HIT M2 Task 0 盘点，形态族/schema v2 定稿 + 序列算法边界 + IR op 映射三清单（计划定位点点回填）`
-改动文件：`docs/superpowers/plans/2026-09-07-hit-m2.md`（文末「Task 0 盘点结果」节回填，325-327 行占位扩展为 437 行全文件，新增约 110 行三清单）；`docs/superpowers/specs/2026-09-07-hit-m2-design.md`（第 3 节字段集追加一行字段扩展注）
+改动文件：`docs/superpowers/plans/2026-09-07-hit-m2.md`（文末“Task 0 盘点结果”节回填，325-327 行占位扩展为 437 行全文件，新增约 110 行三清单）；`docs/superpowers/specs/2026-09-07-hit-m2-design.md`（第 3 节字段集追加一行字段扩展注）
 
 ## 一、盘点范围与基源
 
@@ -56,9 +56,9 @@ modrm 增加 base_role（rm_mode 1 泛化，缺省 rbp/槽值寄存器/rip）；
 
 ## 四、分析注记
 
-1. byte-identical 判据与表形态的耦合：M1 表 load/store 用固定 disp32（mod=2 rm=5），旧路径按偏移幅度选 disp8/32，两者产物天然有差异。盘点口径是判据按「同形等价」应用（数据化迁移块与旧块同形逐字节比较，跨形选择规则 = 解释器规则④，不追求不同形态间字节相等）。plan 现有表述不变，执行 Task 9 时以「双源对照（同形）」实现。
-2. 2L 快路径走表需要进位事件：128 位链 add/adc/sub 中的 adc/sbb 无法由 4 核合成，spec 第 4 节「2L 快路径走表」的真实实施通道 = x86 大表声明 adc/sbb 直通事件（批 1 A 族扩展，清单 3 的 tagged 行已注）。未决：是否声明留到 M2b Task 6 直通表定稿时一并裁决。
-3. M2b Task 6「直通表」与 M2c 批 1 的关系：直通事件先在 Task 6 以占位模板 + 事件流 dump 断言实施，批 1 以完整 v2 形态 + 对照收口。清单 3 的 (a) 类就是两者的共源清单。
+1. byte-identical 判据与表形态的耦合：M1 表 load/store 用固定 disp32（mod=2 rm=5），旧路径按偏移幅度选 disp8/32，两者产物天然有差异。盘点口径是判据按“同形等价”应用（数据化迁移块与旧块同形逐字节比较，跨形选择规则 = 解释器规则④，不追求不同形态间字节相等）。plan 现有表述不变，执行 Task 9 时以“双源对照（同形）”实现。
+2. 2L 快路径走表需要进位事件：128 位链 add/adc/sub 中的 adc/sbb 无法由 4 核合成，spec 第 4 节“2L 快路径走表”的真实实施通道 = x86 大表声明 adc/sbb 直通事件（批 1 A 族扩展，清单 3 的 tagged 行已注）。未决：是否声明留到 M2b Task 6 直通表定稿时一并裁决。
+3. M2b Task 6“直通表”与 M2c 批 1 的关系：直通事件先在 Task 6 以占位模板 + 事件流 dump 断言实施，批 1 以完整 v2 形态 + 对照收口。清单 3 的 (a) 类就是两者的共源清单。
 4. op 40 空号与 PHI 等：ast.cr 编号 40 没有常量；IR_PHI 只出现在 dump/dataflow/ptr_analysis/regalloc 的显示中，ir_gen 不产生，emit_instr 没有支路（落空 0 字节）。任务的全 op 覆盖清单必须显式排除并写防回归测试。
 
 ## 五、Self-review（逐项核对）
@@ -71,12 +71,12 @@ modrm 增加 base_role（rm_mode 1 泛化，缺省 rbp/槽值寄存器/rip）；
 
 ## 六、Concerns（注意项，非阻塞）
 
-1. `--table` 模式的「整条 gating」注：清单 3 标注 tagged/2L 面现行的 mw_int_arith_jo_needed 按指令 gating；若 M2 想扩大表直通覆盖，须先解决 tag 字节原子事件化。已注为 M2b Task 6 裁决点，未定案。
-2. SSE 面 (e) 类挂账条件依赖实证：Task 8 自举冒烟须产出「语料面是否含 TI_DEX」的明确记录，否则 Task 13 汇合时 SSE 裁定缺少输入。已在清单 3 行内标注依赖。
-3. 表模式与旧路径的 disp8/disp32 形差：如分析注记 1，Task 9 双源对照按「同形等价」执行即可，不构成计划偏移（判据表述沿用计划原文）。
+1. `--table` 模式的“整条 gating”注：清单 3 标注 tagged/2L 面现行的 mw_int_arith_jo_needed 按指令 gating；若 M2 想扩大表直通覆盖，须先解决 tag 字节原子事件化。已注为 M2b Task 6 裁决点，未定案。
+2. SSE 面 (e) 类挂账条件依赖实证：Task 8 自举冒烟须产出“语料面是否含 TI_DEX”的明确记录，否则 Task 13 汇合时 SSE 裁定缺少输入。已在清单 3 行内标注依赖。
+3. 表模式与旧路径的 disp8/disp32 形差：如分析注记 1，Task 9 双源对照按“同形等价”执行即可，不构成计划偏移（判据表述沿用计划原文）。
 
 ## 七、交付物
 
-- plan 回填节：`/home/DslsDZC/core/docs/superpowers/plans/2026-09-07-hit-m2.md` 文末「Task 0 盘点结果（执行时回填）」（表头保留，占位注删除，三清单全文）
-- spec 字段注：`/home/DslsDZC/core/docs/superpowers/specs/2026-09-07-hit-m2-design.md` 第 3 节「字段扩展注（Task 0 盘点 2026-09-07 回填，先于 Task 2 实施）」
+- plan 回填节：`/home/DslsDZC/core/docs/superpowers/plans/2026-09-07-hit-m2.md` 文末“Task 0 盘点结果（执行时回填）”（表头保留，占位注删除，三清单全文）
+- spec 字段注：`/home/DslsDZC/core/docs/superpowers/specs/2026-09-07-hit-m2-design.md` 第 3 节“字段扩展注（Task 0 盘点 2026-09-07 回填，先于 Task 2 实施）”
 - 提交：jj `bdd33bcf`（change `slwknmso`）

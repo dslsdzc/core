@@ -23,7 +23,7 @@ fn main() -> int:
         print("FAIL 1/10: ")
         println(dex_str(c))
         return 3
-    if !str_eq(dex_str(c), "0.1"):
+    if !streq(dex_str(c), "0.1"):
         print("FAIL print 1/10: ")
         println(dex_str(c))
         return 4
@@ -40,15 +40,15 @@ fn main() -> int:
         println(dex_str(e))
         return 6
     // 6. 打印去尾零：6.0 → "6"；0.10 → "0.1"；3.14 → "3.14"
-    if !str_eq(dex_str(6.0), "6"):
+    if !streq(dex_str(6.0), "6"):
         print("FAIL print 6.0: ")
         println(dex_str(6.0))
         return 7
-    if !str_eq(dex_str(0.10), "0.1"):
+    if !streq(dex_str(0.10), "0.1"):
         print("FAIL print 0.10: ")
         println(dex_str(0.10))
         return 8
-    if !str_eq(dex_str(3.14), "3.14"):
+    if !streq(dex_str(3.14), "3.14"):
         print("FAIL print 3.14: ")
         println(dex_str(3.14))
         return 9

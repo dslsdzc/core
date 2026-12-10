@@ -20,32 +20,32 @@ fn pa_prepare_unsafe():
         g_node_unsafe = ""
         return
     g_node_unsafe = alloc((g_df_node_count + 1) * 8)
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_df_node_count:
             break
-        cell_store(g_node_unsafe, ni * 8, 0)
+        encodeField(g_node_unsafe, ni * 8, 0, littleEndianField(8))
         ni = ni + 1
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        if cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND) == SG_UNSAFE:
-            ns := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
-            nc := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT)
-            ni2 : ., mut = ns
+        if decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_UNSAFE:
+            ns := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            nc := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
+            ni2: mut = ns
             loop:
                 if ni2 >= ns + nc:
                     break
                 if ni2 >= 0 && ni2 < g_df_node_count:
-                    cell_store(g_node_unsafe, ni2 * 8, 1)
+                    encodeField(g_node_unsafe, ni2 * 8, 1, littleEndianField(8))
                 ni2 = ni2 + 1
         si = si + 1
 
 fn pa_in_unsafe(node_seq: int) -> int:
     if node_seq < 0 || node_seq >= g_df_node_count:
         return 0
-    return cell_load(g_node_unsafe, node_seq * 8)
+    return decodeField(g_node_unsafe, node_seq * 8, signedLittleEndianField(8))
 
 // Allocation content tracking for the Andersen store and load rules.
 // g_alloc_pts[alloc_id] is the set of values stored into the allocation through
@@ -54,26 +54,26 @@ fn pa_in_unsafe(node_seq: int) -> int:
 fn grow_alloc_pts(n: int):
     if n < g_alloc_pts_cap:
         return
-    nc : ., mut = g_alloc_pts_cap
+    nc: mut = g_alloc_pts_cap
     if nc == 0:
         nc = 16
     loop:
         if nc > n:
             break
         nc = nc * 2
-    words : ., mut = g_pts_words
+    words: mut = g_pts_words
     if words <= 0:
         words = 1
     nb := alloc(nc * words * 8)
     if g_alloc_pts_cap > 0:
-        cell_copy(g_alloc_pts, g_alloc_pts_cap * words * 8, nb)
+        byteCopy(g_alloc_pts, 0, nb, 0, g_alloc_pts_cap * words * 8)
     g_alloc_pts = nb
     g_alloc_pts_cap = nc
 
 fn grow_pa_alloc_nodes(n: int):
     if n < g_pa_alloc_nodes_cap:
         return
-    nc : ., mut = g_pa_alloc_nodes_cap
+    nc: mut = g_pa_alloc_nodes_cap
     if nc == 0:
         nc = 16
     loop:
@@ -82,7 +82,7 @@ fn grow_pa_alloc_nodes(n: int):
         nc = nc * 2
     nb := alloc(nc * 8)
     if g_pa_alloc_nodes_cap > 0:
-        cell_copy(g_pa_alloc_nodes, g_pa_alloc_nodes_cap * 8, nb)
+        byteCopy(g_pa_alloc_nodes, 0, nb, 0, g_pa_alloc_nodes_cap * 8)
     g_pa_alloc_nodes = nb
     g_pa_alloc_nodes_cap = nc
 
@@ -95,7 +95,7 @@ fn grow_pa_alloc_nodes(n: int):
 // API so the rest of the passes never assume a single-word bitmap.
 fn pa_bit_mask(bit: int) -> int:
     mask : int, mut = 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= bit:
             break
@@ -110,53 +110,53 @@ fn pa_pts_has(handle: int, alloc: int) -> int:
     if handle < 0 || handle >= g_pts_cap || alloc < 0 || alloc >= g_pa_alloc_max:
         return 0
     m := pa_bit_mask(alloc % 63)
-    return (cell_load(g_pts, pa_set_index(handle, alloc)) / m) % 2
+    return (decodeField(g_pts, pa_set_index(handle, alloc), signedLittleEndianField(8)) / m) % 2
 
 fn pa_alloc_pts_has(handle: int, alloc: int) -> int:
     if handle < 0 || handle >= g_alloc_pts_cap || alloc < 0 || alloc >= g_pa_alloc_max:
         return 0
     m := pa_bit_mask(alloc % 63)
-    return (cell_load(g_alloc_pts, pa_set_index(handle, alloc)) / m) % 2
+    return (decodeField(g_alloc_pts, pa_set_index(handle, alloc), signedLittleEndianField(8)) / m) % 2
 
 fn pa_pts_add(handle: int, alloc: int):
     if handle < 0 || handle >= g_pts_cap || alloc < 0 || alloc >= g_pa_alloc_max:
         return
     idx := pa_set_index(handle, alloc)
     m := pa_bit_mask(alloc % 63)
-    cur := cell_load(g_pts, idx)
+    cur := decodeField(g_pts, idx, signedLittleEndianField(8))
     if (cur / m) % 2 == 0:
-        cell_store(g_pts, idx, cur + m)
+        encodeField(g_pts, idx, cur + m, littleEndianField(8))
 
 fn pa_pts_clear(handle: int):
     if handle < 0 || handle >= g_pts_cap:
         return
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= g_pts_words:
             break
-        cell_store(g_pts, (handle * g_pts_words + w) * 8, 0)
+        encodeField(g_pts, (handle * g_pts_words + w) * 8, 0, littleEndianField(8))
         w = w + 1
 
 fn pa_pts_empty(handle: int) -> int:
     if handle < 0 || handle >= g_pts_cap:
         return 1
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= g_pts_words:
             break
-        if cell_load(g_pts, (handle * g_pts_words + w) * 8) != 0:
+        if decodeField(g_pts, (handle * g_pts_words + w) * 8, signedLittleEndianField(8)) != 0:
             return 0
         w = w + 1
     return 1
 
 // Merge one 63-lane cell from src into dst. Returns 1 when the cell changed.
 fn pa_cell_merge(db: string, di: int, sb: string, si: int) -> int:
-    a := cell_load(db, di * 8)
-    b := cell_load(sb, si * 8)
-    out : ., mut = a
-    changed : ., mut = 0
-    mask : ., mut = 1
-    bi : ., mut = 0
+    a := decodeField(db, di * 8, signedLittleEndianField(8))
+    b := decodeField(sb, si * 8, signedLittleEndianField(8))
+    out: mut = a
+    changed: mut = 0
+    mask: mut = 1
+    bi: mut = 0
     loop:
         if bi >= 63:
             break
@@ -166,7 +166,7 @@ fn pa_cell_merge(db: string, di: int, sb: string, si: int) -> int:
         mask = mask * 2
         bi = bi + 1
     if changed != 0:
-        cell_store(db, di * 8, out)
+        encodeField(db, di * 8, out, littleEndianField(8))
     return changed
 
 // Merge a whole set from `sb[sh]` into `db[dh]`. Both buffers use the same row
@@ -174,8 +174,8 @@ fn pa_cell_merge(db: string, di: int, sb: string, si: int) -> int:
 fn pa_cross_merge(db: string, dh: int, sb: string, sh: int) -> int:
     if dh < 0 || sh < 0:
         return 0
-    changed : ., mut = 0
-    w : ., mut = 0
+    changed: mut = 0
+    w: mut = 0
     loop:
         if w >= g_pts_words:
             break
@@ -216,8 +216,8 @@ fn pa_store_to_alloc(alloc_seq: int, src_var: int) -> int:
 
 // Load rule: for each allocation in pts(p), add alloc_pts[alloc] to pts(r).
 fn pa_load(deref_node: int, dst_var: int, ptr_var: int) -> int:
-    changed : ., mut = 0
-    ai : ., mut = 0
+    changed: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
@@ -229,8 +229,8 @@ fn pa_load(deref_node: int, dst_var: int, ptr_var: int) -> int:
 
 // Store rule: for each allocation in pts(p), add pts(v) to alloc_pts[alloc].
 fn pa_store(ptr_var: int, val_var: int) -> int:
-    changed : ., mut = 0
-    ai : ., mut = 0
+    changed: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
@@ -243,7 +243,7 @@ fn pa_store(ptr_var: int, val_var: int) -> int:
 fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
     // Initialize points-to sets and semantic element offsets for this function's
     // variables. Offsets are element indices, never target byte addresses.
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= vcount:
             break
@@ -251,7 +251,7 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
         grow_pts(var_idx + 1)
         pa_pts_clear(var_idx)
         grow_offsets(var_idx + 1)
-        cell_store(g_offsets, var_idx * 8, 0)
+        encodeField(g_offsets, var_idx * 8, 0, littleEndianField(8))
         vi = vi + 1
 
     // Monotone set growth: each pass only adds allocation bits, so the
@@ -262,15 +262,15 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
             break
         changed = 0
 
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-            d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
 
             // Suppress pointer tracking inside unsafe blocks.
             if pa_in_unsafe(ni) != 0:
@@ -289,17 +289,17 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
                         // bound check keeps a count/filter mismatch from turning
                         // into an endless fixed-point iteration.
                         grow_pa_alloc_nodes(g_pa_alloc_count + 1)
-                        cell_store(g_pa_alloc_nodes, g_pa_alloc_count * 8, ni)
+                        encodeField(g_pa_alloc_nodes, g_pa_alloc_count * 8, ni, littleEndianField(8))
                         pa_pts_add(d, g_pa_alloc_count)
                         g_pa_alloc_count = g_pa_alloc_count + 1
                         changed = 1
-                    cell_store(g_offsets, d * 8, 0)
+                    encodeField(g_offsets, d * 8, 0, littleEndianField(8))
 
                 if op == IR_REF && s1 >= 0:
                     if pa_merge_pts(d, s1) != 0:
                         changed = 1
                     // Propagate the offset.
-                    cell_store(g_offsets, d * 8, cell_load(g_offsets, s1 * 8))
+                    encodeField(g_offsets, d * 8, decodeField(g_offsets, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
                 if op == IR_ADDR_INDEX && s1 >= 0:
                     if pa_merge_pts(d, s1) != 0:
@@ -308,18 +308,18 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
                     // index adds that many elements; a dynamic index gives -1,
                     // which makes provenance_verify emit a runtime check. Byte
                     // scaling is a target fact and belongs to corearch.
-                    base_off := cell_load(g_offsets, s1 * 8)
+                    base_off := decodeField(g_offsets, s1 * 8, signedLittleEndianField(8))
                     idx_val : int, mut = -1
                     if s2 >= 0:
-                        prod := cell_load(g_df_var_producer, s2 * 8)
+                        prod := decodeField(g_df_var_producer, s2 * 8, signedLittleEndianField(8))
                         if prod >= 0:
-                            prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+                            prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                             if prod_op == IR_CONST:
-                                idx_val = cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
+                                idx_val = decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                     if idx_val >= 0 && base_off >= 0:
-                        cell_store(g_offsets, d * 8, base_off + idx_val)
+                        encodeField(g_offsets, d * 8, base_off + idx_val, littleEndianField(8))
                     else:
-                        cell_store(g_offsets, d * 8, -1)
+                        encodeField(g_offsets, d * 8, -1, littleEndianField(8))
 
                 // IR_SLICE propagates the underlying array provenance for
                 // d = &arr[low]. A constant low adds that many elements; the
@@ -327,45 +327,45 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
                 if op == IR_SLICE && s1 >= 0:
                     if pa_merge_pts(d, s1) != 0:
                         changed = 1
-                    base_off := cell_load(g_offsets, s1 * 8)
+                    base_off := decodeField(g_offsets, s1 * 8, signedLittleEndianField(8))
                     low_val : int, mut = -1
                     if s2 >= 0:
-                        prod := cell_load(g_df_var_producer, s2 * 8)
+                        prod := decodeField(g_df_var_producer, s2 * 8, signedLittleEndianField(8))
                         if prod >= 0:
-                            prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+                            prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                             if prod_op == IR_CONST:
-                                low_val = cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
+                                low_val = decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                     if low_val >= 0 && base_off >= 0:
-                        cell_store(g_offsets, d * 8, base_off + low_val)
+                        encodeField(g_offsets, d * 8, base_off + low_val, littleEndianField(8))
                     else:
-                        cell_store(g_offsets, d * 8, -1)
+                        encodeField(g_offsets, d * 8, -1, littleEndianField(8))
 
                 // Pointer add and subtract propagate provenance and offset.
                 if op == IR_BINARY && (s3 == OP_PTR_ADD || s3 == OP_PTR_SUB) && s1 >= 0:
                     if pa_merge_pts(d, s1) != 0:
                         changed = 1
                     // Evaluate a constant offset precisely.
-                    base_off := cell_load(g_offsets, s1 * 8)
-                    off_val : ., mut = 0
+                    base_off := decodeField(g_offsets, s1 * 8, signedLittleEndianField(8))
+                    off_val: mut = 0
                     // Check whether s2 comes from a CONST instruction.
                     if s2 >= 0:
-                        prod := cell_load(g_df_var_producer, s2 * 8)
+                        prod := decodeField(g_df_var_producer, s2 * 8, signedLittleEndianField(8))
                         if prod >= 0:
-                            prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+                            prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                             if prod_op == IR_CONST:
-                                off_val = cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
+                                off_val = decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                     // Pointer add and subtract propagate provenance and the
                     // semantic element offset. Constant offsets are exact.
                     if s3 == OP_PTR_ADD:
-                        cell_store(g_offsets, d * 8, base_off + off_val)
+                        encodeField(g_offsets, d * 8, base_off + off_val, littleEndianField(8))
                     else:
-                        cell_store(g_offsets, d * 8, base_off - off_val)
+                        encodeField(g_offsets, d * 8, base_off - off_val, littleEndianField(8))
 
                 // LOAD: copy provenance from s1 to d.
                 if op == IR_LOAD && s1 >= 0:
                     if pa_merge_pts(d, s1) != 0:
                         changed = 1
-                    cell_store(g_offsets, d * 8, cell_load(g_offsets, s1 * 8))
+                    encodeField(g_offsets, d * 8, decodeField(g_offsets, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
                 // IR_STORE is handled outside the d >= 0 block because its dest
                 // is always -1.
 
@@ -375,17 +375,17 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
                         changed = 1
                     if s2 >= 0 && pa_merge_pts(d, s2) != 0:
                         changed = 1
-                    cell_store(g_offsets, d * 8, 0)  // approximate offset after the merge
+                    encodeField(g_offsets, d * 8, 0, littleEndianField(8))  // approximate offset after the merge
 
                 // CALL: leave the result set empty.
                 if op == IR_CALL:
-                    cell_store(g_offsets, d * 8, 0)
+                    encodeField(g_offsets, d * 8, 0, littleEndianField(8))
 
             // STORE: copy provenance from s2 to s1.
             if op == IR_STORE && s1 >= 0 && s2 >= 0:
                 if pa_merge_pts(s1, s2) != 0:
                     changed = 1
-                cell_store(g_offsets, s1 * 8, cell_load(g_offsets, s2 * 8))
+                encodeField(g_offsets, s1 * 8, decodeField(g_offsets, s2 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
             // Store rule: s1 is the pointer and s2 the value.
             if op == IR_STORE_PTR && s1 >= 0 && s2 >= 0:
@@ -406,21 +406,21 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
 // Count allocation nodes before the fixed point so each points-to row has a
 // stable, sufficiently wide bitset. This removes the old 64-allocation cap.
 fn pa_count_allocs() -> int:
-    count : ., mut = 0
-    fi : ., mut = 0
+    count: mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
-        ni : ., mut = nstart
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if (op == IR_ALLOC_STRUCT || op == IR_ALLOC_ARRAY || op == IR_ALLOC_AT) && pa_in_unsafe(ni) == 0:
                 count = count + 1
             ni = ni + 1
@@ -428,13 +428,13 @@ fn pa_count_allocs() -> int:
     return count
 
 fn pa_zero_cells(buf: string, n: int):
-    if str_len(buf) == 0:
+    if strlen(buf) == 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(buf, i * 8, 0)
+        encodeField(buf, i * 8, 0, littleEndianField(8))
         i = i + 1
 
 fn ptr_analysis_all():
@@ -449,7 +449,7 @@ fn ptr_analysis_all():
     pa_prepare_unsafe()
     g_pa_alloc_count = 0
     g_pa_alloc_max = pa_count_allocs()
-    new_words : ., mut = (g_pa_alloc_max + 62) / 63
+    new_words: mut = (g_pa_alloc_max + 62) / 63
     if new_words < 1:
         new_words = 1
     if g_pts_words != new_words:
@@ -463,7 +463,7 @@ fn ptr_analysis_all():
         pa_zero_cells(g_pts, g_pts_cap * g_pts_words)
         pa_zero_cells(g_alloc_pts, g_alloc_pts_cap * g_pts_words)
     g_pts_count = 0
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
@@ -474,9 +474,9 @@ fn ptr_analysis_all():
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
-        vstart := cell_load(g_ir_func_var_start, fi * 8)
-        vcount := cell_load(g_ir_func_var_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
+        vstart := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+        vcount := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         ptr_analysis_func(nstart, ncount, vstart, vcount)
         fi = fi + 1

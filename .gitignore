@@ -34,3 +34,5 @@ a.out
 .serena/
 
 external/
+# runtime assembly is part of the platform layer and must be tracked
+!src/os/linux/runtime/*.s

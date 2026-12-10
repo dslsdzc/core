@@ -11,7 +11,7 @@
 | 项 | 结果 |
 |---|---|
 | 拆分 | 新建 `src/compiler/iface_axis.cr`（头注 26 行 + `type_engine.cr:613-772` 160 行逐字 + `iface_registry.cr:271-293` 23 行逐字）；原位各留一行指路注释（type_engine.cr 772到612、iface_registry.cr 433到411）。逐字性 = 字节级比对（第 2.1 节） |
-| 清单面 | 四处：`build_selfhost_native.py` corec+corelsp（计划列）×`src/compiler/_import.cr`（project-mode，计划括注「可能不动」经实测必须动）×`tests/selfhost/test_compile.py`（计划未列、测试自带副本，被全枚举捕获）×`src/targets/x86_64-linux/_import.cr`（零改动，实测背书） |
+| 清单面 | 四处：`build_selfhost_native.py` corec+corelsp（计划列）×`src/compiler/_import.cr`（project-mode，计划括注“可能不动”经实测必须动）×`tests/selfhost/test_compile.py`（计划未列、测试自带副本，被全枚举捕获）×`src/targets/x86_64-linux/_import.cr`（零改动，实测背书） |
 | 构建 | rc=0；三守卫全部通过（corec 44 / corearch 30 / corelsp 31 文件；`error[ = 0, undefined = 0`×3） |
 | ELF canary | 先 `clean-cache`，得到 `95084e7bc68d6550d21d3d96fa3afd89c67a5d89edce5656a3d2e74fc923d475` IDENTICAL |
 | `.ccr` 面 | `ptr_arith` 88943B `54e3856b…` · `generics_test` 130974B `97be2f9e…`，冷缓存逐字节同（P3b 记录值） |
@@ -26,7 +26,7 @@
 
 计划 Step 1 = 以 `/tmp` 脚本读 `build_selfhost_native.py` 清单、内存中把
 `type_terms.cr`/`type_engine.cr`/`iface_registry.cr` 追加进 corearch 集后编译（等价临时清单变更；
-硬性规则 3 下不走「改了再还原」）。本轮两面都测（同一失败态的两个观测层）：
+硬性规则 3 下不走“改了再还原”）。本轮两面都测（同一失败态的两个观测层）：
 
 ### 1.1 concat 面（Python bootstrap；脚本 `/tmp/p4t0/red_step1.py`，日志 `/tmp/p4t0/red/corearch_red.log`）
 
@@ -80,7 +80,7 @@
 
 ### 2.3 project-mode 面（`src/compiler/_import.cr`），计划字面需修正的一处（必需，非可选）
 
-计划 Step 3 括注「本任务不引入新依赖，若两文件均未列新文件则不动」。实测该前提不成立：
+计划 Step 3 括注“本任务不引入新依赖，若两文件均未列新文件则不动”。实测该前提不成立：
 `src/compiler` 目录的 project-mode 文件集 = `_import.cr` 单清单（全目录仅 `_import.cr` 带 `import` 行；
 `module.cr:397+ res_imports` 逐 token 收编，无目录自动发现）。`iface_axis.cr` 是全新文件，无人 import
 因此 自举链上 `iface_kind_of`/`iface_satisfies` 全族不报错地未定义（P3a 的 monomorph 事故同族）。
@@ -94,15 +94,15 @@ rc=0 + 23×`error[N06]` + 2×`error[TA01]` 级联（checker.cr:8855/:8911 的 `i
 （对照：不删该行时同一副本构建 = 与正式构建同形，0×N06。）
 
 `src/targets/x86_64-linux/_import.cr` 零改动，该 project 不含引擎三件、对 `iface_axis` 零引用；
-由 `test_backend_bootstrap.py` rc=0 + `error[`=0 实测背书（本任务「投射面零变化」登记成立）。
+由 `test_backend_bootstrap.py` rc=0 + `error[`=0 实测背书（本任务“投射面零变化”登记成立）。
 
 ### 2.4 第 4 面：`tests/selfhost/test_compile.py`（计划未列；全枚举捕获）
 
-`tests/selfhost/test_compile.py::concat_sources()` 自带一份 corec 清单副本（文件自注「与
-build_selfhost_native.py 的 corec 清单同位」）。首轮全枚举 44/45：该测试 rc=1，日志 =
+`tests/selfhost/test_compile.py::concat_sources()` 自带一份 corec 清单副本（文件自注“与
+build_selfhost_native.py 的 corec 清单同位”）。首轮全枚举 44/45：该测试 rc=1，日志 =
 `Compiler source errors: ['Undefined name: iface_find_method', …]` 全族未定义，正是本测试自己的
 清单变化守卫在报。补齐该条目（+ 5 行注）后 rc=0（第 4 节）。
-教训：本项目「清单面」实为四处（concat ×2 + project-mode ×2 [corec/_import.cr 与 target/_import.cr] +
+教训：本项目“清单面”实为四处（concat ×2 + project-mode ×2 [corec/_import.cr 与 target/_import.cr] +
 测试副本），本轮由全枚举（不是 grep）补出第 4 面；建议 T2/T3 每次改清单后必跑全枚举，
 不要依赖静态 grep（本轮首个 grep 因 `head -30` 截断曾漏掉该文件）。
 
@@ -170,7 +170,7 @@ corearch 清单时仍会撞上它（第 1.3 节 残差实测 = 恰此 1 个符�
 `Undefined name` 标记（该面不产 `error[`）；project-mode 面（自主机 corec）才是 `error[N06]` + rc=0 的
 不报错地形态。后续任务勿把 concat 面 `error[`=0 误读为通过。
 
-⑤ 文档面未动（计划 Task 0 未列文档改点）：TODO.md / spec / P3 附录 C 中「iface 簇在 type_engine.cr」
+⑤ 文档面未动（计划 Task 0 未列文档改点）：TODO.md / spec / P3 附录 C 中“iface 簇在 type_engine.cr”
 一类的行号/文件引用自本提交起变化（现行位置 = `iface_axis.cr`）。建议 T2 或 T7 顺手校正，本任务不复述
 具体引用面以免制造第二真源。
 

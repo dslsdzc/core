@@ -240,7 +240,7 @@ NEG_ALLOC_INT_WASH = "fn f() -> int:\n    b := alloc(8)\n    return b\n"
 
 RUN_LOOP_NO_BREAK = """
 fn f() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         i = i + 1
         if i >= 3:

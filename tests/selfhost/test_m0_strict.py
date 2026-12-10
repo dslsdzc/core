@@ -39,7 +39,7 @@ fn main() -> int:
 """),
     ("continue", """\
 fn main() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         i = i + 1
         if i >= 1:

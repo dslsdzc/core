@@ -11,7 +11,7 @@
 - 不共享内存：goroutine 之间不共享变量。所有通信通过 channel 传值。
 - 图结构：goroutine 是图上的节点，channel 是连接节点的边。
 - Arena 隔离：每个 goroutine 有自己的 arena。`go f()` 时创建新 arena。
-- Cooperative 调度：只在 channel `send`/`recv` 和显式 `yield` 时切换。
+- Cooperative 调度：只在 channel 的 `send` 和 `recv` 以及显式 `yield` 时切换。
 
 ## GMP 模型（简化）
 
@@ -30,7 +30,7 @@ P：不分离，合并到 M
 | `_Gidle` | 刚分配，未启动 |
 | `_Grunnable` | 在运行队列中等待 |
 | `_Grunning` | 正在某个 M 上执行 |
-| `_Gwaiting` | 阻塞在 channel send/recv |
+| `_Gwaiting` | 阻塞在 channel 的 send 或 recv 上 |
 | `_Gdead` | 已退出，等待回收 |
 
 ### G 结构
@@ -142,7 +142,7 @@ schedule():
 |------|------|
 | `send(ch, val)` | 如果 chan 满，G 阻塞，调用 schedule() |
 | `val = recv(ch)` | 如果 chan 空，G 阻塞，调用 schedule() |
-| `yield()` | 主动放弃 CPU CPU，G 回到 _Grunnable，调用 schedule() |
+| `yield()` | 主动放弃 CPU，G 回到 _Grunnable，调用 schedule() |
 | `go f()` | 新 G 入队，当前 G 继续执行 |
 
 ### Fiber 切换
@@ -176,11 +176,11 @@ IR_YIELD : int = 28  // 已有: s1=value_var
 | # | 文件 | 改动 |
 |---|------|------|
 | 1 | `src/runtime/rt.s` | `fiber_switch` asm + `clone` syscall 包装 |
-| 2 | `src/stdlib/sched.cr` | 调度器：G/M 管理、run queue、schedule() |
-| 3 | `src/stdlib/chan.cr` | channel：send/recv/close、wait queue |
+| 2 | `src/stdlib/sched.cr` | 调度器：G 和 M 管理、run queue、schedule() |
+| 3 | `src/stdlib/chan.cr` | channel：send、recv、close、wait queue |
 | 4 | `src/stdlib/goroutine.cr` | go：G 创建、arena 绑定、参数复制 |
 | 5 | `src/compiler/ir_gen.cr` | `go f()` 完整 IR gen |
-| 6 | `src/arch/linux/ld/instr.cr` | IR_SPAWN/IR_YIELD 编码 |
+| 6 | `src/arch/linux/ld/instr.cr` | IR_SPAWN 和 IR_YIELD 编码 |
 | 7 | `src/arch/linux/ld/sizes.cr` | 大小估算 |
 | 8 | `tests/suite/chan_test.cr` | channel 测试 |
 | 9 | `tests/suite/go_test.cr` | go + fiber + schedule 测试 |

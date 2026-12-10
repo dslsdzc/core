@@ -13,13 +13,9 @@ class NameResolver:
         rt_funcs = [
             ('alloc', BaseType('word')),
             ('get_arg', BaseType('string')),
-            ('load8', BaseType('int')),
-            ('store8', BaseType('int')),
-            ('load64', BaseType('int')),
             ('core_arr_concat2', BaseType('string')),
-            ('r64', BaseType('int')),
-            ('w64', BaseType('int')),
             ('strlen', BaseType('int')),
+            ('sequenceCount', BaseType('int')),
             ('syscall3', BaseType('int')),
             ('syscall4', BaseType('int')),
             ('syscall6', BaseType('int')),
@@ -30,8 +26,6 @@ class NameResolver:
             ('sched_call_2', BaseType('int')),
             ('sched_call_3', BaseType('int')),
             ('sched_call_4', BaseType('int')),
-            ('load_str_ptr', BaseType('string')),
-            ('store_str_ptr', BaseType('int')),
             ('g_set_curg', BaseType('unit')),
             ('g_get_curg', BaseType('int')),
             ('m_start_workers', BaseType('unit')),
@@ -115,6 +109,8 @@ class NameResolver:
                 self._resolve_expr(val)
 
     def _resolve_function(self, decl: FunctionDecl):
+        previous = getattr(self, 'current_function', None)
+        self.current_function = decl.name
         self.symtab.push_scope()
         # 添加泛型参数到作用域（作为类型符号）
         for g in decl.generics:
@@ -126,12 +122,13 @@ class NameResolver:
         if decl.body:
             self._resolve_expr(decl.body)
         self.symtab.pop_scope()
+        self.current_function = previous
 
     def _resolve_expr(self, expr: Expr):
         if isinstance(expr, Ident):
             sym = self.symtab.lookup(expr.name)
             if sym is None:
-                self.errors.append(f"Undefined name: {expr.name}")
+                self.errors.append(f"Undefined name: {expr.name} (in {getattr(self, 'current_function', None)})")
             # 这里可以将 Ident 绑定到符号，但先保持简单
         elif isinstance(expr, BinaryOp):
             self._resolve_expr(expr.left)

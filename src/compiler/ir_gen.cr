@@ -35,59 +35,59 @@ g_ir_slice_len_cap : int, mut
 fn grow_ir_slice_lens(needed: int):
     if needed < g_ir_slice_len_cap:
         return
-    nc : ., mut = g_ir_slice_len_cap * 2
+    nc: mut = g_ir_slice_len_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * 16)
-    cell_copy(g_ir_slice_lens, g_ir_slice_len_cap * 16, nb)
+    byteCopy(g_ir_slice_lens, 0, nb, 0, g_ir_slice_len_cap * 16)
     g_ir_slice_lens = nb
     g_ir_slice_len_cap = nc
 
 fn slice_len_get(var_idx: int) -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_slice_len_count:
             break
-        if cell_load(g_ir_slice_lens, si * 16) == var_idx:
-            return cell_load(g_ir_slice_lens, si * 16 + 8)
+        if decodeField(g_ir_slice_lens, si * 16, signedLittleEndianField(8)) == var_idx:
+            return decodeField(g_ir_slice_lens, si * 16 + 8, signedLittleEndianField(8))
         si = si + 1
     return -1
 
 fn slice_len_set(var_idx: int, len: int):
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_slice_len_count:
             break
-        if cell_load(g_ir_slice_lens, si * 16) == var_idx:
-            cell_store(g_ir_slice_lens, si * 16 + 8, len)
+        if decodeField(g_ir_slice_lens, si * 16, signedLittleEndianField(8)) == var_idx:
+            encodeField(g_ir_slice_lens, si * 16 + 8, len, littleEndianField(8))
             return
         si = si + 1
     if len < 0:
         return
     grow_ir_slice_lens(g_ir_slice_len_count + 1)
-    cell_store(g_ir_slice_lens, g_ir_slice_len_count * 16, var_idx)
-    cell_store(g_ir_slice_lens, g_ir_slice_len_count * 16 + 8, len)
+    encodeField(g_ir_slice_lens, g_ir_slice_len_count * 16, var_idx, littleEndianField(8))
+    encodeField(g_ir_slice_lens, g_ir_slice_len_count * 16 + 8, len, littleEndianField(8))
     g_ir_slice_len_count = g_ir_slice_len_count + 1
 
 // F11 运行时界切片：len 字段编码，
 // >= 0 = 字面量长度；<= -2 = 长度 IR 变量（-2-len_var，避开 -1 清除码）；-1 = 已清除/无记录。
 fn slice_len_raw_set(var_idx: int, len_code: int):
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_slice_len_count:
             break
-        if cell_load(g_ir_slice_lens, si * 16) == var_idx:
-            cell_store(g_ir_slice_lens, si * 16 + 8, len_code)
+        if decodeField(g_ir_slice_lens, si * 16, signedLittleEndianField(8)) == var_idx:
+            encodeField(g_ir_slice_lens, si * 16 + 8, len_code, littleEndianField(8))
             return
         si = si + 1
     if len_code == -1:
         return
     // 清除无条目 = no-op；负编码（长度变量）允许新增
     grow_ir_slice_lens(g_ir_slice_len_count + 1)
-    cell_store(g_ir_slice_lens, g_ir_slice_len_count * 16, var_idx)
-    cell_store(g_ir_slice_lens, g_ir_slice_len_count * 16 + 8, len_code)
+    encodeField(g_ir_slice_lens, g_ir_slice_len_count * 16, var_idx, littleEndianField(8))
+    encodeField(g_ir_slice_lens, g_ir_slice_len_count * 16 + 8, len_code, littleEndianField(8))
     g_ir_slice_len_count = g_ir_slice_len_count + 1
 
 // 登记运行时界切片的长度变量；查询返回 len_var（无 -> -1）。
@@ -97,12 +97,12 @@ fn slice_len_var_set(var_idx: int, len_var: int):
     slice_len_raw_set(var_idx, -2 - len_var)
 
 fn slice_len_var_get(var_idx: int) -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_slice_len_count:
             break
-        if cell_load(g_ir_slice_lens, si * 16) == var_idx:
-            v := cell_load(g_ir_slice_lens, si * 16 + 8)
+        if decodeField(g_ir_slice_lens, si * 16, signedLittleEndianField(8)) == var_idx:
+            v := decodeField(g_ir_slice_lens, si * 16 + 8, signedLittleEndianField(8))
             if v <= -2:
                 return -2 - v
             return -1
@@ -112,12 +112,12 @@ fn slice_len_var_get(var_idx: int) -> int:
 // 切片长度沿赋值/LET 传播：无条件同步 src 记录到 dst，src 无记录
 // 时清除 dst（防非切片赋值后陈旧长度残留导致误检查）。
 fn slice_len_copy_to(dst_var: int, src_var: int):
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_slice_len_count:
             break
-        if cell_load(g_ir_slice_lens, si * 16) == src_var:
-            slice_len_raw_set(dst_var, cell_load(g_ir_slice_lens, si * 16 + 8))
+        if decodeField(g_ir_slice_lens, si * 16, signedLittleEndianField(8)) == src_var:
+            slice_len_raw_set(dst_var, decodeField(g_ir_slice_lens, si * 16 + 8, signedLittleEndianField(8)))
             return
         si = si + 1
     slice_len_raw_set(dst_var, -1)
@@ -154,7 +154,7 @@ fn slice_hdr_len(v: int) -> int:
 // Convert an array/side-table slice argument into a header slice when the
 // callee declares a slice parameter. A header slice passes through unchanged.
 fn make_slice_header(data_var: int, len_code: int, len_var: int) -> int:
-    elem : ., mut = elem_ti_of(data_var)
+    elem: mut = elem_ti_of(data_var)
     if elem < 0:
         elem = TI_INT
     hdr := new_ir_var("slice_arg", alloc_type(TYP_SLICE, elem, 0))
@@ -192,8 +192,8 @@ fn coerce_slice_args(fi: int, ac: int, arg_vars: string):
     if fn_node < 0:
         return
     pc := ast_c(fn_node)
-    pn : ., mut = ast_b(fn_node)
-    ai : ., mut = 0
+    pn: mut = ast_b(fn_node)
+    ai: mut = 0
     loop:
         if ai >= pc || ai >= ac:
             break
@@ -204,9 +204,9 @@ fn coerce_slice_args(fi: int, ac: int, arg_vars: string):
             if ptn >= 0:
                 pti := res_type_node(ptn)
                 if get_type_kind(pti) == TYP_SLICE:
-                    av := cell_load(arg_vars, ai * 8)
+                    av := decodeField(arg_vars, ai * 8, signedLittleEndianField(8))
                     if av >= 0:
-                        cell_store(arg_vars, ai * 8, coerce_slice_arg(av))
+                        encodeField(arg_vars, ai * 8, coerce_slice_arg(av), littleEndianField(8))
             ai = ai + 1
         pn = pn + 1
         loop:
@@ -253,18 +253,18 @@ fn arr_len_lit_of(arr_var: int) -> int:
     if ti >= 0 && ti < g_type_count && get_type_kind(ti) == TYP_ARRAY:
         return get_type_extra(ti)
     if ti == TI_STR:
-        prod := cell_load(g_df_var_producer, arr_var * 8)
+        prod := decodeField(g_df_var_producer, arr_var * 8, signedLittleEndianField(8))
         // 读 派生码（不是 40 槽，单槽化后 40 槽 = 类型项引用）；
         // 常量节点的行是原子基行 -> 派生码逐字节 ≡ 单槽化前该槽的混用码。
-        if prod >= 0 && cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CONST && sh_dfn_code_of_slots(cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_AUX)) == TI_STR:
-            return istr_len(cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1))
+        if prod >= 0 && decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CONST && sh_dfn_code_of_slots(decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8)), decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8))) == TI_STR:
+            return istr_len(decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)))
     return slice_len_get(arr_var)
 
 fn emit_string_bounds(arr_var: int, idx_var: int):
     if arr_var < 0 || idx_var < 0 || irv_type(arr_var) != TI_STR:
         return
-    len_var := new_ir_var("str_len", TI_INT)
-    emit(IR_CALL, len_var, arr_var, 1, str_intern("str_len"), TI_INT)
+    len_var := new_ir_var("strlen", TI_INT)
+    emit(IR_CALL, len_var, arr_var, 1, str_intern("strlen"), TI_INT)
     emit(IR_BOUNDS_CHECK, -1, idx_var, len_var, 0, 1)
 
 // 字面量下标 + 字符串 -> 运行时边界检查（常量下标路径与 arr_len_lit 两头落空，emit_string_bounds
@@ -279,36 +279,36 @@ fn emit_string_lit_bounds(arr_var: int, idx_lit: int):
 fn grow_sg_alloc(needed: int):
     if needed < g_sg_alloc_cap:
         return
-    nc : ., mut = g_sg_alloc_cap * 2
+    nc: mut = g_sg_alloc_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_sg_alloc_total, g_sg_alloc_cap * 8, nb)
+    byteCopy(g_sg_alloc_total, 0, nb, 0, g_sg_alloc_cap * 8)
     g_sg_alloc_total = nb
     nb2 := alloc(nc * 8)
-    cell_copy(g_sg_alloc_unknown, g_sg_alloc_cap * 8, nb2)
+    byteCopy(g_sg_alloc_unknown, 0, nb2, 0, g_sg_alloc_cap * 8)
     g_sg_alloc_unknown = nb2
     g_sg_alloc_cap = nc
 
 fn grow_sg_arena_var(needed: int):
     if needed < g_sg_arena_var_cap:
         return
-    nc : ., mut = g_sg_arena_var_cap * 2
+    nc: mut = g_sg_arena_var_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_sg_arena_var, g_sg_arena_var_cap * 8, nb)
+    byteCopy(g_sg_arena_var, 0, nb, 0, g_sg_arena_var_cap * 8)
     g_sg_arena_var = nb
     g_sg_arena_var_cap = nc
 
 fn grow_sg_cow(needed: int):
     if needed < g_sg_cow_cap:
         return
-    nc : ., mut = g_sg_cow_cap * 2
+    nc: mut = g_sg_cow_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -317,9 +317,9 @@ fn grow_sg_cow(needed: int):
     nv := alloc(nc * 8)
     nf := alloc(nc * 8)
     if g_sg_cow_cap > 0:
-        cell_copy(g_sg_cow_base, g_sg_cow_cap * 8, nb)
-        cell_copy(g_sg_cow_var, g_sg_cow_cap * 8, nv)
-        cell_copy(g_sg_cow_flag, g_sg_cow_cap * 8, nf)
+        byteCopy(g_sg_cow_base, 0, nb, 0, g_sg_cow_cap * 8)
+        byteCopy(g_sg_cow_var, 0, nv, 0, g_sg_cow_cap * 8)
+        byteCopy(g_sg_cow_flag, 0, nf, 0, g_sg_cow_cap * 8)
     g_sg_cow_base = nb
     g_sg_cow_var = nv
     g_sg_cow_flag = nf
@@ -329,11 +329,11 @@ fn sg_alloc_push(kind: int):
     grow_sg_alloc(g_sg_count + 1)
     grow_sg_arena_var(g_sg_count + 1)
     grow_sg_cow(g_sg_count + 1)
-    cell_store(g_sg_alloc_total, g_sg_count * 8, 0)
-    cell_store(g_sg_alloc_unknown, g_sg_count * 8, 0)
-    cell_store(g_sg_cow_base, g_sg_count * 8, -1)
-    cell_store(g_sg_cow_var, g_sg_count * 8, -1)
-    cell_store(g_sg_cow_flag, g_sg_count * 8, -1)
+    encodeField(g_sg_alloc_total, g_sg_count * 8, 0, littleEndianField(8))
+    encodeField(g_sg_alloc_unknown, g_sg_count * 8, 0, littleEndianField(8))
+    encodeField(g_sg_cow_base, g_sg_count * 8, -1, littleEndianField(8))
+    encodeField(g_sg_cow_var, g_sg_count * 8, -1, littleEndianField(8))
+    encodeField(g_sg_cow_flag, g_sg_count * 8, -1, littleEndianField(8))
     sg_push(kind)
 
 // Close a split child without adding its bytes to the parent's arena peak.
@@ -343,7 +343,7 @@ fn sg_alloc_pop_split():
     if g_sg_count <= 0:
         return
     top := g_sg_count - 1
-    arena_var := cell_load(g_sg_arena_var, top * 8)
+    arena_var := decodeField(g_sg_arena_var, top * 8, signedLittleEndianField(8))
     sg_pop()
     emit(IR_ARENA_RESET, -1, arena_var, 0, 0, 0)
     region_plan_emit_share_after(top)
@@ -357,37 +357,37 @@ fn sg_alloc_pop_share():
 
 fn sg_alloc_pop():
     top := g_sg_count - 1
-    total := cell_load(g_sg_alloc_total, top * 8)
-    unk := cell_load(g_sg_alloc_unknown, top * 8)
-    arena_var := cell_load(g_sg_arena_var, top * 8)
+    total := decodeField(g_sg_alloc_total, top * 8, signedLittleEndianField(8))
+    unk := decodeField(g_sg_alloc_unknown, top * 8, signedLittleEndianField(8))
+    arena_var := decodeField(g_sg_arena_var, top * 8, signedLittleEndianField(8))
     // The parent is the SG's recorded parent, not `top - 1`: siblings may have
     // been popped in between, so the high-water neighbor can be a closed slot.
-    pi := cell_load(g_sgs, top * ESZ_SG + OFF_SG_PARENT)
+    pi := decodeField(g_sgs, top * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     if pi >= 0:
-        ptotal := cell_load(g_sg_alloc_total, pi * 8)
-        cell_store(g_sg_alloc_total, pi * 8, ptotal + total)
-        punk := cell_load(g_sg_alloc_unknown, pi * 8)
+        ptotal := decodeField(g_sg_alloc_total, pi * 8, signedLittleEndianField(8))
+        encodeField(g_sg_alloc_total, pi * 8, ptotal + total, littleEndianField(8))
+        punk := decodeField(g_sg_alloc_unknown, pi * 8, signedLittleEndianField(8))
         if unk != 0:
-            cell_store(g_sg_alloc_unknown, pi * 8, 1)
+            encodeField(g_sg_alloc_unknown, pi * 8, 1, littleEndianField(8))
     sg_pop()
     emit(IR_ARENA_RESET, -1, arena_var, 0, 0, 0)
     region_plan_emit_share_after(top)
 
 fn track_alloc_size(size: int):
-    if g_cur_sg >= 0 && str_len(g_sg_alloc_total) > 0:
-        prev := cell_load(g_sg_alloc_total, g_cur_sg * 8)
-        cell_store(g_sg_alloc_total, g_cur_sg * 8, prev + size)
+    if g_cur_sg >= 0 && strlen(g_sg_alloc_total) > 0:
+        prev := decodeField(g_sg_alloc_total, g_cur_sg * 8, signedLittleEndianField(8))
+        encodeField(g_sg_alloc_total, g_cur_sg * 8, prev + size, littleEndianField(8))
 
 fn track_alloc_unknown():
-    if g_cur_sg >= 0 && str_len(g_sg_alloc_unknown) > 0:
-        cell_store(g_sg_alloc_unknown, g_cur_sg * 8, 1)
+    if g_cur_sg >= 0 && strlen(g_sg_alloc_unknown) > 0:
+        encodeField(g_sg_alloc_unknown, g_cur_sg * 8, 1, littleEndianField(8))
 
 fn track_alloc_array(count: int):
     track_alloc_array_t(count, TI_INT)
 
 fn track_alloc_array_t(count: int, elem_ti: int):
     if count > 0 && count < 100000:
-        esz := target_introspect_storage_size(elem_ti)
+        esz := targetIntrospectStorageSize(elem_ti)
         track_alloc_size(count * esz + 8)
     else:
         track_alloc_unknown()
@@ -395,7 +395,7 @@ fn track_alloc_array_t(count: int, elem_ti: int):
 fn track_alloc_struct(name_ni: int):
     si := find_struct_by_name(name_ni)
     if si >= 0:
-        track_alloc_size(target_introspect_struct_alloc_size(alloc_named_type(si_name(si))))
+        track_alloc_size(targetIntrospectStructAllocSize(alloc_named_type(si_name(si))))
     else:
         track_alloc_unknown()
 
@@ -404,7 +404,7 @@ fn track_alloc_struct(name_ni: int):
 fn agg_array_stride(arr_var: int) -> int:
     // The IR row is authoritative for inferred arrays/slices; the declaration
     // table is only a fallback for rows whose type was erased.
-    et : ., mut = -1
+    et: mut = -1
     ati := irv_type(arr_var)
     if get_type_kind(ati) == TYP_ARRAY || get_type_kind(ati) == TYP_SLICE:
         et = get_type_data(ati)
@@ -412,29 +412,29 @@ fn agg_array_stride(arr_var: int) -> int:
         et = elem_ti_of(arr_var)
     if et < 0:
         return X86_MP_WORD_BYTES
-    return target_introspect_storage_size(et)
+    return targetIntrospectStorageSize(et)
 
 fn sg_alloc_cur_total() -> int:
     if g_cur_sg < 0:
         return 0
-    return cell_load(g_sg_alloc_total, g_cur_sg * 8)
+    return decodeField(g_sg_alloc_total, g_cur_sg * 8, signedLittleEndianField(8))
 
 fn sg_alloc_cur_unknown() -> int:
     if g_cur_sg < 0:
         return 0
-    return cell_load(g_sg_alloc_unknown, g_cur_sg * 8)
+    return decodeField(g_sg_alloc_unknown, g_cur_sg * 8, signedLittleEndianField(8))
 
 fn sg_alloc_set(total: int, unknown: int):
     if g_cur_sg >= 0:
-        cell_store(g_sg_alloc_total, g_cur_sg * 8, total)
-        cell_store(g_sg_alloc_unknown, g_cur_sg * 8, unknown)
+        encodeField(g_sg_alloc_total, g_cur_sg * 8, total, littleEndianField(8))
+        encodeField(g_sg_alloc_unknown, g_cur_sg * 8, unknown, littleEndianField(8))
 
 fn sg_peak_of_current() -> int:
     if g_cur_sg < 0:
         return 0
-    if cell_load(g_sg_alloc_unknown, g_cur_sg * 8) != 0:
+    if decodeField(g_sg_alloc_unknown, g_cur_sg * 8, signedLittleEndianField(8)) != 0:
         return -1
-    total := cell_load(g_sg_alloc_total, g_cur_sg * 8)
+    total := decodeField(g_sg_alloc_total, g_cur_sg * 8, signedLittleEndianField(8))
     if total <= 0:
         return 0
     return total
@@ -469,28 +469,28 @@ fn new_ir_var(name: string, type_idx: int) -> int:
 fn grow_ir_var_rep(needed: int):
     if needed < g_ir_var_rep_cap:
         return
-    nc : ., mut = g_ir_var_rep_cap * 2
+    nc: mut = g_ir_var_rep_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_ir_var_rep, g_ir_var_rep_cap * 8, nb)
+    byteCopy(g_ir_var_rep, 0, nb, 0, g_ir_var_rep_cap * 8)
     // 新槽填 -1（哨兵 = 无表示位），alloc 零初始化，不填则未写槽被读成
     // 表示位 var 0（每个值都被判成有表示位，产生错误值且不报错；for example, the `None` initial value
     // 的表示位被读成 var0 的当前值 0 = 裸值）。
-    z : ., mut = g_ir_var_rep_cap
+    z: mut = g_ir_var_rep_cap
     loop:
         if z >= nc:
             break
-        cell_store(nb, z * 8, -1)
+        encodeField(nb, z * 8, -1, littleEndianField(8))
         z = z + 1
     g_ir_var_rep = nb
     g_ir_var_rep_cap = nc
 
 // 槽的表示位变量索引（-1 = 无表示位 = 非可选槽 / 未覆盖情形 / 本编译单元未启用）。
-// 检查走 cap（int 全局，默认 0）而非 str_len(base)，base 未分配时是空串/空指针，
-// 未初始化的 str_len 即 SIGSEGV（file paths, including per-function main.cr and the .cir cache, do not go through
+// 检查走 cap（int 全局，默认 0）而非 strlen(base)，base 未分配时是空串/空指针，
+// 未初始化的 strlen 即 SIGSEGV（file paths, including per-function main.cr and the .cir cache, do not go through
 // 批量入口的复位 -> 本函数必须自检查）。
 fn irv_rep(var_idx: int) -> int:
     if var_idx < 0:
@@ -499,13 +499,13 @@ fn irv_rep(var_idx: int) -> int:
         return -1
     if var_idx >= g_ir_var_rep_cap:
         return -1
-    return cell_load(g_ir_var_rep, var_idx * 8)
+    return decodeField(g_ir_var_rep, var_idx * 8, signedLittleEndianField(8))
 
 fn irv_set_rep(var_idx: int, rep_var: int):
     if var_idx < 0:
         return
     grow_ir_var_rep(var_idx + 1)
-    cell_store(g_ir_var_rep, var_idx * 8, rep_var)
+    encodeField(g_ir_var_rep, var_idx * 8, rep_var, littleEndianField(8))
 
 // 置表示位：enc >= 0 -> 从该表示位槽拷贝；OE_BARE/OE_BOXED -> 直接常量写。
 fn emit_rep_set(rep_var: int, enc: int):
@@ -534,11 +534,11 @@ fn opt_rep_slot(ti: int, name: string) -> int:
 
 // 全局槽的声明类型是否可选（globals 无表示位 -> 视作为未覆盖情形；照声明区分裸/装箱假定）。
 fn global_decl_optional(name_ni: int) -> int:
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_global_let_count:
             break
-        lnode := cell_load(g_global_lets, gi * 8)
+        lnode := decodeField(g_global_lets, gi * 8, signedLittleEndianField(8))
         if ast_a(lnode) == name_ni && global_decl_in_ctx(lnode):
             tn := ast_b(lnode)
             if tn >= 0 && res_type_node(tn) >= 0:
@@ -551,7 +551,7 @@ fn global_decl_optional(name_ni: int) -> int:
         loop:
             if gi >= g_global_let_count:
                 break
-            lnode2 := cell_load(g_global_lets, gi * 8)
+            lnode2 := decodeField(g_global_lets, gi * 8, signedLittleEndianField(8))
             if ast_a(lnode2) == name_ni:
                 tn2 := ast_b(lnode2)
                 if tn2 >= 0 && res_type_node(tn2) >= 0:
@@ -614,18 +614,18 @@ fn callee_ret_dex_opt_decl(func_ni: int) -> int:
 fn grow_ir_var_decl(needed: int):
     if needed < g_ir_var_decl_cap:
         return
-    nc : ., mut = g_ir_var_decl_cap * 2
+    nc: mut = g_ir_var_decl_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_ir_var_decl_ti, g_ir_var_decl_cap * 8, nb)
-    z : ., mut = g_ir_var_decl_cap
+    byteCopy(g_ir_var_decl_ti, 0, nb, 0, g_ir_var_decl_cap * 8)
+    z: mut = g_ir_var_decl_cap
     loop:
         if z >= nc:
             break
-        cell_store(nb, z * 8, -1)
+        encodeField(nb, z * 8, -1, littleEndianField(8))
         z = z + 1
     g_ir_var_decl_ti = nb
     g_ir_var_decl_cap = nc
@@ -636,12 +636,12 @@ fn irv_decl_ti(v: int) -> int:
         return -1
     if v >= g_ir_var_decl_cap:
         return -1
-    return cell_load(g_ir_var_decl_ti, v * 8)
+    return decodeField(g_ir_var_decl_ti, v * 8, signedLittleEndianField(8))
 fn irv_set_decl_ti(v: int, ti: int):
     if v < 0 || ti < 0:
         return
     grow_ir_var_decl(v + 1)
-    cell_store(g_ir_var_decl_ti, v * 8, ti)
+    encodeField(g_ir_var_decl_ti, v * 8, ti, littleEndianField(8))
 
 // 目标槽类型是否可选（未知/越界 -> 0 = 不装箱）
 fn ti_is_optional(ti: int) -> int:
@@ -714,10 +714,10 @@ g_reg_global_seen : string, mut
 g_glob_init_ok : int, mut
 
 fn glob_map_build():
-    cap : ., mut = 64
+    cap: mut = 64
     if g_str_count > cap:
         cap = g_str_count
-    rows : ., mut = g_lib_count + 2
+    rows: mut = g_lib_count + 2
     if rows < 2:
         rows = 2
     fa := alloc(cap * 8)
@@ -727,44 +727,44 @@ fn glob_map_build():
     pa := alloc((g_global_let_count + 1) * 8)
     pl := alloc((g_global_let_count + 1) * 8)
     seen := alloc(cap * rows * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(fa, i * 8, -1)
-        cell_store(la, i * 8, -1)
+        encodeField(fa, i * 8, -1, littleEndianField(8))
+        encodeField(la, i * 8, -1, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= cap * rows:
             break
-        cell_store(fl, i * 8, -1)
-        cell_store(ll, i * 8, -1)
-        cell_store(seen, i * 8, 0)
+        encodeField(fl, i * 8, -1, littleEndianField(8))
+        encodeField(ll, i * 8, -1, littleEndianField(8))
+        encodeField(seen, i * 8, 0, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= g_global_let_count:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         ni := ast_a(node)
         ow := lib_of_node(node)
-        row : ., mut = 0
+        row: mut = 0
         if ow >= 0:
             row = ow + 1
         if ni >= 0 && ni < cap:
-            cell_store(pa, i * 8, cell_load(la, ni * 8))
-            if cell_load(fa, ni * 8) < 0:
-                cell_store(fa, ni * 8, i)
-            cell_store(la, ni * 8, i)
+            encodeField(pa, i * 8, decodeField(la, ni * 8, signedLittleEndianField(8)), littleEndianField(8))
+            if decodeField(fa, ni * 8, signedLittleEndianField(8)) < 0:
+                encodeField(fa, ni * 8, i, littleEndianField(8))
+            encodeField(la, ni * 8, i, littleEndianField(8))
             slot := row * cap + ni
-            cell_store(pl, i * 8, cell_load(ll, slot * 8))
-            if cell_load(fl, slot * 8) < 0:
-                cell_store(fl, slot * 8, i)
-            cell_store(ll, slot * 8, i)
+            encodeField(pl, i * 8, decodeField(ll, slot * 8, signedLittleEndianField(8)), littleEndianField(8))
+            if decodeField(fl, slot * 8, signedLittleEndianField(8)) < 0:
+                encodeField(fl, slot * 8, i, littleEndianField(8))
+            encodeField(ll, slot * 8, i, littleEndianField(8))
         else:
-            cell_store(pa, i * 8, -1)
-            cell_store(pl, i * 8, -1)
+            encodeField(pa, i * 8, -1, littleEndianField(8))
+            encodeField(pl, i * 8, -1, littleEndianField(8))
         i = i + 1
     g_glob_first_any = fa
     g_glob_last_any = la
@@ -783,62 +783,33 @@ fn global_decl_in_ctx(lnode: int) -> bool:
 
 fn global_decl_owner(name_ni: int) -> int:
     if name_ni >= 0 && name_ni < g_glob_cap:
-        idx := cell_load(g_glob_first_any, name_ni * 8)
+        idx := decodeField(g_glob_first_any, name_ni * 8, signedLittleEndianField(8))
         if idx < 0:
             return -1
-        return lib_of_node(cell_load(g_global_lets, idx * 8))
-    // Fallback for names interned after the map was built.
-    gi : ., mut = 0
-    loop:
-        if gi >= g_global_let_count:
-            return -1
-        lnode := cell_load(g_global_lets, gi * 8)
-        if ast_a(lnode) == name_ni:
-            return lib_of_node(lnode)
-        gi = gi + 1
+        return lib_of_node(decodeField(g_global_lets, idx * 8, signedLittleEndianField(8)))
+    // The map is built after parsing all declarations. A name outside its
+    // range was interned later (compiler-generated, not a source global).
     return -1
 
 fn global_decl_ti(name_ni: int) -> int:
     if name_ni >= 0 && name_ni < g_glob_cap:
         if g_cur_lib >= 0 && g_cur_lib + 1 < g_glob_rows:
             slot := (g_cur_lib + 1) * g_glob_cap + name_ni
-            idx := cell_load(g_glob_first_lib, slot * 8)
+            idx := decodeField(g_glob_first_lib, slot * 8, signedLittleEndianField(8))
             if idx >= 0:
-                tn := ast_b(cell_load(g_global_lets, idx * 8))
+                tn := ast_b(decodeField(g_global_lets, idx * 8, signedLittleEndianField(8)))
                 if tn >= 0:
                     return res_type_node(tn)
                 return -1
-        idx2 := cell_load(g_glob_first_any, name_ni * 8)
+        idx2 := decodeField(g_glob_first_any, name_ni * 8, signedLittleEndianField(8))
         if idx2 >= 0:
-            tn2 := ast_b(cell_load(g_global_lets, idx2 * 8))
+            tn2 := ast_b(decodeField(g_global_lets, idx2 * 8, signedLittleEndianField(8)))
             if tn2 >= 0:
                 return res_type_node(tn2)
             return -1
         return -1
-    // Fallback for names interned after the map was built.
-    gi : ., mut = 0
-    loop:
-        if gi >= g_global_let_count:
-            break
-        lnode := cell_load(g_global_lets, gi * 8)
-        if ast_a(lnode) == name_ni && global_decl_in_ctx(lnode):
-            tn := ast_b(lnode)
-            if tn >= 0:
-                return res_type_node(tn)
-            return -1
-        gi = gi + 1
-    if g_cur_lib >= 0:
-        gi = 0
-        loop:
-            if gi >= g_global_let_count:
-                break
-            lnode2 := cell_load(g_global_lets, gi * 8)
-            if ast_a(lnode2) == name_ni:
-                tn2 := ast_b(lnode2)
-                if tn2 >= 0:
-                    return res_type_node(tn2)
-                return -1
-            gi = gi + 1
+    // The map covers all parsed global declarations; names outside it are
+    // compiler-generated, not source globals.
     return -1
 
 // 枚举变体携带值声明类型（-1 = 非用户枚举构造器/未知）
@@ -849,7 +820,7 @@ fn enum_payload_ti(name_ni: int, pos: int) -> int:
     ei := find_enum_row_of(sym_type(si))
     if ei < 0:
         return -1
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= ei_variant_count(ei):
             return -1
@@ -947,7 +918,7 @@ fn agg_payload_read_form(pat_node: int, pos: int) -> int:
     ei := find_enum_row_of(sym_type(si))
     if ei < 0:
         return TI_INT
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= ei_variant_count(ei):
             return TI_INT
@@ -970,10 +941,10 @@ fn agg_payload_decl_ti(pat_node: int, pos: int) -> int:
     si := find_gsym(name_ni)
     if si < 0:
         return -1
-    ei : ., mut = find_enum_row_of(sym_type(si))
+    ei: mut = find_enum_row_of(sym_type(si))
     if ei < 0:
         return -1
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= ei_variant_count(ei):
             return -1
@@ -998,7 +969,7 @@ fn elem_node_optional(node: int) -> int:
         return 0
     if k == EXPR_CALL:
         ni := ast_a(node)
-        fi2 : ., mut = find_func(ni)
+        fi2: mut = find_func(ni)
         if fi2 >= 0:
             return callee_ret_optional(ni)
         return 0
@@ -1016,7 +987,7 @@ fn elem_ti_of_node(node: int) -> int:
     k := ast_kind(node)
     if k == EXPR_ENUM_CONSTRUCTOR:
         nm := istr_get(ast_a(node))
-        if str_eq(nm, "Some") != 0 || str_eq(nm, "None") != 0:
+        if streq(nm, "Some") != 0 || streq(nm, "None") != 0:
             return alloc_type(TYP_OPTIONAL, TI_UNIT, 0)
         return -1
     if k == EXPR_IDENT:
@@ -1094,12 +1065,12 @@ fn rep_enc_of_expr(node: int, val_var: int) -> int:
         stmt_start := ast_a(node)
         stmt_count := ast_b(node)
         if stmt_count > 0:
-            last : ., mut = cell_load(g_block_stmts, (stmt_start + stmt_count - 1) * 8)
+            last: mut = decodeField(g_block_stmts, (stmt_start + stmt_count - 1) * 8, signedLittleEndianField(8))
             return rep_enc_of_expr(last, val_var)
         return oe_boxed()
     if k == EXPR_ENUM_CONSTRUCTOR:
         nm := istr_get(ast_a(node))
-        if str_eq(nm, "Some") != 0 || str_eq(nm, "None") != 0:
+        if streq(nm, "Some") != 0 || streq(nm, "None") != 0:
             return oe_boxed()
         return oe_bare()  // 用户枚举变体 = T 值（对象指针即携带值）
     if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_DEX || k == EXPR_STRING:
@@ -1138,7 +1109,7 @@ fn opt_cmp_optish(node: int, var: int) -> int:
     k := ast_kind(node)
     if k == EXPR_ENUM_CONSTRUCTOR:
         nm := istr_get(ast_a(node))
-        if str_eq(nm, "Some") != 0 || str_eq(nm, "None") != 0:
+        if streq(nm, "Some") != 0 || streq(nm, "None") != 0:
             return 1
         return 0
     if k == EXPR_IDENT:
@@ -1190,7 +1161,7 @@ fn opt_cmp_extract_boxed(var: int, out_absent: int, out_val: int, zero: int):
     emit(IR_JUMP, -1, xend_lbl, 0, 0, 0)
     emit(IR_LABEL, -1, some_lbl, 0, 0, 0)
     emit(IR_STORE, -1, out_absent, zero, 0, 0)
-    pti : ., mut = TI_INT
+    pti: mut = TI_INT
     if var >= 0:
         pti = irv_type(var)
     fv := new_ir_var("opay", pti)
@@ -1273,13 +1244,13 @@ fn new_label() -> int:
 fn grow_lat_case(needed: int):
     if needed < g_lat_case_cap:
         return
-    nc : ., mut = g_lat_case_cap * 2
+    nc: mut = g_lat_case_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * CCR_V12_CASE_DISK)
-    cell_copy(g_lat_case, g_lat_case_cap * CCR_V12_CASE_DISK, nb)
+    byteCopy(g_lat_case, 0, nb, 0, g_lat_case_cap * CCR_V12_CASE_DISK)
     g_lat_case = nb
     g_lat_case_cap = nc
 
@@ -1287,25 +1258,25 @@ fn lat_case_append(value: int, kind: int, str_index: int, target_label: int, fla
     idx := g_lat_case_count
     grow_lat_case(idx + 1)
     base := idx * CCR_V12_CASE_DISK
-    cell_store(g_lat_case, base + CCR_CASE_VALUE, value)
-    cell_store32(g_lat_case, base + CCR_CASE_KIND, kind)
-    cell_store32(g_lat_case, base + CCR_CASE_STR, str_index)
-    cell_store32(g_lat_case, base + CCR_CASE_TARGET, target_label)
-    cell_store32(g_lat_case, base + CCR_CASE_FLAGS, flags)
+    encodeField(g_lat_case, base + CCR_CASE_VALUE, value, littleEndianField(8))
+    encodeField(g_lat_case, base + CCR_CASE_KIND, kind, littleEndianField(4))
+    encodeField(g_lat_case, base + CCR_CASE_STR, str_index, littleEndianField(4))
+    encodeField(g_lat_case, base + CCR_CASE_TARGET, target_label, littleEndianField(4))
+    encodeField(g_lat_case, base + CCR_CASE_FLAGS, flags, littleEndianField(4))
     g_lat_case_count = idx + 1
     return idx
 
 fn lat_case_set_target(idx: int, label: int):
     if idx < 0 || idx >= g_lat_case_count:
         return
-    cell_store32(g_lat_case, idx * CCR_V12_CASE_DISK + CCR_CASE_TARGET, label)
+    encodeField(g_lat_case, idx * CCR_V12_CASE_DISK + CCR_CASE_TARGET, label, littleEndianField(4))
 
 // One nonzero-test decision node: false is CASE 0, true is DEFAULT. If the true
 // target is next, the backend emits test/je to false and falls through to true;
 // if the false target is next, it emits test/jne to true and falls through to
 // false. Either way there is no explicit unconditional jump.
 fn emit_cond_match(cond_var: int, false_lbl: int, true_lbl: int):
-    case_base : ., mut = g_lat_case_count
+    case_base: mut = g_lat_case_count
     lat_case_append(0, CCR_CASE_KIND_VALUE, -1, false_lbl, 0)
     lat_case_append(0, CCR_CASE_KIND_DEFAULT, -1, true_lbl, 0)
     emit(IR_MATCH, -1, cond_var, case_base, 2, 0)
@@ -1313,17 +1284,17 @@ fn emit_cond_match(cond_var: int, false_lbl: int, true_lbl: int):
 
 fn bind_local(name_idx: int, var_idx: int):
     grow_ir_locals(g_ir_local_count + 1)
-    cell_store(g_ir_locals, g_ir_local_count  * 16, name_idx)
-    cell_store(g_ir_locals, g_ir_local_count  * 16 + 8, var_idx)
+    encodeField(g_ir_locals, g_ir_local_count  * 16, name_idx, littleEndianField(8))
+    encodeField(g_ir_locals, g_ir_local_count  * 16 + 8, var_idx, littleEndianField(8))
     g_ir_local_count = g_ir_local_count + 1
 
 fn find_local(name_idx: int) -> int:
-    i : ., mut = g_ir_local_count - 1
+    i: mut = g_ir_local_count - 1
     loop:
         if i < 0:
             return -1
-        if cell_load(g_ir_locals, i * 16) == name_idx:
-            return cell_load(g_ir_locals, i * 16 + 8)
+        if decodeField(g_ir_locals, i * 16, signedLittleEndianField(8)) == name_idx:
+            return decodeField(g_ir_locals, i * 16 + 8, signedLittleEndianField(8))
         i = i - 1
     return -1
 
@@ -1357,30 +1328,30 @@ fn global_optional_ctx(name_idx: int, node: int) -> int:
     return r
 
 fn find_global(name_idx: int) -> int:
-    i : ., mut = g_ir_global_count - 1
+    i: mut = g_ir_global_count - 1
     loop:
         if i < 0:
             break
-        if cell_load(g_ir_globals, i * 24) == name_idx && cell_load(g_ir_global_lib, i * 8) == g_cur_lib:
-            return cell_load(g_ir_globals, i * 24 + 8)
+        if backendGlobalNodeAt(i) == name_idx && decodeField(g_ir_global_lib, i * 8, signedLittleEndianField(8)) == g_cur_lib:
+            return backendGlobalVarAt(i)
         i = i - 1
     i = g_ir_global_count - 1
     loop:
         if i < 0:
             return -1
-        if cell_load(g_ir_globals, i * 24) == name_idx:
-            return cell_load(g_ir_globals, i * 24 + 8)
+        if backendGlobalNodeAt(i) == name_idx:
+            return backendGlobalVarAt(i)
         i = i - 1
     return -1
 
 // Field load form for struct-pattern tests/bindings. Aggregate reads lose the
-// declared type; string patterns must keep TI_STR so str_eq compares contents,
+// declared type; string patterns must keep TI_STR so streq compares contents,
 // bool/char keep their declared form so literal comparisons use the same
 // representation as the existing bool/char arms, and other fields use the exact
 // integer slot form (TI_INT).
 // Field load form for struct-pattern tests/bindings. `ft` is the checker-resolved
 // field type stored on the wrapper (+1). String patterns must keep TI_STR so
-// str_eq compares contents, bool/char keep their declared form so literal
+// streq compares contents, bool/char keep their declared form so literal
 // comparisons use the same representation as the existing arms, and other fields
 // use the exact integer slot form (TI_INT). Optional fields are raw slots.
 fn structpat_field_load_ti_from(ft: int) -> int:
@@ -1429,7 +1400,7 @@ fn gen_payload_tests(pat: int, val: int, fall: int, val_ti: int) -> int:
     c := ast_c(pat)
     if c <= 0:
         return 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return 1
@@ -1490,7 +1461,7 @@ fn gen_enum_binds(pat: int, val: int, val_ti: int):
     if vi < 0:
         return
     c := ast_c(pat)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return
@@ -1515,7 +1486,7 @@ fn gen_enum_binds(pat: int, val: int, val_ti: int):
             emit(IR_LOAD_FIELD, fv, val, 0, i + 1, 0)
             if k == EXPR_IDENT:
                 nn := ast_int_val(sub)
-                if str_eq(istr_get(nn), "_") == 0:
+                if streq(istr_get(nn), "_") == 0:
                     bind_local(nn, fv)
             else if k == EXPR_STRUCTPAT:
                 gen_structpat_binds(sub, fv)
@@ -1535,7 +1506,7 @@ fn gen_enum_pattern_test(pat: int, val: int, fall: int, val_ti: int) -> int:
     vni := get_variant_name_idx(ast_a(pat))
     if vni < 0:
         return -1
-    vi : ., mut = sh_enum_variant_index(ea, vni)
+    vi: mut = sh_enum_variant_index(ea, vni)
     if vi < 0:
         return -1
     tag := new_ir_var("tag", TI_INT)
@@ -1548,7 +1519,7 @@ fn gen_enum_pattern_test(pat: int, val: int, fall: int, val_ti: int) -> int:
     emit_cond_match(cmp, fall, ok)
     emit(IR_LABEL, -1, ok, 0, 0, 0)
     c := ast_c(pat)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return 1
@@ -1577,11 +1548,11 @@ fn gen_enum_pattern_test(pat: int, val: int, fall: int, val_ti: int) -> int:
 // projections. The scrutinee variable normally carries the struct/tuple row; a
 // pattern-only row falls back to the declared struct name.
 fn emit_pat_struct_field(fv: int, val: int, name_ni: int, fi: int):
-    sti : ., mut = irv_type(val)
+    sti: mut = irv_type(val)
     if get_type_kind(sti) != TYP_NAMED && get_type_kind(sti) != TYP_GENERIC_APPLY:
         sti = alloc_named_type(name_ni)
-    off := target_introspect_field_offset(sti, fi)
-    w := target_introspect_field_width(sti, fi)
+    off := targetIntrospectFieldOffset(sti, fi)
+    w := targetIntrospectFieldWidth(sti, fi)
     if off >= 0 && w > 0:
         emit(IR_LOAD_FIELD, fv, val, w, off, 0)
     else:
@@ -1589,11 +1560,11 @@ fn emit_pat_struct_field(fv: int, val: int, name_ni: int, fi: int):
 
 fn emit_pat_tuple_field(fv: int, val: int, idx: int):
     tti := irv_type(val)
-    off : ., mut = -1
-    w : ., mut = 0
+    off: mut = -1
+    w: mut = 0
     if get_type_kind(tti) == TYP_TUPLE:
-        off = target_introspect_tuple_field_offset(tti, idx)
-        w = target_introspect_tuple_field_width(tti, idx)
+        off = targetIntrospectTupleFieldOffset(tti, idx)
+        w = targetIntrospectTupleFieldWidth(tti, idx)
     if off >= 0 && w > 0:
         emit(IR_LOAD_FIELD, fv, val, w, off, 0)
     else:
@@ -1605,7 +1576,7 @@ fn gen_nested_struct_test(pat: int, val: int, fall: int) -> int:
     w0 := ast_b(pat)
     if si < 0 || c < 0 || (c > 0 && w0 < 0):
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -1618,7 +1589,7 @@ fn gen_nested_struct_test(pat: int, val: int, fall: int) -> int:
             k := ast_kind(sub)
             if k != EXPR_IDENT && k != EXPR_WILDCARD:
                 fd := ast_data(w)
-                ft : ., mut = struct_row_field_ti(si, jdi)
+                ft: mut = struct_row_field_ti(si, jdi)
                 if fd > 0:
                     ft = fd - 1
                 if ft < 0 || ti_has_generic_param(ft) != 0:
@@ -1636,7 +1607,7 @@ fn gen_nested_tuple_test(pat: int, val: int, fall: int) -> int:
     w0 := ast_a(pat)
     if c <= 0 || w0 < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -1648,7 +1619,7 @@ fn gen_nested_tuple_test(pat: int, val: int, fall: int) -> int:
             return -1
         k := ast_kind(sub)
         if k != EXPR_IDENT && k != EXPR_WILDCARD:
-            ft : ., mut = fd - 1
+            ft: mut = fd - 1
             if ti_has_generic_param(ft) != 0:
                 return -1
             fv := new_ir_var("fld", TI_INT)
@@ -1668,7 +1639,7 @@ fn gen_structpat_field_test(sub: int, fv: int, fall: int) -> int:
     if k == EXPR_STRUCTPAT || k == EXPR_TUPLEPAT:
         return gen_pattern_test(sub, fv, fall, -1)
     ok_lbl := new_label()
-    cmp_var : ., mut = -1
+    cmp_var: mut = -1
     if k == EXPR_INT:
         pat_val := new_ir_var("pval", TI_INT)
         emit(IR_CONST, pat_val, ast_int_val(sub), 0, 0, TI_INT)
@@ -1676,7 +1647,7 @@ fn gen_structpat_field_test(sub: int, fv: int, fall: int) -> int:
         emit(IR_BINARY, cmp_var, fv, pat_val, OP_EQ, 0)
     else if k == EXPR_BOOL:
         pat_val := new_ir_var("pval", TI_BOOL)
-        pat_bool : ., mut = 0
+        pat_bool: mut = 0
         if ast_int_val(sub) != 0:
             pat_bool = 1
         emit(IR_CONST, pat_val, pat_bool, 0, 0, TI_BOOL)
@@ -1699,7 +1670,7 @@ fn gen_structpat_field_test(sub: int, fv: int, fall: int) -> int:
         emit(IR_STORE, -1, eq0, fv, 0, 0)
         emit(IR_STORE, -1, eq1, pat_val, 0, 0)
         cmp_var = new_ir_var("cmp", TI_BOOL)
-        emit(IR_CALL, cmp_var, eq0, 2, str_intern("str_eq"), TI_BOOL)
+        emit(IR_CALL, cmp_var, eq0, 2, str_intern("streq"), TI_BOOL)
     else:
         return -1
     emit_cond_match(cmp_var, fall, ok_lbl)
@@ -1717,7 +1688,7 @@ fn gen_structpat_binds(pat: int, match_val: int):
     w0 := ast_b(pat)
     if si < 0 || w0 < 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -1726,16 +1697,16 @@ fn gen_structpat_binds(pat: int, match_val: int):
             sub := ast_a(w)
             if sub >= 0:
                 k := ast_kind(sub)
-                is_wild : ., mut = 0
+                is_wild: mut = 0
                 if k == EXPR_WILDCARD:
                     is_wild = 1
-                if k == EXPR_IDENT && str_eq(istr_get(ast_int_val(sub)), "_") != 0:
+                if k == EXPR_IDENT && streq(istr_get(ast_int_val(sub)), "_") != 0:
                     is_wild = 1
                 if is_wild == 0:
-                    jdi : ., mut = struct_field_index_by_name(si, ast_b(w))
+                    jdi: mut = struct_field_index_by_name(si, ast_b(w))
                     if jdi >= 0:
                         fd := ast_data(w)
-                        ft : ., mut = struct_row_field_ti(si, jdi)
+                        ft: mut = struct_row_field_ti(si, jdi)
                         if fd > 0:
                             ft = fd - 1
                         // A still-generic field cannot be bound soundly; the
@@ -1771,7 +1742,7 @@ fn gen_tuplepat_binds(pat: int, match_val: int):
     w0 := ast_a(pat)
     if w0 < 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -1780,14 +1751,14 @@ fn gen_tuplepat_binds(pat: int, match_val: int):
             sub := ast_a(w)
             if sub >= 0:
                 k := ast_kind(sub)
-                is_wild : ., mut = 0
+                is_wild: mut = 0
                 if k == EXPR_WILDCARD:
                     is_wild = 1
-                if k == EXPR_IDENT && str_eq(istr_get(ast_int_val(sub)), "_") != 0:
+                if k == EXPR_IDENT && streq(istr_get(ast_int_val(sub)), "_") != 0:
                     is_wild = 1
                 if is_wild == 0:
                     fd := ast_data(w)
-                    ft : ., mut = TI_INT
+                    ft: mut = TI_INT
                     if fd > 0:
                         ft = fd - 1
                     fv := new_ir_var("fld", TI_INT)
@@ -1809,11 +1780,11 @@ fn gen_tuplepat_binds(pat: int, match_val: int):
 // constant.  The ELF backend has no data initializers, so leaving these as
 // BSS globals turns values such as T_FN and ESZ_TOKEN into zero at runtime.
 fn find_global_const_node(name_idx: int) -> int:
-    i : ., mut = g_global_let_count - 1
+    i: mut = g_global_let_count - 1
     loop:
         if i < 0:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         if ast_a(node) == name_idx && ast_data(node) == 0 && global_decl_in_ctx(node):
             value_node := ast_c(node)
             if value_node >= 0:
@@ -1826,7 +1797,7 @@ fn find_global_const_node(name_idx: int) -> int:
         loop:
             if i < 0:
                 break
-            node2 := cell_load(g_global_lets, i * 8)
+            node2 := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
             if ast_a(node2) == name_idx && ast_data(node2) == 0:
                 value_node2 := ast_c(node2)
                 if value_node2 >= 0:
@@ -1839,12 +1810,12 @@ fn find_global_const_node(name_idx: int) -> int:
 
 fn push_ir_scope():
     grow_ir_local_scopes(g_ir_local_depth + 1)
-    cell_store(g_ir_local_scopes, g_ir_local_depth * 8, g_ir_local_count)
+    encodeField(g_ir_local_scopes, g_ir_local_depth * 8, g_ir_local_count, littleEndianField(8))
     g_ir_local_depth = g_ir_local_depth + 1
 
 fn pop_ir_scope():
     g_ir_local_depth = g_ir_local_depth - 1
-    g_ir_local_count = cell_load(g_ir_local_scopes, g_ir_local_depth * 8)
+    g_ir_local_count = decodeField(g_ir_local_scopes, g_ir_local_depth * 8, signedLittleEndianField(8))
 
 fn is_ptr_var(var_idx: int) -> int:
     if var_idx < 0:
@@ -1858,10 +1829,10 @@ fn is_ptr_var(var_idx: int) -> int:
         tk := get_type_kind(ti)
         if tk == TYP_PTR || tk == TYP_REF:
             return 1
-    prod := cell_load(g_df_var_producer, var_idx * 8)
+    prod := decodeField(g_df_var_producer, var_idx * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
-    prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+    prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
     if prod_op == IR_ALLOC:
         ti := irv_type(var_idx)
         if ti == TI_INT || ti == TI_DEX || ti == TI_BOOL || ti == TI_CHAR:
@@ -1878,25 +1849,25 @@ fn is_byte_buf_var(var_idx: int) -> int:
     // so chains like `buf + size - 8` stay unscaled.
     if var_idx < 0:
         return 0
-    prod := cell_load(g_df_var_producer, var_idx * 8)
+    prod := decodeField(g_df_var_producer, var_idx * 8, signedLittleEndianField(8))
     if prod >= 0:
-        prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+        prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if prod_op == IR_BINARY:
-            bop := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S3)
+            bop := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
             if bop == OP_BYTE_ADD || bop == OP_BYTE_SUB:
                 return 1
     if irv_type(var_idx) != TI_UNIT:
         return 0
     if prod < 0:
         return 0
-    prod_op2 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+    prod_op2 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
     // A TI_UNIT slot backed by IR_ALLOC is an alloc()/byte-buffer local (typed
     // scalars were narrowed above, so uninitialized `x : int` no longer lands
     // here).
     if prod_op2 == IR_ALLOC:
         return 1
     if prod_op2 == IR_CALL:
-        func_ni : ., mut = cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S3)
+        func_ni: mut = decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         if runtime_frontend_builtin_is_alloc(func_ni) != 0:
             return 1
     return 0
@@ -1906,13 +1877,13 @@ fn is_byte_buf_var(var_idx: int) -> int:
 fn ir_const_int_of_var(var: int) -> int:
     if var < 0:
         return -1
-    prod := cell_load(g_df_var_producer, var * 8)
+    prod := decodeField(g_df_var_producer, var * 8, signedLittleEndianField(8))
     if prod < 0:
         return -1
-    op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+    op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
     if op != IR_CONST:
         return -1
-    return cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
+    return decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
 
 fn ir_call_return_type(func_ni: int) -> int:
     if func_ni < 0:
@@ -1925,16 +1896,19 @@ fn ir_call_return_type(func_ni: int) -> int:
     // target table but do declare a return type; without this the call result
     // is TI_UNIT and tagged comparisons treat it as a raw word.
     pr := prelude_builtin_return_ti(func_ni)
-    if pr >= 0:
-        return pr
-    bi : ., mut = 0
+    if pr != none:
+        resolved := match pr:
+            | none => TI_UNIT
+            | found => found
+        return resolved
+    bi: mut = 0
     loop:
         if bi >= g_rt_builtin_count:
             break
-        if cell_load(g_rt_builtin_names, bi * 8) == func_ni:
-            return cell_load(g_rt_builtin_ret_types, bi * 8)
+        if decodeField(g_rt_builtin_names, bi * 8, signedLittleEndianField(8)) == func_ni:
+            return decodeField(g_rt_builtin_ret_types, bi * 8, signedLittleEndianField(8))
         bi = bi + 1
-    fi : ., mut = find_func(func_ni)
+    fi: mut = find_func(func_ni)
     if fi >= 0:
         rt := fi_return_type(fi)
         if rt == TY_INT:
@@ -1975,22 +1949,22 @@ fn ir_call_return_type(func_ni: int) -> int:
 
 // --- Track string constants ---
 fn track_str(str_idx: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_str_const_count:
             break
-        if cell_load(g_ir_str_consts, i * 8) == str_idx:
+        if decodeField(g_ir_str_consts, i * 8, signedLittleEndianField(8)) == str_idx:
             return
         i = i + 1
     grow_ir_str_consts(g_ir_str_const_count + 1)
-    cell_store(g_ir_str_consts, g_ir_str_const_count * 8, str_idx)
+    encodeField(g_ir_str_consts, g_ir_str_const_count * 8, str_idx, littleEndianField(8))
     g_ir_str_const_count = g_ir_str_const_count + 1
 
 // --- Loop label stack ---
 fn push_loop_labels(header: int, exit: int):
     grow_ir_loop_stacks(g_ir_loop_depth + 1)
-    cell_store(g_ir_loop_header, g_ir_loop_depth * 8, header)
-    cell_store(g_ir_loop_exit, g_ir_loop_depth * 8, exit)
+    encodeField(g_ir_loop_header, g_ir_loop_depth * 8, header, littleEndianField(8))
+    encodeField(g_ir_loop_exit, g_ir_loop_depth * 8, exit, littleEndianField(8))
     g_ir_loop_depth = g_ir_loop_depth + 1
 
 fn pop_loop_labels():
@@ -2000,11 +1974,11 @@ fn pop_loop_labels():
 // 匹配返回 name_idx 本身；非变体名返回 -1。checker 的 collect_decls 把每个
 // 变体名注册为 SYM_FN（指向枚举类型），裸变体经类型检查后到达 ir_gen。
 fn find_enum_variant(name_idx: int) -> int:
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_enum_count:
             break
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(ei):
                 break
@@ -2016,18 +1990,18 @@ fn find_enum_variant(name_idx: int) -> int:
 
 fn get_variant_name_idx(qualified_ni: int) -> int:
     s := istr_get(qualified_ni)
-    slen := str_len(s)
-    dot_pos : ., mut = -1
-    i : ., mut = 0
+    slen := strlen(s)
+    dot_pos: mut = -1
+    i: mut = 0
     loop:
         if i >= slen:
             break
         c := get_char(s, i)
-        if str_eq(c, ".") != 0:
+        if streq(c, ".") != 0:
             dot_pos = i
         i = i + 1
     if dot_pos >= 0:
-        variant_name := str_sub(s, dot_pos + 1, slen - dot_pos - 1)
+        variant_name := substr(s, dot_pos + 1, slen - dot_pos - 1)
         return str_intern(variant_name)
     return qualified_ni
 
@@ -2040,7 +2014,7 @@ fn get_variant_name_idx(qualified_ni: int) -> int:
 // binding for `[T; N]`/`[T]` nodes: the declaration must not collapse to int,
 // otherwise a `for x in xs` loop cannot recover its length.
 fn find_or_alloc_seq_type(kind: int, elem: int, size: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
@@ -2089,20 +2063,20 @@ fn ti_from_type_expr(node: int) -> int:
     if ast_kind(node) == EXPR_IDENT:
         ni := ast_int_val(node)
         name := istr_get(ni)
-        if str_eq(name, "int") != 0:
+        if streq(name, "int") != 0:
             return TI_INT
-        if str_eq(name, "dex") != 0:
+        if streq(name, "dex") != 0:
             return TI_DEX
-        if str_eq(name, "bool") != 0:
+        if streq(name, "bool") != 0:
             return TI_BOOL
-        if str_eq(name, "string") != 0:
+        if streq(name, "string") != 0:
             return TI_STR
-        if str_eq(name, "char") != 0:
+        if streq(name, "char") != 0:
             return TI_CHAR
-        if str_eq(name, "unit") != 0:
+        if streq(name, "unit") != 0:
             return TI_UNIT
         // Named types (structs, enums): look up in symbol table
-        si : ., mut = find_gsym(ni)
+        si: mut = find_gsym(ni)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return sym_type(si)
     // Complex type expressions: delegate to checker's resolver
@@ -2134,13 +2108,13 @@ fn ti_resolve_struct(ti: int) -> int:
     if name_ni < 0:
         return -1
     name := istr_get(name_ni)
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_struct_count:
             break
         sn_ni := si_name(si)
         sn := istr_get(sn_ni)
-        if str_eq(sn, name) != 0:
+        if streq(sn, name) != 0:
             return si
         si = si + 1
     return -1
@@ -2151,13 +2125,13 @@ fn ti_has_field(ti: int, name: string) -> int:
     if si < 0:
         return 0
     fc := si_field_count(si)
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= fc:
             break
         fn_ni := si_field_name(si, fi)
         fname := istr_get(fn_ni)
-        if str_eq(fname, name) != 0:
+        if streq(fname, name) != 0:
             return 1
         fi = fi + 1
     return 0
@@ -2170,21 +2144,21 @@ fn ti_field_index(ti: int, name: string) -> int:
     if si < 0:
         return -1
     fc := si_field_count(si)
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= fc:
             break
         fn_ni := si_field_name(si, fi)
         fname := istr_get(fn_ni)
-        if str_eq(fname, name) != 0:
+        if streq(fname, name) != 0:
             return fi
         fi = fi + 1
     return -1
 
 // Check if a function name refers to a hotpatch function (has @hotpatch versions)
 fn is_hotpatch_func(name_idx: int) -> int:
-    count : ., mut = 0
-    i : ., mut = 0
+    count: mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -2207,13 +2181,13 @@ fn is_hotpatch_func(name_idx: int) -> int:
 fn lazy_pack_args(first_arg: int, ac: int) -> int:
     if ac <= 0 || first_arg < 0:
         return -1
-    first : ., mut = -1
-    ai : ., mut = 0
+    first: mut = -1
+    ai: mut = 0
     loop:
         if ai >= ac:
             return first
         av := first_arg + ai
-        ti : ., mut = TI_INT
+        ti: mut = TI_INT
         if av >= 0:
             ti = irv_type(av)
         pv := new_ir_var("_lazy_arg", ti)
@@ -2236,9 +2210,9 @@ fn force_if_thunk(var_idx: int) -> int:
     // force point. Subsequent forces see the call producer.
     if lazy_def_emit(var_idx) != 0:
         return var_idx
-    prod := cell_load(g_df_var_producer, var_idx * 8)
+    prod := decodeField(g_df_var_producer, var_idx * 8, signedLittleEndianField(8))
     if prod >= 0:
-        prod_op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
+        prod_op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if prod_op == IR_LAZY_THUNK:
             forced := new_ir_var("_forced", irv_type(var_idx))
             emit(IR_LAZY_FORCE, forced, var_idx, 0, 0, 0)
@@ -2286,7 +2260,7 @@ fn dex_bits_to_scaled(var: int) -> int:
     emit(IR_BINARY, rn, m, half, OP_SUB, TI_DEX)  // m < 0：−0.5
     emit(IR_STORE, -1, mrg, rn, 0, 0)
     emit(IR_LABEL, -1, merge_lbl, 0, 0, 0)
-    r : ., mut = new_ir_var("_dxsc", TI_DEX_S)
+    r: mut = new_ir_var("_dxsc", TI_DEX_S)
     emit(IR_F2I, r, mrg, 0, 0, TI_DEX)
     return r
 
@@ -2329,7 +2303,7 @@ fn dex_scale_int(var: int) -> int:
 //   TI_DEX_S 槽（精确变量）← bits 值：bits -> scaled（apx 结果按定点 6 位舍入入精确世界）
 fn dex_store_adjust(target: int, val: int, val_node: int) -> int:
     tt := irv_type(target)
-    vt : ., mut = irv_type(val)
+    vt: mut = irv_type(val)
     if tt == TI_DEX && vt == TI_DEX_S:
         return dex_scaled_to_bits(val, val_node)
     if tt == TI_DEX_S && vt == TI_DEX:
@@ -2393,15 +2367,15 @@ fn dex_opt_slot_ti(ti: int) -> int:
 // （这是重定向前后各跑一遍安全的前提）。本函数不得重分配 arg_vars（只写元素；句柄按值传入）。
 fn dex_align_call_args(cfi: int, ac: int, arg_vars: string, arg_nodes: string, arg_nodes_cap: int):
     cfn := fi_ast_node(cfi)
-    cfn_ext : ., mut = 0
+    cfn_ext: mut = 0
     if cfn >= 0 && ast_kind(cfn) == EXPR_EXTERN:
         cfn_ext = 1
     if cfn < 0:
         return
     if cfn_ext == 0 && ast_kind(cfn) != EXPR_FN:
         return
-    cpi : ., mut = 0
-    cpn : ., mut = ast_b(cfn)
+    cpi: mut = 0
+    cpn: mut = ast_b(cfn)
     // 实参节点与实参 var 同表锁步取（`arg_nodes[cpi]` 与 `arg_vars[cpi]` 同索引写入，
     // 接收者亦在内）。方法调用下 EXPR_ARG 列表不含接收者，若按列表另走游标会滞后一位。
     loop:
@@ -2416,20 +2390,20 @@ fn dex_align_call_args(cfi: int, ac: int, arg_vars: string, arg_nodes: string, a
         // 泛型声明的 `T?`（inner = 泛型参数）条件为假 -> 调用点在重定向后
         // 用实例参数列表（inner = 具体 dex）再跑一遍本环。
         if ast_type_val(cpn) == TI_DEX || (cfn_ext == 0 && dex_opt_type_node(ast_data(cpn)) != 0):
-            av : ., mut = cell_load(arg_vars, cpi * 8)
+            av: mut = decodeField(arg_vars, cpi * 8, signedLittleEndianField(8))
             if av >= 0:
                 if cfn_ext != 0:
                     // extern：scaled -> bits（字面量直接重发射位模式常量）
                     if irv_type(av) == TI_DEX_S:
-                        arg_node : ., mut = -1
+                        arg_node: mut = -1
                         if cpi < arg_nodes_cap:
-                            arg_node = cell_load(arg_nodes, cpi * 8)
+                            arg_node = decodeField(arg_nodes, cpi * 8, signedLittleEndianField(8))
                         av = dex_scaled_to_bits(av, arg_node)
-                        cell_store(arg_vars, cpi * 8, av)
+                        encodeField(arg_vars, cpi * 8, av, littleEndianField(8))
                 else if irv_type(av) == TI_DEX:
                     // Core 函数：apx bits -> scaled
                     av = dex_bits_to_scaled(av)
-                    cell_store(arg_vars, cpi * 8, av)
+                    encodeField(arg_vars, cpi * 8, av, littleEndianField(8))
         cpi = cpi + 1
         cpn = cpn + 1
         loop:
@@ -2456,7 +2430,7 @@ fn dex_decl_form_of_expr(node: int) -> int:
         si := find_struct(ast_c(node))
         if si < 0:
             return 0
-        fi : ., mut = ast_data(node)
+        fi: mut = ast_data(node)
         if fi < 0:
             return 0
         tn := si_field_type_node(si, fi)
@@ -2464,15 +2438,15 @@ fn dex_decl_form_of_expr(node: int) -> int:
             return 1
         return 0
     if k == EXPR_INDEX:
-        an : ., mut = ast_a(node)
+        an: mut = ast_a(node)
         if an < 0 || ast_kind(an) != EXPR_IDENT:
             return 0
         ni := ast_int_val(an)
-        gi : ., mut = 0
+        gi: mut = 0
         loop:
             if gi >= g_global_let_count:
                 break
-            lnode := cell_load(g_global_lets, gi * 8)
+            lnode := decodeField(g_global_lets, gi * 8, signedLittleEndianField(8))
             if ast_a(lnode) == ni:
                 tn := ast_b(lnode)
                 if tn >= 0 && ast_kind(tn) == EXPR_ARRAY:
@@ -2506,7 +2480,7 @@ fn dt_pat_wild(p: int) -> int:
     if k == EXPR_WILDCARD:
         return 1
     if k == EXPR_IDENT:
-        if str_eq(istr_get(ast_int_val(p)), "_") != 0:
+        if streq(istr_get(ast_int_val(p)), "_") != 0:
             return 1
     return 0
 
@@ -2580,7 +2554,7 @@ fn dt_subpat(p: int, i: int) -> int:
             return -1
         c := ast_c(p)
         w0 := ast_b(p)
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= c:
                 return -1
@@ -2619,9 +2593,9 @@ fn dt_subpat_ti(p: int, i: int, ti: int) -> int:
         si := find_struct_by_name(ast_a(p))
         if si < 0:
             return -1
-        c : ., mut = ast_c(p)
+        c: mut = ast_c(p)
         w0 := ast_b(p)
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= c:
                 return struct_row_field_ti(si, i)
@@ -2637,22 +2611,22 @@ fn dt_subpat_ti(p: int, i: int, ti: int) -> int:
     if k == 3:
         if ti < 0 || get_type_kind(ti) != TYP_TUPLE:
             return -1
-        ac : ., mut = get_type_data(ti)
+        ac: mut = get_type_data(ti)
         if i >= ac:
             return -1
-        return cell_load(g_gen_apply_data, (get_type_extra(ti) + i) * 8)
+        return decodeField(g_gen_apply_data, (get_type_extra(ti) + i) * 8, signedLittleEndianField(8))
     return -1
 
 fn dt_pat_supported(p: int, ti: int) -> int:
     if p < 0 || dt_pat_wild(p) != 0:
         return 1
-    k : ., mut = dt_ctor_kind(p)
+    k: mut = dt_ctor_kind(p)
     if k == 0:
         return 0
     arity := dt_ctor_arity(p, ti)
     if arity < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= arity:
             return 1
@@ -2672,42 +2646,42 @@ fn dt_pat_supported(p: int, ti: int) -> int:
 fn dt_col_distinct(rows: string, pats: string, row_count: int, col_count: int, col: int) -> int:
     seen_k := alloc((row_count + 1) * 8)
     seen_id := alloc((row_count + 1) * 8)
-    n : ., mut = 0
-    r : ., mut = 0
+    n: mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             return n
-        p := cell_load(pats, (r * col_count + col) * 8)
+        p := decodeField(pats, (r * col_count + col) * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) == 0:
             ck := dt_ctor_kind(p)
             if ck == 0:
                 return -1
-            if n > 0 && cell_load(seen_k, 0) != ck:
+            if n > 0 && decodeField(seen_k, 0, signedLittleEndianField(8)) != ck:
                 return -1
             cid := dt_ctor_id(p)
-            dup : ., mut = 0
-            j : ., mut = 0
+            dup: mut = 0
+            j: mut = 0
             loop:
                 if j >= n:
                     break
-                if cell_load(seen_k, j * 8) == ck:
-                    if cell_load(seen_id, j * 8) == cid:
+                if decodeField(seen_k, j * 8, signedLittleEndianField(8)) == ck:
+                    if decodeField(seen_id, j * 8, signedLittleEndianField(8)) == cid:
                         dup = 1
                         break
                 j = j + 1
             if dup == 0:
-                cell_store(seen_k, n * 8, ck)
-                cell_store(seen_id, n * 8, cid)
+                encodeField(seen_k, n * 8, ck, littleEndianField(8))
+                encodeField(seen_id, n * 8, cid, littleEndianField(8))
                 n = n + 1
         r = r + 1
     return n
 
 fn dt_find_ctor_pat(pats: string, row_count: int, col_count: int, cid: int) -> int:
-    r : ., mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             return -1
-        p := cell_load(pats, r * col_count * 8)
+        p := decodeField(pats, r * col_count * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) == 0:
             if dt_ctor_id(p) == cid:
                 return p
@@ -2715,11 +2689,11 @@ fn dt_find_ctor_pat(pats: string, row_count: int, col_count: int, cid: int) -> i
     return -1
 
 fn dt_col_first_pat(rows: string, pats: string, row_count: int, col_count: int, col: int) -> int:
-    r : ., mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             return -1
-        p := cell_load(pats, (r * col_count + col) * 8)
+        p := decodeField(pats, (r * col_count + col) * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) == 0:
             return p
         r = r + 1
@@ -2727,19 +2701,19 @@ fn dt_col_first_pat(rows: string, pats: string, row_count: int, col_count: int, 
 
     // Keep only rows whose head is a wildcard; drop the head column.
 fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int, out_rows: string, out_pats: string) -> int:
-    n : ., mut = 0
-    r : ., mut = 0
+    n: mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             return n
-        p := cell_load(pats, r * col_count * 8)
+        p := decodeField(pats, r * col_count * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) != 0:
-            cell_store(out_rows, n * 8, cell_load(rows, r * 8))
-            c : ., mut = 1
+            encodeField(out_rows, n * 8, decodeField(rows, r * 8, signedLittleEndianField(8)), littleEndianField(8))
+            c: mut = 1
             loop:
                 if c >= col_count:
                     break
-                cell_store(out_pats, (n * (col_count - 1) + c - 1) * 8, cell_load(pats, (r * col_count + c) * 8))
+                encodeField(out_pats, (n * (col_count - 1) + c - 1) * 8, decodeField(pats, (r * col_count + c) * 8, signedLittleEndianField(8)), littleEndianField(8))
                 c = c + 1
             n = n + 1
         r = r + 1
@@ -2750,77 +2724,77 @@ fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int, o
     // row_count * (col_count - 1 + arity) respectively.
 fn dt_specialize(rows: string, pats: string, cols: string, tis: string, row_count: int, col_count: int, ck: int, cid: int, arity: int, ctor_pat: int, out_rows: string, out_pats: string, out_cols: string, out_tis: string) -> int:
     new_cols := col_count - 1 + arity
-    val := cell_load(cols, 0)
-    val_ti := cell_load(tis, 0)
+    val := decodeField(cols, 0, signedLittleEndianField(8))
+    val_ti := decodeField(tis, 0, signedLittleEndianField(8))
     sub_cols := alloc((arity + 1) * 8)
     sub_tis := alloc((arity + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= arity:
             break
         fv := new_ir_var("dt_fld", TI_INT)
-        ft : ., mut = -1
+        ft: mut = -1
         if ctor_pat >= 0:
             ft = dt_subpat_ti(ctor_pat, i, val_ti)
         if ft >= 0:
             irv_set_type(fv, structpat_field_load_ti_from(ft))
-        offset : ., mut = i
-        fw : ., mut = 0
+        offset: mut = i
+        fw: mut = 0
         if ck == 1:
             offset = i + 1
         else if ck == 2:
-            sti : ., mut = val_ti
+            sti: mut = val_ti
             if get_type_kind(sti) != TYP_NAMED && get_type_kind(sti) != TYP_GENERIC_APPLY:
                 sti = irv_type(val)
-            offset = target_introspect_field_offset(sti, i)
-            fw = target_introspect_field_width(sti, i)
+            offset = targetIntrospectFieldOffset(sti, i)
+            fw = targetIntrospectFieldWidth(sti, i)
         else if ck == 3:
-            tti : ., mut = val_ti
+            tti: mut = val_ti
             if get_type_kind(tti) != TYP_TUPLE:
                 tti = irv_type(val)
-            offset = target_introspect_tuple_field_offset(tti, i)
-            fw = target_introspect_tuple_field_width(tti, i)
+            offset = targetIntrospectTupleFieldOffset(tti, i)
+            fw = targetIntrospectTupleFieldWidth(tti, i)
         if fw > 0 && offset >= 0:
             emit(IR_LOAD_FIELD, fv, val, fw, offset, 0)
         else:
             if offset < 0:
                 offset = i
             emit(IR_LOAD_FIELD, fv, val, 0, offset, 0)
-        cell_store(sub_cols, i * 8, fv)
-        cell_store(sub_tis, i * 8, ft)
+        encodeField(sub_cols, i * 8, fv, littleEndianField(8))
+        encodeField(sub_tis, i * 8, ft, littleEndianField(8))
         i = i + 1
-    n : ., mut = 0
-    r : ., mut = 0
+    n: mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             return n
-        p := cell_load(pats, r * col_count * 8)
-        take : ., mut = 0
+        p := decodeField(pats, r * col_count * 8, signedLittleEndianField(8))
+        take: mut = 0
         if dt_pat_wild(p) != 0:
             take = 1
         else if dt_ctor_kind(p) == ck:
             if dt_ctor_id(p) == cid:
                 take = 1
         if take != 0:
-            cell_store(out_rows, n * 8, cell_load(rows, r * 8))
-            c : ., mut = 1
+            encodeField(out_rows, n * 8, decodeField(rows, r * 8, signedLittleEndianField(8)), littleEndianField(8))
+            c: mut = 1
             loop:
                 if c >= col_count:
                     break
-                cell_store(out_pats, (n * new_cols + c - 1) * 8, cell_load(pats, (r * col_count + c) * 8))
-                cell_store(out_cols, (c - 1) * 8, cell_load(cols, c * 8))
-                cell_store(out_tis, (c - 1) * 8, cell_load(tis, c * 8))
+                encodeField(out_pats, (n * new_cols + c - 1) * 8, decodeField(pats, (r * col_count + c) * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(out_cols, (c - 1) * 8, decodeField(cols, c * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(out_tis, (c - 1) * 8, decodeField(tis, c * 8, signedLittleEndianField(8)), littleEndianField(8))
                 c = c + 1
             i = 0
             loop:
                 if i >= arity:
                     break
-                sub : ., mut = -1
+                sub: mut = -1
                 if dt_pat_wild(p) == 0:
                     sub = dt_subpat(p, i)
-                cell_store(out_pats, (n * new_cols + col_count - 1 + i) * 8, sub)
-                cell_store(out_cols, (col_count - 1 + i) * 8, cell_load(sub_cols, i * 8))
-                cell_store(out_tis, (col_count - 1 + i) * 8, cell_load(sub_tis, i * 8))
+                encodeField(out_pats, (n * new_cols + col_count - 1 + i) * 8, sub, littleEndianField(8))
+                encodeField(out_cols, (col_count - 1 + i) * 8, decodeField(sub_cols, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(out_tis, (col_count - 1 + i) * 8, decodeField(sub_tis, i * 8, signedLittleEndianField(8)), littleEndianField(8))
                 i = i + 1
             n = n + 1
         r = r + 1
@@ -2828,8 +2802,8 @@ fn dt_specialize(rows: string, pats: string, cols: string, tis: string, row_coun
 
 // Reorder `best` to column 0. Column order is the only thing that changes.
 fn dt_move_col(rows: string, pats: string, cols: string, tis: string, row_count: int, col_count: int, best: int, out_pats: string, out_cols: string, out_tis: string):
-    r : ., mut = 0
-    c : ., mut = 0
+    r: mut = 0
+    c: mut = 0
     loop:
         if r >= row_count:
             break
@@ -2837,25 +2811,25 @@ fn dt_move_col(rows: string, pats: string, cols: string, tis: string, row_count:
         loop:
             if c >= col_count:
                 break
-            src : ., mut = c
+            src: mut = c
             if c == 0:
                 src = best
             else if c == best:
                 src = 0
-            cell_store(out_pats, (r * col_count + c) * 8, cell_load(pats, (r * col_count + src) * 8))
+            encodeField(out_pats, (r * col_count + c) * 8, decodeField(pats, (r * col_count + src) * 8, signedLittleEndianField(8)), littleEndianField(8))
             c = c + 1
         r = r + 1
     c = 0
     loop:
         if c >= col_count:
             break
-        src : ., mut = c
+        src: mut = c
         if c == 0:
             src = best
         else if c == best:
             src = 0
-        cell_store(out_cols, c * 8, cell_load(cols, src * 8))
-        cell_store(out_tis, c * 8, cell_load(tis, src * 8))
+        encodeField(out_cols, c * 8, decodeField(cols, src * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(out_tis, c * 8, decodeField(tis, src * 8, signedLittleEndianField(8)), littleEndianField(8))
         c = c + 1
 
 // One string literal equality test. Success jumps to the arm label; failure
@@ -2869,12 +2843,12 @@ fn dt_emit_str_eq(val: int, ni: int, ok: int, miss: int):
     emit(IR_STORE, -1, e0, val, 0, 0)
     emit(IR_STORE, -1, e1, lit, 0, 0)
     cmp := new_ir_var("dt_seq", TI_BOOL)
-    emit(IR_CALL, cmp, e0, 2, str_intern("str_eq"), TI_BOOL)
+    emit(IR_CALL, cmp, e0, 2, str_intern("streq"), TI_BOOL)
     emit_cond_match(cmp, miss, ok)
 
-// Index tree for a string column: str_len once, then one test per distinct
+// Index tree for a string column: strlen once, then one test per distinct
 // length; within a length bucket one load8 and one test per distinct first
-// byte; within a first-byte bucket one str_eq per literal. A length bucket
+// byte; within a first-byte bucket one streq per literal. A length bucket
 // with a single literal needs no first-byte test (length already identifies it).
 fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, default_lbl: int):
     if cn <= 0:
@@ -2882,41 +2856,41 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
         return
     // Distinct lengths in first-appearance order.
     lens := alloc((cn + 1) * 8)
-    ln : ., mut = 0
-    j : ., mut = 0
-    k : ., mut = 0
+    ln: mut = 0
+    j: mut = 0
+    k: mut = 0
     loop:
         if j >= cn:
             break
-        L := istr_len(cell_load(cids, j * 8))
-        dup : ., mut = 0
+        L := istr_len(decodeField(cids, j * 8, signedLittleEndianField(8)))
+        dup: mut = 0
         k = 0
         loop:
             if k >= ln:
                 break
-            if cell_load(lens, k * 8) == L:
+            if decodeField(lens, k * 8, signedLittleEndianField(8)) == L:
                 dup = 1
                 break
             k = k + 1
         if dup == 0:
-            cell_store(lens, ln * 8, L)
+            encodeField(lens, ln * 8, L, littleEndianField(8))
             ln = ln + 1
         j = j + 1
     len_var := new_ir_var("dt_slen", TI_INT)
-    emit(IR_CALL, len_var, val, 1, str_intern("str_len"), TI_INT)
+    emit(IR_CALL, len_var, val, 1, str_intern("strlen"), TI_INT)
     len_lbls := alloc((ln + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= ln:
             break
-        L := cell_load(lens, i * 8)
+        L := decodeField(lens, i * 8, signedLittleEndianField(8))
         lbl := new_label()
-        cell_store(len_lbls, i * 8, lbl)
+        encodeField(len_lbls, i * 8, lbl, littleEndianField(8))
         pv := new_ir_var("dt_lv", TI_INT)
         emit(IR_CONST, pv, L, 0, 0, TI_INT)
         cmp := new_ir_var("dt_lc", TI_INT)
         emit(IR_BINARY, cmp, len_var, pv, OP_EQ, 0)
-        miss : ., mut = default_lbl
+        miss: mut = default_lbl
         if i + 1 < ln:
             miss = new_label()
         emit_cond_match(cmp, miss, lbl)
@@ -2928,14 +2902,14 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
     loop:
         if i >= ln:
             break
-        L := cell_load(lens, i * 8)
-        emit(IR_LABEL, -1, cell_load(len_lbls, i * 8), 0, 0, 0)
-        cnt : ., mut = 0
+        L := decodeField(lens, i * 8, signedLittleEndianField(8))
+        emit(IR_LABEL, -1, decodeField(len_lbls, i * 8, signedLittleEndianField(8)), 0, 0, 0)
+        cnt: mut = 0
         j = 0
         loop:
             if j >= cn:
                 break
-            if istr_len(cell_load(cids, j * 8)) == L:
+            if istr_len(decodeField(cids, j * 8, signedLittleEndianField(8))) == L:
                 cnt = cnt + 1
             j = j + 1
         if cnt <= 1:
@@ -2944,37 +2918,37 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
             loop:
                 if j >= cn:
                     break
-                if istr_len(cell_load(cids, j * 8)) == L:
-                    dt_emit_str_eq(val, cell_load(cids, j * 8), cell_load(case_lbls, j * 8), default_lbl)
+                if istr_len(decodeField(cids, j * 8, signedLittleEndianField(8))) == L:
+                    dt_emit_str_eq(val, decodeField(cids, j * 8, signedLittleEndianField(8)), decodeField(case_lbls, j * 8, signedLittleEndianField(8)), default_lbl)
                     break
                 j = j + 1
         else:
             // Distinct first bytes in this length bucket.
             fbytes := alloc((cnt + 1) * 8)
-            fbcount : ., mut = 0
+            fbcount: mut = 0
             j = 0
             loop:
                 if j >= cn:
                     break
-                ni := cell_load(cids, j * 8)
+                ni := decodeField(cids, j * 8, signedLittleEndianField(8))
                 if istr_len(ni) == L:
-                    B : ., mut = 0
+                    B: mut = 0
                     if L > 0:
                         B = str_load8(ni, 0)
-                    dup : ., mut = 0
-                    k : ., mut = 0
+                    dup: mut = 0
+                    k: mut = 0
                     loop:
                         if k >= fbcount:
                             break
-                        if cell_load(fbytes, k * 8) == B:
+                        if decodeField(fbytes, k * 8, signedLittleEndianField(8)) == B:
                             dup = 1
                             break
                         k = k + 1
                     if dup == 0:
-                        cell_store(fbytes, fbcount * 8, B)
+                        encodeField(fbytes, fbcount * 8, B, littleEndianField(8))
                         fbcount = fbcount + 1
                 j = j + 1
-            first_var : ., mut = -1
+            first_var: mut = -1
             if L > 0:
                 fb0 := new_ir_var("_dt_fb0", TI_STR)
                 fb1 := new_ir_var("_dt_fb1", TI_INT)
@@ -2989,9 +2963,9 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
             loop:
                 if k >= fbcount:
                     break
-                B := cell_load(fbytes, k * 8)
+                B := decodeField(fbytes, k * 8, signedLittleEndianField(8))
                 lbl := new_label()
-                cell_store(fbls, k * 8, lbl)
+                encodeField(fbls, k * 8, lbl, littleEndianField(8))
                 cmp := new_ir_var("dt_fc", TI_INT)
                 if L > 0:
                     pv := new_ir_var("dt_fv", TI_INT)
@@ -2999,7 +2973,7 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
                     emit(IR_BINARY, cmp, first_var, pv, OP_EQ, 0)
                 else:
                     emit(IR_CONST, cmp, 1, 0, 0, TI_INT)
-                miss : ., mut = default_lbl
+                miss: mut = default_lbl
                 if k + 1 < fbcount:
                     miss = new_label()
                 emit_cond_match(cmp, miss, lbl)
@@ -3011,32 +2985,32 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, def
             loop:
                 if k >= fbcount:
                     break
-                emit(IR_LABEL, -1, cell_load(fbls, k * 8), 0, 0, 0)
-                B := cell_load(fbytes, k * 8)
+                emit(IR_LABEL, -1, decodeField(fbls, k * 8, signedLittleEndianField(8)), 0, 0, 0)
+                B := decodeField(fbytes, k * 8, signedLittleEndianField(8))
                 gidx := alloc((cnt + 1) * 8)
-                gn : ., mut = 0
+                gn: mut = 0
                 j = 0
                 loop:
                     if j >= cn:
                         break
-                    ni := cell_load(cids, j * 8)
+                    ni := decodeField(cids, j * 8, signedLittleEndianField(8))
                     if istr_len(ni) == L:
-                        B2 : ., mut = 0
+                        B2: mut = 0
                         if L > 0:
                             B2 = str_load8(ni, 0)
                         if B2 == B:
-                            cell_store(gidx, gn * 8, j)
+                            encodeField(gidx, gn * 8, j, littleEndianField(8))
                             gn = gn + 1
                     j = j + 1
-                g : ., mut = 0
+                g: mut = 0
                 loop:
                     if g >= gn:
                         break
-                    idx : ., mut = cell_load(gidx, g * 8)
-                    miss : ., mut = default_lbl
+                    idx: mut = decodeField(gidx, g * 8, signedLittleEndianField(8))
+                    miss: mut = default_lbl
                     if g + 1 < gn:
                         miss = new_label()
-                    dt_emit_str_eq(val, cell_load(cids, idx * 8), cell_load(case_lbls, idx * 8), miss)
+                    dt_emit_str_eq(val, decodeField(cids, idx * 8, signedLittleEndianField(8)), decodeField(case_lbls, idx * 8, signedLittleEndianField(8)), miss)
                     if g + 1 < gn:
                         emit(IR_LABEL, -1, miss, 0, 0, 0)
                     g = g + 1
@@ -3050,24 +3024,24 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
         emit(IR_JUMP, -1, fall, 0, 0, 0)
         return 0
     // Leaf: the first row is irrefutable for every remaining column.
-    allw : ., mut = 1
-    i : ., mut = 0
+    allw: mut = 1
+    i: mut = 0
     loop:
         if i >= col_count:
             break
-        p := cell_load(pats, i * 8)
+        p := decodeField(pats, i * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) == 0:
             allw = 0
             break
         i = i + 1
     if allw != 0:
-        ai : ., mut = cell_load(rows, 0)
-        emit(IR_JUMP, -1, cell_load(arm_lbls, ai * 8), 0, 0, 0)
+        ai: mut = decodeField(rows, 0, signedLittleEndianField(8))
+        emit(IR_JUMP, -1, decodeField(arm_lbls, ai * 8, signedLittleEndianField(8)), 0, 0, 0)
         return 0
     // FCR column selection.
-    best : ., mut = -1
-    best_score : ., mut = 1000000
-    c : ., mut = 0
+    best: mut = -1
+    best_score: mut = 1000000
+    c: mut = 0
     loop:
         if c >= col_count:
             break
@@ -3089,7 +3063,7 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
         return -1
     ck := dt_ctor_kind(p0)
     cid := dt_ctor_id(p0)
-    arity := dt_ctor_arity(p0, cell_load(mtis, 0))
+    arity := dt_ctor_arity(p0, decodeField(mtis, 0, signedLittleEndianField(8)))
     if arity < 0:
         emit(IR_JUMP, -1, fall, 0, 0, 0)
         return -1
@@ -3110,28 +3084,28 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
     // Collect distinct constructors for the switched column.
     ckinds := alloc((row_count + 1) * 8)
     cids := alloc((row_count + 1) * 8)
-    cn : ., mut = 0
-    r : ., mut = 0
+    cn: mut = 0
+    r: mut = 0
     loop:
         if r >= row_count:
             break
-        p := cell_load(mpats, r * col_count * 8)
+        p := decodeField(mpats, r * col_count * 8, signedLittleEndianField(8))
         if dt_pat_wild(p) == 0:
             k2 := dt_ctor_kind(p)
             id2 := dt_ctor_id(p)
-            dup : ., mut = 0
-            j : ., mut = 0
+            dup: mut = 0
+            j: mut = 0
             loop:
                 if j >= cn:
                     break
-                if cell_load(ckinds, j * 8) == k2:
-                    if cell_load(cids, j * 8) == id2:
+                if decodeField(ckinds, j * 8, signedLittleEndianField(8)) == k2:
+                    if decodeField(cids, j * 8, signedLittleEndianField(8)) == id2:
                         dup = 1
                         break
                 j = j + 1
             if dup == 0:
-                cell_store(ckinds, cn * 8, k2)
-                cell_store(cids, cn * 8, id2)
+                encodeField(ckinds, cn * 8, k2, littleEndianField(8))
+                encodeField(cids, cn * 8, id2, littleEndianField(8))
                 cn = cn + 1
         r = r + 1
     // Default matrix = wildcard rows with the head column removed.
@@ -3144,45 +3118,45 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
     loop:
         if c >= col_count:
             break
-        cell_store(dcols, (c - 1) * 8, cell_load(mcols, c * 8))
-        cell_store(dtis, (c - 1) * 8, cell_load(mtis, c * 8))
+        encodeField(dcols, (c - 1) * 8, decodeField(mcols, c * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(dtis, (c - 1) * 8, decodeField(mtis, c * 8, signedLittleEndianField(8)), littleEndianField(8))
         c = c + 1
     // Completeness: every variant of an enum, or both booleans. Ints/chars/
     // strings are infinite and always need the default edge.
-    complete : ., mut = 0
+    complete: mut = 0
     if ck == 1:
-        ea := enum_row_of_pat(cell_load(mtis, 0), p0)
+        ea := enum_row_of_pat(decodeField(mtis, 0, signedLittleEndianField(8)), p0)
         if ea >= 0 && cn == ei_variant_count(ea):
             complete = 1
     else if ck == 5:
         if cn == 2:
             complete = 1
     case_lbls := alloc((cn + 1) * 8)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= cn:
             break
-        cell_store(case_lbls, j * 8, new_label())
+        encodeField(case_lbls, j * 8, new_label(), littleEndianField(8))
         j = j + 1
     default_lbl := new_label()
     // Emit tests. For enums read the tag once; scalar/string columns compare
     // the value directly. Every miss goes to the default edge, which either
     // continues the wildcard matrix or falls through to the merge label.
-    tag : ., mut = -1
+    tag: mut = -1
     if ck == 1:
         tag = new_ir_var("dt_tag", TI_INT)
-        emit(IR_LOAD_ENUM_TAG, tag, cell_load(mcols, 0), 0, 0, 0)
+        emit(IR_LOAD_ENUM_TAG, tag, decodeField(mcols, 0, signedLittleEndianField(8)), 0, 0, 0)
     if ck == 7:
-        dt_emit_string_switch(cell_load(mcols, 0), cids, cn, case_lbls, default_lbl)
+        dt_emit_string_switch(decodeField(mcols, 0, signedLittleEndianField(8)), cids, cn, case_lbls, default_lbl)
     else:
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= cn:
                 break
-            cl := cell_load(case_lbls, j * 8)
-            k2 := cell_load(ckinds, j * 8)
-            id2 := cell_load(cids, j * 8)
-            miss_lbl : ., mut = default_lbl
+            cl := decodeField(case_lbls, j * 8, signedLittleEndianField(8))
+            k2 := decodeField(ckinds, j * 8, signedLittleEndianField(8))
+            id2 := decodeField(cids, j * 8, signedLittleEndianField(8))
+            miss_lbl: mut = default_lbl
             if j + 1 < cn:
                 miss_lbl = new_label()
             cmp := new_ir_var("dt_cmp", TI_INT)
@@ -3192,24 +3166,24 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
                 emit(IR_BINARY, cmp, tag, vtag, OP_EQ, 0)
                 emit_cond_match(cmp, miss_lbl, cl)
             else if k2 == 5:
-                bv : ., mut = 0
+                bv: mut = 0
                 if id2 != 0:
                     bv = 1
                 pv := new_ir_var("dt_pv", TI_BOOL)
                 emit(IR_CONST, pv, bv, 0, 0, TI_BOOL)
-                emit(IR_BINARY, cmp, cell_load(mcols, 0), pv, OP_EQ, 0)
+                emit(IR_BINARY, cmp, decodeField(mcols, 0, signedLittleEndianField(8)), pv, OP_EQ, 0)
                 emit_cond_match(cmp, miss_lbl, cl)
             else if k2 == 4:
                 pv := new_ir_var("dt_pv", TI_INT)
                 emit(IR_CONST, pv, id2, 0, 0, TI_INT)
-                emit(IR_BINARY, cmp, cell_load(mcols, 0), pv, OP_EQ, 0)
+                emit(IR_BINARY, cmp, decodeField(mcols, 0, signedLittleEndianField(8)), pv, OP_EQ, 0)
                 emit_cond_match(cmp, miss_lbl, cl)
             else if k2 == 6:
                 // Char slots are untagged intern indexes; compare as TI_CHAR.
                 pv := new_ir_var("dt_pv", TI_CHAR)
                 track_str(id2)
                 emit(IR_CONST, pv, id2, 0, 0, TI_CHAR)
-                emit(IR_BINARY, cmp, cell_load(mcols, 0), pv, OP_EQ, 0)
+                emit(IR_BINARY, cmp, decodeField(mcols, 0, signedLittleEndianField(8)), pv, OP_EQ, 0)
                 emit_cond_match(cmp, miss_lbl, cl)
             else if k2 == 7:
                 pv := new_ir_var("dt_pv", TI_STR)
@@ -3217,9 +3191,9 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
                 emit(IR_CONST, pv, id2, 0, 0, TI_STR)
                 e0 := new_ir_var("dt_e0", TI_STR)
                 e1 := new_ir_var("dt_e1", TI_STR)
-                emit(IR_STORE, -1, e0, cell_load(mcols, 0), 0, 0)
+                emit(IR_STORE, -1, e0, decodeField(mcols, 0, signedLittleEndianField(8)), 0, 0)
                 emit(IR_STORE, -1, e1, pv, 0, 0)
-                emit(IR_CALL, cmp, e0, 2, str_intern("str_eq"), TI_BOOL)
+                emit(IR_CALL, cmp, e0, 2, str_intern("streq"), TI_BOOL)
                 emit_cond_match(cmp, miss_lbl, cl)
             else:
                 emit(IR_JUMP, -1, fall, 0, 0, 0)
@@ -3238,12 +3212,12 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: 
     loop:
         if j >= cn:
             break
-        emit(IR_LABEL, -1, cell_load(case_lbls, j * 8), 0, 0, 0)
-        k2 := cell_load(ckinds, j * 8)
-        id2 := cell_load(cids, j * 8)
-        a2 : ., mut = 0
+        emit(IR_LABEL, -1, decodeField(case_lbls, j * 8, signedLittleEndianField(8)), 0, 0, 0)
+        k2 := decodeField(ckinds, j * 8, signedLittleEndianField(8))
+        id2 := decodeField(cids, j * 8, signedLittleEndianField(8))
+        a2: mut = 0
         if k2 == 1:
-            ea := enum_row_of_pat(cell_load(mtis, 0), p0)
+            ea := enum_row_of_pat(decodeField(mtis, 0, signedLittleEndianField(8)), p0)
             vi := sh_enum_variant_index(ea, id2)
             if ea >= 0 && vi >= 0:
                 a2 = ei_variant_type_count(ea, vi)
@@ -3273,14 +3247,14 @@ fn struct_field_read_form(si: int, fi: int) -> int:
     return TI_INT
 
 fn gen_relation_update(node: int) -> int:
-    base : ., mut = gen_expr(ast_a(node))
+    base: mut = gen_expr(ast_a(node))
     base = force_if_thunk(base)
     if base < 0:
         return -1
     // A field base such as `o.inner` is lowered as an aggregate field read
     // whose value slot is word-typed; the checker kept the named row on the
     // update node, so prefer that over the slot's IR type.
-    ti : ., mut = ast_ti_get(node)
+    ti: mut = ast_ti_get(node)
     if get_type_kind(ti) != TYP_NAMED:
         ti = irv_type(base)
     if get_type_kind(ti) != TYP_NAMED:
@@ -3293,16 +3267,16 @@ fn gen_relation_update(node: int) -> int:
         return -1
     fc := si_field_count(si)
     pvals : string, mut = alloc((fc + 1) * 8)
-    fi0 : ., mut = 0
+    fi0: mut = 0
     loop:
         if fi0 >= fc:
             break
-        cell_store(pvals, fi0 * 8, -1)
+        encodeField(pvals, fi0 * 8, -1, littleEndianField(8))
         fi0 = fi0 + 1
     entries := ast_b(node)
     n := v6_list_count(entries)
-    i : ., mut = 0
-    fi : ., mut = -1
+    i: mut = 0
+    fi: mut = -1
     loop:
         if i >= n:
             break
@@ -3316,25 +3290,25 @@ fn gen_relation_update(node: int) -> int:
             check_error(EC_N_FIELD, "Undefined field '" + istr_get(fni) + "' in relation update", ast_line(e), ast_col(e))
             i = i + 1
             next
-        val : ., mut = gen_expr(ast_a(e))
+        val: mut = gen_expr(ast_a(e))
         val = force_if_thunk(val)
         val = dex_slot_norm(val)
         if g_optrep_on != 0:
             val = box_for_optional_slot(ast_a(e), val, struct_row_field_ti(si, fi))
-        cell_store(pvals, fi * 8, val)
+        encodeField(pvals, fi * 8, val, littleEndianField(8))
         i = i + 1
     s := new_ir_var("struct_update", ti)
-    total := target_introspect_struct_alloc_size(ti)
+    total := targetIntrospectStructAllocSize(ti)
     track_alloc_size(total)
     emit(IR_ALLOC_STRUCT, s, 0, total, name_ni, 0)
     fi = 0
     loop:
         if fi >= fc:
             break
-        off := target_introspect_field_offset(ti, fi)
-        w := target_introspect_field_width(ti, fi)
-        pv := cell_load(pvals, fi * 8)
-        val : ., mut = pv
+        off := targetIntrospectFieldOffset(ti, fi)
+        w := targetIntrospectFieldWidth(ti, fi)
+        pv := decodeField(pvals, fi * 8, signedLittleEndianField(8))
+        val: mut = pv
         if pv < 0:
             if off >= 0 && w > 0:
                 tmp := new_ir_var("upd_field", TI_INT)
@@ -3361,8 +3335,8 @@ fn gen_relation_update(node: int) -> int:
 // reading past the allocation.
 fn array_has_spread(node: int) -> int:
     n := ast_b(node)
-    w : ., mut = ast_a(node)
-    i : ., mut = 0
+    w: mut = ast_a(node)
+    i: mut = 0
     loop:
         if i >= n:
             return 0
@@ -3374,17 +3348,17 @@ fn array_has_spread(node: int) -> int:
 
 fn gen_spread_array(node: int) -> int:
     ati := ast_ti_get(node)
-    elem_ti : ., mut = TI_INT
+    elem_ti: mut = TI_INT
     if get_type_kind(ati) == TYP_ARRAY || get_type_kind(ati) == TYP_SLICE:
         elem_ti = get_type_data(ati)
-    esz := target_introspect_storage_size(elem_ti)
+    esz := targetIntrospectStorageSize(elem_ti)
     n := ast_b(node)
-    en : ., mut = ast_a(node)
+    en: mut = ast_a(node)
     vals : string, mut = alloc((n + 1) * 8)
     lens : string, mut = alloc((n + 1) * 8)
     datas : string, mut = alloc((n + 1) * 8)
-    total : ., mut = 0
-    i : ., mut = 0
+    total: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3392,7 +3366,7 @@ fn gen_spread_array(node: int) -> int:
             break
         vnode := ast_a(en)
         if ast_kind(vnode) == V6_SPREAD:
-            src : ., mut = gen_expr(ast_a(vnode))
+            src: mut = gen_expr(ast_a(vnode))
             src = force_if_thunk(src)
             if src < 0:
                 return -1
@@ -3400,22 +3374,22 @@ fn gen_spread_array(node: int) -> int:
             if slen < 0:
                 check_error(EC_ICE_UNSUPPORTED, "sequence spread requires a statically known source length", ast_line(node), ast_col(node))
                 return -1
-            sdata : ., mut = src
+            sdata: mut = src
             if is_slice_hdr(src) != 0:
                 sdata = slice_hdr_data(src)
-            cell_store(vals, i * 8, -1)
-            cell_store(lens, i * 8, slen)
-            cell_store(datas, i * 8, sdata)
+            encodeField(vals, i * 8, -1, littleEndianField(8))
+            encodeField(lens, i * 8, slen, littleEndianField(8))
+            encodeField(datas, i * 8, sdata, littleEndianField(8))
             total = total + slen
         else:
-            ev : ., mut = gen_expr(vnode)
+            ev: mut = gen_expr(vnode)
             ev = force_if_thunk(ev)
             if ev < 0:
                 return -1
             ev = dex_slot_norm(ev)
-            cell_store(vals, i * 8, ev)
-            cell_store(lens, i * 8, 1)
-            cell_store(datas, i * 8, -1)
+            encodeField(vals, i * 8, ev, littleEndianField(8))
+            encodeField(lens, i * 8, 1, littleEndianField(8))
+            encodeField(datas, i * 8, -1, littleEndianField(8))
             total = total + 1
         en = en + 1
         i = i + 1
@@ -3424,19 +3398,19 @@ fn gen_spread_array(node: int) -> int:
     track_alloc_array_t(total, elem_ti)
     emit(IR_ALLOC_ARRAY, data, total, esz, 0, 0)
     rtk := agg_elem_read_form(data)
-    cursor : ., mut = 0
+    cursor: mut = 0
     i = 0
     loop:
         if i >= n:
             break
-        ln := cell_load(lens, i * 8)
-        sv := cell_load(vals, i * 8)
+        ln := decodeField(lens, i * 8, signedLittleEndianField(8))
+        sv := decodeField(vals, i * 8, signedLittleEndianField(8))
         if sv >= 0:
             emit(IR_STORE_INDEX, esz, data, sv, cursor, 0)
             cursor = cursor + 1
         else:
-            sdata := cell_load(datas, i * 8)
-            j : ., mut = 0
+            sdata := decodeField(datas, i * 8, signedLittleEndianField(8))
+            j: mut = 0
             loop:
                 if j >= ln:
                     break
@@ -3501,7 +3475,7 @@ fn gen_expr(node: int) -> int:
         emit(IR_CONST, v, str_idx, 0, 0, TI_STR)
         return v
     // 插值洞的后备路径：洞应在 checker 就被就地改写（见 checker.cr EXPR_INTERP_HOLE
-    // 分支：string 恒等 / int->int_str / bool->bool_str，其它 P028）。若仍有洞走到发射路径，说明
+    // 分支：string 恒等 / int->intStr / bool->boolStr，其它 P028）。若仍有洞走到发射路径，说明
     // checker 漏走了某条路径（extern 早退 / 实例体 / 未来新路径）-> 响亮拒绝，
     // 绝不当作空值且不报错或身份，that is the class of wrong values this code prevents。
     if ast_kind(node) == EXPR_INTERP_HOLE:
@@ -3528,14 +3502,14 @@ fn gen_expr(node: int) -> int:
                 emit(IR_LOAD_INDEX, v, cell, 0, 0, 0)
                 return v
             return lv
-        const_node : ., mut = find_global_const_ctx(name_idx, node)
+        const_node: mut = find_global_const_ctx(name_idx, node)
         // 容量阶段 T2：可选全局槽不得常量折叠，字面量初值（`g : int? = 5`）的读点若被
         // 折成裸常量 5，则 match 的 tag 读会解引用该裸值(both paths fail at run time)。
         // 折叠只对非可选全局生效（零足迹）；可选全局由运行期初始化写入装箱对象。
         if const_node >= 0 && g_optrep_on != 0 && global_optional_ctx(name_idx, node) != 0:
             const_node = -1
         if const_node >= 0:
-            const_type : ., mut = TI_INT
+            const_type: mut = TI_INT
             if ast_kind(const_node) == EXPR_BOOL:
                 const_type = TI_BOOL
             if ast_kind(const_node) == EXPR_DEX:
@@ -3563,7 +3537,7 @@ fn gen_expr(node: int) -> int:
     if ast_kind(node) == EXPR_BINARY:
         left := ast_a(node)
         right := ast_b(node)
-        op : ., mut = ast_c(node)
+        op: mut = ast_c(node)
 
         // `EXPR_BINARY + OP_ASSIGN` 赋值分支已删，不可达
         // （parser 不产该组合：`tok2op` 零 OP_ASSIGN；`T_EQ` -> EXPR_ASSIGN；`+=` 族构造
@@ -3571,7 +3545,7 @@ fn gen_expr(node: int) -> int:
         // 赋值发射路径在下方 `EXPR_ASSIGN` 分支（gen_expr 的另一 arm），逐字未动。
 
         // Regular binary
-        left_var : ., mut = gen_expr(left)
+        left_var: mut = gen_expr(left)
         left_var = force_if_thunk(left_var)
         // Logical operators must short-circuit.  Eagerly generating the
         // right side breaks guard expressions such as
@@ -3596,17 +3570,17 @@ fn gen_expr(node: int) -> int:
             emit(IR_JUMP, -1, merge_lbl, 0, 0, 0)
 
             emit(IR_LABEL, -1, right_lbl, 0, 0, 0)
-            right_value : ., mut = gen_expr(right)
+            right_value: mut = gen_expr(right)
             right_value = force_if_thunk(right_value)
             emit(IR_STORE, -1, logic_result, right_value, 0, 0)
             emit(IR_JUMP, -1, merge_lbl, 0, 0, 0)
 
             emit(IR_LABEL, -1, merge_lbl, 0, 0, 0)
             return logic_result
-        right_var : ., mut = gen_expr(right)
+        right_var: mut = gen_expr(right)
         right_var = force_if_thunk(right_var)
-        lt : ., mut = irv_type(left_var)
-        rt : ., mut = irv_type(right_var)
+        lt: mut = irv_type(left_var)
+        rt: mut = irv_type(right_var)
 
         // Unwrap dyn operands: extract the underlying value for binary ops
         if lt == TI_DYN:
@@ -3629,10 +3603,10 @@ fn gen_expr(node: int) -> int:
             lo := opt_cmp_optish(left, left_var)
             ro := opt_cmp_optish(right, right_var)
             if lo != 0 || ro != 0:
-                lt2 : ., mut = TI_INT
+                lt2: mut = TI_INT
                 if left_var >= 0:
                     lt2 = irv_type(left_var)
-                rt2 : ., mut = TI_INT
+                rt2: mut = TI_INT
                 if right_var >= 0:
                     rt2 = irv_type(right_var)
                 abs_l := new_ir_var("absl", TI_INT)
@@ -3644,14 +3618,14 @@ fn gen_expr(node: int) -> int:
                 zb := new_ir_var("_cz", TI_INT)
                 emit(IR_CONST, zb, 0, 0, 0, TI_INT)
                 // peq = 携带值相等（两侧皆缺省时其值无意义，由 both_abs 覆盖）
-                peq : ., mut = -1
+                peq: mut = -1
                 if lt2 == TI_STR || rt2 == TI_STR:
                     eq0 := new_ir_var("_eq0", lt2)
                     eq1 := new_ir_var("_eq1", rt2)
                     emit(IR_STORE, -1, eq0, val_l, 0, 0)
                     emit(IR_STORE, -1, eq1, val_r, 0, 0)
-                    peq = new_ir_var("str_eq", TI_BOOL)
-                    emit(IR_CALL, peq, eq0, 2, str_intern("str_eq"), TI_BOOL)
+                    peq = new_ir_var("streq", TI_BOOL)
+                    emit(IR_CALL, peq, eq0, 2, str_intern("streq"), TI_BOOL)
                 else:
                     peq = new_ir_var("peq", TI_INT)
                     emit(IR_BINARY, peq, val_l, val_r, OP_EQ, 0)
@@ -3673,12 +3647,12 @@ fn gen_expr(node: int) -> int:
 
         // String equality compares contents, not pointer values.
         if (op == OP_EQ || op == OP_NE) && (lt == TI_STR || rt == TI_STR):
-            eq_ni := str_intern("str_eq")
+            eq_ni := str_intern("streq")
             eq_arg0 := new_ir_var("_eq0", lt)
             eq_arg1 := new_ir_var("_eq1", rt)
             emit(IR_STORE, -1, eq_arg0, left_var, 0, 0)
             emit(IR_STORE, -1, eq_arg1, right_var, 0, 0)
-            eq_value := new_ir_var("str_eq", TI_BOOL)
+            eq_value := new_ir_var("streq", TI_BOOL)
             emit(IR_CALL, eq_value, eq_arg0, 2, eq_ni, TI_BOOL)
             if op == OP_EQ:
                 return eq_value
@@ -3827,14 +3801,14 @@ fn gen_expr(node: int) -> int:
 
     // Assignment
     if ast_kind(node) == EXPR_ASSIGN:
-        target : ., mut = ast_a(node)
+        target: mut = ast_a(node)
         // Unwrap EXPR_NONE wrapper (added by checker/optimizer to
         // mark rewritten nodes). Without unwrapping, the target
         // checks below would miss wrapped UOP_DEREF or INDEX nodes.
         if ast_kind(target) == EXPR_NONE && ast_a(target) >= 0:
             target = ast_a(target)
         val_node := ast_b(node)
-        val_var : ., mut = gen_expr(val_node)
+        val_var: mut = gen_expr(val_node)
         val_var = force_if_thunk(val_var)
         if ast_kind(target) == EXPR_IDENT:
             name_idx := ast_int_val(target)
@@ -3856,7 +3830,7 @@ fn gen_expr(node: int) -> int:
                     return lv
                 if irv_type(lv) == TI_DYN:
                     // Dyn variable assignment: pack value with type tag
-                    tag : ., mut = irv_type(val_var)
+                    tag: mut = irv_type(val_var)
                     if tag < 0:
                         tag = TI_INT
                     emit(IR_DYN_PACK, lv, val_var, tag, 0, 0)
@@ -3887,34 +3861,34 @@ fn gen_expr(node: int) -> int:
                     emit(IR_STORE, -1, gv, val_var, 0, 0)
             return val_var
         if ast_kind(target) == EXPR_FIELD:
-            obj_var : ., mut = gen_expr(ast_a(target))
+            obj_var: mut = gen_expr(ast_a(target))
             obj_var = force_if_thunk(obj_var)
-            fi : ., mut = ast_data(target)
+            fi: mut = ast_data(target)
             // 容量阶段 T2：可选字段写点规范化（字段声明类型取自 checker 记的 ast_c 结构体名）
             val_var = dex_slot_norm(val_var)   // apx 阶段 T3：聚合类型恒精确（0 推论）；先归形式后装箱
             if g_optrep_on != 0:
                 val_var = box_for_optional_slot(val_node, val_var, field_ti_of_node(target, fi))
             obj_ti2 := irv_type(obj_var)
-            off2 : ., mut = -1
-            w2 : ., mut = 0
+            off2: mut = -1
+            w2: mut = 0
             if get_type_kind(obj_ti2) == TYP_NAMED || get_type_kind(obj_ti2) == TYP_GENERIC_APPLY:
-                off2 = target_introspect_field_offset(obj_ti2, fi)
-                w2 = target_introspect_field_width(obj_ti2, fi)
+                off2 = targetIntrospectFieldOffset(obj_ti2, fi)
+                w2 = targetIntrospectFieldWidth(obj_ti2, fi)
             if off2 >= 0 && w2 > 0:
                 emit(IR_STORE_FIELD, w2, obj_var, val_var, off2, 0)
             else if off2 < 0:
                 emit(IR_STORE_FIELD, -1, obj_var, val_var, fi, 0)
             return val_var
         if ast_kind(target) == EXPR_INDEX:
-            arr_var : ., mut = gen_expr(ast_a(target))
+            arr_var: mut = gen_expr(ast_a(target))
             arr_var = force_if_thunk(arr_var)
-            arr_data_store : ., mut = arr_var
+            arr_data_store: mut = arr_var
             if is_slice_hdr(arr_var) != 0:
                 arr_data_store = slice_hdr_data(arr_var)
             idx_node := ast_b(target)
             // 容量阶段 T2：可选元素写点规范化（元素类型 = 数组/切片声明类型的内层；
             // 全局数组的声明信息在 g_global_lets -> ident 形目标回退查全局声明）
-            et : ., mut = elem_ti_of(arr_var)
+            et: mut = elem_ti_of(arr_var)
             if et < 0:
                 anode := ast_a(target)
                 if anode >= 0 && ast_kind(anode) == EXPR_IDENT:
@@ -3923,7 +3897,7 @@ fn gen_expr(node: int) -> int:
             if g_optrep_on != 0:
                 val_var = box_for_optional_slot(val_node, val_var, et)
             // Write-path bounds check hook.
-            arr_len_lit : ., mut = arr_len_lit_of(arr_var)
+            arr_len_lit: mut = arr_len_lit_of(arr_var)
             esz_store := agg_array_stride(arr_var)
             if ast_kind(idx_node) == EXPR_INT:
                 emit_string_lit_bounds(arr_var, ast_int_val(idx_node))
@@ -3932,7 +3906,7 @@ fn gen_expr(node: int) -> int:
                     region_plan_emit_cow_write(arr_var)
                     emit(IR_STORE_INDEX, esz_store, arr_data_store, val_var, ast_int_val(idx_node), 0)
             else:
-                idx_var : ., mut = gen_expr(idx_node)
+                idx_var: mut = gen_expr(idx_node)
                 idx_var = force_if_thunk(idx_var)
                 emit_slice_bounds(arr_var, idx_var)
                 if pass_before_array_access(arr_var, idx_var, -1, arr_len_lit) == 0:
@@ -3940,7 +3914,7 @@ fn gen_expr(node: int) -> int:
                     emit(IR_STORE_INDEX_VAR, val_var, arr_data_store, idx_var, esz_store, 0)
             return val_var
         if ast_kind(target) == EXPR_UNARY && ast_c(target) == UOP_DEREF:
-            ptr_var : ., mut = gen_expr(ast_a(target))
+            ptr_var: mut = gen_expr(ast_a(target))
             ptr_var = force_if_thunk(ptr_var)
             // (A) 阶段（INV-2）：指针写且 pointee 可选 -> 装箱，一致性由 INV-1（取址槽恒装箱）
             // 与 E-2（聚合恒装箱）保证；越界 = REP-2（指针算术）/ extern（登记）
@@ -3960,11 +3934,11 @@ fn gen_expr(node: int) -> int:
             inner := ast_a(node)
             // &arr[i]: compute address directly, don't load then take addr
             if ast_kind(inner) == EXPR_INDEX:
-                arr_var : ., mut = gen_expr(ast_a(inner))
+                arr_var: mut = gen_expr(ast_a(inner))
                 arr_var = force_if_thunk(arr_var)
-                idx_var : ., mut = gen_expr(ast_b(inner))
+                idx_var: mut = gen_expr(ast_b(inner))
                 idx_var = force_if_thunk(idx_var)
-                elem_ti : ., mut = TI_INT
+                elem_ti: mut = TI_INT
                 // (A) 阶段：元素类型声明优先（T2 的 elem_ti_of：decl 表优先，退回运行期类型）
                 de := elem_ti_of(arr_var)
                 if de >= 0:
@@ -3980,27 +3954,27 @@ fn gen_expr(node: int) -> int:
                 // checker 侧已被 S1 覆盖（`UOP_REF` 对非 `EXPR_IDENT` 操作数走 `else` 分支后同样
                 // `return alloc_type(TYP_REF, inner, is_mut)`）-> 本处是 ir_gen 侧唯一剩下的点。
                 // `extra` 同 `&x`：取 `is_mut`（`&mut arr[i]` 与 `&arr[i]` 须同 `&x`/`&mut x` 一样可分）。
-                arr_data_addr : ., mut = arr_var
+                arr_data_addr: mut = arr_var
                 if is_slice_hdr(arr_var) != 0:
                     arr_data_addr = slice_hdr_data(arr_var)
                 v := new_ir_var("addr", alloc_type(TYP_REF, elem_ti, ast_int_val(node)))
-                asz : ., mut = X86_MP_WORD_BYTES
+                asz: mut = X86_MP_WORD_BYTES
                 if elem_ti >= 0:
-                    asz = target_introspect_storage_size(elem_ti)
+                    asz = targetIntrospectStorageSize(elem_ti)
                 if irv_type(arr_var) == TI_STR:
                     asz = 1
                 emit(IR_ADDR_INDEX, v, arr_data_addr, idx_var, asz, 0)
                 return v
-            op_var : ., mut = gen_expr(ast_a(node))
+            op_var: mut = gen_expr(ast_a(node))
             op_var = force_if_thunk(op_var)
             // (A) 阶段：pointee 类型声明优先（字面量推出的 IR 类型对可选槽退化为对象占位），
             // 且取址槽（INV-1 恒装箱）-> pointee 记为 TYP_OPTIONAL（装载侧 W5 据此装箱；
             // 非可选取址槽不受影响）
             // 取址目标的源名索引取自操作数（EXPR_UNARY 的 int_val 是 is_mut 位，不是名索引）
-            ni_src : ., mut = -1
+            ni_src: mut = -1
             if ast_kind(ast_a(node)) == EXPR_IDENT:
                 ni_src = ast_int_val(ast_a(node))
-            pti : ., mut = slot_decl_ti(op_var)
+            pti: mut = slot_decl_ti(op_var)
             if pti < 0:
                 pti = irv_type(op_var)
             if ni_src >= 0:
@@ -4016,7 +3990,7 @@ fn gen_expr(node: int) -> int:
                 // 且声明非可选 -> 两种形态都不触发（零足迹）。
                 if irv_rep(op_var) >= 0 || ti_is_optional(pti) != 0:
                     if ti_is_optional(pti) == 0:
-                        inner3 : ., mut = pti
+                        inner3: mut = pti
                         if inner3 < 0:
                             inner3 = TI_INT
                         pti = alloc_type(TYP_OPTIONAL, inner3, 0)
@@ -4029,14 +4003,14 @@ fn gen_expr(node: int) -> int:
             emit(IR_REF, v, op_var, ast_int_val(node), 0, 0)
             return v
         if op == UOP_DEREF:
-            inner_var : ., mut = gen_expr(ast_a(node))
+            inner_var: mut = gen_expr(ast_a(node))
             inner_var = force_if_thunk(inner_var)
             dv := new_ir_var("deref", ptr_pointee_type(inner_var))
             emit(IR_DEREF, dv, inner_var, -1, 0, 0)
             return dv
-        op_var : ., mut = gen_expr(ast_a(node))
+        op_var: mut = gen_expr(ast_a(node))
         op_var = force_if_thunk(op_var)
-        vt : ., mut = TI_INT
+        vt: mut = TI_INT
         if op == UOP_NOT:
             // Logical not yields a bool, independent of the operand type.
             vt = TI_BOOL
@@ -4059,16 +4033,16 @@ fn gen_expr(node: int) -> int:
             tfi := ast_int_val(node) - 1
             if tfi >= 0 && tfi < g_func_count && go_thunk_meta(tfi) >= 0:
                 // Multi-argument go: pack raw 8-byte slots and spawn the thunk.
-                orig : ., mut = go_thunk_meta(tfi)
+                orig: mut = go_thunk_meta(tfi)
                 argc0 := go_thunk_argc_of(tfi)
                 packed := new_ir_var("_go_pack", TI_INT)
                 emit(IR_ALLOC_ARRAY, packed, argc0, 0, 0, 0)
-                an0 : ., mut = ast_b(body)
-                ai : ., mut = 0
+                an0: mut = ast_b(body)
+                ai: mut = 0
                 loop:
                     if an0 < 0 || ai >= argc0:
                         break
-                    av0 : ., mut = gen_expr(ast_a(an0))
+                    av0: mut = gen_expr(ast_a(an0))
                     av0 = force_if_thunk(av0)
                     emit(IR_STORE_INDEX, -1, packed, av0, ai, TI_INT)
                     ai = ai + 1
@@ -4082,15 +4056,15 @@ fn gen_expr(node: int) -> int:
                 ch0 := new_ir_var("_go_ch", TI_INT)
                 emit(IR_CALL, ch0, pa0, 2, str_intern("conc_go"), TI_INT)
                 return ch0
-            go_target : ., mut = "<expr>"
-            go_argc : ., mut = 0
+            go_target: mut = "<expr>"
+            go_argc: mut = 0
             if body >= 0 && ast_kind(body) == EXPR_CALL:
                 go_argc = ast_c(body)
                 callee := ast_a(body)
                 if callee >= 0 && ast_kind(callee) == EXPR_IDENT:
                     go_target = istr_get(ast_int_val(callee))
-            if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
-                println("[go] target=" + go_target + " argc=" + int_str(go_argc) + " mode=spawn")
+            if streq(getEnv("CORE_M2_CONC"), "1") != 0:
+                println("[go] target=" + go_target + " argc=" + intStr(go_argc) + " mode=spawn")
             if go_argc > 1:
                 // The CP-4 spawn ABI carries one argument; silently dropping the
                 // remaining arguments would be wrong. Multi-argument spawn is the
@@ -4101,13 +4075,13 @@ fn gen_expr(node: int) -> int:
             if ast_kind(body) == EXPR_CALL:
                 func_node := ast_a(body)
                 first_arg := ast_b(body)
-                func_ni : ., mut = -1
+                func_ni: mut = -1
                 if ast_kind(func_node) == EXPR_IDENT:
                     func_ni = ast_int_val(func_node)
                 else if ast_kind(func_node) == EXPR_FIELD:
                     func_ni = ast_data(body)
                 // Evaluate the first argument (if any)
-                arg_var : ., mut = -1
+                arg_var: mut = -1
                 if first_arg >= 0:
                     arg_var = gen_expr(ast_a(first_arg))
                     arg_var = force_if_thunk(arg_var)
@@ -4135,8 +4109,8 @@ fn gen_expr(node: int) -> int:
         // Range go: go var start..end expr -> collect results into array
         iter_ni := ast_c(node)  // loop variable name
         range_count := ast_b(range_node) - ast_a(range_node)
-        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
-            println("[go] range=" + int_str(ast_a(range_node)) + ".." + int_str(ast_b(range_node)) + " count=" + int_str(range_count))
+        if streq(getEnv("CORE_M2_CONC"), "1") != 0:
+            println("[go] range=" + intStr(ast_a(range_node)) + ".." + intStr(ast_b(range_node)) + " count=" + intStr(range_count))
         if range_count <= 0:
             return -1
         // Allocate results array and a temporary channel array.
@@ -4149,12 +4123,12 @@ fn gen_expr(node: int) -> int:
         // Spawn each iteration through the conc runtime.
         if ast_kind(body) == EXPR_CALL:
             func_node := ast_a(body)
-            func_ni : ., mut = -1
+            func_ni: mut = -1
             if ast_kind(func_node) == EXPR_IDENT:
                 func_ni = ast_int_val(func_node)
             if g_interp_mode != 0 && func_ni >= 0:
                 // Interpreter serial fallback: no conc scheduler in `run`.
-                fi0 : ., mut = 0
+                fi0: mut = 0
                 loop:
                     if fi0 >= range_count:
                         break
@@ -4171,7 +4145,7 @@ fn gen_expr(node: int) -> int:
             // exactly as before.
             if g_program_has_conc == 0:
                 conc_go_ni := str_intern("conc_go")
-                fi0 : ., mut = 0
+                fi0: mut = 0
                 loop:
                     if fi0 >= range_count:
                         break
@@ -4187,7 +4161,7 @@ fn gen_expr(node: int) -> int:
                     emit(IR_CALL, ch0, p0, 2, conc_go_ni, TI_INT)
                     emit(IR_STORE_INDEX, -1, ch_arr, ch0, fi0, 0)
                     fi0 = fi0 + 1
-                fi1 : ., mut = 0
+                fi1: mut = 0
                 loop:
                     if fi1 >= range_count:
                         break
@@ -4212,7 +4186,7 @@ fn gen_expr(node: int) -> int:
             emit(IR_STORE, -1, mp2, range_len, 0, 0)
             emit(IR_CALL, -1, mp0, 3, str_intern("conc_plan_mark_range"), TI_UNIT)
             conc_go_ni := str_intern("conc_go")
-            fi : ., mut = 0
+            fi: mut = 0
             loop:
                 if fi >= range_count:
                     break
@@ -4253,12 +4227,12 @@ fn gen_expr(node: int) -> int:
         // 值 var 的类型不足以区分裸 T 与装箱 T?；方法调用时 arg 0 = 接收者节点）
         arg_nodes : string, mut
         arg_nodes_cap : int, mut
-        ac : ., mut = 0
+        ac: mut = 0
         arg_vars = alloc(64 * 8)
         arg_vars_cap = 64
         arg_nodes = alloc(64 * 8)
         arg_nodes_cap = 64
-        func_ni : ., mut = -1
+        func_ni: mut = -1
         if call_flags == CALL_FLAG_FNVAL:
             return gen_fnval_call(node, func_node, first_arg, arg_count)
 
@@ -4271,31 +4245,31 @@ fn gen_expr(node: int) -> int:
             // @sizeOf(T): emit IR_CONST with the target's size for T. Source-level
             // layout introspection is a program request, so the target descriptor
             // answers it; no IR width or stride depends on this value.
-            if str_eq(name, "sizeOf") != 0:
+            if streq(name, "sizeOf") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
-                sz := target_introspect_size(ti)
+                sz := targetIntrospectSize(ti)
                 v := new_ir_var("_sizeof", TI_INT)
                 emit(IR_CONST, v, sz, 0, 0, TI_INT)
                 return v
 
             // @alignOf(T): emit IR_CONST with the target's alignment for T.
-            if str_eq(name, "alignOf") != 0:
+            if streq(name, "alignOf") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
-                al := target_introspect_align(ti)
+                al := targetIntrospectAlign(ti)
                 v := new_ir_var("_alignof", TI_INT)
                 emit(IR_CONST, v, al, 0, 0, TI_INT)
                 return v
 
             // @fields(T): emit string array of field names
-            if str_eq(name, "fields") != 0:
+            if streq(name, "fields") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
                 si := ti_resolve_struct(ti)
                 v := new_ir_var("_fields", TI_STR)
                 if si >= 0:
                     fc := si_field_count(si)
                     // Build a string constant: comma-separated field names
-                    fields_str : ., mut = ""
-                    fi : ., mut = 0
+                    fields_str: mut = ""
+                    fi: mut = 0
                     loop:
                         if fi >= fc:
                             break
@@ -4312,7 +4286,7 @@ fn gen_expr(node: int) -> int:
                 return v
 
             // @hasField(T, name): check field existence
-            if str_eq(name, "hasField") != 0:
+            if streq(name, "hasField") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
                 name_arg := ast_b(first_arg)
                 name_expr := ast_a(name_arg)
@@ -4324,23 +4298,23 @@ fn gen_expr(node: int) -> int:
 
             // @field(T, name): target byte offset of a field. The field index is
             // semantic; the target descriptor maps it to the target layout.
-            if str_eq(name, "field") != 0:
+            if streq(name, "field") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
                 name_arg := ast_b(first_arg)
                 name_expr := ast_a(name_arg)
                 fn_name := istr_get(ast_int_val(name_expr))
                 fi := ti_field_index(ti, fn_name)
-                off : ., mut = -1
+                off: mut = -1
                 if fi >= 0:
-                    off = target_introspect_field_offset(ti, fi)
+                    off = targetIntrospectFieldOffset(ti, fi)
                 v := new_ir_var("_fldoff", TI_INT)
                 emit(IR_CONST, v, off, 0, 0, TI_INT)
                 return v
 
             // @typeInfo(T): emit type description string
-            if str_eq(name, "typeInfo") != 0:
+            if streq(name, "typeInfo") != 0:
                 ti := ti_from_type_expr(ast_a(first_arg))
-                type_str : ., mut = ""
+                type_str: mut = ""
                 k := get_type_kind(ti)
                 if k == TYP_NAMED:
                     name_ni := get_type_data(ti)
@@ -4370,8 +4344,8 @@ fn gen_expr(node: int) -> int:
             // apx 值（TI_DEX bits）先按边界规则转 scaled（F2I(bits×S)）。
             // 结果必须复制为 TI_INT 定型变量，直接返回内层变量会携带其 dex 类型
             // （TI_DEX_S），后续 int 运算被误分派到 dex 精确路径。
-            if str_eq(name, "raw_int") != 0:
-                inner_var : ., mut = gen_expr(ast_a(first_arg))
+            if streq(name, "raw_int") != 0:
+                inner_var: mut = gen_expr(ast_a(first_arg))
                 inner_var = force_if_thunk(inner_var)
                 if irv_type(inner_var) == TI_DEX:
                     inner_var = dex_bits_to_scaled(inner_var)
@@ -4380,7 +4354,7 @@ fn gen_expr(node: int) -> int:
                 return rv
 
             // @comptime(expr): force compile-time evaluation
-            if str_eq(name, "comptime") != 0:
+            if streq(name, "comptime") != 0:
                 // Checker-owned: `infer_comptime_call` either rewrites the call
                 // node to a literal or reports CT01/CT02/CT03. Reaching this
                 // point means the request escaped evaluation; compiling the
@@ -4390,30 +4364,30 @@ fn gen_expr(node: int) -> int:
                 return new_ir_var("_comptime_ice", TI_UNIT)
 
             // @inline(fn): emit IR_INLINE hint
-            if str_eq(name, "inline") != 0:
-                fn_var : ., mut = gen_expr(ast_a(first_arg))
+            if streq(name, "inline") != 0:
+                fn_var: mut = gen_expr(ast_a(first_arg))
                 fn_var = force_if_thunk(fn_var)
                 emit(IR_INLINE, -1, fn_var, 0, 0, 0)
                 return fn_var
 
             // @NoBoundsCheck: emit annotation (no args)
-            if str_eq(name, "NoBoundsCheck") != 0:
+            if streq(name, "NoBoundsCheck") != 0:
                 emit(IR_NO_BOUNDS_CHECK, -1, 0, 0, 0, 0)
                 return -1
 
             // @fast: emit annotation (no args)
-            if str_eq(name, "fast") != 0:
+            if streq(name, "fast") != 0:
                 emit(IR_FAST, -1, 0, 0, 0, 0)
                 return -1
 
             // @unroll(n): emit loop unroll hint
-            if str_eq(name, "unroll") != 0:
+            if streq(name, "unroll") != 0:
                 unroll_count := ast_int_val(ast_a(first_arg))
                 emit(IR_UNROLL, -1, unroll_count, 0, 0, 0)
                 return -1
 
             // @section(name): emit code section hint
-            if str_eq(name, "section") != 0:
+            if streq(name, "section") != 0:
                 name_expr := ast_a(ast_a(first_arg))
                 name_ni := ast_int_val(name_expr)
                 track_str(name_ni)
@@ -4433,11 +4407,11 @@ fn gen_expr(node: int) -> int:
             //      int/string 同属 GP 字 -> 两侧一致。
             // SYSTEM raw pointer add: untag both int operands and return the raw
             // word. No unsafe/arena: safe to call from the scheduler hot path.
-            if str_eq(name, "ptr_add") != 0:
-                a1 : ., mut = gen_expr(ast_a(first_arg))
+            if streq(name, "ptr_add") != 0:
+                a1: mut = gen_expr(ast_a(first_arg))
                 a1 = force_if_thunk(a1)
                 a2n := ast_b(first_arg)
-                a2v : ., mut = -1
+                a2v: mut = -1
                 if a2n >= 0:
                     a2v = gen_expr(ast_a(a2n))
                     a2v = force_if_thunk(a2v)
@@ -4445,10 +4419,10 @@ fn gen_expr(node: int) -> int:
                 emit(IR_BINARY, rv, a1, a2v, OP_RAW_ADD, TI_INT)
                 return rv
 
-            if str_eq(name, "str_of") != 0 || str_eq(name, "ptr_of") != 0:
-                inner : ., mut = gen_expr(ast_a(first_arg))
+            if streq(name, "str_of") != 0 || streq(name, "ptr_of") != 0:
+                inner: mut = gen_expr(ast_a(first_arg))
                 inner = force_if_thunk(inner)
-                if str_eq(name, "ptr_of") != 0:
+                if streq(name, "ptr_of") != 0:
                     rv := new_ir_var("_ptr_of", TI_INT)
                     emit(IR_PTR_OF, rv, inner, 0, 0, TI_INT)
                     return rv
@@ -4465,7 +4439,7 @@ fn gen_expr(node: int) -> int:
             // An associated function (no `self` parameter) is called through the
             // same `Type.fn(...)` syntax but takes no receiver. Passing one would
             // shift every argument by a slot and drop the last.
-            takes_self : ., mut = 0
+            takes_self: mut = 0
             if !is_module_call:
                 takes_self = 1
                 cfi0 := find_func(func_ni)
@@ -4483,22 +4457,22 @@ fn gen_expr(node: int) -> int:
             if takes_self != 0:
                 // Method call: self is first arg
                 obj_node := ast_a(func_node)
-                self_var : ., mut = gen_expr(obj_node)
+                self_var: mut = gen_expr(obj_node)
                 self_var = force_if_thunk(self_var)
                 if ac >= arg_vars_cap:
                     nc := arg_vars_cap * 2
                     nb := alloc(nc * 8)
-                    cell_copy(arg_vars, arg_vars_cap * 8, nb)
+                    byteCopy(arg_vars, 0, nb, 0, arg_vars_cap * 8)
                     arg_vars = nb
                     arg_vars_cap = nc
-                cell_store(arg_vars, ac * 8, self_var)
+                encodeField(arg_vars, ac * 8, self_var, littleEndianField(8))
                 if ac >= arg_nodes_cap:
                     nc := arg_nodes_cap * 2
                     nb := alloc(nc * 8)
-                    cell_copy(arg_nodes, arg_nodes_cap * 8, nb)
+                    byteCopy(arg_nodes, 0, nb, 0, arg_nodes_cap * 8)
                     arg_nodes = nb
                     arg_nodes_cap = nc
-                cell_store(arg_nodes, ac * 8, obj_node)
+                encodeField(arg_nodes, ac * 8, obj_node, littleEndianField(8))
                 ac = ac + 1
         else if ast_kind(func_node) == EXPR_IDENT:
             func_ni = ast_int_val(func_node)
@@ -4511,8 +4485,8 @@ fn gen_expr(node: int) -> int:
         // wrote that row index to the call node; the field address and
         // capacity are compile-time facts from Core.toml. No argument is
         // generated (an identifier would otherwise be an undefined local).
-        allocat_call : ., mut = 0
-        if ast_kind(func_node) == EXPR_IDENT && str_eq(istr_get(ast_int_val(func_node)), "allocat") != 0:
+        allocat_call: mut = 0
+        if ast_kind(func_node) == EXPR_IDENT && streq(istr_get(ast_int_val(func_node)), "allocat") != 0:
             allocat_call = 1
         if allocat_call != 0:
             ri := ast_int_val(node) - 1
@@ -4521,7 +4495,7 @@ fn gen_expr(node: int) -> int:
             acc := platform_region_access(ri)
             if acc != 1 && acc != 2:
                 return new_ir_var("allocat_err", TI_UNIT)
-            rw : ., mut = 0
+            rw: mut = 0
             if acc == 2:
                 rw = 1
             dest := new_ir_var("allocat", allocat_ptr_ti(rw))
@@ -4529,26 +4503,26 @@ fn gen_expr(node: int) -> int:
             return dest
 
         // Generate remaining args (walk EXPR_ARG chain)
-        an : ., mut = first_arg
+        an: mut = first_arg
         loop:
             if an < 0:
                 break
-            arg_var : ., mut = gen_expr(ast_a(an))
+            arg_var: mut = gen_expr(ast_a(an))
             arg_var = force_if_thunk(arg_var)
             if ac >= arg_vars_cap:
                 nc := arg_vars_cap * 2
                 nb := alloc(nc * 8)
-                cell_copy(arg_vars, arg_vars_cap * 8, nb)
+                byteCopy(arg_vars, 0, nb, 0, arg_vars_cap * 8)
                 arg_vars = nb
                 arg_vars_cap = nc
-            cell_store(arg_vars, ac * 8, arg_var)
+            encodeField(arg_vars, ac * 8, arg_var, littleEndianField(8))
             if ac >= arg_nodes_cap:
                 nc := arg_nodes_cap * 2
                 nb := alloc(nc * 8)
-                cell_copy(arg_nodes, arg_nodes_cap * 8, nb)
+                byteCopy(arg_nodes, 0, nb, 0, arg_nodes_cap * 8)
                 arg_nodes = nb
                 arg_nodes_cap = nc
-            cell_store(arg_nodes, ac * 8, ast_a(an))
+            encodeField(arg_nodes, ac * 8, ast_a(an), littleEndianField(8))
             ac = ac + 1
             an = ast_b(an)
         // Raw current-arena access. These names are compiler builtins: a normal
@@ -4558,12 +4532,12 @@ fn gen_expr(node: int) -> int:
         // allocator state.
         if func_ni >= 0:
             bname := istr_get(func_ni)
-            if str_eq(bname, "arena_current_unchecked") != 0 && ac == 0:
+            if streq(bname, "arena_current_unchecked") != 0 && ac == 0:
                 dest := new_ir_var("arena_current", TI_INT)
                 emit(IR_CALL, dest, -1, 0, str_intern("rt_current_arena"), TI_INT)
                 return dest
-            if str_eq(bname, "arena_set_current_unchecked") != 0 && ac == 1:
-                av := cell_load(arg_vars, 0)
+            if streq(bname, "arena_set_current_unchecked") != 0 && ac == 1:
+                av := decodeField(arg_vars, 0, signedLittleEndianField(8))
                 a0 := new_ir_var("_arena_arg", TI_INT)
                 emit(IR_STORE, -1, a0, av, 0, 0)
                 emit(IR_CALL, -1, a0, 1, str_intern("rt_set_current_arena"), TI_UNIT)
@@ -4610,19 +4584,19 @@ fn gen_expr(node: int) -> int:
                 // gen_create_instance(func, args, -1).
                 gc_g := fi_generic_count(gen_fi)
                 biv := ast_int_val(node)
-                type_args : ., mut = ""
-                bstart : ., mut = -1
+                type_args: mut = ""
+                bstart: mut = -1
                 if biv > 0:
                     bs := biv - 1
                     if bs < g_gen_binds_count:
-                        bcnt := cell_load(g_gen_binds, bs * 8)
+                        bcnt := decodeField(g_gen_binds, bs * 8, signedLittleEndianField(8))
                         if bcnt == gc_g && bs + 1 + bcnt <= g_gen_binds_count:
-                            ok_b : ., mut = 1
-                            gi_b : ., mut = 0
+                            ok_b: mut = 1
+                            gi_b: mut = 0
                             loop:
                                 if gi_b >= bcnt:
                                     break
-                                bt := cell_load(g_gen_binds, (bs + 1 + gi_b) * 8)
+                                bt := decodeField(g_gen_binds, (bs + 1 + gi_b) * 8, signedLittleEndianField(8))
                                 if bt < 0:
                                     ok_b = 0
                                     break
@@ -4642,12 +4616,12 @@ fn gen_expr(node: int) -> int:
                     // Fallback: build the key from argument type names when the checker
                     // provided no bindings.
                     type_args = ""
-                    ai : ., mut = 0
+                    ai: mut = 0
                     loop:
                         if ai >= ac:
                             break
-                        av := cell_load(arg_vars, ai * 8)
-                        ti : ., mut = TI_INT
+                        av := decodeField(arg_vars, ai * 8, signedLittleEndianField(8))
+                        ti: mut = TI_INT
                         if av >= 0:
                             ti = irv_type(av)
                         if ai > 0:
@@ -4671,7 +4645,7 @@ fn gen_expr(node: int) -> int:
                 // instance also carries its receiver type so `self` field types
                 // are concrete inside the specialized body.
                 recv_ti := call_recv_get(node)
-                spec_ni : ., mut = -1
+                spec_ni: mut = -1
                 if bstart >= 0:
                     spec_ni = gen_find_or_create_bind_recv(gen_fi, type_args, bstart, recv_ti)
                 else:
@@ -4691,23 +4665,23 @@ fn gen_expr(node: int) -> int:
                 coerce_slice_args(cfi_args, ac, arg_vars)
         if is_inline_call && func_ni >= 0:
             emit(IR_INLINE, -1, func_ni, 0, 0, 0)
-        // Check SO function dispatch (variadic expansion, auto_str, etc.)
+        // Extension dispatch hook. Nothing is registered by default.
         handled := dispatch_call(func_ni, ac, arg_vars)
         if handled >= 0:
             return handled
 
         // `align(n)` is a declaration-time identity: allocation placement only
         // needs the numeric value, never a runtime call.
-        if func_ni >= 0 && ac >= 1 && str_eq(istr_get(func_ni), "align") != 0:
-            return cell_load(arg_vars, 0)
+        if func_ni >= 0 && ac >= 1 && streq(istr_get(func_ni), "align") != 0:
+            return decodeField(arg_vars, 0, signedLittleEndianField(8))
 
         // Declarative placement: the address, size and alignment are physical
         // facts and must be compile-time integers. The node gets provenance like
         // any other allocation, then the ordinary passes track it.
-        if func_ni >= 0 && ac >= 3 && str_eq(istr_get(func_ni), "alloc_at") != 0:
-            av0 := cell_load(arg_vars, 0 * 8)
-            av1 := cell_load(arg_vars, 1 * 8)
-            av2 := cell_load(arg_vars, 2 * 8)
+        if func_ni >= 0 && ac >= 3 && streq(istr_get(func_ni), "alloc_at") != 0:
+            av0 := decodeField(arg_vars, 0 * 8, signedLittleEndianField(8))
+            av1 := decodeField(arg_vars, 1 * 8, signedLittleEndianField(8))
+            av2 := decodeField(arg_vars, 2 * 8, signedLittleEndianField(8))
             addr := ir_const_int_of_var(av0)
             size := ir_const_int_of_var(av1)
             al := ir_const_int_of_var(av2)
@@ -4725,28 +4699,28 @@ fn gen_expr(node: int) -> int:
         // Use it directly
         call_ti := ir_call_return_type(func_ni)
         dest := new_ir_var("call", call_ti)
-        first_arg_var : ., mut = -1
-        need_pack : ., mut = 0
+        first_arg_var: mut = -1
+        need_pack: mut = 0
         if ac > 0:
-            prev : ., mut = cell_load(arg_vars, 0 * 8)
+            prev: mut = decodeField(arg_vars, 0 * 8, signedLittleEndianField(8))
             first_arg_var = prev
-            ai : ., mut = 1
+            ai: mut = 1
             loop:
                 if ai >= ac:
                     break
-                cur := cell_load(arg_vars, ai * 8)
+                cur := decodeField(arg_vars, ai * 8, signedLittleEndianField(8))
                 if cur != prev + 1:
                     need_pack = 1
                     break
                 prev = cur
                 ai = ai + 1
         if need_pack != 0:
-            ai : ., mut = 0
+            ai: mut = 0
             loop:
                 if ai >= ac:
                     break
-                av := cell_load(arg_vars, ai * 8)
-                at : ., mut = TI_INT
+                av := decodeField(arg_vars, ai * 8, signedLittleEndianField(8))
+                at: mut = TI_INT
                 if av >= 0:
                     at = irv_type(av)
                 packed := new_ir_var("_arg", at)
@@ -4774,7 +4748,7 @@ fn gen_expr(node: int) -> int:
             return dest
         // Extern function call: emit IR_CALL_EXTERN for FFI dispatch
         if func_ni >= 0:
-            fi : ., mut = find_func(func_ni)
+            fi: mut = find_func(func_ni)
             if fi >= 0:
                 fn_node := fi_ast_node(fi)
                 if fn_node >= 0 && ast_kind(fn_node) == EXPR_EXTERN:
@@ -4783,21 +4757,21 @@ fn gen_expr(node: int) -> int:
         // 可选表示：实参表示写信道，逐实参位写（被调序言最早处读；
         // 写点 = 全部实参求值之后、IR_CALL 紧邻之前 -> 嵌套调用不覆写信道）。
         if g_optrep_on != 0 && g_optrep_arg_count > 0:
-            ai3 : ., mut = 0
+            ai3: mut = 0
             loop:
                 if ai3 >= ac:
                     break
                 if ai3 >= g_optrep_arg_count:
                     break
-                av3 := cell_load(arg_vars, ai3 * 8)
-                an3 : ., mut = -1
+                av3 := decodeField(arg_vars, ai3 * 8, signedLittleEndianField(8))
+                an3: mut = -1
                 if ai3 < arg_nodes_cap:
-                    an3 = cell_load(arg_nodes, ai3 * 8)
+                    an3 = decodeField(arg_nodes, ai3 * 8, signedLittleEndianField(8))
                 emit_rep_set(g_optrep_arg_cell0 + ai3, rep_enc_of_expr(an3, av3))
                 ai3 = ai3 + 1
         if func_ni >= 0 && runtime_frontend_builtin_is_alloc(func_ni) != 0:
             if ac >= 1:
-                an := cell_load(arg_nodes, 0)
+                an := decodeField(arg_nodes, 0, signedLittleEndianField(8))
                 if an >= 0 && ast_kind(an) == EXPR_INT:
                     track_alloc_size(((ast_int_val(an) + 15) / 8) * 8)
                 else:
@@ -4808,9 +4782,9 @@ fn gen_expr(node: int) -> int:
         if g_plan_active != 0:
             mi := lazy_memo_index_of_ast(node)
             if mi >= 0:
-                kind := cell_load(g_lazy_memo_kind, mi * 8)
+                kind := decodeField(g_lazy_memo_kind, mi * 8, signedLittleEndianField(8))
                 if kind == 1:
-                    if cell_load(g_lazy_memo_var, mi * 8) < 0:
+                    if decodeField(g_lazy_memo_var, mi * 8, signedLittleEndianField(8)) < 0:
                         lazy_memo_site_begin(mi, first_arg_var, ac)
                 else:
                     // The loop-invariant memo was registered during Phase A
@@ -4819,9 +4793,9 @@ fn gen_expr(node: int) -> int:
                     // rather than reusing stale ids (they may name unrelated
                     // values in the new graph).
                     arg0 := lazy_pack_args(first_arg_var, ac)
-                    cell_store(g_lazy_memo_arg0, mi * 8, arg0)
-                    cell_store(g_lazy_memo_argc, mi * 8, ac)
-                mv := cell_load(g_lazy_memo_var, mi * 8)
+                    encodeField(g_lazy_memo_arg0, mi * 8, arg0, littleEndianField(8))
+                    encodeField(g_lazy_memo_argc, mi * 8, ac, littleEndianField(8))
+                mv := decodeField(g_lazy_memo_var, mi * 8, signedLittleEndianField(8))
                 if mv >= 0:
                     return mv
         if g_plan_active != 0 && lazy_plan_has(node) != 0:
@@ -4832,9 +4806,9 @@ fn gen_expr(node: int) -> int:
             arg0 := lazy_pack_args(first_arg_var, ac)
             lazy_def_add(dest, func_ni, call_ti, arg0, ac)
             return dest
-        if str_eq(get_env("CORE_M2_CONC"), "1") != 0 && func_ni >= 0:
-            if str_eq(istr_get(func_ni), "chan_recv") != 0:
-                println("[join] channel_recv argc=" + int_str(ac))
+        if streq(getEnv("CORE_M2_CONC"), "1") != 0 && func_ni >= 0:
+            if streq(istr_get(func_ni), "chan_recv") != 0:
+                println("[join] channel_recv argc=" + intStr(ac))
         emit(IR_CALL, dest, first_arg_var, ac, func_ni, call_ti)
         // Fail fast: a callee that completed with Err leaves the channel set.
         // Return immediately (the enclosing catch, if any, suppresses this and
@@ -4846,7 +4820,7 @@ fn gen_expr(node: int) -> int:
         // after the syscall instead of waiting for the next backedge.
         if g_emit_preempt_ticks != 0 && func_ni >= 0:
             bname := istr_get(func_ni)
-            if str_eq(bname, "syscall3") != 0 || str_eq(bname, "syscall4") != 0 || str_eq(bname, "syscall6") != 0:
+            if streq(bname, "syscall3") != 0 || streq(bname, "syscall4") != 0 || streq(bname, "syscall6") != 0:
                 emit_preempt_tick()
                 g_emit_since_tick = 0
         // `dex?` returns carry a declared optional row, not just TI_INT. Keeping
@@ -4860,7 +4834,7 @@ fn gen_expr(node: int) -> int:
         // 调用：调用点与返回点同进程同栈、其间无写入）；2) 禁惰性 thunk，thunk 把
         // 调用推迟到 force 点，读点即悬空(for example: `v := g()` 的 g 判纯 -> thunk -> 表示位
         // 回落装箱 -> 裸值返回解包崩）。代价 = 仅返回可选的被调不做 thunk 延迟。
-        ret_opt : ., mut = 0
+        ret_opt: mut = 0
         if g_optrep_on != 0 && g_optrep_ret_cell >= 0:
             ret_opt = callee_ret_optional(func_ni)
         // Lazy thunk: if calling a pure function with single use, wrap as thunk
@@ -4868,7 +4842,7 @@ fn gen_expr(node: int) -> int:
             call_fi := find_func(func_ni)
             if call_fi >= 0 && fi_ispure(call_fi) != 0:
                 grow_var_use_count(dest + 1)
-                use_count := cell_load(g_var_use_count, dest * 8)
+                use_count := decodeField(g_var_use_count, dest * 8, signedLittleEndianField(8))
                 if use_count <= 1:
                     thunk_var := new_ir_var("_lazy", irv_type(dest))
                     emit(IR_LAZY_THUNK, thunk_var, dest, 0, 0, 0)
@@ -4883,13 +4857,13 @@ fn gen_expr(node: int) -> int:
     if ast_kind(node) == EXPR_BLOCK:
         stmt_start := ast_a(node)
         stmt_count := ast_b(node)
-        last : ., mut = -1
+        last: mut = -1
         push_ir_scope()
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= stmt_count:
                 break
-            sn := cell_load(g_block_stmts, (stmt_start + i) * 8)
+            sn := decodeField(g_block_stmts, (stmt_start + i) * 8, signedLittleEndianField(8))
             last = gen_expr(sn)
             if g_m2_on != 0 && g_m2_suppress == 0:
                 if ast_kind(sn) != EXPR_RETURN:
@@ -4908,15 +4882,15 @@ fn gen_expr(node: int) -> int:
         share := region_plan_is_share(sg_idx)
         if merge != 0 && share != 0:
             check_error(EC_B_LIFETIME, "IF cannot be both merge and share", 0, 0)
-        child : ., mut = split
+        child: mut = split
         if merge != 0 || share != 0:
             child = 1
-        merge_copy_var : ., mut = -1
-        merge_copy_instr : ., mut = -1
-        merge_str1_var : ., mut = -1
-        merge_str2_var : ., mut = -1
-        merge_parent_var : ., mut = -1
-        merge_emitted : ., mut = 0
+        merge_copy_var: mut = -1
+        merge_copy_instr: mut = -1
+        merge_str1_var: mut = -1
+        merge_str2_var: mut = -1
+        merge_parent_var: mut = -1
+        merge_emitted: mut = 0
         if merge != 0:
             // Allocate the surviving copy in the parent arena before the child
             // arena is created. The element count is already known from the
@@ -4926,7 +4900,7 @@ fn gen_expr(node: int) -> int:
             merge_kind := region_plan_merge_kind_of(sg_idx)
             // Capture the parent arena before the child is created. Array and
             // struct copies may contain string leaves that need a parent-side
-            // str_sub allocation.
+            // substr allocation.
             // Read the per-thread current arena: multi-M schedulers switch
             // arenas per activation, so the legacy global is shared and stale.
             merge_parent_var = new_ir_var("_merge_parent", TI_INT)
@@ -4955,11 +4929,11 @@ fn gen_expr(node: int) -> int:
                     track_alloc_array(merge_cnt)
                     emit(IR_ALLOC_ARRAY, merge_copy_var, merge_cnt, 0, 0, 0)
                 merge_copy_instr = g_ir_instr_count - 1
-        cow_pending : ., mut = 0
-        cow_cnt : ., mut = 0
-        cow_elem : ., mut = -1
-        cow_var : ., mut = -1
-        cow_flag : ., mut = -1
+        cow_pending: mut = 0
+        cow_cnt: mut = 0
+        cow_elem: mut = -1
+        cow_var: mut = -1
+        cow_flag: mut = -1
         if share != 0 && region_plan_share_cow(sg_idx) != 0:
             cow_cnt = region_plan_share_len(sg_idx)
             cow_elem = region_plan_share_elem(sg_idx)
@@ -4976,15 +4950,15 @@ fn gen_expr(node: int) -> int:
                 cow_zero := new_ir_var("_cow_init", TI_INT)
                 emit(IR_CONST, cow_zero, 0, 0, 0, TI_INT)
                 emit(IR_STORE, -1, cow_flag, cow_zero, 0, 0)
-        arena_instr : ., mut = -1
+        arena_instr: mut = -1
         if child != 0:
             sg_alloc_push(SG_IF)
             sg_set_ast_node(node)
             if cow_pending != 0:
-                cell_store(g_sg_cow_var, sg_idx * 8, cow_var)
-                cell_store(g_sg_cow_flag, sg_idx * 8, cow_flag)
+                encodeField(g_sg_cow_var, sg_idx * 8, cow_var, littleEndianField(8))
+                encodeField(g_sg_cow_flag, sg_idx * 8, cow_flag, littleEndianField(8))
             arena_var := new_ir_var("_arena", TI_INT)
-            cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+            encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
             emit(IR_ARENA_NEW, arena_var, 0, 0, 0, 0)
             arena_instr = g_ir_instr_count - 1
         else:
@@ -4993,7 +4967,7 @@ fn gen_expr(node: int) -> int:
         cond := ast_a(node)
         then_node := ast_b(node)
         else_node := ast_c(node)
-        cond_var : ., mut = gen_expr(cond)
+        cond_var: mut = gen_expr(cond)
         cond_var = force_if_thunk(cond_var)
         then_lbl := new_label()
         else_lbl := new_label()
@@ -5001,17 +4975,17 @@ fn gen_expr(node: int) -> int:
         // v10 unified decision node: false is CASE 0, true falls through to
         // then. This keeps the then-first block layout and avoids an extra jump
         // in the backend's two-way-zero path.
-        false_lbl : ., mut = merge_lbl
+        false_lbl: mut = merge_lbl
         if else_node >= 0:
             false_lbl = else_lbl
         emit_cond_match(cond_var, false_lbl, then_lbl)
-        result_var : ., mut = -1
-        result_rep : ., mut = -1
+        result_var: mut = -1
+        result_rep: mut = -1
         emit(IR_LABEL, -1, then_lbl, 0, 0, 0)
         then_body_start := g_ir_instr_count
         base_t := sg_alloc_cur_total()
         base_u := sg_alloc_cur_unknown()
-        then_val : ., mut = gen_expr(then_node)
+        then_val: mut = gen_expr(then_node)
         then_val = force_if_thunk(then_val)
         then_t := sg_alloc_cur_total()
         then_u := sg_alloc_cur_unknown()
@@ -5035,7 +5009,7 @@ fn gen_expr(node: int) -> int:
         if else_node >= 0:
             emit(IR_LABEL, -1, else_lbl, 0, 0, 0)
             else_body_start := g_ir_instr_count
-            else_val : ., mut = gen_expr(else_node)
+            else_val: mut = gen_expr(else_node)
             else_val = force_if_thunk(else_val)
             if result_var < 0 && else_val >= 0:
                 result_var = new_ir_var("if_res", irv_type(else_val))
@@ -5056,7 +5030,7 @@ fn gen_expr(node: int) -> int:
         other_u := sg_alloc_cur_unknown()
         td := then_t - base_t
         ed := other_t - base_t
-        pk : ., mut = td
+        pk: mut = td
         if ed > pk:
             pk = ed
         sg_alloc_set(base_t + pk, base_u)
@@ -5089,7 +5063,7 @@ fn gen_expr(node: int) -> int:
         sg_alloc_push(SG_LOOP)
         sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
-        cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+        encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
         emit(IR_LABEL, -1, header_lbl, 0, 0, 0)
         emit(IR_JUMP, -1, body_lbl, 0, 0, 0)
         emit(IR_LABEL, -1, body_lbl, 0, 0, 0)
@@ -5129,9 +5103,9 @@ fn gen_expr(node: int) -> int:
         sg_alloc_push(SG_LOOP)
         sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
-        cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+        encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
         emit(IR_LABEL, -1, header_lbl, 0, 0, 0)
-        cond_var : ., mut = gen_expr(cond)
+        cond_var: mut = gen_expr(cond)
         cond_var = force_if_thunk(cond_var)
         emit_cond_match(cond_var, exit_lbl, body_lbl)
         emit(IR_LABEL, -1, body_lbl, 0, 0, 0)
@@ -5163,19 +5137,19 @@ fn gen_expr(node: int) -> int:
         body := ast_c(node)
         if _try_auto_par_for(var_ni, iter, body) != 0:
             return -1
-        start_var : ., mut = -1
-        end_var : ., mut = -1
-        is_seq : ., mut = 0
-        seq_elem_ti : ., mut = TI_INT
-        seq_elem_tk : ., mut = 0
-        seq_iter_var : ., mut = -1
+        start_var: mut = -1
+        end_var: mut = -1
+        is_seq: mut = 0
+        seq_elem_ti: mut = TI_INT
+        seq_elem_tk: mut = 0
+        seq_iter_var: mut = -1
         if ast_kind(iter) == EXPR_RANGE:
             start_var = gen_expr(ast_a(iter))
             start_var = force_if_thunk(start_var)
             end_var = gen_expr(ast_b(iter))
             end_var = force_if_thunk(end_var)
         else:
-            iv : ., mut = gen_expr(iter)
+            iv: mut = gen_expr(iter)
             iv = force_if_thunk(iv)
             iti := irv_type(iv)
             ik := get_type_kind(iti)
@@ -5183,7 +5157,7 @@ fn gen_expr(node: int) -> int:
             // pointer); their length lives in the side table. Use that record
             // when deciding whether this is a sequence loop.
             sl0 := slice_len_get(iv)
-            slv0 : ., mut = -1
+            slv0: mut = -1
             if sl0 < 0:
                 slv0 = slice_len_var_get(iv)
             if ik == TYP_ARRAY || ik == TYP_SLICE || iti == TI_STR:
@@ -5196,7 +5170,7 @@ fn gen_expr(node: int) -> int:
                     seq_elem_ti = TI_CHAR
                     seq_elem_tk = TI_CHAR
                     end_var = new_ir_var("for_len", TI_INT)
-                    emit(IR_CALL, end_var, iv, 1, str_intern("str_len"), TI_INT)
+                    emit(IR_CALL, end_var, iv, 1, str_intern("strlen"), TI_INT)
                 else:
                     seq_elem_ti = get_type_data(iti)
                     seq_elem_tk = agg_elem_read_form(iv)
@@ -5244,7 +5218,7 @@ fn gen_expr(node: int) -> int:
         emit(IR_ALLOC, ivar, 0, 0, 0, TI_INT)
         emit(IR_STORE, -1, ivar, start_var, 0, 0)
         header_lbl := new_label()
-        body_lbl : ., mut = new_label()
+        body_lbl: mut = new_label()
         exit_lbl := new_label()
         // The SG_FOR region covers [header, exit): the back-edge jump to the
         // header is then a jump to the region enter, so the interpreter can
@@ -5253,7 +5227,7 @@ fn gen_expr(node: int) -> int:
         sg_alloc_push(SG_FOR)
         sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
-        cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+        encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
         // Header: check ivar < end, branch to exit if false
         emit(IR_LABEL, -1, header_lbl, 0, 0, 0)
         cond_var := new_ir_var("for_cond", TI_INT)
@@ -5269,7 +5243,7 @@ fn gen_expr(node: int) -> int:
         post_lbl := new_label()
         push_loop_labels(post_lbl, exit_lbl)
         if is_seq != 0:
-            elem_var_ti : ., mut = seq_elem_ti
+            elem_var_ti: mut = seq_elem_ti
             if seq_elem_tk == TI_DEX_S || seq_elem_tk == TI_CHAR:
                 elem_var_ti = seq_elem_tk
             elem_var := new_ir_var("for_elem", elem_var_ti)
@@ -5306,11 +5280,11 @@ fn gen_expr(node: int) -> int:
         first_arm := ast_b(node)
         // Checker-cached scrutinee type (needed to resolve payload declarations
         // when variant names are shared by several enums).
-        match_ti : ., mut = -1
+        match_ti: mut = -1
         md := ast_data(node)
         if md > 0:
             match_ti = md - 1
-        match_val : ., mut = gen_expr(match_expr)
+        match_val: mut = gen_expr(match_expr)
         match_val = force_if_thunk(match_val)
         // Allocate a result variable for the match expression value
         result_var := new_ir_var("match_res", TI_INT)
@@ -5319,7 +5293,7 @@ fn gen_expr(node: int) -> int:
         // Each arm sets it at its write point, so consumers (LET, return, unpack)
         // inherit the correct representation. Without the bit, an arm writing a
         // bare value would make the consumer assume oe_boxed().
-        mrep_var : ., mut = -1
+        mrep_var: mut = -1
         if g_optrep_on != 0:
             mrep_var = new_ir_var("match_res_rep", TI_INT)
             emit(IR_CONST, mrep_var, 1, 0, 0, TI_INT)
@@ -5329,14 +5303,14 @@ fn gen_expr(node: int) -> int:
         // One IR_MATCH requires every arm to be encodable in the CASE table:
         // int/bool literals, enum variants without sub-patterns, and one last
         // wildcard. Anything else keeps the sequential lowering unchanged.
-        arm_total : ., mut = 0
-        an0 : ., mut = first_arm
+        arm_total: mut = 0
+        an0: mut = first_arm
         loop:
             if an0 < 0:
                 break
             arm_total = arm_total + 1
             an0 = ast_c(an0)
-        match_mode : ., mut = 1
+        match_mode: mut = 1
         if first_arm < 0:
             match_mode = 0
         // 可选表示位分派（Some/None 的裸/装箱两态）保留既有逐臂路径。
@@ -5346,18 +5320,18 @@ fn gen_expr(node: int) -> int:
         // Pass A: classify support without resolving enum variant names. This
         // keeps an unsupported match's string-interning order byte-identical to
         // the old sequential lowering.
-        wild_total : ., mut = 0
-        saw_int : ., mut = 0
-        saw_bool : ., mut = 0
-        saw_enum : ., mut = 0
-        saw_string : ., mut = 0
-        saw_nonempty_string : ., mut = 0
+        wild_total: mut = 0
+        saw_int: mut = 0
+        saw_bool: mut = 0
+        saw_enum: mut = 0
+        saw_string: mut = 0
+        saw_nonempty_string: mut = 0
         an0 = first_arm
         loop:
             if an0 < 0:
                 break
             ap0 := ast_a(an0)
-            k0 : ., mut = -1
+            k0: mut = -1
             if ap0 >= 0:
                 k0 = ast_kind(ap0)
             if k0 == EXPR_INT:
@@ -5380,7 +5354,7 @@ fn gen_expr(node: int) -> int:
                 if istr_len(ast_int_val(ap0)) > 0:
                     saw_nonempty_string = 1
                 match_mode = 0
-            else if k0 == EXPR_IDENT && str_eq(istr_get(ast_int_val(ap0)), "_") != 0:
+            else if k0 == EXPR_IDENT && streq(istr_get(ast_int_val(ap0)), "_") != 0:
                 // The lexer classifies a bare `_` as an identifier because `_`
                 // is a valid identifier character; the parser's EXPR_WILDCARD
                 // branch is therefore unreachable for the common form.
@@ -5417,12 +5391,12 @@ fn gen_expr(node: int) -> int:
         // and string columns. Optional representation dispatch keeps the
         // sequential path; unsupported shapes fall back before any IR is
         // emitted.
-        dt_mode : ., mut = 0
+        dt_mode: mut = 0
         if match_mode == 0 && match_ti >= 0 && match_val >= 0:
             if get_type_kind(match_ti) != TYP_OPTIONAL:
                 if irv_rep(match_val) < 0:
                     dt_mode = 1
-                    ck0 : ., mut = -1
+                    ck0: mut = -1
                     an0 = first_arm
                     loop:
                         if an0 < 0:
@@ -5449,8 +5423,8 @@ fn gen_expr(node: int) -> int:
         // (kind, value), keeping the first arm.
         vals := alloc((arm_total + 1) * 16)   // unique cases: kind@0, value@8
         cis := alloc((arm_total + 1) * 8)     // arm -> unique-case index, -1 = duplicate
-        unique_n : ., mut = 0
-        arm_scan : ., mut = 0
+        unique_n: mut = 0
+        arm_scan: mut = 0
         if match_mode != 0:
             an0 = first_arm
             loop:
@@ -5458,13 +5432,13 @@ fn gen_expr(node: int) -> int:
                     break
                 ap0 := ast_a(an0)
                 k0 := ast_kind(ap0)
-                kind0 : ., mut = -1
-                value0 : ., mut = 0
+                kind0: mut = -1
+                value0: mut = 0
                 if k0 == EXPR_INT:
                     kind0 = CCR_CASE_KIND_VALUE
                     value0 = ast_int_val(ap0)
                 else if k0 == EXPR_BOOL:
-                    bv0 : ., mut = 0
+                    bv0: mut = 0
                     if ast_int_val(ap0) != 0:
                         bv0 = 1
                     kind0 = CCR_CASE_KIND_VALUE
@@ -5477,27 +5451,27 @@ fn gen_expr(node: int) -> int:
                 else:
                     kind0 = CCR_CASE_KIND_DEFAULT
                     value0 = 0
-                ci0 : ., mut = -1
+                ci0: mut = -1
                 if match_mode != 0:
-                    j0 : ., mut = 0
-                    dup0 : ., mut = 0
+                    j0: mut = 0
+                    dup0: mut = 0
                     loop:
                         if j0 >= unique_n:
                             break
-                        if cell_load(vals, j0 * 16) == kind0:
-                            if cell_load(vals, j0 * 16 + 8) == value0:
+                        if decodeField(vals, j0 * 16, signedLittleEndianField(8)) == kind0:
+                            if decodeField(vals, j0 * 16 + 8, signedLittleEndianField(8)) == value0:
                                 dup0 = 1
                                 break
                         j0 = j0 + 1
                     if dup0 == 0:
-                        cell_store(vals, unique_n * 16, kind0)
-                        cell_store(vals, unique_n * 16 + 8, value0)
+                        encodeField(vals, unique_n * 16, kind0, littleEndianField(8))
+                        encodeField(vals, unique_n * 16 + 8, value0, littleEndianField(8))
                         ci0 = unique_n
                         unique_n = unique_n + 1
-                cell_store(cis, arm_scan * 8, ci0)
+                encodeField(cis, arm_scan * 8, ci0, littleEndianField(8))
                 arm_scan = arm_scan + 1
                 an0 = ast_c(an0)
-        case_base : ., mut = -1
+        case_base: mut = -1
         if match_mode != 0:
             case_base = g_lat_case_count
             // type_kind 0: MATCH is not a type-face op. The NOD semantic
@@ -5508,11 +5482,11 @@ fn gen_expr(node: int) -> int:
             g_cir_has_match = 1
             // Reserve the whole model range before emitting bodies: nested
             // matches in an arm must append after this range, not splice into it.
-            cj0 : ., mut = 0
+            cj0: mut = 0
             loop:
                 if cj0 >= unique_n:
                     break
-                lat_case_append(cell_load(vals, cj0 * 16 + 8), cell_load(vals, cj0 * 16), -1, -1, 0)
+                lat_case_append(decodeField(vals, cj0 * 16 + 8, signedLittleEndianField(8)), decodeField(vals, cj0 * 16, signedLittleEndianField(8)), -1, -1, 0)
                 cj0 = cj0 + 1
         // Emit the decision tree before the arm bodies: leaves jump to the
         // pre-allocated body labels, which are emitted by the arm loop below.
@@ -5520,37 +5494,37 @@ fn gen_expr(node: int) -> int:
         if dt_mode != 0:
             arm_lbls = alloc((arm_total + 1) * 8)
             an0 = first_arm
-            ai0 : ., mut = 0
+            ai0: mut = 0
             loop:
                 if an0 < 0:
                     break
-                cell_store(arm_lbls, ai0 * 8, new_label())
+                encodeField(arm_lbls, ai0 * 8, new_label(), littleEndianField(8))
                 ai0 = ai0 + 1
                 an0 = ast_c(an0)
             dt_rows := alloc((arm_total + 1) * 8)
             dt_pats := alloc((arm_total + 1) * 8)
             dt_cols := alloc(8)
             dt_tis := alloc(8)
-            cell_store(dt_cols, 0, match_val)
-            cell_store(dt_tis, 0, match_ti)
+            encodeField(dt_cols, 0, match_val, littleEndianField(8))
+            encodeField(dt_tis, 0, match_ti, littleEndianField(8))
             ai0 = 0
             an0 = first_arm
             loop:
                 if an0 < 0:
                     break
-                cell_store(dt_rows, ai0 * 8, ai0)
-                cell_store(dt_pats, ai0 * 8, ast_a(an0))
+                encodeField(dt_rows, ai0 * 8, ai0, littleEndianField(8))
+                encodeField(dt_pats, ai0 * 8, ast_a(an0), littleEndianField(8))
                 ai0 = ai0 + 1
                 an0 = ast_c(an0)
             dt_compile(dt_rows, dt_pats, dt_cols, dt_tis, arm_total, 1, merge_lbl, arm_lbls)
 
         // String length bucketing: compute the scrutinee length once so arms
-        // with a different literal length skip the str_eq call entirely.
-        match_len_var : ., mut = -1
+        // with a different literal length skip the streq call entirely.
+        match_len_var: mut = -1
         if saw_string != 0 && match_mode == 0 && dt_mode == 0 && irv_type(match_val) == TI_STR:
             match_len_var = new_ir_var("m_len", TI_INT)
-            emit(IR_CALL, match_len_var, match_val, 1, str_intern("str_len"), TI_INT)
-        match_first_var : ., mut = -1
+            emit(IR_CALL, match_len_var, match_val, 1, str_intern("strlen"), TI_INT)
+        match_first_var: mut = -1
         if saw_nonempty_string != 0 && match_mode == 0 && dt_mode == 0 && match_len_var >= 0:
             fb0 := new_ir_var("_fb0", TI_STR)
             fb1 := new_ir_var("_fb1", TI_INT)
@@ -5562,30 +5536,30 @@ fn gen_expr(node: int) -> int:
             emit(IR_CALL, match_first_var, fb0, 2, str_intern("load8"), TI_INT)
         m_base_t := sg_alloc_cur_total()
         m_base_u := sg_alloc_cur_unknown()
-        m_peak : ., mut = 0
-        m_unk : ., mut = 0
-        an : ., mut = first_arm
-        arm_idx : ., mut = 0
+        m_peak: mut = 0
+        m_unk: mut = 0
+        an: mut = first_arm
+        arm_idx: mut = 0
         loop:
             if an < 0:
                 break
             sg_alloc_set(m_base_t, m_base_u)
             arm_pat := ast_a(an)
             arm_body := ast_b(an)
-            pat_kind : ., mut = -1
+            pat_kind: mut = -1
             if arm_pat >= 0:
                 pat_kind = ast_kind(arm_pat)
-            is_wildcard : ., mut = 0
+            is_wildcard: mut = 0
             if pat_kind == EXPR_WILDCARD:
                 is_wildcard = 1
             // A binding ident is irrefutable: `x` (or `_` if the lexer ever routes
             // it here) matches every value and binds the scrutinee. `_` is a
             // wildcard; every other name is a binding arm.
-            is_ident_bind : ., mut = 0
-            ident_ni : ., mut = -1
+            is_ident_bind: mut = 0
+            ident_ni: mut = -1
             if pat_kind == EXPR_IDENT:
                 ident_ni = ast_int_val(arm_pat)
-                if str_eq(istr_get(ident_ni), "_") != 0:
+                if streq(istr_get(ident_ni), "_") != 0:
                     is_wildcard = 1
                 else:
                     is_ident_bind = 1
@@ -5597,22 +5571,22 @@ fn gen_expr(node: int) -> int:
                 is_wildcard = 0
                 is_ident_bind = 0
             // 可选表示位：臂条件与臂体绑定共用（声明在臂作用域）
-            rep_v : ., mut = -1
+            rep_v: mut = -1
             // A binding arm over `T?` after the `none` arm is the value branch.
             // The slot may still be boxed (representation bit), so the binding
             // needs the same unbox dispatch as the Some payload path below.
             if is_ident_bind == 1 && g_optrep_on != 0 && match_val >= 0:
                 rep_v = irv_rep(match_val)
-            body_lbl : ., mut = -1
+            body_lbl: mut = -1
             if dt_mode != 0:
-                body_lbl = cell_load(arm_lbls, arm_idx * 8)
+                body_lbl = decodeField(arm_lbls, arm_idx * 8, signedLittleEndianField(8))
                 // The tree already dispatched this arm. Keep pat_kind intact
                 // for body binding, but suppress the sequential test chain.
                 is_wildcard = 1
             else:
                 body_lbl = new_label()
-            fall_lbl : ., mut = merge_lbl
-            has_next : ., mut = 0
+            fall_lbl: mut = merge_lbl
+            has_next: mut = 0
             if ast_c(an) >= 0:
                 has_next = 1
             if is_wildcard == 1 || is_ident_bind == 1:
@@ -5626,10 +5600,10 @@ fn gen_expr(node: int) -> int:
                 // 无表示位（非可选槽 / 未覆盖情形）-> 既有路径逐字不变（装箱假定）。
                 if g_optrep_on != 0 && match_val >= 0:
                     rep_v = irv_rep(match_val)
-                is_opt_pat : ., mut = 0
-                if str_eq(istr_get(variant_ni), "Some") != 0 || str_eq(istr_get(variant_ni), "None") != 0:
+                is_opt_pat: mut = 0
+                if streq(istr_get(variant_ni), "Some") != 0 || streq(istr_get(variant_ni), "None") != 0:
                     is_opt_pat = 1
-                opt_ti : ., mut = -1
+                opt_ti: mut = -1
                 if match_ti >= 0 && get_type_kind(match_ti) == TYP_OPTIONAL:
                     is_opt_pat = 1
                     opt_ti = match_ti
@@ -5646,13 +5620,13 @@ fn gen_expr(node: int) -> int:
                     else:
                         emit(IR_JUMP, -1, body_lbl, 0, 0, 0)
                 else:
-                    is_some_pat : ., mut = 0
-                    if str_eq(istr_get(variant_ni), "Some") != 0:
+                    is_some_pat: mut = 0
+                    if streq(istr_get(variant_ni), "Some") != 0:
                         is_some_pat = 1
                     tag_lbl := new_label()
                     if has_next == 1:
                         fall_lbl = new_label()
-                    inner_ti : ., mut = -1
+                    inner_ti: mut = -1
                     if opt_ti >= 0:
                         inner_ti = get_type_data(opt_ti)
                     if rep_v >= 0:
@@ -5703,32 +5677,32 @@ fn gen_expr(node: int) -> int:
                 si := find_struct_by_name(ast_a(arm_pat))
                 sc := ast_c(arm_pat)
                 w0 := ast_b(arm_pat)
-                can_match : ., mut = 1
+                can_match: mut = 1
                 if si < 0 || w0 < 0:
                     can_match = 0
                 if has_next == 1:
                     fall_lbl = new_label()
-                si_i : ., mut = 0
+                si_i: mut = 0
                 loop:
                     if si_i >= sc:
                         break
                     w := w0 + si_i
-                    sub : ., mut = -1
-                    fni : ., mut = -1
+                    sub: mut = -1
+                    fni: mut = -1
                     if w >= 0:
                         sub = ast_a(w)
                         fni = ast_b(w)
-                    jdi : ., mut = -1
+                    jdi: mut = -1
                     if si >= 0:
                         jdi = struct_field_index_by_name(si, fni)
                     if jdi < 0:
                         can_match = 0
                         break
                     if sub >= 0:
-                        sk : ., mut = ast_kind(sub)
+                        sk: mut = ast_kind(sub)
                         if sk != EXPR_IDENT && sk != EXPR_WILDCARD:
                             fd := ast_data(w)
-                            ft : ., mut = struct_row_field_ti(si, jdi)
+                            ft: mut = struct_row_field_ti(si, jdi)
                             if fd > 0:
                                 ft = fd - 1
                             if ti_has_generic_param(ft) != 0:
@@ -5756,19 +5730,19 @@ fn gen_expr(node: int) -> int:
                 // closed: jump to the fall edge, never to the body.
                 tc := ast_b(arm_pat)
                 tw0 := ast_a(arm_pat)
-                can_match : ., mut = 1
+                can_match: mut = 1
                 if tw0 < 0 || tc <= 0:
                     can_match = 0
                 if has_next == 1:
                     fall_lbl = new_label()
-                ti_i : ., mut = 0
+                ti_i: mut = 0
                 loop:
                     if ti_i >= tc:
                         break
                     w := tw0 + ti_i
-                    sub : ., mut = -1
-                    idx : ., mut = -1
-                    fd : ., mut = 0
+                    sub: mut = -1
+                    idx: mut = -1
+                    fd: mut = 0
                     if w >= 0:
                         sub = ast_a(w)
                         idx = ast_b(w)
@@ -5776,7 +5750,7 @@ fn gen_expr(node: int) -> int:
                     if w < 0 || idx != ti_i || fd <= 0:
                         can_match = 0
                         break
-                    sk : ., mut = -1
+                    sk: mut = -1
                     if sub >= 0:
                         sk = ast_kind(sub)
                     if sk == EXPR_IDENT || sk == EXPR_WILDCARD:
@@ -5807,7 +5781,7 @@ fn gen_expr(node: int) -> int:
                 emit_cond_match(cmp_var, fall_lbl, body_lbl)
             else if pat_kind == EXPR_BOOL:
                 pat_val := new_ir_var("pval", TI_INT)
-                pat_bool : ., mut = 0
+                pat_bool: mut = 0
                 if ast_int_val(arm_pat) != 0:
                     pat_bool = 1
                 emit(IR_CONST, pat_val, pat_bool, 0, 0, TI_INT)
@@ -5851,9 +5825,9 @@ fn gen_expr(node: int) -> int:
                     fall_lbl = new_label()
                 emit_cond_match(cmp_var, fall_lbl, body_lbl)
             else if pat_kind == EXPR_STRING:
-                // String patterns do not enter CASE: compare through str_eq and
+                // String patterns do not enter CASE: compare through streq and
                 // branch on the boolean result (the sequential path). Length is
-                // bucketed first so a different-length arm never calls str_eq.
+                // bucketed first so a different-length arm never calls streq.
                 if has_next == 1:
                     fall_lbl = new_label()
                 pat_val := new_ir_var("spat", TI_STR)
@@ -5880,7 +5854,7 @@ fn gen_expr(node: int) -> int:
                 emit(IR_STORE, -1, eq0, match_val, 0, 0)
                 emit(IR_STORE, -1, eq1, pat_val, 0, 0)
                 cmp_var := new_ir_var("cmp", TI_BOOL)
-                emit(IR_CALL, cmp_var, eq0, 2, str_intern("str_eq"), TI_BOOL)
+                emit(IR_CALL, cmp_var, eq0, 2, str_intern("streq"), TI_BOOL)
                 emit_cond_match(cmp_var, fall_lbl, body_lbl)
             else:
                 // Unsupported pattern kind (struct/tuple/interpolated string/bigint).
@@ -5891,7 +5865,7 @@ fn gen_expr(node: int) -> int:
                     emit(IR_JUMP, -1, fall_lbl, 0, 0, 0)
             emit(IR_LABEL, -1, body_lbl, 0, 0, 0)
             if match_mode != 0:
-                ci_arm := cell_load(cis, arm_idx * 8)
+                ci_arm := decodeField(cis, arm_idx * 8, signedLittleEndianField(8))
                 if ci_arm >= 0:
                     // The semantic model stores the body label number. ccr_lower
                     // resolves it to the NOD id when it derives the wire table.
@@ -5903,7 +5877,7 @@ fn gen_expr(node: int) -> int:
                 gen_tuplepat_binds(arm_pat, match_val)
             if pat_kind == EXPR_ENUMPAT:
                 sub_count := ast_c(arm_pat)
-                fi : ., mut = 0
+                fi: mut = 0
                 loop:
                     if fi >= sub_count:
                         break
@@ -5914,7 +5888,7 @@ fn gen_expr(node: int) -> int:
                     // `irv_decl_ti(match_val)` 是 LET 期登记的 `TYP_OPTIONAL` 行（`:2573`），
                     // `dex_opt_slot_ti` 纯表读(zero alloc_type, a G2 constraint)。否则 `dex?`
                     // 携带值入 dex 运算会被当 int 再 ×S（`dex_scale_int`）。
-                    fv_ti : ., mut = agg_payload_read_form(arm_pat, fi)
+                    fv_ti: mut = agg_payload_read_form(arm_pat, fi)
                     if fv_ti == TI_INT && match_val >= 0:
                         if irv_type(match_val) == TI_DEX_S:
                             fv_ti = TI_DEX_S
@@ -5952,7 +5926,7 @@ fn gen_expr(node: int) -> int:
                         sk := ast_kind(spn)
                         if sk == EXPR_IDENT:
                             nn := ast_int_val(spn)
-                            if str_eq(istr_get(nn), "_") == 0:
+                            if streq(istr_get(nn), "_") == 0:
                                 bind_local(nn, fv)
                         else if sk == EXPR_STRUCTPAT:
                             gen_structpat_binds(spn, fv)
@@ -5986,7 +5960,7 @@ fn gen_expr(node: int) -> int:
                     bind_local(ident_ni, fv)
                 else:
                     bind_local(ident_ni, match_val)
-            body_val : ., mut = gen_expr(arm_body)
+            body_val: mut = gen_expr(arm_body)
             body_val = force_if_thunk(body_val)
             ad := sg_alloc_cur_total() - m_base_t
             if ad > m_peak:
@@ -6023,7 +5997,7 @@ fn gen_expr(node: int) -> int:
         if ast_type_val(node) == LET_FLAG_FN_ALIAS:
             var := new_ir_var(istr_get(var_ni), TI_INT)
             if val_node >= 0:
-                vv : ., mut = gen_expr(val_node)
+                vv: mut = gen_expr(val_node)
                 vv = force_if_thunk(vv)
                 if vv >= 0:
                     emit(IR_STORE, -1, var, vv, 0, 0)
@@ -6034,11 +6008,11 @@ fn gen_expr(node: int) -> int:
             return -1
         is_apx := ast_int_val(node)  // apx 标签位（parser 存入 iv 字段）
         // Detect dyn variable (type annotation is `dyn`)
-        is_dyn_var : ., mut = 0
+        is_dyn_var: mut = 0
         if type_node >= 0 && ast_kind(type_node) == 0 && ast_type_val(type_node) == TI_DYN:
             is_dyn_var = 1
         var := new_ir_var(istr_get(var_ni), TI_UNIT)
-        declared_ti : ., mut = TI_UNIT
+        declared_ti: mut = TI_UNIT
         if type_node >= 0:
             declared_ti = res_type_node(type_node)
         // 容量阶段 T2：登记声明类型（元素写点判定目标元素类型用，声明的 `[T?;N]` 才是
@@ -6047,17 +6021,17 @@ fn gen_expr(node: int) -> int:
             irv_set_decl_ti(var, declared_ti)
         // 可选表示：显式 `T?` 标注的槽配表示位（默认 1 = 装箱）。
         // 推断槽（无标注）在初值求值后按初值表示补配（`v := g()` / `x := Some(1)`）。
-        rep_var : ., mut = opt_rep_slot(declared_ti, istr_get(var_ni))
+        rep_var: mut = opt_rep_slot(declared_ti, istr_get(var_ni))
         if rep_var >= 0:
             irv_set_rep(var, rep_var)
         // `dex` is the source-level type; its IR slot has two forms. Only an
         // explicitly tagged `apx` declaration uses binary64 bits.
-        target_ti : ., mut = declared_ti
+        target_ti: mut = declared_ti
         // `dex?` 声明的规范槽形式 = scaled（G1 决定：装箱对象是聚合类
         // 表示方式、无形式位可挂；rep 位 1 比特承载不了 2 位信息）-> 槽型由声明给定。
         // The declared type determines the slot form. A dex? declaration uses the
         // scaled form so the slot type does not fall back to the value type.
-        dex_opt : ., mut = 0
+        dex_opt: mut = 0
         if type_node >= 0:
             dex_opt = dex_opt_type_node(type_node)
         if declared_ti == TI_DEX:
@@ -6069,16 +6043,16 @@ fn gen_expr(node: int) -> int:
         else if dex_opt != 0:
             target_ti = TI_DEX_S
             irv_set_type(var, TI_DEX_S)
-        is_arr : ., mut = 0
+        is_arr: mut = 0
         if type_node >= 0 && val_node < 0:
             if ast_kind(type_node) == 19:
                 sz := ast_int_val(type_node)
                 if sz > 0:
                     ati2 := res_type_node(type_node)
-                    elem2 : ., mut = TI_INT
+                    elem2: mut = TI_INT
                     if get_type_kind(ati2) == TYP_ARRAY || get_type_kind(ati2) == TYP_SLICE:
                         elem2 = get_type_data(ati2)
-                    esz2 := target_introspect_storage_size(elem2)
+                    esz2 := targetIntrospectStorageSize(elem2)
                     track_alloc_array_t(sz, elem2)
                     emit(IR_ALLOC_ARRAY, var, sz, esz2, 0, 0)
                     is_arr = 1
@@ -6095,7 +6069,7 @@ fn gen_expr(node: int) -> int:
         if is_arr == 0 && declared_ti != TI_UNIT && declared_ti != TI_DEX && dex_opt == 0:
             irv_set_type(var, declared_ti)
         if val_node >= 0:
-            val_var : ., mut = gen_expr(val_node)
+            val_var: mut = gen_expr(val_node)
             if lazy_memo_defer_store(val_var, var) != 0:
                 // The local is defined at a force point, so its inferred slot
                 // type must come from the deferred result. Leaving it TI_UNIT
@@ -6138,7 +6112,7 @@ fn gen_expr(node: int) -> int:
             if is_dyn_var != 0:
                 // Dyn variable: pack value with its type tag
                 dyn_var := new_ir_var("_dyn", TI_DYN)
-                tag : ., mut = irv_type(val_var)
+                tag: mut = irv_type(val_var)
                 if tag < 0:
                     tag = TI_INT
                 emit(IR_DYN_PACK, dyn_var, val_var, tag, 0, 0)
@@ -6198,10 +6172,10 @@ fn gen_expr(node: int) -> int:
     if ast_kind(node) == EXPR_FNREF:
         ni := ast_int_val(node)
         fi := find_func(ni)
-        if fi < 0 && prelude_builtin_return_ti(ni) < 0 && find_so_fn(ni) < 0:
+        if fi < 0 && prelude_builtin_return_ti(ni) == none && find_so_fn(ni) < 0:
             check_error(EC_N_FUNC, "Undefined function reference", ast_line(node), ast_col(node))
             return -1
-        name_ni : ., mut = ni
+        name_ni: mut = ni
         if fi >= 0:
             name_ni = func_link(fi)
         // Function-value positions carry the hidden-environment adapter created
@@ -6233,7 +6207,7 @@ fn gen_expr(node: int) -> int:
         // empty environment constant 0.
         code := new_ir_var("_fncode", alloc_type(TYP_PTR, TI_INT, 0))
         emit(IR_FNADDR, code, func_link(fi), 0, 0, 0)
-        envobj : ., mut = -1
+        envobj: mut = -1
         cc := closure_cap_count_of(fi)
         // The checker's semantic materialization decision: eliminated closures
         // (zero captures, or a capturing closure that is never used) carry the
@@ -6245,14 +6219,14 @@ fn gen_expr(node: int) -> int:
         else:
             envobj = new_ir_var("_env", TI_INT)
             emit(IR_ALLOC_ARRAY, envobj, cc, 0, 0, 0)
-            ci : ., mut = 0
+            ci: mut = 0
             loop:
                 if ci >= cc:
                     break
                 cap_ni := closure_cap_name_at(fi, ci)
-                cv : ., mut = gen_expr(alloc_node(EXPR_IDENT, 0, 0, 0, cap_ni, 0, 0, ast_lo(node), ast_hi(node)))
+                cv: mut = gen_expr(alloc_node(EXPR_IDENT, 0, 0, 0, cap_ni, 0, 0, ast_lo(node), ast_hi(node)))
                 cv = force_if_thunk(cv)
-                ev : ., mut = cv
+                ev: mut = cv
                 if closure_cap_mut_at(fi, ci) != 0:
                     cell := new_ir_var("_capcell", TI_INT)
                     emit(IR_ALLOC_ARRAY, cell, 1, 0, 0, 0)
@@ -6265,9 +6239,9 @@ fn gen_expr(node: int) -> int:
     // Return
     if ast_kind(node) == EXPR_YIELD:
         val_node := ast_a(node)
-        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
-            println("[yield] flow=" + int_str(g_cur_flow))
-        val_var : ., mut = -1
+        if streq(getEnv("CORE_M2_CONC"), "1") != 0:
+            println("[yield] flow=" + intStr(g_cur_flow))
+        val_var: mut = -1
         if val_node >= 0:
             val_var = gen_expr(val_node)
             val_var = force_if_thunk(val_var)
@@ -6288,15 +6262,15 @@ fn gen_expr(node: int) -> int:
 
     if ast_kind(node) == EXPR_AWAIT:
         val_node := ast_a(node)
-        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
-            asrc : ., mut = "<expr>"
+        if streq(getEnv("CORE_M2_CONC"), "1") != 0:
+            asrc: mut = "<expr>"
             if val_node >= 0 && ast_kind(val_node) == EXPR_IDENT:
                 asrc = istr_get(ast_int_val(val_node))
-            println("[await] source=" + asrc + " kind=" + int_str(ast_kind(val_node)))
+            println("[await] source=" + asrc + " kind=" + intStr(ast_kind(val_node)))
         // Direct `await go f(args)`: spawn then receive the result channel.
         if val_node >= 0 && ast_kind(val_node) == EXPR_GO && ast_data(val_node) <= 0:
             ch := gen_expr(val_node)
-            ret_ti : ., mut = TI_INT
+            ret_ti: mut = TI_INT
             gbody := ast_b(val_node)
             if gbody >= 0 && ast_kind(gbody) == EXPR_CALL:
                 gc := ast_a(gbody)
@@ -6307,7 +6281,7 @@ fn gen_expr(node: int) -> int:
             dest := new_ir_var("await", ret_ti)
             emit(IR_CALL, dest, ch, 1, str_intern("chan_recv"), ret_ti)
             return dest
-        val_var : ., mut = gen_expr(val_node)
+        val_var: mut = gen_expr(val_node)
         val_var = force_if_thunk(val_var)
         // The awaited value keeps its own type; a unit-typed slot made later
         // arithmetic see `unit` and emitted wrong big-int operations (139).
@@ -6324,9 +6298,9 @@ fn gen_expr(node: int) -> int:
         if g_m2_on != 0 && ast_a(node) >= 0:
             rv := ast_a(node)
             if ast_kind(rv) == EXPR_ENUM_CONSTRUCTOR:
-                if str_eq(istr_get(ast_a(rv)), "Err") != 0:
+                if streq(istr_get(ast_a(rv)), "Err") != 0:
                     arg0 := ast_b(rv)
-                    pv : ., mut = -1
+                    pv: mut = -1
                     if arg0 >= 0:
                         pv = gen_expr(ast_a(arg0))
                         pv = force_if_thunk(pv)
@@ -6335,7 +6309,7 @@ fn gen_expr(node: int) -> int:
                     return -1
         if ast_a(node) >= 0:
             val_node := ast_a(node)
-            val_var : ., mut = gen_expr(val_node)
+            val_var: mut = gen_expr(val_node)
             val_var = force_if_thunk(val_var)
             // A callee may have failed while evaluating the returned value.
             if g_m2_on != 0 && g_m2_suppress == 0:
@@ -6364,15 +6338,13 @@ fn gen_expr(node: int) -> int:
 
     // Field access
     if ast_kind(node) == EXPR_FIELD:
-        // V4 `.len` builtin (checker marks it with c = -1, data = -1).
+        // `.len` builtin (checker marks it with c = -1, data = -1). It covers
+        // ordered sequences only; string length is the standard library's
+        // `strlen`, which counts bytes and is not a `.len` member.
         if ast_c(node) == -1 && ast_data(node) == -1:
-            len_obj : ., mut = gen_expr(ast_a(node))
+            len_obj: mut = gen_expr(ast_a(node))
             len_obj = force_if_thunk(len_obj)
             oti := irv_type(len_obj)
-            if oti == TI_STR:
-                v := new_ir_var("len", TI_INT)
-                emit(IR_CALL, v, len_obj, 1, str_intern("str_len"), TI_INT)
-                return v
             if get_type_kind(oti) == TYP_ARRAY:
                 v := new_ir_var("len", TI_INT)
                 emit(IR_CONST, v, get_type_extra(oti), 0, 0, TI_INT)
@@ -6389,7 +6361,7 @@ fn gen_expr(node: int) -> int:
                 return slv
             check_error(EC_TK_FOR_ITER, "cannot determine slice length for property '.len'", ast_line(node), ast_col(node))
             return new_ir_var("len", TI_INT)
-        obj_var : ., mut = gen_expr(ast_a(node))
+        obj_var: mut = gen_expr(ast_a(node))
         obj_var = force_if_thunk(obj_var)
         // Mirror the checker's automatic REF dereference. For a TYP_REF object,
         // the checker unwraps the reference before struct field lookup and accepts
@@ -6406,8 +6378,8 @@ fn gen_expr(node: int) -> int:
             dv := new_ir_var("autoderef", ptr_pointee_type(obj_var))
             emit(IR_DEREF, dv, obj_var, -1, 0, 0)
             obj_var = dv
-        v : ., mut = new_ir_var("field", TI_INT)
-        fi : ., mut = ast_type_val(node)
+        v: mut = new_ir_var("field", TI_INT)
+        fi: mut = ast_type_val(node)
         if fi > 0:
             fi = fi - 1  // numeric tuple index (parser stored +1)
         else:
@@ -6420,22 +6392,22 @@ fn gen_expr(node: int) -> int:
             if ft >= 0 && dex_opt_slot_ti(ft) != 0:
                 irv_set_decl_ti(v, ft)
         obj_ti := irv_type(obj_var)
-        off : ., mut = -1
-        w : ., mut = 0
+        off: mut = -1
+        w: mut = 0
         if ast_type_val(node) > 0:
             if get_type_kind(obj_ti) == TYP_TUPLE:
-                off = target_introspect_tuple_field_offset(obj_ti, fi)
-                w = target_introspect_tuple_field_width(obj_ti, fi)
+                off = targetIntrospectTupleFieldOffset(obj_ti, fi)
+                w = targetIntrospectTupleFieldWidth(obj_ti, fi)
         else:
             if get_type_kind(obj_ti) == TYP_NAMED || get_type_kind(obj_ti) == TYP_GENERIC_APPLY:
-                off = target_introspect_field_offset(obj_ti, fi)
-                w = target_introspect_field_width(obj_ti, fi)
+                off = targetIntrospectFieldOffset(obj_ti, fi)
+                w = targetIntrospectFieldWidth(obj_ti, fi)
             else if ast_c(node) >= 0:
                 // The object variable lost its aggregate row; the checker kept
                 // the struct name on the projection node.
                 nti := alloc_named_type(ast_c(node))
-                off = target_introspect_field_offset(nti, fi)
-                w = target_introspect_field_width(nti, fi)
+                off = targetIntrospectFieldOffset(nti, fi)
+                w = targetIntrospectFieldWidth(nti, fi)
         if off >= 0 && w > 0:
             emit(IR_LOAD_FIELD, v, obj_var, w, off, 0)
         else if off >= 0:
@@ -6448,7 +6420,7 @@ fn gen_expr(node: int) -> int:
 
     // Index
     if ast_kind(node) == EXPR_INDEX:
-        arr_var : ., mut = gen_expr(ast_a(node))
+        arr_var: mut = gen_expr(ast_a(node))
         arr_var = force_if_thunk(arr_var)
         idx_node := ast_b(node)
         idx_kind := ast_kind(idx_node)
@@ -6460,8 +6432,8 @@ fn gen_expr(node: int) -> int:
             idx := ast_int_val(idx_node)
             v := new_ir_var("tuple_elem", TI_INT)
             irv_set_type(v, tuple_index_read_form(node))
-            off := target_introspect_tuple_field_offset(ti, idx)
-            w := target_introspect_tuple_field_width(ti, idx)
+            off := targetIntrospectTupleFieldOffset(ti, idx)
+            w := targetIntrospectTupleFieldWidth(ti, idx)
             if off >= 0 && w > 0:
                 emit(IR_LOAD_FIELD, v, arr_var, w, off, 0)
             else if off >= 0:
@@ -6469,17 +6441,17 @@ fn gen_expr(node: int) -> int:
             else:
                 emit(IR_LOAD_FIELD, v, arr_var, 0, idx, 0)
             return v
-        arr_len_lit : ., mut = arr_len_lit_of(arr_var)
-        arr_data : ., mut = arr_var
+        arr_len_lit: mut = arr_len_lit_of(arr_var)
+        arr_data: mut = arr_var
         if is_slice_hdr(arr_var) != 0:
             arr_data = slice_hdr_data(arr_var)
         // Range index: arr[low..high] -> slice (pointer to arr[low])
         if idx_kind == EXPR_RANGE:
             low_node := ast_a(idx_node)
             high_node := ast_b(idx_node)
-            low_var : ., mut = gen_expr(low_node)
+            low_var: mut = gen_expr(low_node)
             low_var = force_if_thunk(low_var)
-            high_var : ., mut = gen_expr(high_node)
+            high_var: mut = gen_expr(high_node)
             high_var = force_if_thunk(high_var)
             // Creation checks: high <= arr_len and low <= arr_len. The low <= high
             // run-time check needs the slice's run-time length, a known design gap;
@@ -6495,17 +6467,17 @@ fn gen_expr(node: int) -> int:
                         emit(IR_BOUNDS_CHECK, -1, high_var, arr_len_lit + 1, 0, 0)
                 else:
                     emit(IR_BOUNDS_CHECK, -1, high_var, arr_len_lit + 1, 0, 0)
-            is_str_slice : ., mut = 0
+            is_str_slice: mut = 0
             if irv_type(arr_var) == TI_STR:
                 is_str_slice = 1
-            v : ., mut = -1
+            v: mut = -1
             if is_str_slice != 0:
                 v = new_ir_var("slice", TI_STR)
                 emit(IR_SLICE, v, arr_var, low_var, high_var, 0)
             else:
                 // V4 slice header: {data_ptr, length}. The header pointer is the
                 // slice value, so length survives function calls and stores.
-                base_var : ., mut = arr_var
+                base_var: mut = arr_var
                 if is_slice_hdr(arr_var) != 0:
                     base_var = slice_hdr_data(arr_var)
                 data_var := new_ir_var("slice_data", TI_INT)
@@ -6513,7 +6485,7 @@ fn gen_expr(node: int) -> int:
                 // element index here so every element layout reaches the same
                 // single add in both backends.
                 sstride := agg_array_stride(arr_var)
-                low_off : ., mut = low_var
+                low_off: mut = low_var
                 if sstride != 1:
                     sc := new_ir_var("slice_scale", TI_INT)
                     emit(IR_CONST, sc, sstride, 0, 0, TI_INT)
@@ -6521,7 +6493,7 @@ fn gen_expr(node: int) -> int:
                     emit(IR_BINARY, lb, low_var, sc, OP_MUL, TI_INT)
                     low_off = lb
                 emit(IR_SLICE, data_var, base_var, low_off, high_var, 0)
-                elem_ti_s : ., mut = TI_INT
+                elem_ti_s: mut = TI_INT
                 ati := irv_type(arr_var)
                 ka := get_type_kind(ati)
                 if ka == TYP_ARRAY || ka == TYP_SLICE:
@@ -6557,8 +6529,8 @@ fn gen_expr(node: int) -> int:
             return v
         v := new_ir_var("elem", TI_INT)
         //  元素读定类型取声明信息形式（元素 ti 为 dex -> TI_DEX_S；纯表读）
-        elem_tk : ., mut = 0
-        esz_elem : ., mut = X86_MP_WORD_BYTES
+        elem_tk: mut = 0
+        esz_elem: mut = X86_MP_WORD_BYTES
         if irv_type(arr_var) == TI_STR:
             irv_set_type(v, TI_CHAR)
             elem_tk = TI_CHAR
@@ -6572,7 +6544,7 @@ fn gen_expr(node: int) -> int:
             if pass_before_array_access(arr_var, -1, ast_int_val(idx_node), arr_len_lit) == 0:
                 emit(IR_LOAD_INDEX, v, arr_data, esz_elem, ast_int_val(idx_node), elem_tk)
         else:
-            idx_var : ., mut = gen_expr(idx_node)
+            idx_var: mut = gen_expr(idx_node)
             idx_var = force_if_thunk(idx_var)
             emit_string_bounds(arr_var, idx_var)
             emit_slice_bounds(arr_var, idx_var)
@@ -6585,12 +6557,12 @@ fn gen_expr(node: int) -> int:
         name_idx := ast_a(node)
         s := new_ir_var("enum", TI_UNIT)
         emit(IR_MAKE_ENUM, s, name_idx, ast_c(node), 0, 0)
-        ai : ., mut = 0
-        an : ., mut = ast_b(node)  // EXPR_ARG chain
+        ai: mut = 0
+        an: mut = ast_b(node)  // EXPR_ARG chain
         loop:
             if an < 0:
                 break
-            val_var : ., mut = gen_expr(ast_a(an))
+            val_var: mut = gen_expr(ast_a(an))
             val_var = force_if_thunk(val_var)
             // 容量阶段 T2：可选携带值写点规范化（携带值类型 = 变体声明信息；`Some`/`None` 关键字
             // 形不带变体行 -> enum_payload_ti 返回 -1 -> 原样，不装箱）
@@ -6612,29 +6584,29 @@ fn gen_expr(node: int) -> int:
         // 回落）。存字段位按名字解出（与 Python bootstrap 的 gen_struct_lit 同语义），
         // Field values bind by name, not by declaration order. Evaluation order
         // stays source order, the same as the bootstrap.
-        name_ni : ., mut = ast_a(node)
-        si : ., mut = ast_data(node)
+        name_ni: mut = ast_a(node)
+        si: mut = ast_data(node)
         if si < 0:
             si = find_struct_by_name(name_ni)
         if si >= 0:
             name_ni = si_name(si)
-        sti : ., mut = ast_ti_get(node)
+        sti: mut = ast_ti_get(node)
         if get_type_kind(sti) != TYP_NAMED && get_type_kind(sti) != TYP_GENERIC_APPLY:
             sti = alloc_named_type(name_ni)
         s := new_ir_var("struct", sti)
-        total := target_introspect_struct_alloc_size(sti)
+        total := targetIntrospectStructAllocSize(sti)
         track_alloc_size(total)
         emit(IR_ALLOC_STRUCT, s, 0, total, name_ni, 0)
-        fi : ., mut = 0
-        fn2 : ., mut = ast_b(node)
+        fi: mut = 0
+        fn2: mut = ast_b(node)
         loop:
             if fi >= ast_c(node):
                 break
             if fn2 >= 0:
                 // fn2 = wrapper node (kind=EXPR_NONE, a=value expr, b=field name idx)
-                val_var : ., mut = gen_expr(fn2)
+                val_var: mut = gen_expr(fn2)
                 val_var = force_if_thunk(val_var)
-                field_idx : ., mut = fi
+                field_idx: mut = fi
                 nn := ast_b(fn2)
                 if si >= 0 && nn >= 0:
                     jdi := struct_field_index_by_name(si, nn)
@@ -6645,8 +6617,8 @@ fn gen_expr(node: int) -> int:
                 val_var = dex_slot_norm(val_var)   // apx 阶段 T3：字段槽恒精确
                 if g_optrep_on != 0:
                     val_var = box_for_optional_slot(ast_a(fn2), val_var, struct_row_field_ti(si, field_idx))
-                off := target_introspect_field_offset(sti, field_idx)
-                w := target_introspect_field_width(sti, field_idx)
+                off := targetIntrospectFieldOffset(sti, field_idx)
+                w := targetIntrospectFieldWidth(sti, field_idx)
                 if off >= 0 && w > 0:
                     emit(IR_STORE_FIELD, w, s, val_var, off, 0)
                 else if off < 0:
@@ -6662,19 +6634,19 @@ fn gen_expr(node: int) -> int:
         // F5 契约（见 parser.cr 下标分支）：a=首 wrapper（连续）、b=元素个数；wrapper.a=元素值
         // 节点（gen_expr 对 EXPR_NONE 前向）。逐 wrapper 解引用，不得按偏移直取相邻节点。
         ati := ast_ti_get(node)
-        elem_ti : ., mut = TI_INT
+        elem_ti: mut = TI_INT
         if get_type_kind(ati) == TYP_ARRAY || get_type_kind(ati) == TYP_SLICE:
             elem_ti = get_type_data(ati)
-        esz := target_introspect_storage_size(elem_ti)
-        v : ., mut = new_ir_var("arr", ati)
+        esz := targetIntrospectStorageSize(elem_ti)
+        v: mut = new_ir_var("arr", ati)
         track_alloc_array_t(ast_b(node), elem_ti)
         emit(IR_ALLOC_ARRAY, v, ast_b(node), esz, 0, 0)
         // (A) T3：数组级元素可选性预扫，元素序在后的 Some/None 也必须影响
         // 在前的裸元素（`[2, Some(1)]`）-> 装箱判定不能只按逐元素形态。
-        elem_opt_ti : ., mut = -1
+        elem_opt_ti: mut = -1
         if g_optrep_on != 0:
-            pn : ., mut = ast_a(node)
-            pi : ., mut = 0
+            pn: mut = ast_a(node)
+            pi: mut = 0
             loop:
                 if pi >= ast_b(node):
                     break
@@ -6684,13 +6656,13 @@ fn gen_expr(node: int) -> int:
                         elem_opt_ti = pet
                 pn = pn + 1   // wrapper 连续（F5 契约）
                 pi = pi + 1
-        ei : ., mut = 0
-        en : ., mut = ast_a(node)
+        ei: mut = 0
+        en: mut = ast_a(node)
         loop:
             if ei >= ast_b(node):
                 break
             if en >= 0:
-                e_var : ., mut = gen_expr(en)
+                e_var: mut = gen_expr(en)
                 e_var = force_if_thunk(e_var)
                 if ei == 0:
                     if get_type_kind(ati) != TYP_ARRAY && get_type_kind(ati) != TYP_SLICE:
@@ -6703,7 +6675,7 @@ fn gen_expr(node: int) -> int:
                 // 先归形式、后装箱（同上）
                 e_var = dex_slot_norm(e_var)   // apx 阶段 T3：元素槽恒精确
                 if g_optrep_on != 0:
-                    eo : ., mut = elem_node_optional(ast_a(en))
+                    eo: mut = elem_node_optional(ast_a(en))
                     if elem_opt_ti >= 0:
                         eo = 1
                     e_var = box_for_slot_flag(ast_a(en), e_var, eo)
@@ -6722,20 +6694,20 @@ fn gen_expr(node: int) -> int:
 
     // Range expression (evaluates both ends, returns end)
     if ast_kind(node) == EXPR_RANGE:
-        start_var : ., mut = gen_expr(ast_a(node))
+        start_var: mut = gen_expr(ast_a(node))
         start_var = force_if_thunk(start_var)
-        end_var : ., mut = gen_expr(ast_b(node))
+        end_var: mut = gen_expr(ast_b(node))
         end_var = force_if_thunk(end_var)
         return end_var
 
     // Break / Continue
     if ast_kind(node) == EXPR_BREAK:
         if g_ir_loop_depth > 0:
-            emit(IR_JUMP, -1, cell_load(g_ir_loop_exit, (g_ir_loop_depth - 1) * 8), 0, 0, 0)
+            emit(IR_JUMP, -1, decodeField(g_ir_loop_exit, (g_ir_loop_depth - 1) * 8, signedLittleEndianField(8)), 0, 0, 0)
         return -1
     if ast_kind(node) == EXPR_CONTINUE:
         if g_ir_loop_depth > 0:
-            emit(IR_JUMP, -1, cell_load(g_ir_loop_header, (g_ir_loop_depth - 1) * 8), 0, 0, 0)
+            emit(IR_JUMP, -1, decodeField(g_ir_loop_header, (g_ir_loop_depth - 1) * 8, signedLittleEndianField(8)), 0, 0, 0)
         return -1
 
     if ast_kind(node) == EXPR_WILDCARD:
@@ -6746,7 +6718,7 @@ fn gen_expr(node: int) -> int:
         sg_alloc_push(SG_UNSAFE)
         sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
-        cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+        encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
         emit(IR_ARENA_NEW, arena_var, 0, 0, 0, 0)
         arena_instr := g_ir_instr_count - 1
         ret := gen_expr(ast_a(node))
@@ -6756,15 +6728,15 @@ fn gen_expr(node: int) -> int:
         sg_alloc_pop()
         return ret
     if ast_kind(node) == EXPR_AS:
-        inner_var : ., mut = gen_expr(ast_a(node))
+        inner_var: mut = gen_expr(ast_a(node))
         inner_var = force_if_thunk(inner_var)
-        target_ti : ., mut = ti_from_type_expr(ast_b(node))
+        target_ti: mut = ti_from_type_expr(ast_b(node))
         source_ti := irv_type(inner_var)
         if get_type_kind(target_ti) == TYP_PTR:
             source_kind := get_type_kind(source_ti)
             tgt_mut := ptr_mut(get_type_extra(target_ti))
-            asp : ., mut = 1
-            src_mut : ., mut = tgt_mut
+            asp: mut = 1
+            src_mut: mut = tgt_mut
             if source_kind == TYP_PTR:
                 asp = ptr_asp(get_type_extra(source_ti))
                 src_mut = ptr_mut(get_type_extra(source_ti))
@@ -6792,7 +6764,7 @@ fn gen_expr(node: int) -> int:
         // performs, and it is what makes the following DIV a plain int DIV
         // instead of the exact-dex operand path.
         if target_ti == TI_INT && (source_ti == TI_DEX_S || source_ti == TI_DEX):
-            scaled : ., mut = inner_var
+            scaled: mut = inner_var
             if source_ti == TI_DEX:
                 scaled = dex_bits_to_scaled(inner_var)
             raw := new_ir_var("_raw", TI_INT)
@@ -6815,7 +6787,7 @@ fn gen_expr(node: int) -> int:
             rv := irv_rep(inner)
             if rv >= 0:
                 iti := irv_type(inner)
-                pti : ., mut = iti
+                pti: mut = iti
                 if iti >= 0 && get_type_kind(iti) == TYP_OPTIONAL:
                     pti = get_type_data(iti)
                 dest := new_ir_var("tryv", pti)
@@ -6852,31 +6824,31 @@ fn gen_expr(node: int) -> int:
         // F5 契约：a=首 wrapper（g_ast 中连续）、b=元素个数；wrapper.a = 元素值节点
         // （复合元素值节点不连续，须经 wrapper 解引用，见 checker.cr EXPR_TUPLE 注）。
         elem_idx := ast_a(node)
-        ec : ., mut = ast_b(node)
-        tti : ., mut = ast_ti_get(node)
+        ec: mut = ast_b(node)
+        tti: mut = ast_ti_get(node)
         if get_type_kind(tti) != TYP_TUPLE:
             tti = alloc_type(TYP_TUPLE, ec, get_type_extra(tti))
         tv := new_ir_var("tuple", tti)
-        total := target_introspect_tuple_alloc_size(tti)
+        total := targetIntrospectTupleAllocSize(tti)
         track_alloc_size(total)
         emit(IR_ALLOC_STRUCT, tv, ec, total, 0, 0)
         // Store each element at its packed offset
-        e : ., mut = 0
+        e: mut = 0
         loop:
             if e >= ec:
                 break
-            en : ., mut = -1
+            en: mut = -1
             if elem_idx >= 0:
                 en = ast_a(elem_idx + e)
-            elem_var : ., mut = gen_expr(en)
+            elem_var: mut = gen_expr(en)
             elem_var = force_if_thunk(elem_var)
             // 容量阶段 T2：可选元素写点规范化（元组元素槽无声明信息 -> 按元素表达式可选性
             // 保守判定；ident/调用覆盖范围，其余形态登记）
             if g_optrep_on != 0:
                 elem_var = box_for_slot_flag(en, elem_var, elem_node_optional(en))
             elem_var = dex_slot_norm(elem_var)   // apx 阶段 T3：元组元素槽恒精确
-            toff := target_introspect_tuple_field_offset(tti, e)
-            tw := target_introspect_tuple_field_width(tti, e)
+            toff := targetIntrospectTupleFieldOffset(tti, e)
+            tw := targetIntrospectTupleFieldWidth(tti, e)
             if toff >= 0 && tw > 0:
                 emit(IR_STORE_FIELD, tw, tv, elem_var, toff, 0)
             else if toff < 0:
@@ -6890,33 +6862,33 @@ fn gen_expr(node: int) -> int:
 
 fn is_arena_infra_name(name_idx: int) -> int:
     n := istr_get(name_idx)
-    if str_eq(n, "conc_preempt_tick") != 0:
+    if streq(n, "conc_preempt_tick") != 0:
         return 1
-    if str_eq(n, "conc_plan_mark_range") != 0:
+    if streq(n, "conc_plan_mark_range") != 0:
         return 1
-    if str_eq(n, "conc_preempt_signal") != 0:
+    if streq(n, "conc_preempt_signal") != 0:
         return 1
-    if str_eq(n, "_conc_futex_wait") != 0:
+    if streq(n, "_conc_futex_wait") != 0:
         return 1
-    if str_eq(n, "_conc_futex_wake") != 0:
+    if streq(n, "_conc_futex_wake") != 0:
         return 1
-    if str_eq(n, "arena_init") != 0:
+    if streq(n, "arena_init") != 0:
         return 1
-    if str_eq(n, "arena_new") != 0:
+    if streq(n, "arena_new") != 0:
         return 1
-    if str_eq(n, "arena_new_sized") != 0:
+    if streq(n, "arena_new_sized") != 0:
         return 1
-    if str_eq(n, "arena_reset") != 0:
+    if streq(n, "arena_reset") != 0:
         return 1
-    if str_eq(n, "arena_grow_pool") != 0:
+    if streq(n, "arena_grow_pool") != 0:
         return 1
-    if str_eq(n, "_grow_arena_meta") != 0:
+    if streq(n, "_grow_arena_meta") != 0:
         return 1
-    if str_eq(n, "_arena_copy_cells") != 0:
+    if streq(n, "_arena_copy_cells") != 0:
         return 1
-    if str_eq(n, "arena_avail") != 0:
+    if streq(n, "arena_avail") != 0:
         return 1
-    if str_eq(n, "arena_alloc") != 0:
+    if streq(n, "arena_alloc") != 0:
         return 1
     return 0
 
@@ -6959,7 +6931,7 @@ fn _par_arith_call(node: int, param_ni: int) -> int:
     fn_node := ast_a(node)
     if ast_kind(fn_node) != EXPR_IDENT:
         return 0
-    arg : ., mut = ast_b(node)
+    arg: mut = ast_b(node)
     if ast_kind(arg) == EXPR_ARG:
         arg = ast_a(arg)
     if ast_kind(arg) != EXPR_IDENT || ast_int_val(arg) != param_ni:
@@ -6978,11 +6950,11 @@ fn _par_arith_call(node: int, param_ni: int) -> int:
     if ast_kind(pnode) != EXPR_PARAM:
         return 0
     callee_param := ast_a(pnode)
-    body : ., mut = ast_data(fn_ast)
+    body: mut = ast_data(fn_ast)
     if body >= 0 && ast_kind(body) == EXPR_BLOCK:
         if ast_b(body) != 1:
             return 0
-        body = cell_load(g_block_stmts, ast_a(body) * 8)
+        body = decodeField(g_block_stmts, ast_a(body) * 8, signedLittleEndianField(8))
     if body >= 0 && ast_kind(body) == EXPR_STMT:
         body = ast_a(body)
     if body < 0 || ast_kind(body) != EXPR_RETURN:
@@ -7056,17 +7028,17 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
         return 0
     if ast_kind(ast_a(iter)) != EXPR_INT || ast_kind(ast_b(iter)) != EXPR_INT:
         return 0
-    stmt : ., mut = body
+    stmt: mut = body
     if ast_kind(stmt) == EXPR_BLOCK:
         if ast_b(stmt) != 1:
             return 0
-        stmt = cell_load(g_block_stmts, ast_a(stmt) * 8)
+        stmt = decodeField(g_block_stmts, ast_a(stmt) * 8, signedLittleEndianField(8))
     if ast_kind(stmt) == EXPR_STMT:
         stmt = ast_a(stmt)
     if ast_kind(stmt) != EXPR_ASSIGN:
         return 0
     target := ast_a(stmt)
-    value : ., mut = ast_b(stmt)
+    value: mut = ast_b(stmt)
     g_par_write_ni = -1
     if ast_kind(target) == EXPR_INDEX:
         ob := ast_a(target)
@@ -7074,8 +7046,8 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
             g_par_write_ni = ast_int_val(ob)
         else:
             g_par_write_ni = -2
-    mode : ., mut = 0
-    red_op : ., mut = OP_ADD
+    mode: mut = 0
+    red_op: mut = OP_ADD
     if ast_kind(target) == EXPR_INDEX:
         mode = 1
     else:
@@ -7090,7 +7062,7 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
                 if ropp == OP_ADD || ropp == OP_MUL || ropp == OP_SUB:
                     l := ast_a(value)
                     r := ast_b(value)
-                    call_node : ., mut = -1
+                    call_node: mut = -1
                     if ast_kind(l) == EXPR_IDENT && ast_int_val(l) == acc_ni:
                         call_node = r
                     else:
@@ -7112,7 +7084,7 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
         return 0
     if ast_kind(value) != EXPR_CALL:
         return 0
-    reverse : ., mut = 0
+    reverse: mut = 0
     if mode == 1:
         idx := ast_b(target)
         if ast_kind(idx) == EXPR_IDENT:
@@ -7147,7 +7119,7 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
     func_ni := ast_int_val(fn_node)
     if ast_c(value) != 1:
         return 0
-    arg : ., mut = ast_b(value)
+    arg: mut = ast_b(value)
     if ast_kind(arg) == EXPR_ARG:
         arg = ast_a(arg)
     if ast_kind(arg) != EXPR_IDENT || ast_int_val(arg) != var_ni:
@@ -7166,11 +7138,11 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
     if ast_kind(pnode) != EXPR_PARAM:
         return 0
     param_ni := ast_a(pnode)
-    fbody : ., mut = ast_data(fn_ast)
+    fbody: mut = ast_data(fn_ast)
     if fbody >= 0 && ast_kind(fbody) == EXPR_BLOCK:
         if ast_b(fbody) != 1:
             return 0
-        fbody = cell_load(g_block_stmts, ast_a(fbody) * 8)
+        fbody = decodeField(g_block_stmts, ast_a(fbody) * 8, signedLittleEndianField(8))
     if fbody >= 0 && ast_kind(fbody) == EXPR_STMT:
         fbody = ast_a(fbody)
     if fbody < 0 || ast_kind(fbody) != EXPR_RETURN:
@@ -7182,14 +7154,14 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
     count := end_c - start_c
     if start_c < 0 || count <= 0:
         return 0
-    arr : ., mut = 0
+    arr: mut = 0
     if mode == 1:
         arr = gen_expr(ast_a(target))
     chs := new_ir_var("par_chs", TI_UNIT)
     track_alloc_array(count)
     emit(IR_ALLOC_ARRAY, chs, count, 0, 0, 0)
     conc_go_ni := str_intern("conc_go")
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= count:
             break
@@ -7227,7 +7199,7 @@ fn _try_auto_par_for(var_ni: int, iter: int, body: int) -> int:
         emit(IR_LOAD_INDEX, chv, chs, 0, k, 0)
         res := new_ir_var("par_res", TI_INT)
         emit(IR_CALL, res, chv, 1, str_intern("chan_recv"), TI_INT)
-        di : ., mut = start_c + k
+        di: mut = start_c + k
         if reverse != 0:
             di = start_c + count - 1 - k
         emit(IR_STORE_INDEX, -1, arr, res, di, TI_INT)
@@ -7247,25 +7219,25 @@ fn ir_dce_reachable():
     if g_ir_func_count <= 0:
         return
     reachable := alloc(g_ir_func_count * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_func_count:
             break
-        cell_store(reachable, i * 8, 0)
+        encodeField(reachable, i * 8, 0, littleEndianField(8))
         i = i + 1
-    has_main : ., mut = 0
+    has_main: mut = 0
     i = 0
     loop:
         if i >= g_ir_func_count:
             break
-        if str_eq(istr_get(cell_load(g_ir_func_name_idx, i * 8)), "main") != 0:
+        if streq(istr_get(decodeField(g_ir_func_name_idx, i * 8, signedLittleEndianField(8))), "main") != 0:
             has_main = 1
-            cell_store(reachable, i * 8, 1)
+            encodeField(reachable, i * 8, 1, littleEndianField(8))
         i = i + 1
     if has_main == 0:
         return
     // Transitive closure over IR calls.
-    changed : ., mut = 1
+    changed: mut = 1
     loop:
         if changed == 0:
             break
@@ -7274,29 +7246,29 @@ fn ir_dce_reachable():
         loop:
             if i >= g_ir_func_count:
                 break
-            if cell_load(reachable, i * 8) != 0:
-                ni := cell_load(g_df_func_node_start, i * 8)
-                nc := cell_load(g_df_func_node_count, i * 8)
+            if decodeField(reachable, i * 8, signedLittleEndianField(8)) != 0:
+                ni := decodeField(g_df_func_node_start, i * 8, signedLittleEndianField(8))
+                nc := decodeField(g_df_func_node_count, i * 8, signedLittleEndianField(8))
                 if ni >= 0 && nc > 0:
-                    j : ., mut = ni
+                    j: mut = ni
                     loop:
                         if j >= ni + nc:
                             break
-                        op := cell_load(g_df_nodes, j * ESZ_DFNODE + OFF_DF_OPCODE)
+                        op := decodeField(g_df_nodes, j * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                         if op == IR_CALL:
-                            s3 := cell_load(g_df_nodes, j * ESZ_DFNODE + OFF_DF_S3)
+                            s3 := decodeField(g_df_nodes, j * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
                             cfi := rc_func_by_name(s3)
                             if cfi >= 0:
-                                if cell_load(reachable, cfi * 8) == 0:
-                                    cell_store(reachable, cfi * 8, 1)
+                                if decodeField(reachable, cfi * 8, signedLittleEndianField(8)) == 0:
+                                    encodeField(reachable, cfi * 8, 1, littleEndianField(8))
                                     changed = 1
                         else:
                             if op == IR_FNADDR:
-                                fn_ni := cell_load(g_df_nodes, j * ESZ_DFNODE + OFF_DF_S1)
+                                fn_ni := decodeField(g_df_nodes, j * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                                 cfi := rc_func_by_name(fn_ni)
                                 if cfi >= 0:
-                                    if cell_load(reachable, cfi * 8) == 0:
-                                        cell_store(reachable, cfi * 8, 1)
+                                    if decodeField(reachable, cfi * 8, signedLittleEndianField(8)) == 0:
+                                        encodeField(reachable, cfi * 8, 1, littleEndianField(8))
                                         changed = 1
                         j = j + 1
             i = i + 1
@@ -7305,16 +7277,16 @@ fn ir_dce_reachable():
     loop:
         if i >= g_ir_func_count:
             break
-        cell_store(g_ir_func_reachable, i * 8, cell_load(reachable, i * 8))
+        encodeField(g_ir_func_reachable, i * 8, decodeField(reachable, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 1
     return
 
 fn ir_func_reachable(fi: int) -> int:
     if fi < 0 || fi >= g_ir_func_count:
         return 0
-    if str_len(g_ir_func_reachable) <= 0:
+    if strlen(g_ir_func_reachable) <= 0:
         return 1
-    return cell_load(g_ir_func_reachable, fi * 8)
+    return decodeField(g_ir_func_reachable, fi * 8, signedLittleEndianField(8))
 
 // Analysis universe: reachable functions plus every user-owned function. An
 // uncalled user function is still part of the program's diagnostic contract,
@@ -7344,7 +7316,7 @@ fn ir_gen_func(fi: int):
     fn_node := fi_ast_node(fi)
     name_idx := ast_a(fn_node)
     g_m2_in_main = 0
-    if str_eq(istr_get(name_idx), "main") != 0:
+    if streq(istr_get(name_idx), "main") != 0:
         g_m2_in_main = 1
     g_no_auto_arena = is_arena_infra_name(name_idx)
     g_emit_preempt_ticks = 0
@@ -7356,7 +7328,7 @@ fn ir_gen_func(fi: int):
     // main's automatic arena would be created before the user's arena_init
     // call and would share ids with the explicit arena. Arena programs use the
     // explicit arena instead.
-    if g_program_has_arena != 0 && str_eq(istr_get(name_idx), "main") != 0:
+    if g_program_has_arena != 0 && streq(istr_get(name_idx), "main") != 0:
         g_no_auto_arena = 1
     first_param := ast_b(fn_node)
     param_count := ast_c(fn_node)
@@ -7366,28 +7338,28 @@ fn ir_gen_func(fi: int):
     ret_ti := fi_return_type(fi)
     body := ast_data(fn_node)
     g_cur_flow = scan_for_yield(body)
-    if g_cur_flow != 0 && str_eq(get_env("CORE_M2_CONC"), "1") != 0:
-        println("[flow] fn=" + istr_get(name_idx) + " params=" + int_str(param_count))
+    if g_cur_flow != 0 && streq(getEnv("CORE_M2_CONC"), "1") != 0:
+        println("[flow] fn=" + istr_get(name_idx) + " params=" + intStr(param_count))
 
     // Record function metadata
     func_idx := g_ir_func_count
     grow_ir_func_meta(func_idx + 1)
-    cell_store(g_ir_func_name_idx, func_idx * 8, func_link(fi))
-    cell_store(g_ir_func_ret_type, func_idx * 8, ret_ti)
-    cell_store(g_ir_func_instr_start, func_idx * 8, g_ir_instr_count)
-    cell_store(g_ir_func_var_start, func_idx * 8, g_ir_var_count)
-    cell_store(g_ir_func_param_count, func_idx * 8, param_count)
+    encodeField(g_ir_func_name_idx, func_idx * 8, func_link(fi), littleEndianField(8))
+    encodeField(g_ir_func_ret_type, func_idx * 8, ret_ti, littleEndianField(8))
+    encodeField(g_ir_func_instr_start, func_idx * 8, g_ir_instr_count, littleEndianField(8))
+    encodeField(g_ir_func_var_start, func_idx * 8, g_ir_var_count, littleEndianField(8))
+    encodeField(g_ir_func_param_count, func_idx * 8, param_count, littleEndianField(8))
 
     // @[spec] functions are proof-only: keep the function identity but emit no
     // runtime parameters, variables or instructions.
     if fn_has_spec_label(fi) != 0:
-        cell_store(g_ir_func_param_count, func_idx * 8, 0)
+        encodeField(g_ir_func_param_count, func_idx * 8, 0, littleEndianField(8))
         g_ir_func_count = func_idx + 1
         return
 
     // Create IR vars for params
-    pi : ., mut = 0
-    pn : ., mut = first_param
+    pi: mut = 0
+    pn: mut = first_param
     loop:
         if pi >= param_count:
             break
@@ -7395,7 +7367,7 @@ fn ir_gen_func(fi: int):
             break
         pname_idx := ast_a(pn)
         pname := istr_get(pname_idx)
-        param_type : ., mut = ast_type_val(pn)
+        param_type: mut = ast_type_val(pn)
         if param_type < 0:
             param_type = TI_INT
         // dex 边界规则：参数一律精确形式（缩放整数，整数寄存器传递）
@@ -7418,7 +7390,7 @@ fn ir_gen_func(fi: int):
         else if ast_kind(ast_data(pn)) == EXPR_REFTYPE:
             rinner := ti_from_type_expr(ast_a(ast_data(pn)))
             rmf := ast_int_val(ast_data(pn))
-            ri : ., mut = 0
+            ri: mut = 0
             loop:
                 if ri >= g_type_count:
                     break
@@ -7439,20 +7411,20 @@ fn ir_gen_func(fi: int):
         // (乙) A1 判断通道（`--dump-params`，隐藏）：槽型直读 = 参数判断的观测手段
         // （现 CLI 无 IR 变量槽型直读：`cir` 文本 dump 只有逐指令、`--dump-tk-terms` 是
         // DFNode.TK 派生信息、`alloc d : unit` 那行是 decl 信息）。纯表读
-        // （`irv_type`/`ast_type_val`/`istr_get` + `int_str`）-> 零 alloc 副作用、
+        // （`irv_type`/`ast_type_val`/`istr_get` + `intStr`）-> 零 alloc 副作用、
         // rc 中性 + 零产物（用不用该 flag 产物逐字节不变）。
         // `decl` = 声明信息节点 `type_val`：泛型形参 = 0 -> 与 `slot` 并排即擦除的直接证据。
         if g_dump_params_on != 0:
             print("PARAM ")
             print(istr_get(name_idx))
             print(" p")
-            print(int_str(pi))
+            print(intStr(pi))
             print(" ")
             print(pname)
             print(" slot=")
-            print(int_str(irv_type(pvar)))
+            print(intStr(irv_type(pvar)))
             print(" decl=")
-            print(int_str(ast_type_val(pn)))
+            print(intStr(ast_type_val(pn)))
             print("\n")
         // 可选表示：形参表示位，序言最早处从实参信道读（先于任何
         // 可能改写信道的调用；调用点在 IR_CALL 前写）。形参类型节点 = EXPR_PARAM.data。
@@ -7496,9 +7468,9 @@ fn ir_gen_func(fi: int):
     // Function-level arena (df_begin_func already pushed SG_FUNC)
     grow_sg_alloc(g_sg_count + 1)
     grow_sg_arena_var(g_sg_count + 1)
-    cell_store(g_sg_alloc_total, (g_sg_count - 1) * 8, 0)
+    encodeField(g_sg_alloc_total, (g_sg_count - 1) * 8, 0, littleEndianField(8))
     arena_var := new_ir_var("_arena", TI_INT)
-    cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
+    encodeField(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var, littleEndianField(8))
     emit(IR_ARENA_NEW, arena_var, 0, 0, 0, 0)
     arena_instr := g_ir_instr_count - 1
 
@@ -7506,14 +7478,14 @@ fn ir_gen_func(fi: int):
     // 两路径都从 main 进入（interp.cr 按名查找 main；ELF _start call main），因此
     // 无需新 IR 函数/新 .ccr 段/新 _start 指令 = 无序列化与字节布局扰动。
     // 无需运行期初始化的程序不发射任何指令（零变化）。
-    if str_eq(istr_get(name_idx), "main") != 0:
+    if streq(istr_get(name_idx), "main") != 0:
         inject_global_inits()
 
     // Generate body（记录返回 TI，EXPR_RETURN 的 dex 边界转换用）
     cc := closure_cap_count_of(fi)
     if cc > 0:
         env_var := find_local(str_intern("__fnval_env"))
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
             if ci >= cc:
                 break
@@ -7545,7 +7517,7 @@ fn ir_gen_func(fi: int):
             rti := res_type_node(rtn)
             if rti >= 0 && rti < g_type_count && get_type_kind(rti) == TYP_OPTIONAL:
                 g_cur_ret_opt = 1
-    bodyn : ., mut = body
+    bodyn: mut = body
     if bodyn >= 0:
         go_orig := go_thunk_meta(fi)
         if go_orig >= 0:
@@ -7577,8 +7549,8 @@ fn ir_gen_func(fi: int):
     emit(IR_RETURN, -1, -1, 0, 0, 0)
     g_no_auto_arena = 0
 
-    cell_store(g_ir_func_instr_count, func_idx * 8, g_ir_instr_count - cell_load(g_ir_func_instr_start, func_idx * 8))
-    cell_store(g_ir_func_var_count, func_idx * 8, g_ir_var_count - cell_load(g_ir_func_var_start, func_idx * 8))
+    encodeField(g_ir_func_instr_count, func_idx * 8, g_ir_instr_count - decodeField(g_ir_func_instr_start, func_idx * 8, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(g_ir_func_var_count, func_idx * 8, g_ir_var_count - decodeField(g_ir_func_var_start, func_idx * 8, signedLittleEndianField(8)), littleEndianField(8))
     g_ir_func_count = func_idx + 1
 
 // --- Initialize global IR vars from global lets ---
@@ -7606,37 +7578,37 @@ fn global_init_node_val(node: int) -> int:
     return 0
 
 fn global_init_val(name_idx: int) -> int:
-    if g_arena_pool_limit_cfg > 0 && str_eq(istr_get(name_idx), "g_arena_pool_limit") != 0:
+    if g_arena_pool_limit_cfg > 0 && streq(istr_get(name_idx), "g_arena_pool_limit") != 0:
         return g_arena_pool_limit_cfg
     if name_idx >= 0 && name_idx < g_glob_cap:
         if g_cur_lib >= 0 && g_cur_lib + 1 < g_glob_rows:
-            i : ., mut = cell_load(g_glob_last_lib, ((g_cur_lib + 1) * g_glob_cap + name_idx) * 8)
+            i: mut = decodeField(g_glob_last_lib, ((g_cur_lib + 1) * g_glob_cap + name_idx) * 8, signedLittleEndianField(8))
             loop:
                 if i < 0:
                     break
-                node := cell_load(g_global_lets, i * 8)
+                node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
                 if ast_a(node) == name_idx:
                     v := global_init_node_val(node)
                     if g_glob_init_ok != 0:
                         return v
-                i = cell_load(g_glob_prev_lib, i * 8)
-        i2 : ., mut = cell_load(g_glob_last_any, name_idx * 8)
+                i = decodeField(g_glob_prev_lib, i * 8, signedLittleEndianField(8))
+        i2: mut = decodeField(g_glob_last_any, name_idx * 8, signedLittleEndianField(8))
         loop:
             if i2 < 0:
                 break
-            node2 := cell_load(g_global_lets, i2 * 8)
+            node2 := decodeField(g_global_lets, i2 * 8, signedLittleEndianField(8))
             if ast_a(node2) == name_idx:
                 v2 := global_init_node_val(node2)
                 if g_glob_init_ok != 0:
                     return v2
-            i2 = cell_load(g_glob_prev_any, i2 * 8)
+            i2 = decodeField(g_glob_prev_any, i2 * 8, signedLittleEndianField(8))
         return 0
     // Fallback for names interned after the map was built.
-    i3 : ., mut = g_global_let_count - 1
+    i3: mut = g_global_let_count - 1
     loop:
         if i3 < 0:
             break
-        node3 := cell_load(g_global_lets, i3 * 8)
+        node3 := decodeField(g_global_lets, i3 * 8, signedLittleEndianField(8))
         if ast_a(node3) == name_idx && global_decl_in_ctx(node3):
             v3 := global_init_node_val(node3)
             if g_glob_init_ok != 0:
@@ -7647,7 +7619,7 @@ fn global_init_val(name_idx: int) -> int:
         loop:
             if i3 < 0:
                 break
-            node4 := cell_load(g_global_lets, i3 * 8)
+            node4 := decodeField(g_global_lets, i3 * 8, signedLittleEndianField(8))
             if ast_a(node4) == name_idx:
                 v4 := global_init_node_val(node4)
                 if g_glob_init_ok != 0:
@@ -7665,14 +7637,14 @@ fn agg_elem_count_of(tn: int) -> int:
     if ast_kind(tn) == EXPR_ARRAY:
         return ast_int_val(tn)
     if ast_kind(tn) == EXPR_IDENT:
-        ni : ., mut = ast_int_val(tn)
-        ai : ., mut = 0
+        ni: mut = ast_int_val(tn)
+        ai: mut = 0
         loop:
             if ai >= g_type_alias_count:
                 break
-            an := cell_load(g_type_aliases, ai * ESZ_TYPE_ALIAS + OFF_TA_NAME)
+            an := decodeField(g_type_aliases, ai * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8))
             if decl_src_for_unique(an) == ni && (g_cur_lib < 0 || decl_owner_for_unique(an) == g_cur_lib || decl_owner_for_unique(an) < 0):
-                rt := cell_load(g_type_aliases, ai * ESZ_TYPE_ALIAS + OFF_TA_TYPE)
+                rt := decodeField(g_type_aliases, ai * ESZ_TYPE_ALIAS + OFF_TA_TYPE, signedLittleEndianField(8))
                 if rt >= 0 && ast_kind(rt) == EXPR_ARRAY:
                     return ast_int_val(rt)
                 break
@@ -7684,11 +7656,11 @@ fn agg_elem_count_of(tn: int) -> int:
 //   1 声明类型是聚合（`[T; N]`/`[T]`，含类型别名一层解析）-> 必须运行期分配存储；
 //   2 初值存在且不是 int/bool/dex 字面量（含负号字面量）-> 必须运行期求值。
 fn global_needs_runtime_init(name_idx: int) -> int:
-    i : ., mut = g_global_let_count - 1
+    i: mut = g_global_let_count - 1
     loop:
         if i < 0:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         if ast_a(node) == name_idx && global_decl_in_ctx(node):
             // 容量阶段 T2：可选全局槽必须走运行期初始化，静态度量（.quad 裸值）写进槽后
             // 读侧按装箱解引用 -> 双路径 139(run-time failure)。装箱在 inject_global_inits
@@ -7738,40 +7710,40 @@ fn gvar_map_build():
     // here would dereference null before the first allocation.
     if g_gvar_seen == g_ir_global_count && g_gvar_map_cap > 0:
         return
-    cap : ., mut = 64
+    cap: mut = 64
     if g_str_count > cap:
         cap = g_str_count
-    rows : ., mut = g_lib_count + 1
+    rows: mut = g_lib_count + 1
     if rows < 1:
         rows = 1
     a := alloc(cap * 8)
     b := alloc(cap * rows * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(a, i * 8, -2)
+        encodeField(a, i * 8, -2, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= cap * rows:
             break
-        cell_store(b, i * 8, -2)
+        encodeField(b, i * 8, -2, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= g_ir_global_count:
             break
-        ni := cell_load(g_ir_globals, i * 24)
-        gv := cell_load(g_ir_globals, i * 24 + 8)
+        ni := backendGlobalNodeAt(i)
+        gv := backendGlobalVarAt(i)
         if ni >= 0 && ni < cap:
-            if cell_load(a, ni * 8) == -2:
-                cell_store(a, ni * 8, gv)
-            ow := cell_load(g_ir_global_lib, i * 8)
+            if decodeField(a, ni * 8, signedLittleEndianField(8)) == -2:
+                encodeField(a, ni * 8, gv, littleEndianField(8))
+            ow := decodeField(g_ir_global_lib, i * 8, signedLittleEndianField(8))
             if ow >= 0 && ow < rows:
                 slot := ow * cap + ni
-                if cell_load(b, slot * 8) == -2:
-                    cell_store(b, slot * 8, gv)
+                if decodeField(b, slot * 8, signedLittleEndianField(8)) == -2:
+                    encodeField(b, slot * 8, gv, littleEndianField(8))
         i = i + 1
     g_gvar_name_first = a
     g_gvar_lib_first = b
@@ -7786,25 +7758,25 @@ fn global_var_of(name_idx: int) -> int:
     gvar_map_build()
     if name_idx < g_gvar_map_cap:
         if g_cur_lib >= 0 && g_cur_lib < g_gvar_rows:
-            cand := cell_load(g_gvar_lib_first, (g_cur_lib * g_gvar_map_cap + name_idx) * 8)
+            cand := decodeField(g_gvar_lib_first, (g_cur_lib * g_gvar_map_cap + name_idx) * 8, signedLittleEndianField(8))
             if cand != -2:
                 return cand
-        cand2 := cell_load(g_gvar_name_first, name_idx * 8)
+        cand2 := decodeField(g_gvar_name_first, name_idx * 8, signedLittleEndianField(8))
         if cand2 != -2:
             return cand2
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             break
-        if cell_load(g_ir_globals, gi * 24) == name_idx && cell_load(g_ir_global_lib, gi * 8) == g_cur_lib:
-            return cell_load(g_ir_globals, gi * 24 + 8)
+        if backendGlobalNodeAt(gi) == name_idx && decodeField(g_ir_global_lib, gi * 8, signedLittleEndianField(8)) == g_cur_lib:
+            return backendGlobalVarAt(gi)
         gi = gi + 1
     gi = 0
     loop:
         if gi >= g_ir_global_count:
             return -1
-        if cell_load(g_ir_globals, gi * 24) == name_idx:
-            return cell_load(g_ir_globals, gi * 24 + 8)
+        if backendGlobalNodeAt(gi) == name_idx:
+            return backendGlobalVarAt(gi)
         gi = gi + 1
     return -1
 
@@ -7821,9 +7793,9 @@ fn global_seg_index(node: int) -> int:
     sm := sm_span_file(lo - 1)
     if sm < 0:
         return 0
-    si : ., mut = 1
+    si: mut = 1
     while si < g_import_count:
-        if cell_load(g_import_sm, si * 8) == sm:
+        if decodeField(g_import_sm, si * 8, signedLittleEndianField(8)) == sm:
             return si
         si = si + 1
     return 0
@@ -7836,41 +7808,41 @@ fn inject_global_inits():
     saved_lib := g_cur_lib
     n := g_global_let_count
     order := alloc((n + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(order, i * 8, i)
+        encodeField(order, i * 8, i, littleEndianField(8))
         i = i + 1
     i = 1
     loop:
         if i >= n:
             break
-        key := cell_load(order, i * 8)
-        kseg := global_seg_index(cell_load(g_global_lets, key * 8))
-        j : ., mut = i - 1
+        key := decodeField(order, i * 8, signedLittleEndianField(8))
+        kseg := global_seg_index(decodeField(g_global_lets, key * 8, signedLittleEndianField(8)))
+        j: mut = i - 1
         loop:
             if j < 0:
                 break
-            prev := cell_load(order, j * 8)
-            if global_seg_index(cell_load(g_global_lets, prev * 8)) >= kseg:
+            prev := decodeField(order, j * 8, signedLittleEndianField(8))
+            if global_seg_index(decodeField(g_global_lets, prev * 8, signedLittleEndianField(8))) >= kseg:
                 break
-            cell_store(order, (j + 1) * 8, prev)
+            encodeField(order, (j + 1) * 8, prev, littleEndianField(8))
             j = j - 1
-        cell_store(order, (j + 1) * 8, key)
+        encodeField(order, (j + 1) * 8, key, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= n:
             break
-        lnode := cell_load(g_global_lets, cell_load(order, i * 8) * 8)
+        lnode := decodeField(g_global_lets, decodeField(order, i * 8, signedLittleEndianField(8)) * 8, signedLittleEndianField(8))
         name_idx := ast_a(lnode)
         g_cur_lib = lib_of_node(lnode)
         if global_needs_runtime_init(name_idx) != 0:
             gv := global_var_of(name_idx)
             if gv >= 0:
                 vn := ast_c(lnode)
-                v : ., mut = -1
+                v: mut = -1
                 if vn >= 0:
                     v = gen_expr(vn)
                     v = force_if_thunk(v)
@@ -7908,21 +7880,21 @@ fn reg_one_global(name_idx: int):
     decl_owner := global_decl_owner(name_idx)
     if decl_owner >= 0:
         g_cur_lib = decl_owner
-    found : ., mut = 0
+    found: mut = 0
     if name_idx >= 0 && name_idx < g_glob_cap:
-        row : ., mut = 0
+        row: mut = 0
         if g_cur_lib >= 0:
             row = g_cur_lib + 1
         if row < g_glob_rows:
             slot := row * g_glob_cap + name_idx
-            if cell_load(g_reg_global_seen, slot * 8) != 0:
+            if decodeField(g_reg_global_seen, slot * 8, signedLittleEndianField(8)) != 0:
                 found = 1
     else:
-        gi : ., mut = 0
+        gi: mut = 0
         loop:
             if gi >= g_ir_global_count:
                 break
-            if cell_load(g_ir_globals, gi * 24) == name_idx && cell_load(g_ir_global_lib, gi * 8) == g_cur_lib:
+            if backendGlobalNodeAt(gi) == name_idx && decodeField(g_ir_global_lib, gi * 8, signedLittleEndianField(8)) == g_cur_lib:
                 found = 1
                 break
             gi = gi + 1
@@ -7930,24 +7902,24 @@ fn reg_one_global(name_idx: int):
         name := istr_get(name_idx)
         // dex 全局变量：精确（TI_DEX_S，缩放整数初始值）或
         // apx（TI_DEX，binary64 位模式初始值），按声明 LET 的类型节点与 apx 位
-        gtype : ., mut = TI_INT
-        is_dex_global : ., mut = 0
-        lnode : ., mut = -1
+        gtype: mut = TI_INT
+        is_dex_global: mut = 0
+        lnode: mut = -1
         if name_idx >= 0 && name_idx < g_glob_cap:
             if g_cur_lib >= 0 && g_cur_lib + 1 < g_glob_rows:
-                idx := cell_load(g_glob_first_lib, ((g_cur_lib + 1) * g_glob_cap + name_idx) * 8)
+                idx := decodeField(g_glob_first_lib, ((g_cur_lib + 1) * g_glob_cap + name_idx) * 8, signedLittleEndianField(8))
                 if idx >= 0:
-                    lnode = cell_load(g_global_lets, idx * 8)
+                    lnode = decodeField(g_global_lets, idx * 8, signedLittleEndianField(8))
             else:
-                idx2 := cell_load(g_glob_first_any, name_idx * 8)
+                idx2 := decodeField(g_glob_first_any, name_idx * 8, signedLittleEndianField(8))
                 if idx2 >= 0:
-                    lnode = cell_load(g_global_lets, idx2 * 8)
+                    lnode = decodeField(g_global_lets, idx2 * 8, signedLittleEndianField(8))
         else:
-            gli : ., mut = 0
+            gli: mut = 0
             loop:
                 if gli >= g_global_let_count:
                     break
-                cand := cell_load(g_global_lets, gli * 8)
+                cand := decodeField(g_global_lets, gli * 8, signedLittleEndianField(8))
                 if ast_a(cand) == name_idx && global_decl_in_ctx(cand):
                     lnode = cand
                     break
@@ -7966,23 +7938,23 @@ fn reg_one_global(name_idx: int):
                 gtype = TI_DEX_S
         gvar := new_ir_var(name, gtype)
         grow_ir_globals(g_ir_global_count + 1)
-        cell_store(g_ir_globals, g_ir_global_count * 24, name_idx)
-        cell_store(g_ir_globals, g_ir_global_count * 24 + 8, gvar)
+        backendSetGlobalNode(g_ir_global_count, name_idx)
+        backendSetGlobalVar(g_ir_global_count, gvar)
         // Const initializer — emitted by the ELF backend's _init_globals.
-        iv : ., mut = global_init_val(name_idx)
+        iv: mut = global_init_val(name_idx)
         if is_dex_global != 0 && gtype == TI_DEX && lnode >= 0:
             // apx 全局：初始值为 binary64 位模式（缩放值 -> bits 从节点 a 取）
             vn := ast_c(lnode)
             if vn >= 0 && ast_kind(vn) == EXPR_DEX:
                 iv = ast_a(vn)
-        cell_store(g_ir_globals, g_ir_global_count * 24 + 16, iv)
-        cell_store(g_ir_global_lib, g_ir_global_count * 8, g_cur_lib)
+        backendSetGlobalInit(g_ir_global_count, iv)
+        encodeField(g_ir_global_lib, g_ir_global_count * 8, g_cur_lib, littleEndianField(8))
         if name_idx >= 0 && name_idx < g_glob_cap:
-            row2 : ., mut = 0
+            row2: mut = 0
             if g_cur_lib >= 0:
                 row2 = g_cur_lib + 1
             if row2 < g_glob_rows:
-                cell_store(g_reg_global_seen, (row2 * g_glob_cap + name_idx) * 8, 1)
+                encodeField(g_reg_global_seen, (row2 * g_glob_cap + name_idx) * 8, 1, littleEndianField(8))
         g_ir_global_count = g_ir_global_count + 1
     g_cur_lib = saved_lib
 
@@ -7996,11 +7968,11 @@ fn ir_gen_globals():
     saved_lib := g_cur_lib
     // The parser records only file-scope declarations in g_global_lets.
     // Do not scan every EXPR_LET here: that also includes function locals.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_global_let_count:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         g_cur_lib = lib_of_node(node)
         reg_one_global(ast_a(node))
         i = i + 1
@@ -8119,7 +8091,7 @@ fn optrep_begin():
 // footprint. The `.ccr` format itself is unchanged (two ordinary globals).
 fn m2_prescan():
     g_m2_on = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
@@ -8128,7 +8100,7 @@ fn m2_prescan():
             g_m2_on = 1
             break
         if k == EXPR_ENUM_CONSTRUCTOR:
-            if str_eq(istr_get(ast_a(i)), "Err") != 0:
+            if streq(istr_get(ast_a(i)), "Err") != 0:
                 g_m2_on = 1
                 break
         i = i + 1
@@ -8159,7 +8131,7 @@ fn m2_emit_zero_return():
     v := new_ir_var("_m2ret", g_cur_ret_ti)
     // main's unhandled error completion is observable as a non-zero exit
     // status; other frames return a dummy zero and keep the channel set.
-    rv : ., mut = 0
+    rv: mut = 0
     if g_m2_in_main != 0:
         rv = 1
     emit(IR_CONST, v, rv, 0, 0, g_cur_ret_ti)
@@ -8219,7 +8191,7 @@ fn m2_pattern_cond(pat: int, val: int) -> int:
         emit(IR_STORE, -1, a0, val, 0, 0)
         emit(IR_CONST, a1, idx, 0, 0, TI_STR)
         eq := new_ir_var("_m2seq", TI_BOOL)
-        emit(IR_CALL, eq, a0, 2, str_intern("str_eq"), TI_BOOL)
+        emit(IR_CALL, eq, a0, 2, str_intern("streq"), TI_BOOL)
         return eq
     if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_CHAR:
         want := new_ir_var("_m2lit", TI_INT)
@@ -8237,12 +8209,12 @@ fn m2_bind_pattern(pat: int, val: int):
     k := ast_kind(pat)
     if k == EXPR_IDENT:
         nn := ast_int_val(pat)
-        if str_eq(istr_get(nn), "_") == 0:
+        if streq(istr_get(nn), "_") == 0:
             bind_local(nn, val)
         return
     if k == EXPR_ENUMPAT:
         c := ast_c(pat)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 return
@@ -8260,7 +8232,7 @@ fn m2_gen_catch(node: int) -> int:
     g_m2_suppress = g_m2_suppress - 1
     if g_m2_on == 0:
         return iv
-    rti : ., mut = TI_INT
+    rti: mut = TI_INT
     if iv >= 0:
         rti = irv_type(iv)
     res := new_ir_var("_catch", rti)
@@ -8277,7 +8249,7 @@ fn m2_gen_catch(node: int) -> int:
     emit(IR_LABEL, -1, arms_lbl, 0, 0, 0)
     push_ir_scope()
     errv := m2_load_cell(g_m2_err_value)
-    a : ., mut = arms
+    a: mut = arms
     loop:
         if a < 0:
             break
@@ -8306,11 +8278,11 @@ fn m2_gen_catch(node: int) -> int:
 // non-capturing environment is the constant 0. The hidden environment is passed
 // as argument 0, before the explicit arguments (I1 ABI).
 fn gen_fnval_call(node: int, func_node: int, first_arg: int, arg_count: int) -> int:
-    fv : ., mut = gen_expr(func_node)
+    fv: mut = gen_expr(func_node)
     fv = force_if_thunk(fv)
-    if str_eq(get_env("CORE_M2_DYNCALL"), "1") != 0:
-        cname : ., mut = "<expr>"
-        cand : ., mut = "UNKNOWN"
+    if streq(getEnv("CORE_M2_DYNCALL"), "1") != 0:
+        cname: mut = "<expr>"
+        cand: mut = "UNKNOWN"
         if func_node >= 0 && ast_kind(func_node) == EXPR_IDENT:
             cname = istr_get(ast_int_val(func_node))
             cand = fnval_cand_display(ast_int_val(func_node))
@@ -8321,29 +8293,29 @@ fn gen_fnval_call(node: int, func_node: int, first_arg: int, arg_count: int) -> 
     emit(IR_LOAD_INDEX, env, fv, 0, 1, 0)
     argc2 := arg_count + 1
     temps := alloc(argc2 * 8)
-    cell_store(temps, 0, env)
-    an : ., mut = first_arg
-    i : ., mut = 1
+    encodeField(temps, 0, env, littleEndianField(8))
+    an: mut = first_arg
+    i: mut = 1
     loop:
         if an < 0 || i >= argc2:
             break
-        av : ., mut = gen_expr(ast_a(an))
+        av: mut = gen_expr(ast_a(an))
         av = force_if_thunk(av)
-        cell_store(temps, i * 8, av)
+        encodeField(temps, i * 8, av, littleEndianField(8))
         i = i + 1
         an = ast_b(an)
-    base : ., mut = -1
+    base: mut = -1
     i = 0
     loop:
         if i >= argc2:
             break
-        tv := cell_load(temps, i * 8)
+        tv := decodeField(temps, i * 8, signedLittleEndianField(8))
         pv := new_ir_var("_farg", irv_type(tv))
         if i == 0:
             base = pv
         emit(IR_STORE, -1, pv, tv, 0, 0)
         i = i + 1
-    ret_ti : ., mut = TI_INT
+    ret_ti: mut = TI_INT
     sig := ast_data(node)
     if sig >= 0 && is_fn_ti(sig):
         ret_ti = fn_sig_ret_ti(sig)
@@ -8352,7 +8324,7 @@ fn gen_fnval_call(node: int, func_node: int, first_arg: int, arg_count: int) -> 
     return dest
 
 fn gen_fnval_object(code: int, env: int) -> int:
-    if str_eq(get_env("CORE_M2_ESCAPE"), "1") != 0:
+    if streq(getEnv("CORE_M2_ESCAPE"), "1") != 0:
         println("[escape] fnval env=HEAP status=UNKNOWN")
     obj := new_ir_var("_fnval", TI_INT)
     emit(IR_ALLOC_ARRAY, obj, 2, 0, 0, 0)
@@ -8361,22 +8333,22 @@ fn gen_fnval_object(code: int, env: int) -> int:
     return obj
 
 fn go_thunk_meta(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_go_thunk_count:
             return -1
-        if cell_load(g_go_thunk_fis, i * 8) == fi:
-            return cell_load(g_go_thunk_origs, i * 8)
+        if decodeField(g_go_thunk_fis, i * 8, signedLittleEndianField(8)) == fi:
+            return decodeField(g_go_thunk_origs, i * 8, signedLittleEndianField(8))
         i = i + 1
     return -1
 
 fn go_thunk_argc_of(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_go_thunk_count:
             return 0
-        if cell_load(g_go_thunk_fis, i * 8) == fi:
-            return cell_load(g_go_thunk_argcs, i * 8)
+        if decodeField(g_go_thunk_fis, i * 8, signedLittleEndianField(8)) == fi:
+            return decodeField(g_go_thunk_argcs, i * 8, signedLittleEndianField(8))
         i = i + 1
     return 0
 
@@ -8387,7 +8359,7 @@ fn gen_go_thunk_body(fi: int, orig_fi: int, argc: int):
     if packed < 0:
         return
     vals := alloc(argc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= argc:
             break
@@ -8395,24 +8367,24 @@ fn gen_go_thunk_body(fi: int, orig_fi: int, argc: int):
         emit(IR_STORE, -1, a0, packed, 0, 0)
         a1 := new_ir_var("_go_a1", TI_INT)
         emit(IR_CONST, a1, i * 8, 0, 0, TI_INT)
-        v : ., mut = -1
+        v: mut = -1
         if fi_param_type(orig_fi, i) == TY_STRING:
             v = new_ir_var("_go_str", TI_STR)
             emit(IR_CALL, v, a0, 2, str_intern("load_str_ptr"), TI_STR)
         else:
             v = new_ir_var("_go_int", TI_INT)
             emit(IR_CALL, v, a0, 2, str_intern("cell_load"), TI_INT)
-        cell_store(vals, i * 8, v)
+        encodeField(vals, i * 8, v, littleEndianField(8))
         i = i + 1
-    base : ., mut = -1
+    base: mut = -1
     i = 0
     loop:
         if i >= argc:
             break
-        pv := new_ir_var("_go_av", irv_type(cell_load(vals, i * 8)))
+        pv := new_ir_var("_go_av", irv_type(decodeField(vals, i * 8, signedLittleEndianField(8))))
         if i == 0:
             base = pv
-        emit(IR_STORE, -1, pv, cell_load(vals, i * 8), 0, 0)
+        emit(IR_STORE, -1, pv, decodeField(vals, i * 8, signedLittleEndianField(8)), 0, 0)
         i = i + 1
     dest := new_ir_var("_go_ret", fi_return_type(orig_fi))
     emit(IR_CALL, dest, base, argc, fi_name(orig_fi), fi_return_type(orig_fi))
@@ -8430,17 +8402,17 @@ fn fn_cell_reset():
 fn fn_cell_add(name_ni: int, cell_var: int):
     if g_fn_cell_count >= 128:
         return
-    cell_store(g_fn_cell_names, g_fn_cell_count * 8, name_ni)
-    cell_store(g_fn_cell_vars, g_fn_cell_count * 8, cell_var)
+    encodeField(g_fn_cell_names, g_fn_cell_count * 8, name_ni, littleEndianField(8))
+    encodeField(g_fn_cell_vars, g_fn_cell_count * 8, cell_var, littleEndianField(8))
     g_fn_cell_count = g_fn_cell_count + 1
 
 fn fn_cell_find(name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_fn_cell_count:
             return -1
-        if cell_load(g_fn_cell_names, i * 8) == name_ni:
-            return cell_load(g_fn_cell_vars, i * 8)
+        if decodeField(g_fn_cell_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            return decodeField(g_fn_cell_vars, i * 8, signedLittleEndianField(8))
         i = i + 1
     return -1
 
@@ -8453,13 +8425,13 @@ fn fn_cell_find(name_ni: int) -> int:
 fn grow_addr_taken(needed: int):
     if needed <= g_addr_taken_cap:
         return
-    nc : ., mut = g_addr_taken_cap * 2
+    nc: mut = g_addr_taken_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * 8)
-    cell_copy(g_addr_taken_names, g_addr_taken_cap * 8, nb)
+    byteCopy(g_addr_taken_names, 0, nb, 0, g_addr_taken_cap * 8)
     g_addr_taken_names = nb
     g_addr_taken_cap = nc
 fn addr_taken_add(ni: int):
@@ -8469,22 +8441,22 @@ fn addr_taken_add(ni: int):
         return
     // 去重（线性扫；量级 = 源码里 &ident 的条数）
     grow_addr_taken(g_addr_taken_count + 1)
-    cell_store(g_addr_taken_names, g_addr_taken_count * 8, ni)
+    encodeField(g_addr_taken_names, g_addr_taken_count * 8, ni, littleEndianField(8))
     g_addr_taken_count = g_addr_taken_count + 1
 fn addr_taken_of(ni: int) -> int:
     if ni < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_addr_taken_count:
             return 0
-        if cell_load(g_addr_taken_names, i * 8) == ni:
+        if decodeField(g_addr_taken_names, i * 8, signedLittleEndianField(8)) == ni:
             return 1
         i = i + 1
     return 0
 fn optrep_addr_prescan():
     g_addr_taken_count = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
@@ -8499,7 +8471,7 @@ fn optrep_addr_prescan():
 // 但扫描宽于实际使用只会多启用一层空机器、不会漏启用，条件为启用 -> 表示方式完整）。
 fn optrep_prescan():
     g_optrep_on = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
@@ -8509,7 +8481,7 @@ fn optrep_prescan():
             break
         if k == EXPR_ENUM_CONSTRUCTOR:
             nm := istr_get(ast_a(i))
-            if str_eq(nm, "Some") != 0 || str_eq(nm, "None") != 0:
+            if streq(nm, "Some") != 0 || streq(nm, "None") != 0:
                 g_optrep_on = 1
                 break
         i = i + 1
@@ -8520,10 +8492,10 @@ fn optrep_prescan():
 fn reg_hidden_global(name_ni: int) -> int:
     gvar := new_ir_var(istr_get(name_ni), TI_INT)
     grow_ir_globals(g_ir_global_count + 1)
-    cell_store(g_ir_globals, g_ir_global_count * 24, name_ni)
-    cell_store(g_ir_globals, g_ir_global_count * 24 + 8, gvar)
-    cell_store(g_ir_globals, g_ir_global_count * 24 + 16, 0)
-    cell_store(g_ir_global_lib, g_ir_global_count * 8, g_cur_lib)
+    backendSetGlobalNode(g_ir_global_count, name_ni)
+    backendSetGlobalVar(g_ir_global_count, gvar)
+    backendSetGlobalInit(g_ir_global_count, 0)
+    encodeField(g_ir_global_lib, g_ir_global_count * 8, g_cur_lib, littleEndianField(8))
     g_ir_global_count = g_ir_global_count + 1
     return gvar
 
@@ -8535,8 +8507,8 @@ fn reg_optrep_globals():
     g_optrep_arg_count = 0
     if g_optrep_on == 0:
         return
-    maxp : ., mut = 0
-    fi2 : ., mut = 0
+    maxp: mut = 0
+    fi2: mut = 0
     loop:
         if fi2 >= g_func_count:
             break
@@ -8547,11 +8519,11 @@ fn reg_optrep_globals():
     if maxp > 64:
         maxp = 64
     g_optrep_ret_cell = reg_hidden_global(str_intern("__optrep_ret"))
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= maxp:
             break
-        cv := reg_hidden_global(str_intern("__optrep_arg" + int_str(j)))
+        cv := reg_hidden_global(str_intern("__optrep_arg" + intStr(j)))
         if j == 0:
             g_optrep_arg_cell0 = cv
         j = j + 1
@@ -8577,31 +8549,31 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
             data_ni := ast_data(node)
             if data_ni >= 0:
                 data_str := istr_get(data_ni)
-                dlen := str_len(data_str)
-                flen := str_len(subst_from)
+                dlen := strlen(data_str)
+                flen := strlen(subst_from)
                 if dlen >= flen:
-                    matches : ., mut = 1
-                    dci : ., mut = 0
+                    matches: mut = 1
+                    dci: mut = 0
                     loop:
                         if dci >= flen:
                             break
-                        if cell_load_byte(data_str, dci) != cell_load_byte(subst_from, dci):
+                        if byteLoad(data_str, dci) != byteLoad(subst_from, dci):
                             matches = 0
                             break
                         dci = dci + 1
-                    if matches != 0 && (dlen == flen || cell_load_byte(data_str, flen) == 46):
-                        rest := str_sub(data_str, flen, dlen - flen)
+                    if matches != 0 && (dlen == flen || byteLoad(data_str, flen) == 46):
+                        rest := substr(data_str, flen, dlen - flen)
                         new_name := subst_to + rest
                         ast_set_data(node, str_intern(new_name))
     // Recurse into children based on node kind
     if k == EXPR_BLOCK:
         ss := ast_a(node)
         sc := ast_b(node)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= sc:
                 break
-            sn2 := cell_load(g_block_stmts, (ss + i2) * 8)
+            sn2 := decodeField(g_block_stmts, (ss + i2) * 8, signedLittleEndianField(8))
             ast_patch_node(sn2, subst_from, subst_to)
             i2 = i2 + 1
     else if k == EXPR_IF || k == EXPR_LOOP || k == EXPR_WHILE || k == EXPR_UNSAFE:
@@ -8620,9 +8592,9 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
     else if k == EXPR_CALL || k == EXPR_ENUM_CONSTRUCTOR:
         if ast_a(node) >= 0:
             ast_patch_node(ast_a(node), subst_from, subst_to)
-        an3 : ., mut = ast_b(node)
+        an3: mut = ast_b(node)
         ac3 := ast_c(node)
-        ai3 : ., mut = 0
+        ai3: mut = 0
         loop:
             if ai3 >= ac3:
                 break
@@ -8633,7 +8605,7 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
     else if k == EXPR_MATCH:
         if ast_a(node) >= 0:
             ast_patch_node(ast_a(node), subst_from, subst_to)
-        an4 : ., mut = ast_b(node)
+        an4: mut = ast_b(node)
         loop:
             if an4 < 0:
                 break
@@ -8659,14 +8631,14 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
         // Passing the EXPR_NONE wrapper itself to ast_patch_node would do nothing,
         // so method names in struct literal fields inside generic instances would
         // not be replaced.
-        an5 : ., mut = ast_b(node)
+        an5: mut = ast_b(node)
         ac5 := ast_c(node)
-        ai5 : ., mut = 0
+        ai5: mut = 0
         loop:
             if ai5 >= ac5:
                 break
             if an5 >= 0:
-                vn5 : ., mut = -1
+                vn5: mut = -1
                 if ast_kind(an5) == EXPR_NONE:
                     vn5 = ast_a(an5)
                 if vn5 >= 0:
@@ -8675,14 +8647,14 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
             ai5 = ai5 + 1
     else if k == EXPR_ARRAY:
         // a=first wrapper（连续）, b=elem_count；wrapper.a=元素值节点（F5 契约，见 parser.cr 下标分支）
-        an6 : ., mut = ast_a(node)
+        an6: mut = ast_a(node)
         ac6 := ast_b(node)
-        ai6 : ., mut = 0
+        ai6: mut = 0
         loop:
             if ai6 >= ac6:
                 break
             if an6 >= 0:
-                vn6 : ., mut = -1
+                vn6: mut = -1
                 if ast_kind(an6) == EXPR_NONE:
                     vn6 = ast_a(an6)
                 if vn6 >= 0:
@@ -8691,14 +8663,14 @@ fn ast_patch_node(node: int, subst_from: string, subst_to: string):
             ai6 = ai6 + 1
     else if k == EXPR_TUPLE:
         // a=first wrapper（连续）, b=elem_count；wrapper.a=元素值节点（F5 契约）
-        an6 : ., mut = ast_a(node)
+        an6: mut = ast_a(node)
         ac6 := ast_b(node)
-        ai6 : ., mut = 0
+        ai6: mut = 0
         loop:
             if ai6 >= ac6:
                 break
             if an6 >= 0:
-                vn6 : ., mut = -1
+                vn6: mut = -1
                 if ast_kind(an6) == EXPR_NONE:
                     vn6 = ast_a(an6)
                 if vn6 >= 0:
@@ -8724,12 +8696,12 @@ fn find_or_create_mono_func(fi: int, call_node: int) -> int:
     gen_name := istr_get(gen_name_ni)
 
     // Get concrete type name from call node (stored by checker)
-    concrete_type_ni : ., mut = ast_int_val(call_node)
-    concrete_type_name : ., mut = istr_get(concrete_type_ni)
+    concrete_type_ni: mut = ast_int_val(call_node)
+    concrete_type_name: mut = istr_get(concrete_type_ni)
 
     // Create mangled name: "funcname$genericname.concretetype"
     orig_fn_name := istr_get(fi_name(fi))
-    mangled_name : ., mut = orig_fn_name + "$"
+    mangled_name: mut = orig_fn_name + "$"
     mangled_name = mangled_name + gen_name + "." + concrete_type_name
     mangled_ni := str_intern(mangled_name)
 
@@ -8739,9 +8711,9 @@ fn find_or_create_mono_func(fi: int, call_node: int) -> int:
         return existing
 
     // Create new EXPR_PARAM nodes with concrete param types
-    new_first_param : ., mut = -1
-    ppi : ., mut = 0
-    ppn : ., mut = first_param
+    new_first_param: mut = -1
+    ppi: mut = 0
+    ppn: mut = first_param
     loop:
         if ppi >= param_count:
             break
@@ -8753,7 +8725,7 @@ fn find_or_create_mono_func(fi: int, call_node: int) -> int:
         orig_type_node := ast_data(ppn)
 
         // Replace type node if it references the generic param
-        new_type_node : ., mut = orig_type_node
+        new_type_node: mut = orig_type_node
         if orig_type_node >= 0 && ast_kind(orig_type_node) == EXPR_IDENT && ast_int_val(orig_type_node) == gen_name_ni:
             // Create new type node referencing concrete type name
             new_type_node = alloc_node(EXPR_IDENT, 0, 0, 0, concrete_type_ni, 0, 0, 0, 0)
@@ -8788,19 +8760,19 @@ fn find_or_create_mono_func(fi: int, call_node: int) -> int:
 // --- Main entry ---
 
 fn text_has_marker(text: string, marker: string) -> int:
-    sl := str_len(text)
-    ml := str_len(marker)
+    sl := strlen(text)
+    ml := strlen(marker)
     if ml <= 0 || sl < ml:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i + ml > sl:
             break
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= ml:
                 break
-            if cell_load_byte(text, i + j) != cell_load_byte(marker, j):
+            if byteLoad(text, i + j) != byteLoad(marker, j):
                 break
             j = j + 1
         if j >= ml:
@@ -8813,25 +8785,25 @@ fn ccr_source_has_marker(marker: string) -> int:
     // an imported compiler file still selects the compiler-specific lowering.
     if g_prelude_sm >= 0 && text_has_marker(sm_file_text(g_prelude_sm), marker) != 0:
         return 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_import_count:
             break
-        sm := cell_load(g_import_sm, i * 8)
+        sm := decodeField(g_import_sm, i * 8, signedLittleEndianField(8))
         if text_has_marker(sm_file_text(sm), marker) != 0:
             return 1
         i = i + 1
-    return text_has_marker(g_source, marker)
+    return text_has_marker(sm_main_text(), marker)
 
 fn ccr_source_dir_is_compiler() -> int:
     d := g_source_dir
-    n := str_len(d)
-    if str_eq(d, "src/compiler") != 0:
+    n := strlen(d)
+    if streq(d, "src/compiler") != 0:
         return 1
-    if n >= 12 && str_eq(str_sub(d, n - 12, 12), "src/compiler") != 0:
+    if n >= 12 && streq(substr(d, n - 12, 12), "src/compiler") != 0:
         return 1
-    if n >= 13 && cell_load_byte(d, n - 1) == 47:
-        if str_eq(str_sub(d, n - 13, 12), "src/compiler") != 0:
+    if n >= 13 && byteLoad(d, n - 1) == 47:
+        if streq(substr(d, n - 13, 12), "src/compiler") != 0:
             return 1
     return 0
 
@@ -8856,7 +8828,7 @@ fn ccr_set_raw_mode_from_source():
         g_program_has_conc = 1
     if ccr_source_has_marker("fn parse_expr") != 0:
         g_ccr_emit_raw_int = 1
-    if ccr_source_has_marker("fn corearch_main") != 0:
+    if ccr_source_has_marker("fn corearchMain") != 0:
         g_ccr_emit_raw_int = 1
     if ccr_source_has_marker("import sched") != 0:
         g_ccr_emit_raw_int = 1
@@ -8885,13 +8857,13 @@ fn ir_gen_all():
     // Second IR runs inherit whole-program facts from Phase A. Reset the
     // generation-time optimistic purity and usage counts so Phase B matches a
     // cold v1 generation (lazy thunks depend on both).
-    gs : ., mut = 0
+    gs: mut = 0
     loop:
         if gs >= g_func_count:
             break
         fi_set_ispure(gs, 1)
         gs = gs + 1
-    g_purity_inst_count = 0
+    state.purityInstances.purityInstCount = 0
     g_var_use_count = ""
     g_var_use_count_cap = 0
     g_df_state_finalized = 0
@@ -8922,7 +8894,7 @@ fn ir_gen_all():
     // Initialize globals
     ir_gen_globals()
 
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -8957,45 +8929,46 @@ fn func_fingerprint(func_node: int) -> int:
     // This is simpler than extracting the exact body bytes:
     // hash AST node kind chain from the body
     if g_ir_source_hash_ready == 0:
-        source_hash : ., mut = 2166136261
+        source_hash: mut = 2166136261
         // Hash every graph file in parse order. Hashing only the main file
         // would let an edit in an imported file reuse a stale cache entry.
         if g_prelude_sm >= 0:
             ptxt := sm_file_text(g_prelude_sm)
-            pp : ., mut = 0
-            plen := str_len(ptxt)
+            pp: mut = 0
+            plen := strlen(ptxt)
             loop:
                 if pp >= plen:
                     break
-                source_hash = source_hash * 16777619 + cell_load_byte(ptxt, pp)
+                source_hash = source_hash * 16777619 + byteLoad(ptxt, pp)
                 pp = pp + 1
             source_hash = source_hash * 16777619 + 10
-        gi : ., mut = 0
+        gi: mut = 0
         loop:
             if gi >= g_import_count:
                 break
-            gsm := cell_load(g_import_sm, gi * 8)
+            gsm := decodeField(g_import_sm, gi * 8, signedLittleEndianField(8))
             gtxt := sm_file_text(gsm)
-            source_pos : ., mut = 0
-            source_len := str_len(gtxt)
+            source_pos: mut = 0
+            source_len := strlen(gtxt)
             loop:
                 if source_pos >= source_len:
                     break
-                source_hash = source_hash * 16777619 + cell_load_byte(gtxt, source_pos)
+                source_hash = source_hash * 16777619 + byteLoad(gtxt, source_pos)
                 source_pos = source_pos + 1
             source_hash = source_hash * 16777619 + 10
             gi = gi + 1
         if g_import_count == 0:
-            source_pos : ., mut = 0
-            source_len := str_len(g_source)
+            source_text := sm_main_text()
+            source_pos: mut = 0
+            source_len := strlen(source_text)
             loop:
                 if source_pos >= source_len:
                     break
-                source_hash = source_hash * 16777619 + cell_load_byte(g_source, source_pos)
+                source_hash = source_hash * 16777619 + byteLoad(source_text, source_pos)
                 source_pos = source_pos + 1
         g_ir_source_hash = source_hash
         g_ir_source_hash_ready = 1
-    h : ., mut = g_ir_source_hash
+    h: mut = g_ir_source_hash
     // Walk the body AST and hash node kinds + values
     // For a simple first pass: hash the function's token stream range
     start_line := ast_line(func_node)
@@ -9012,20 +8985,20 @@ fn func_fingerprint(func_node: int) -> int:
 // Compute function signature fingerprint: hash of name + param types + return type.
 // Used to detect when callers need recompilation.
 fn sig_fingerprint(func_node: int) -> int:
-    h : ., mut = 2166136261
+    h: mut = 2166136261
     // Name
     name_ni := ast_a(func_node)
     name := istr_get(name_ni)
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
-        if ni >= str_len(name):
+        if ni >= strlen(name):
             break
-        h = h * 16777619 + (cell_load_byte(name, ni) % 256)
+        h = h * 16777619 + (byteLoad(name, ni) % 256)
         ni = ni + 1
     // Param types
-    param : ., mut = ast_b(func_node)
+    param: mut = ast_b(func_node)
     param_count := ast_c(func_node)
-    pi : ., mut = 0
+    pi: mut = 0
     loop:
         if pi >= param_count:
             break

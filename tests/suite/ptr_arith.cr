@@ -7,7 +7,7 @@ fn main() -> int:
         return 1
 
     // &x and deref
-    x : ., mut = 42
+    x: mut = 42
     q := &mut x
     *q = 99
     if *q != 99:

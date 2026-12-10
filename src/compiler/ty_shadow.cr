@@ -87,13 +87,13 @@ fn sh_map_reset():
 
 fn sh_map_cap_init():
     if g_term_map_cap <= 0:
-        nc : ., mut = TERM_MAP_INIT_CAP
+        nc: mut = TERM_MAP_INIT_CAP
         nb := alloc(nc * 16)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= nc:
                 break
-            cell_store(nb, i * 16, -1)
+            encodeField(nb, i * 16, -1, littleEndianField(8))
             i = i + 1
         g_term_map = nb
         g_term_map_cap = nc
@@ -106,10 +106,10 @@ fn sh_map_find_nogrow(ti: int) -> int:
     cap := g_term_map_cap
     // 非负槽位（负数取模 = 负下标 -> 检查越界；与引擎 tt_mod 同式同因，直接复用引擎
     // 该函数，避免本仓库第三份取模式各自漂移）
-    p : ., mut = tt_mod(ti, cap)
-    ret : ., mut = -1
+    p: mut = tt_mod(ti, cap)
+    ret: mut = -1
     loop:
-        k := cell_load(g_term_map, p * 16)
+        k := decodeField(g_term_map, p * 16, signedLittleEndianField(8))
         if k < 0:
             ret = p
             break
@@ -133,28 +133,28 @@ fn sh_map_find(ti: int) -> int:
 fn sh_map_rehash():
     old := g_term_map
     old_cap := g_term_map_cap
-    nc : ., mut = old_cap * 2
+    nc: mut = old_cap * 2
     if nc < TERM_MAP_INIT_CAP:
         nc = TERM_MAP_INIT_CAP
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     g_term_map = nb
     g_term_map_cap = nc
     g_term_map_entries = 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= old_cap:
             break
-        k : ., mut = cell_load(old, j * 16)
+        k: mut = decodeField(old, j * 16, signedLittleEndianField(8))
         if k >= 0:
-            s : ., mut = sh_map_find_nogrow(k)
-            cell_store(g_term_map, s * 16, k)
-            cell_store(g_term_map, s * 16 + 8, cell_load(old, j * 16 + 8))
+            s: mut = sh_map_find_nogrow(k)
+            encodeField(g_term_map, s * 16, k, littleEndianField(8))
+            encodeField(g_term_map, s * 16 + 8, decodeField(old, j * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
             g_term_map_entries = g_term_map_entries + 1
         j = j + 1
 
@@ -162,7 +162,7 @@ fn sh_map_rehash():
 // The layout is read from checker's TUPLE branch and field access:
 //   data = field count; extra = start index of field type rows in
 //   g_gen_apply_data, 8 bytes per element. Field i is
-//   cell_load(g_gen_apply_data, (extra + i) * 8). There is no g_tuple_* table.
+//   decodeField(g_gen_apply_data, (extra + i) * 8, signedLittleEndianField(8)). There is no g_tuple_* table.
 // CONS 列表逆序构造（i 自末尾向前 cons）：DAG 项不可变，正向追加需改写已建项，
 // 不可行；逆序构造的结果顺序仍 = 声明顺序。
 // ─── 序列项 / ref mut 标记（桥接的两个新构造点）───
@@ -205,12 +205,12 @@ fn sh_name_token(ni: int) -> int:
 fn sh_tuple_to_product(ti: int) -> int:
     cnt := get_type_data(ti)
     start := get_type_extra(ti)
-    tail : ., mut = tt_nil()
-    i : ., mut = cnt - 1
+    tail: mut = tt_nil()
+    i: mut = cnt - 1
     loop:
         if i < 0:
             break
-        et := sh_term_of_ti(cell_load(g_gen_apply_data, (start + i) * 8))
+        et := sh_term_of_ti(decodeField(g_gen_apply_data, (start + i) * 8, signedLittleEndianField(8)))
         if et < 0:
             return -1
         // 任一字段无法翻译 -> 整项无法翻译（不缓存）
@@ -256,16 +256,16 @@ fn sh_named_identity_term(ti: int) -> int:
 // 1 = 签名数据递归 sh_sig_term_of_ti）。
 fn sh_apply_args_chain(ti: int, variant: int) -> int:
     start := get_type_extra(ti)
-    cnt := cell_load(g_gen_apply_data, start * 8)
+    cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
     if cnt < 0:
         return -1
-    tail : ., mut = tt_nil()
-    j : ., mut = cnt - 1
+    tail: mut = tt_nil()
+    j: mut = cnt - 1
     loop:
         if j < 0:
             break
-        ai := cell_load(g_gen_apply_data, (start + 1 + j) * 8)
-        at : ., mut = -1
+        ai := decodeField(g_gen_apply_data, (start + 1 + j) * 8, signedLittleEndianField(8))
+        at: mut = -1
         if variant == 0:
             at = sh_term_of_ti(ai)
         else:
@@ -287,7 +287,7 @@ fn sh_apply_identity_term(ti: int, variant: int) -> int:
     bni := get_type_data(base)
     if bni < 0:
         return -1
-    tail : ., mut = sh_apply_args_chain(ti, variant)
+    tail: mut = sh_apply_args_chain(ti, variant)
     if tail < 0:
         return -1
     return tt_atom(AK_NAMED, base, tt_cons(sh_name_token(bni), tail))
@@ -301,10 +301,10 @@ fn sh_term_of_ti(ti: int) -> int:
     if nak >= 0:
         return tt_atom(nak, ti, -1)
     slot := sh_map_find(ti)
-    if cell_load(g_term_map, slot * 16) == ti:
-        return cell_load(g_term_map, slot * 16 + 8)
+    if decodeField(g_term_map, slot * 16, signedLittleEndianField(8)) == ti:
+        return decodeField(g_term_map, slot * 16 + 8, signedLittleEndianField(8))
     // 未命中：按 kind 翻译（递归子项）
-    term : ., mut = -1
+    term: mut = -1
     k1 := get_type_kind(ti)
     d1 := get_type_data(ti)
     if k1 < 0:
@@ -322,7 +322,7 @@ fn sh_term_of_ti(ti: int) -> int:
     else if k1 == TYP_ARRAY || k1 == TYP_SLICE:
         // TYP_ARRAY 的 extra = N（长度），不入身份-> 参数列表只含元素项，
         // N 落 b 槽 = 固定性位（构造点统一在 sh_seq_term）
-        fl : ., mut = -1
+        fl: mut = -1
         if k1 == TYP_ARRAY:
             fl = get_type_extra(ti)
         term = sh_seq_term(d1, fl)
@@ -367,10 +367,10 @@ fn sh_term_of_ti(ti: int) -> int:
         return -1
     // 写回前重探（递归翻译期间可能已扩容，见文件头注记2）
     slot2 := sh_map_find(ti)
-    if cell_load(g_term_map, slot2 * 16) == ti:
-        return cell_load(g_term_map, slot2 * 16 + 8)   // 后备：递归期间同 ti 已入表
-    cell_store(g_term_map, slot2 * 16, ti)
-    cell_store(g_term_map, slot2 * 16 + 8, term)
+    if decodeField(g_term_map, slot2 * 16, signedLittleEndianField(8)) == ti:
+        return decodeField(g_term_map, slot2 * 16 + 8, signedLittleEndianField(8))   // 后备：递归期间同 ti 已入表
+    encodeField(g_term_map, slot2 * 16, ti, littleEndianField(8))
+    encodeField(g_term_map, slot2 * 16 + 8, term, littleEndianField(8))
     g_term_map_entries = g_term_map_entries + 1
     return term
 
@@ -499,7 +499,7 @@ fn sh_dfn_code_of_slots(tk_term: int, tk_aux: int) -> int:
 // 不计失败位（诊断调用不得破坏写入文件检查；有副作用的生产路径一律走 sh_tk_split）。
 // 与 split 共用同一个分类函数 sh_tk_face_of_code -> 规则单源，无第二份判定。
 fn sh_tk_term_of_code(opcode: int, tk: int) -> int:
-    t : ., mut = -1
+    t: mut = -1
     if sh_tk_face_of_code(opcode, tk) == 0:
         t = sh_term_of_ti(tk)
     return t
@@ -528,7 +528,7 @@ fn tt_display_at(t: int, depth: int) -> string:
     if tg == TT_TOP:
         return "⊤"
     if tg == TT_TOP_K:
-        return "⊤" + int_str(tt_a(t))
+        return "⊤" + intStr(tt_a(t))
     if tg == TT_UNION:
         return tt_display_at(tt_a(t), depth + 1) + " ∪ " + tt_display_at(tt_b(t), depth + 1)
     if tg == TT_INTER:
@@ -536,9 +536,9 @@ fn tt_display_at(t: int, depth: int) -> string:
     if tg == TT_NOT:
         return "¬" + tt_display_at(tt_a(t), depth + 1)
     if tg == TT_MU:
-        return "μ" + int_str(tt_a(t)) + "." + tt_display_at(tt_b(t), depth + 1)
+        return "μ" + intStr(tt_a(t)) + "." + tt_display_at(tt_b(t), depth + 1)
     if tg == TT_VAR:
-        return "X" + int_str(tt_a(t))
+        return "X" + intStr(tt_a(t))
     if tg == TT_NIL:
         return "nil"
     if tg == TT_CONS:
@@ -552,9 +552,9 @@ fn tt_display_at(t: int, depth: int) -> string:
         if ak == AK_NAMED:
             nb := tt_b(t)
             if nb >= 0:
-                return "named#" + int_str(nb)
+                return "named#" + intStr(nb)
             return "named"
-        head : ., mut = ""
+        head: mut = ""
         if ak == AK_INT:
             head = "int"
         else if ak == AK_DEX:
@@ -586,11 +586,11 @@ fn tt_display_at(t: int, depth: int) -> string:
         else if ak == AK_FN:
             head = "fn"
         else:
-            head = "atom#" + int_str(ak)
+            head = "atom#" + intStr(ak)
         // 参数列表（AK_REF 的槽 0 是 mut 标记：语义为 &/&mut，照桥接约定还原）
         if ak == AK_REF && tt_c(t) >= 0 && tt_tag(tt_c(t)) == TT_CONS:
             m := tt_a(tt_c(t))
-            mut_s : ., mut = "&"
+            mut_s: mut = "&"
             if tt_tag(m) == TT_ATOM && tt_a(m) == AK_UNIT && tt_b(m) == 1:
                 mut_s = "&mut "
             rest := tt_b(tt_c(t))
@@ -600,18 +600,18 @@ fn tt_display_at(t: int, depth: int) -> string:
         // AK_PTR slot 0 is the mut marker (same shape as AK_REF).
         if ak == AK_PTR && tt_c(t) >= 0 && tt_tag(tt_c(t)) == TT_CONS:
             mp := tt_a(tt_c(t))
-            ptr_s : ., mut = "*"
+            ptr_s: mut = "*"
             if tt_tag(mp) == TT_ATOM && tt_a(mp) == AK_UNIT && tt_b(mp) == 1:
                 ptr_s = "*mut "
             prest := tt_b(tt_c(t))
             if prest >= 0 && tt_tag(prest) == TT_CONS:
                 return ptr_s + tt_display_at(tt_a(prest), depth + 1)
             return ptr_s
-        p : ., mut = tt_c(t)
+        p: mut = tt_c(t)
         if p < 0 || tt_tag(p) != TT_CONS:
             return head
-        s : ., mut = head + "<"
-        k : ., mut = 0
+        s: mut = head + "<"
+        k: mut = 0
         loop:
             if p < 0:
                 break
@@ -676,13 +676,13 @@ fn sh_unf_map_reset():
 
 fn sh_unf_cap_init():
     if g_unf_map_cap <= 0:
-        nc : ., mut = UNF_MAP_INIT_CAP
+        nc: mut = UNF_MAP_INIT_CAP
         nb := alloc(nc * 16)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= nc:
                 break
-            cell_store(nb, i * 16, -1)
+            encodeField(nb, i * 16, -1, littleEndianField(8))
             i = i + 1
         g_unf_map = nb
         g_unf_map_cap = nc
@@ -692,10 +692,10 @@ fn sh_unf_cap_init():
 // 对该形态有 TF01 误报情形，见该函数注记）。
 fn sh_unf_find_nogrow(ti: int) -> int:
     cap := g_unf_map_cap
-    p : ., mut = tt_mod(ti, cap)
-    ret : ., mut = -1
+    p: mut = tt_mod(ti, cap)
+    ret: mut = -1
     loop:
-        k := cell_load(g_unf_map, p * 16)
+        k := decodeField(g_unf_map, p * 16, signedLittleEndianField(8))
         if k < 0:
             ret = p
             break
@@ -718,28 +718,28 @@ fn sh_unf_find(ti: int) -> int:
 fn sh_unf_rehash():
     old := g_unf_map
     old_cap := g_unf_map_cap
-    nc : ., mut = old_cap * 2
+    nc: mut = old_cap * 2
     if nc < UNF_MAP_INIT_CAP:
         nc = UNF_MAP_INIT_CAP
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     g_unf_map = nb
     g_unf_map_cap = nc
     g_unf_entries = 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= old_cap:
             break
-        k := cell_load(old, j * 16)
+        k := decodeField(old, j * 16, signedLittleEndianField(8))
         if k >= 0:
             s := sh_unf_find_nogrow(k)
-            cell_store(g_unf_map, s * 16, k)
-            cell_store(g_unf_map, s * 16 + 8, cell_load(old, j * 16 + 8))
+            encodeField(g_unf_map, s * 16, k, littleEndianField(8))
+            encodeField(g_unf_map, s * 16 + 8, decodeField(old, j * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
             g_unf_entries = g_unf_entries + 1
         j = j + 1
 
@@ -750,8 +750,8 @@ fn sh_unf_entries() -> int:
 
 // 枚举变体名 -> 变体下标（-1 = 该枚举无此变体名）。线性扫描（变体数量没有上限）。
 fn sh_enum_variant_index(ea: int, name_ni: int) -> int:
-    i : ., mut = 0
-    ret : ., mut = -1
+    i: mut = 0
+    ret: mut = -1
     loop:
         if i >= ei_variant_count(ea):
             break
@@ -778,14 +778,14 @@ fn sh_struct_field_term(sa: int, fi: int, ga: int) -> int:
         if is_struct_generic(sa, fni):
             if ga >= 0 && get_type_kind(ga) == TYP_GENERIC_APPLY:
                 gstart := get_type_extra(ga)
-                gcnt := cell_load(g_gen_apply_data, gstart * 8)
-                gpi : ., mut = 0
+                gcnt := decodeField(g_gen_apply_data, gstart * 8, signedLittleEndianField(8))
+                gpi: mut = 0
                 loop:
                     if gpi >= si_generic_count(sa):
                         break
                     if si_generic_name(sa, gpi) == fni:
                         if gpi < gcnt:
-                            return sh_term_of_ti(cell_load(g_gen_apply_data, (gstart + 1 + gpi) * 8))
+                            return sh_term_of_ti(decodeField(g_gen_apply_data, (gstart + 1 + gpi) * 8, signedLittleEndianField(8)))
                         break   // 实参缺位 -> 落空到名义项（下方 res_type_node），不得取越界槽
                     gpi = gpi + 1
     fti := res_type_node(fnode)
@@ -805,16 +805,16 @@ fn sh_struct_term(ti: int) -> int:
     if sa < 0:
         return -1
     slot := sh_unf_find(ti)
-    if cell_load(g_unf_map, slot * 16) == ti:
+    if decodeField(g_unf_map, slot * 16, signedLittleEndianField(8)) == ti:
         g_unf_hits = g_unf_hits + 1
-        return cell_load(g_unf_map, slot * 16 + 8)
-    ga : ., mut = -1
+        return decodeField(g_unf_map, slot * 16 + 8, signedLittleEndianField(8))
+    ga: mut = -1
     if get_type_kind(ti) == TYP_GENERIC_APPLY:
         ga = ti
     // CONS 列表逆序构造（i 自末尾向前）：DAG 项不可变，正向追加需改写已建项；逆序构造的
     // 结果顺序仍 = 声明序（照 sh_tuple_to_product 同款同因）。
-    tail : ., mut = tt_nil()
-    i : ., mut = si_field_count(sa) - 1
+    tail: mut = tt_nil()
+    i: mut = si_field_count(sa) - 1
     loop:
         if i < 0:
             break
@@ -830,11 +830,11 @@ fn sh_struct_term(ti: int) -> int:
     term := tt_atom(AK_PRODUCT, ti, tail)
     // 写回前重探（字段解析期间可能已扩容，照 sh_term_of_ti 注记2同款）
     slot2 := sh_unf_find(ti)
-    if cell_load(g_unf_map, slot2 * 16) == ti:
+    if decodeField(g_unf_map, slot2 * 16, signedLittleEndianField(8)) == ti:
         g_unf_hits = g_unf_hits + 1
-        return cell_load(g_unf_map, slot2 * 16 + 8)
-    cell_store(g_unf_map, slot2 * 16, ti)
-    cell_store(g_unf_map, slot2 * 16 + 8, term)
+        return decodeField(g_unf_map, slot2 * 16 + 8, signedLittleEndianField(8))
+    encodeField(g_unf_map, slot2 * 16, ti, littleEndianField(8))
+    encodeField(g_unf_map, slot2 * 16 + 8, term, littleEndianField(8))
     g_unf_entries = g_unf_entries + 1
     return term
 
@@ -867,11 +867,11 @@ fn sh_enum_domain_term(ti: int) -> int:
     if ea < 0:
         return -1
     slot := sh_unf_find(ti)
-    if cell_load(g_unf_map, slot * 16) == ti:
+    if decodeField(g_unf_map, slot * 16, signedLittleEndianField(8)) == ti:
         g_unf_hits = g_unf_hits + 1
-        return cell_load(g_unf_map, slot * 16 + 8)
-    acc : ., mut = tt_bot()
-    i : ., mut = 0
+        return decodeField(g_unf_map, slot * 16 + 8, signedLittleEndianField(8))
+    acc: mut = tt_bot()
+    i: mut = 0
     loop:
         if i >= ei_variant_count(ea):
             break
@@ -883,11 +883,11 @@ fn sh_enum_domain_term(ti: int) -> int:
         acc = tt_union(acc, v)
         i = i + 1
     slot2 := sh_unf_find(ti)
-    if cell_load(g_unf_map, slot2 * 16) == ti:
+    if decodeField(g_unf_map, slot2 * 16, signedLittleEndianField(8)) == ti:
         g_unf_hits = g_unf_hits + 1
-        return cell_load(g_unf_map, slot2 * 16 + 8)
-    cell_store(g_unf_map, slot2 * 16, ti)
-    cell_store(g_unf_map, slot2 * 16 + 8, acc)
+        return decodeField(g_unf_map, slot2 * 16 + 8, signedLittleEndianField(8))
+    encodeField(g_unf_map, slot2 * 16, ti, littleEndianField(8))
+    encodeField(g_unf_map, slot2 * 16 + 8, acc, littleEndianField(8))
     g_unf_entries = g_unf_entries + 1
     return acc
 
@@ -955,12 +955,12 @@ fn sh_sig_term_of_ti(ti: int) -> int:
     if k == TYP_TUPLE:
         cnt := get_type_data(ti)
         start := get_type_extra(ti)
-        tail : ., mut = tt_nil()
-        i : ., mut = cnt - 1
+        tail: mut = tt_nil()
+        i: mut = cnt - 1
         loop:
             if i < 0:
                 break
-            et := sh_sig_term_of_ti(cell_load(g_gen_apply_data, (start + i) * 8))
+            et := sh_sig_term_of_ti(decodeField(g_gen_apply_data, (start + i) * 8, signedLittleEndianField(8)))
             if et < 0:
                 return -1
             tail = tt_cons(et, tail)
@@ -992,23 +992,23 @@ fn sh_iface_sig_param_term(ii: int, mi: int, idx: int) -> int:
     if idx >= MAX_IFACE_METHOD_PARAMS:
         return -1
     mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-    if cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT) <= idx:
+    if decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8)) <= idx:
         return -1
-    smode := cell_load(g_ifaces, mbase + OFF_IFM_SELF_MODE)
+    smode := decodeField(g_ifaces, mbase + OFF_IFM_SELF_MODE, signedLittleEndianField(8))
     if idx == 0 && smode != 0:
         return sh_sig_term_of_ti(TI_UNIT)
-    return sh_sig_term_of_node(cell_load(g_ifaces, mbase + OFF_IFM_PARAM_NODES + idx * 8))
+    return sh_sig_term_of_node(decodeField(g_ifaces, mbase + OFF_IFM_PARAM_NODES + idx * 8, signedLittleEndianField(8)))
 
 fn sh_iface_sig_ret_term(ii: int, mi: int) -> int:
     if ii < 0 || mi < 0:
         return -1
     mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-    return sh_sig_term_of_node(cell_load(g_ifaces, mbase + OFF_IFM_RET_NODE))
+    return sh_sig_term_of_node(decodeField(g_ifaces, mbase + OFF_IFM_RET_NODE, signedLittleEndianField(8)))
 
 fn sh_iface_self_mode(ii: int, mi: int) -> int:
     if ii < 0 || mi < 0:
         return -1
-    return cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD + OFF_IFM_SELF_MODE)
+    return decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD + OFF_IFM_SELF_MODE, signedLittleEndianField(8))
 
 // impl 侧（函数行）签名的参数项（idx 自 0 起；从 AST 参数列表前扫解析，形参节点不连续，
 // 每参的类型节点插在其后，照 ir_gen/checker 同款扫描约定）。接收者槽同占位约定。
@@ -1022,8 +1022,8 @@ fn sh_func_sig_param_term(fi: int, idx: int) -> int:
         return -1
     if idx >= fi_param_count(fi):
         return -1
-    pn : ., mut = ast_b(fn_node)   // EXPR_FN: b = first param node（a = 函数名 ni，不是形参入口）
-    pi : ., mut = 0
+    pn: mut = ast_b(fn_node)   // EXPR_FN: b = first param node（a = 函数名 ni，不是形参入口）
+    pi: mut = 0
     loop:
         if pn < 0:
             return -1
@@ -1052,7 +1052,7 @@ fn sh_func_self_mode(fi: int) -> int:
         return -1
     if fi_param_count(fi) <= 0:
         return 0
-    pn : ., mut = ast_b(fn_node)   // EXPR_FN: b = first param node
+    pn: mut = ast_b(fn_node)   // EXPR_FN: b = first param node
     loop:
         if pn < 0:
             return -1
@@ -1077,7 +1077,7 @@ fn sh_func_sig_ret_term(fi: int) -> int:
     if ast_kind(fn_node) != EXPR_FN:
         return -1
     rnode := ast_type_val(fn_node)
-    ret_ti : ., mut = TI_UNIT
+    ret_ti: mut = TI_UNIT
     if rnode > 0 && ast_kind(rnode) != 0:
         ret_ti = res_type_node(rnode)
     else:
@@ -1097,8 +1097,8 @@ fn sh_func_sig_term(fi: int) -> int:
     rt := sh_func_sig_ret_term(fi)
     if rt < 0:
         return -1
-    tail : ., mut = tt_cons(rt, tt_nil())
-    i : ., mut = pc - 1
+    tail: mut = tt_cons(rt, tt_nil())
+    i: mut = pc - 1
     loop:
         if i < 0:
             break
@@ -1121,26 +1121,26 @@ fn sh_iface_shape_term(iface_ni: int) -> int:
     ii := find_iface(iface_ni)
     if ii < 0:
         return -1
-    mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+    mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     if mc < 0:
         return -1
     if mc > MAX_IFACE_METHODS:
         return -1
-    tail : ., mut = tt_nil()
-    i : ., mut = mc - 1
+    tail: mut = tt_nil()
+    i: mut = mc - 1
     loop:
         if i < 0:
             break
         mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + i * ESZ_IFMETHOD
-        m_ni := cell_load(g_ifaces, mbase + OFF_IFM_NAME)
-        pc := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT)
+        m_ni := decodeField(g_ifaces, mbase + OFF_IFM_NAME, signedLittleEndianField(8))
+        pc := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
         if pc < 0 || pc > MAX_IFACE_METHOD_PARAMS:
             return -1
         rt2 := sh_iface_sig_ret_term(ii, i)
         if rt2 < 0:
             return -1
-        ptail : ., mut = tt_cons(rt2, tt_nil())
-        pj : ., mut = pc - 1
+        ptail: mut = tt_cons(rt2, tt_nil())
+        pj: mut = pc - 1
         loop:
             if pj < 0:
                 break
@@ -1161,8 +1161,8 @@ fn sh_shape_member_at(shp: int, idx: int) -> int:
         return -1
     if tt_a(shp) != AK_PRODUCT:
         return -1
-    c : ., mut = tt_c(shp)
-    i : ., mut = 0
+    c: mut = tt_c(shp)
+    i: mut = 0
     loop:
         if i > idx:
             return -1
@@ -1240,7 +1240,7 @@ fn sh_match_lit_kind(pat_node: int) -> int:
 
 // 同一字面量（kind + value）是否已在前面的臂出现（首个匹配语义）。
 fn sh_match_lit_seen(first_arm: int, cur_arm: int, kind: int, value: int) -> int:
-    an : ., mut = first_arm
+    an: mut = first_arm
     loop:
         if an < 0 || an == cur_arm:
             break
@@ -1257,7 +1257,7 @@ fn sh_match_lit_seen(first_arm: int, cur_arm: int, kind: int, value: int) -> int
 fn sh_match_pat_subtree_start(p: int) -> int:
     if p < 0:
         return -1
-    k : ., mut = ast_kind(p)
+    k: mut = ast_kind(p)
     if k == EXPR_ENUMPAT:
         if ast_c(p) > 0:
             c := ast_b(p)
@@ -1298,8 +1298,8 @@ fn sh_match_payload_root(pat_node: int, i: int) -> int:
     count := ast_c(pat_node)
     if i >= count:
         return -1
-    end : ., mut = pat_node
-    j : ., mut = count - 1
+    end: mut = pat_node
+    j: mut = count - 1
     loop:
         if j < i:
             return -1
@@ -1321,7 +1321,7 @@ fn sh_match_payload_root(pat_node: int, i: int) -> int:
 // 作为变体名，规则与 ir_gen.cr 的 get_variant_name_idx 一致。此处不调用
 // str_intern，.ccr STR 段是 g_strs 全量，见附录 A.3-2 的硬性约束。前缀不是
 // 本枚举名时返回 -1：该模式对本域没有覆盖，但按第 2 条取不可判，而不是空集。
-// 变体名用 str_eq 逐项比较，不驻留新串。
+// 变体名用 streq 逐项比较，不驻留新串。
 fn sh_match_pat_variant(scrut_ti: int, pat_node: int) -> int:
     ea := find_enum_row_of(scrut_ti)
     if ea < 0:
@@ -1331,27 +1331,27 @@ fn sh_match_pat_variant(scrut_ti: int, pat_node: int) -> int:
     // 名字槽 = a（parser.cr parse_pattern：`alloc_node(EXPR_ENUMPAT, ni, …)`；ir_gen 的
     // 消费点同用 ast_a 取之。不是 int_val，EXPR_IDENT 才把名字放 int_val）。
     pname := istr_get(ast_a(pat_node))
-    slen := str_len(pname)
-    dot : ., mut = -1
-    i : ., mut = 0
+    slen := strlen(pname)
+    dot: mut = -1
+    i: mut = 0
     loop:
         if i >= slen:
             break
         c := get_char(pname, i)
-        if str_eq(c, ".") != 0:
+        if streq(c, ".") != 0:
             dot = i
         i = i + 1
-    vname : ., mut = pname
+    vname: mut = pname
     if dot >= 0:
-        head := str_sub(pname, 0, dot)
-        if str_eq(head, istr_get(ei_name(ea))) == 0:
+        head := substr(pname, 0, dot)
+        if streq(head, istr_get(ei_name(ea))) == 0:
             return -1
-        vname = str_sub(pname, dot + 1, slen - dot - 1)
-    vi : ., mut = 0
+        vname = substr(pname, dot + 1, slen - dot - 1)
+    vi: mut = 0
     loop:
         if vi >= ei_variant_count(ea):
             return -1
-        if str_eq(istr_get(ei_variant_name(ea, vi)), vname) != 0:
+        if streq(istr_get(ei_variant_name(ea, vi)), vname) != 0:
             return vi
         vi = vi + 1
     return -1
@@ -1373,18 +1373,18 @@ fn sh_match_variant_term(scrut_ti: int, vi: int) -> int:
 fn grow_cov_bits(needed: int):
     if needed <= g_cov_cap:
         return
-    nc : ., mut = g_cov_cap * 2
+    nc: mut = g_cov_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc)
-    cell_copy(g_cov_bits, g_cov_cap, nb)
-    z : ., mut = g_cov_cap
+    byteCopy(g_cov_bits, 0, nb, 0, g_cov_cap)
+    z: mut = g_cov_cap
     loop:
         if z >= nc:
             break
-        cell_store_byte(nb, z, 0)
+        byteStore(nb, z, 0)
         z = z + 1
     g_cov_bits = nb
     g_cov_cap = nc
@@ -1402,16 +1402,16 @@ fn mc_add(vi: int):
     grow_cov_bits(actual / 8 + 1)
     if actual + 1 > g_cov_len:
         g_cov_len = actual + 1
-    b := cell_load8(g_cov_bits, actual / 8)
-    pw : ., mut = 1
-    k : ., mut = actual % 8
+    b := byteLoad(g_cov_bits, actual / 8)
+    pw: mut = 1
+    k: mut = actual % 8
     loop:
         if k <= 0:
             break
         pw = pw * 2
         k = k - 1
     if (b / pw) % 2 == 0:
-        cell_store_byte(g_cov_bits, actual / 8, b + pw)
+        byteStore(g_cov_bits, actual / 8, b + pw)
 fn mc_has(vi: int) -> int:
     if vi < 0:
         return 0
@@ -1420,9 +1420,9 @@ fn mc_has(vi: int) -> int:
         return 0
     if actual / 8 >= g_cov_cap:
         return 0
-    b : ., mut = cell_load8(g_cov_bits, actual / 8)
-    pw : ., mut = 1
-    k : ., mut = actual % 8
+    b: mut = byteLoad(g_cov_bits, actual / 8)
+    pw: mut = 1
+    k: mut = actual % 8
     loop:
         if k <= 0:
             break
@@ -1431,7 +1431,7 @@ fn mc_has(vi: int) -> int:
     return (b / pw) % 2
 // 首个未覆盖位（-1 = 全覆盖）；判定结果的规则与 sh_match_first_missing 相同
 fn mc_first_missing(count: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             return -1
@@ -1443,12 +1443,12 @@ fn mc_first_missing(count: int) -> int:
 fn mc_end(saved: int):
     base := saved / 65536
     old_base := saved % 65536
-    i : ., mut = base
+    i: mut = base
     loop:
         if i >= g_cov_len:
             break
         if i / 8 < g_cov_cap:
-            cell_store_byte(g_cov_bits, i / 8, 0)
+            byteStore(g_cov_bits, i / 8, 0)
         i = i + 1
     g_cov_len = base
     g_cov_base = old_base
@@ -1460,8 +1460,8 @@ fn mc_end(saved: int):
 fn sh_match_bit(vi: int) -> int:
     if vi < 0:
         return 0
-    b : ., mut = 1
-    k : ., mut = vi
+    b: mut = 1
+    k: mut = vi
     loop:
         if k <= 0:
             break
@@ -1472,7 +1472,7 @@ fn sh_match_bit(vi: int) -> int:
 // 首个未覆盖变体下标（-1 = 全覆盖 = 反例集为空）。反例命名 = 本函数（头注3）；位测试照
 // iface_permits 的 (bits / bit) % 2 惯例（无按位与运算符；bits ≥ 0、bit > 0 -> 取模非负）。
 fn sh_match_first_missing(cover_bits: int, count: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             return -1
@@ -1524,10 +1524,10 @@ fn sh_match_opt_pat(scrut_ti: int, pat_node: int) -> int:
     if pat_node < 0:
         return -1
     pname := istr_get(ast_a(pat_node))
-    if str_eq(pname, "Some") != 0:
+    if streq(pname, "Some") != 0:
         return 0
     // `Some(…)` 与裸 `Some` 同判（携带值绑定不参与）
-    if str_eq(pname, "None") != 0:
+    if streq(pname, "None") != 0:
         return 1
     return -1
 
@@ -1556,7 +1556,7 @@ fn sh_variant_payload_at(ea: int, vi: int, i: int, ga: int) -> int:
         return -1
     if ast_kind(pn) == EXPR_IDENT:
         pni := ast_int_val(pn)
-        gi2 : ., mut = 0
+        gi2: mut = 0
         loop:
             if gi2 >= ei_generic_count(ea):
                 break
@@ -1564,9 +1564,9 @@ fn sh_variant_payload_at(ea: int, vi: int, i: int, ga: int) -> int:
                 // 泛型形参：泛型应用行的对应实参（缺位 -> 落空到名义，照 sh_struct_field_term）
                 if ga >= 0 && get_type_kind(ga) == TYP_GENERIC_APPLY:
                     gstart2 := get_type_extra(ga)
-                    gcnt2 := cell_load(g_gen_apply_data, gstart2 * 8)
+                    gcnt2 := decodeField(g_gen_apply_data, gstart2 * 8, signedLittleEndianField(8))
                     if gi2 < gcnt2:
-                        return sh_term_of_ti(cell_load(g_gen_apply_data, (gstart2 + 1 + gi2) * 8))
+                        return sh_term_of_ti(decodeField(g_gen_apply_data, (gstart2 + 1 + gi2) * 8, signedLittleEndianField(8)))
                 break
             gi2 = gi2 + 1
     pti := res_type_node(pn)
@@ -1578,17 +1578,17 @@ fn sh_variant_payload_term(ti: int, name_ni: int) -> int:
     ea := find_enum_row_of(ti)
     if ea < 0:
         return -1
-    vi : ., mut = sh_enum_variant_index(ea, name_ni)
+    vi: mut = sh_enum_variant_index(ea, name_ni)
     if vi < 0:
         return -1
     tc := ei_variant_type_count(ea, vi)
     if tc <= 0:
         return -1
-    ga : ., mut = -1
+    ga: mut = -1
     if get_type_kind(ti) == TYP_GENERIC_APPLY:
         ga = ti
-    tail : ., mut = tt_nil()
-    i : ., mut = tc - 1
+    tail: mut = tt_nil()
+    i: mut = tc - 1
     loop:
         if i < 0:
             break
@@ -1613,21 +1613,21 @@ fn sh_variant_payload_term(ti: int, name_ni: int) -> int:
 // That count is information, not a failure. The function only reads and counts;
 // it writes no table.
 fn sh_evp_verify() -> int:
-    bad : ., mut = 0
-    slots : ., mut = 0
-    collapsed : ., mut = 0
-    variants : ., mut = 0
-    ei : ., mut = 0
+    bad: mut = 0
+    slots: mut = 0
+    collapsed: mut = 0
+    variants: mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_enum_count:
             break
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(ei):
                 break
             variants = variants + 1
             tc2 := ei_variant_type_count(ei, vi)
-            ti2 : ., mut = 0
+            ti2: mut = 0
             loop:
                 if ti2 >= tc2:
                     break
@@ -1643,13 +1643,13 @@ fn sh_evp_verify() -> int:
             vi = vi + 1
         ei = ei + 1
     print("[enum-payload-verify] enums=")
-    print(int_str(g_enum_count))
+    print(intStr(g_enum_count))
     print(" variants=")
-    print(int_str(variants))
+    print(intStr(variants))
     print(" slots=")
-    print(int_str(slots))
+    print(intStr(slots))
     print(" collapses=")
-    print(int_str(collapsed))
+    print(intStr(collapsed))
     print(" bad=")
-    println(int_str(bad))
+    println(intStr(bad))
     return bad

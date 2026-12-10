@@ -102,7 +102,7 @@ ALIGNMENT = """\
 import conc
 
 fn main() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 8:
             break
@@ -202,7 +202,7 @@ import conc
 
 fn main() -> int:
     p := conc_plan_new()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 20:
             break
@@ -223,7 +223,7 @@ fn main() -> int:
         return 7
     if conc_plan_edge_count(p) != 3:
         return 8
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= 12:
             break
@@ -331,7 +331,7 @@ fn main() -> int:
     conc_plan_add_body(p, concBodyDataParallel(), fn.par, 16)
     if conc_run_host(p, "") != 0:
         return 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 16:
             break

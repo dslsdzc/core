@@ -9,8 +9,8 @@ impl Point:
         return (self.x + self.y) * factor
 
 fn sum_to(n: int) -> int:
-    i : ., mut = 1
-    s : ., mut = 0
+    i: mut = 1
+    s: mut = 0
     loop:
         if i > n:
             break

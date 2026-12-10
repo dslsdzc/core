@@ -43,7 +43,7 @@
 | 四档义务 | 1 prove（静态可证到 零成本通过）2 enforce（不可证但可运行时强制到 插入 enforcement）3 proof-required（不可证也不可强制到 要求用户提供 proof/contract）4 reject（高安全模式下仍无法处置到 拒绝编译） |
 | policy | 一组图上约束（`G + P ⊢ Safe` 里的 `P`）：数据而非语法，新增安全模型不改 Graph 本体、不加关键字 |
 | declassify | 显式降密/放行节点：`Secret 到 Public` 的唯一合法通道（同构地：`Untrusted 到 Trusted` 的净化节点） |
-| sink / source 模型 | 领域侧的「危险落入点 / 不可信来源」声明，由领域库提供（类型化构造器），语言只给流规则与义务分级 |
+| sink / source 模型 | 领域侧的“危险落入点 / 不可信来源”声明，由领域库提供（类型化构造器），语言只给流规则与义务分级 |
 
 轴语义出处（2026-09-11 用户决定 D1(a)）：`trust` = 可判的传播轴（来源 = 库声明 + 自动推导 + 净化节点）；来源真实性的 attestation 不可判（属 1.3 节第 2 类），但程序内传播可判，该传播面即 `trust` 轴。`integrity`（= 可篡改性，与 `trust` 对偶但不同轴）不因“不可判”改写；S-B3 的 `Secret ↛ Public` 对偶方向（`Untrusted ↛ Trusted`）使用 `trust` 轴，不单列第二判定面。三份使用方（S-A / S-B1 / S-B3）各写“谁定义 / 谁判定 / 谁是使用者”对表（承 D1 共同要求）。
 
@@ -80,7 +80,7 @@
 
 | 情形 | 归入档位 |
 |---|---|
-| 依赖/状态边足证「汇合与调度无关」 | prove（零成本） |
+| 依赖/状态边足证“汇合与调度无关” | prove（零成本） |
 | 顺序由显式顺序源固定（`merge_ordered`） | 落到确定实现 |
 | 语义明文允许（`race` / `select_any`） | 显式不确定，必须进报告部分，不得在未声明的情况下发生 |
 | 既未证明也未标注（隐式竞争） | reject，这是真正的执行点 |
@@ -109,15 +109,15 @@
 
 | # | 文件 | 范围 | 依赖 | 关键检查/交付 |
 |---|---|---|---|---|
-| S-A | `2026-09-11-semantic-safety-obligations-design.md` | 属性轴（7 轴，开放标注）+ 四档义务 + policy 接口（挂 R2 接口注册表旁）+ 放行/声明条目统一 schema（D2） + 未证明义务的处理方式（诊断/拒绝/强制通道）+ 与 where 三档的关系 | R2 引擎（已就位） | 轴/档/接口的定稿 + 「义务不会无提示」的判定流程 + 最小可实施切片（A 簇决定索引见 S-A 0.4 节） |
+| S-A | `2026-09-11-semantic-safety-obligations-design.md` | 属性轴（7 轴，开放标注）+ 四档义务 + policy 接口（挂 R2 接口注册表旁）+ 放行/声明条目统一 schema（D2） + 未证明义务的处理方式（诊断/拒绝/强制通道）+ 与 where 三档的关系 | R2 引擎（已就位） | 轴/档/接口的定稿 + “义务不会无提示”的判定流程 + 最小可实施切片（A 簇决定索引见 S-A 0.4 节） |
 | S-B1 | `2026-09-11-policy-injection-design.md` | 注入族：`untrusted 到 interpreter 语法位` 为非法边；参数化通道（值位 vs 语法位） | S-A | 非法边检查（裸位置检查使用 `trust` 轴，D1(a)）+ 领域库接口约定（SQL/HTML/shell 三例）+ 正/负向对照语义 + 切片 1 硬前置拆解（D5/I5） |
-| S-B2 | `2026-09-11-policy-authorization-design.md` | 授权族：`Can(a,o,r,v) ⟺ ∃合法 capability path`（带状态版本参数，D13）；effectful op 须产出证明 | S-A + capability-lattice v4 | capability path 判定（唯一 owner = S-B2 2.1 节步1，D22；def 链倒推不二处实现）+ 与 M1「授权归治理层」的边界（代价已接受，D14：无运行期授予/撤销，因此延伸走能力对象 + 版本见证）+ 与 effect 轴的耦合 |
+| S-B2 | `2026-09-11-policy-authorization-design.md` | 授权族：`Can(a,o,r,v) ⟺ ∃合法 capability path`（带状态版本参数，D13）；effectful op 须产出证明 | S-A + capability-lattice v4 | capability path 判定（唯一 owner = S-B2 2.1 节步1，D22；def 链倒推不二处实现）+ 与 M1“授权归治理层”的边界（代价已接受，D14：无运行期授予/撤销，因此延伸走能力对象 + 版本见证）+ 与 effect 轴的耦合 |
 | S-B3 | `2026-09-11-policy-information-flow-design.md` | 信息流族：`Secret ↛ Public`，除 `declassify`；含隐式流（branch/timing 面登记） | S-A（`trust` 轴使用面，D1(a)：对偶方向 `Untrusted ↛ Trusted` 判的就是 `trust` 的传播） | 流规则判定 + declassify 语义（S-A 3.1 节放行/声明条目 `kind=declassify`，D2）+ 隐式流边界（可判定子集） |
 | S-B4 | `2026-09-11-policy-resource-confinement-design.md` | 限制族：`Path<Root>` / capability-scoped namespace；`../..` = 无法构造目标 capability | S-A + provenance/asp | namespace 判定 + 与 pointer-model 的 reuse + TOCTOU 衔接（根声明治理 = 装载期校验 + policy 授权，D6；派生链判定的 owner 归 S-B2，D22） |
 | S-B5 | `2026-09-11-policy-state-version-toctou-design.md` | 状态版本族：check/use 分离版本 = 图上两版本；handle 绑定身份而非 pathname 重查 | S-A | 版本等价判定（κ 粒度 = 对象身份 + 版本见证，D13）+ 与 state edges/条目的 reuse + 模式清单 + 与 S-E 的执行分界（D23：按变更源身份可判定） |
-| S-C | `2026-09-11-performance-without-commitment-design.md` | 性能无实现承诺 + 可移植：纯度/效应/依赖/局部性/精度标注到 优化器到 目标描述（成本模型接 hw-map）；收纳 TODO 性能自动化家族 | hw-map + R3/实例化波 2-3 合阶段 | 标注面 + 成本模型接口 + 「不把机器写进程序意义」的可迁移检查 |
+| S-C | `2026-09-11-performance-without-commitment-design.md` | 性能无实现承诺 + 可移植：纯度/效应/依赖/局部性/精度标注到 优化器到 目标描述（成本模型接 hw-map）；收纳 TODO 性能自动化家族 | hw-map + R3/实例化波 2-3 合阶段 | 标注面 + 成本模型接口 + “不把机器写进程序意义”的可迁移检查 |
 | S-D | `2026-09-11-explain-predict-incremental-design.md` | 可解释（`core explain` 决策通道：图到 源码 + 映射决策）+ 可预测（内存/任务/通信/deadline 上界）+ 语义增量（ΔSource 到 ΔGraph 到 ΔProof 到 ΔBinary）+ 1.4 节的报告部分（`core analyze --determinism` + 不确定性 provenance 链） | engine + LSP 基建 + 现有 cir cache | 三者各自的可实施切片 + explain 输出契约 + 增量失效面（含 TODO #2026-09-10-1 缓存键家族） |
-| S-E | `2026-09-11-merge-semantics-design.md` | 汇合语义定稿：`merge_deterministic` / `merge_ordered` / `race` / `select_any` 四形态的图级定义 + 物理不能推出语义降级义务（lowering/调度不得引入未声明的不确定）+ `select` 现语义（最早到达）的迁移路径（用户定性＝待修）+ 与「自动并发」TODO（可判定性）的接口 | S-A（轴/四档）；被 S-A 的 determinism 轴族引用 | 四形态语义 + 每形态的义务归入档位 + `select` 重新确定与兼容窗口 + 正/负向对照检查（隐式竞争必须 reject） |
+| S-E | `2026-09-11-merge-semantics-design.md` | 汇合语义定稿：`merge_deterministic` / `merge_ordered` / `race` / `select_any` 四形态的图级定义 + 物理不能推出语义降级义务（lowering/调度不得引入未声明的不确定）+ `select` 现语义（最早到达）的迁移路径（用户定性＝待修）+ 与“自动并发”TODO（可判定性）的接口 | S-A（轴/四档）；被 S-A 的 determinism 轴族引用 | 四形态语义 + 每形态的义务归入档位 + `select` 重新确定与兼容窗口 + 正/负向对照检查（隐式竞争必须 reject） |
 
 ## 3. 起草与实施节奏（用户决定：全部起草；S-B 一族一份）
 
@@ -140,10 +140,10 @@
 | 编号空间 | 写法 | 定义位置（唯一依据） | 范围 | 说明 |
 |---|---|---|---|---|
 | 用户/收敛决定 | `D<n>`（维护者决定） | 全量 = `docs/superpowers/implementation/2026-09-11-sdd-decisions-sheet.md`；A 簇索引 = S-A 0.4 节 | D1–D30 | D1–D7 / D9–D15 / D19 / D22 / D23 / D29 / D30 实现位置在 A 簇 spec；D8 / D16 / D17 / D18 / D20 / D21 / D24–D28 实现位置在 B 簇 spec（S-C / S-D / S-E，S-A 0.4 节尾注已声明，本表为补齐） |
-| 本地编号 | `L<n>`（收敛阶段 v3 统一改名，原 `D<n>` / `D-n` / `D-1…D-8`） | 决定表：S-C 0.2 节（L1–L7）· S-D 0.3 节（L1–L15）· S-E 0.3 节（L1–L8）· S-B3 0.3 节（L1–L6）· S-B4 0.3 节（L1–L7）；检查编号：S-B1 6.1 节（L1–L5 = 验收门）。层名：S-B4/S-B5 的构造合法性 / 解析身份两层 = `LV-1` / `LV-2`（原 `L-1`/`L-2`，收敛阶段 v3 改名以消同形混淆） | 各 spec 内 | 只在本文内引用；与 `D<n>` 不得混用（N2 的根因）。无本地编号表的文件：roadmap / S-A / S-B2 / S-B5（其 0.3 节用「决 1/2/3」） |
-| A 线评审编号 | 「A 线 C/I/M/N」 | `docs/superpowers/implementation/2026-09-11-sdd-safety-review-a.md`（正文小节） | C1–C3 · I1–I5 · M1–M8 · N1–N5 | 可直接定位 |
-| B 线评审编号 | 「B 线 C/I/M/N」 | `docs/superpowers/implementation/2026-09-11-sdd-safety-review-b.md`（正文小节） | C1–C4 · I1–I5 · M1–M6 · N1–N8 | 可直接定位。警告：A/B 两线的 `C1`/`M1` 等编号互不相同，引用必须带线别（同一文件内同时出现两线编号时，后加线别的写法为准） |
-| 张力 / 待实测编号 | `Tn` | A 线 `T1–T4` = S-A 0.3 节四处张力；B 线 `T1–T5` = `safety-review-b.md` 4.3 节「待实测」 | 见左 | 跨文件引用须带线别 |
+| 本地编号 | `L<n>`（收敛阶段 v3 统一改名，原 `D<n>` / `D-n` / `D-1…D-8`） | 决定表：S-C 0.2 节（L1–L7）· S-D 0.3 节（L1–L15）· S-E 0.3 节（L1–L8）· S-B3 0.3 节（L1–L6）· S-B4 0.3 节（L1–L7）；检查编号：S-B1 6.1 节（L1–L5 = 验收门）。层名：S-B4/S-B5 的构造合法性 / 解析身份两层 = `LV-1` / `LV-2`（原 `L-1`/`L-2`，收敛阶段 v3 改名以消同形混淆） | 各 spec 内 | 只在本文内引用；与 `D<n>` 不得混用（N2 的根因）。无本地编号表的文件：roadmap / S-A / S-B2 / S-B5（其 0.3 节用“决 1/2/3”） |
+| A 线评审编号 | “A 线 C/I/M/N” | `docs/superpowers/implementation/2026-09-11-sdd-safety-review-a.md`（正文小节） | C1–C3 · I1–I5 · M1–M8 · N1–N5 | 可直接定位 |
+| B 线评审编号 | “B 线 C/I/M/N” | `docs/superpowers/implementation/2026-09-11-sdd-safety-review-b.md`（正文小节） | C1–C4 · I1–I5 · M1–M6 · N1–N8 | 可直接定位。警告：A/B 两线的 `C1`/`M1` 等编号互不相同，引用必须带线别（同一文件内同时出现两线编号时，后加线别的写法为准） |
+| 张力 / 待实测编号 | `Tn` | A 线 `T1–T4` = S-A 0.3 节四处张力；B 线 `T1–T5` = `safety-review-b.md` 4.3 节“待实测” | 见左 | 跨文件引用须带线别 |
 
 ### 4.2 注销登记（无定义表，不能再引用）
 
@@ -157,7 +157,7 @@
 | 原引用 | 位置 | 改写为 | 依据 |
 |---|---|---|---|
 | `B1/T8` | S-D 5 节 S-D3 检查5 | A 线 M1（检查约定一律引 R2 4 节该行） | 该处语义 = A 线 M1 的修法 |
-| `M2/B9` | S-C 8 节 O6 | B 线 M2（O6 改「规模上界实测」） | 该处语义 = B 线 M2 的修法 |
+| `M2/B9` | S-C 8 节 O6 | B 线 M2（O6 改“规模上界实测”） | 该处语义 = B 线 M2 的修法 |
 | `M3/B10` | S-C 6 节切片前置 1 | B 线 M3（`ir_gen.cr:1590-1593` 行号校正） | 该处语义 = B 线 M3 |
 | `M4/B11` | S-E 5.1 节-(1) 行形说明 | A 线 M4（归入档位表行形） | 该处语义 = A 线 M4 |
 | `M6/B13` | S-D 5 节 S-D3 范围行 | B 线 M6（`det` 进不做清单） | 该处语义 = B 线 M6 |

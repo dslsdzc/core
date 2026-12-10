@@ -43,22 +43,22 @@ fn ccr_ti_has_unbound(ti: int, depth: int) -> int:
         return ccr_ti_has_unbound(get_type_data(ti), depth + 1)
     if k == TYP_GENERIC_APPLY:
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            if ccr_ti_has_unbound(cell_load(g_gen_apply_data, (start + 1 + i) * 8), depth + 1) != 0:
+            if ccr_ti_has_unbound(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8)), depth + 1) != 0:
                 return 1
             i = i + 1
     if k == TYP_TUPLE:
         start2 := get_type_extra(ti)
         cnt2 := get_type_data(ti)
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= cnt2:
                 break
-            if ccr_ti_has_unbound(cell_load(g_gen_apply_data, (start2 + j) * 8), depth + 1) != 0:
+            if ccr_ti_has_unbound(decodeField(g_gen_apply_data, (start2 + j) * 8, signedLittleEndianField(8)), depth + 1) != 0:
                 return 1
             j = j + 1
     return 0
@@ -67,24 +67,24 @@ fn ccr_type_populate() -> int:
     // Live rows must be fully instantiated. Dead template rows created while
     // checking generic declarations are normalized to unit below so the wire
     // never carries an unbound type variable.
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= g_ir_var_count:
             break
         if ccr_ti_has_unbound(irv_type(vi), 0) != 0:
             print("error: TYPE segment: variable ")
-            print_i(vi)
+            print("${vi}")
             println(" still has an unbound type variable (save refused)")
             return -1
         vi = vi + 1
-    ri : ., mut = 0
+    ri: mut = 0
     loop:
         if ri >= g_type_count:
             break
         if get_type_kind(ri) == TYP_GENERIC_PARAM:
-            cell_store(g_types, ri * ESZ_TYPE_ROW + OFF_TR_KIND, TYP_BASE)
-            cell_store(g_types, ri * ESZ_TYPE_ROW + OFF_TR_DATA, TY_UNIT)
-            cell_store(g_types, ri * ESZ_TYPE_ROW + OFF_TR_EXTRA, 0)
+            encodeField(g_types, ri * ESZ_TYPE_ROW + OFF_TR_KIND, TYP_BASE, littleEndianField(8))
+            encodeField(g_types, ri * ESZ_TYPE_ROW + OFF_TR_DATA, TY_UNIT, littleEndianField(8))
+            encodeField(g_types, ri * ESZ_TYPE_ROW + OFF_TR_EXTRA, 0, littleEndianField(8))
         ri = ri + 1
     // Reset the term layer, engine state, and both bridge caches. All three hold
     // caches keyed by old row numbers; leaving one reset would reuse stale terms.
@@ -98,13 +98,13 @@ fn ccr_type_populate() -> int:
     // Fill rows 0..g_type_count-1. The nine native rows use the sh_native_ak fast
     // path and do not enter the cache. An untranslatable row refuses the save; a
     // missing term would mean the carrier is incomplete.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
         if sh_term_of_ti(i) < 0:
             print("error: TYPE segment: type row ")
-            print(int_str(i))
+            print(intStr(i))
             println(" is not translatable to a type term (save refused)")
             return -1
         i = i + 1
@@ -120,63 +120,63 @@ fn ccr_type_populate() -> int:
 // placeholder term and does not trigger rejection.
 fn ccr_iface_populate() -> int:
     iface_ensure()   // the entry table may be queried before init_types; idempotent
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
         if mc < 0 || mc > MAX_IFACE_METHODS:
             print("error: IFACE segment: interface ")
-            print(int_str(ii))
+            print(intStr(ii))
             print(" method count ")
-            print(int_str(mc))
+            print(intStr(mc))
             println(" out of range (save refused)")
             return -1
-        mi : ., mut = 0
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            pc := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT)
+            pc := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
             if pc < 0 || pc > MAX_IFACE_METHOD_PARAMS:
                 print("error: IFACE segment: method ")
-                print(int_str(mi))
+                print(intStr(mi))
                 print(" of interface ")
-                print(int_str(ii))
+                print(intStr(ii))
                 print(" param count ")
-                print(int_str(pc))
+                print(intStr(pc))
                 println(" out of range (save refused)")
                 return -1
             rt := sh_iface_sig_ret_term(ii, mi)
             if rt < 0:
                 print("error: IFACE segment: interface ")
-                print(int_str(ii))
+                print(intStr(ii))
                 print(" method ")
-                print(int_str(mi))
+                print(intStr(mi))
                 println(" return signature is not translatable to a type term (save refused)")
                 return -1
-            cell_store(g_ifaces, mbase + OFF_IFM_RET_TERM, rt)
-            pj : ., mut = 0
+            encodeField(g_ifaces, mbase + OFF_IFM_RET_TERM, rt, littleEndianField(8))
+            pj: mut = 0
             loop:
                 if pj >= MAX_IFACE_METHOD_PARAMS:
                     break
-                cell_store(g_ifaces, mbase + OFF_IFM_PARAM_TERMS + pj * 8, -1)   // 未用槽 = -1
+                encodeField(g_ifaces, mbase + OFF_IFM_PARAM_TERMS + pj * 8, -1, littleEndianField(8))   // 未用槽 = -1
                 pj = pj + 1
-            pk : ., mut = 0
+            pk: mut = 0
             loop:
                 if pk >= pc:
                     break
                 pt := sh_iface_sig_param_term(ii, mi, pk)
                 if pt < 0:
                     print("error: IFACE segment: interface ")
-                    print(int_str(ii))
+                    print(intStr(ii))
                     print(" method ")
-                    print_i(mi)
+                    print("${mi}")
                     print(" param ")
-                    print_i(pk)
+                    print("${pk}")
                     println(" signature is not translatable to a type term (save refused)")
                     return -1
-                cell_store(g_ifaces, mbase + OFF_IFM_PARAM_TERMS + pk * 8, pt)
+                encodeField(g_ifaces, mbase + OFF_IFM_PARAM_TERMS + pk * 8, pt, littleEndianField(8))
                 pk = pk + 1
             mi = mi + 1
         ii = ii + 1
@@ -189,37 +189,37 @@ fn ccr_iface_populate() -> int:
 fn ccr_type_seg_build() -> int:
     rc := g_type_count
     tc := tt_count()
-    need : ., mut = 4 + rc * ESZ_TYPE_ROW + 4 + tc * ESZ_TYPE_TERM_DISK
+    need: mut = 4 + rc * ESZ_TYPE_ROW + 4 + tc * ESZ_TYPE_TERM_DISK
     buf := alloc(need + 64)
-    pos : ., mut = 0
-    cell_store32(buf, pos, rc)
+    pos: mut = 0
+    encodeField(buf, pos, rc, littleEndianField(4))
     pos = pos + 4
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= rc:
             break
-        cell_store(buf, pos, cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND))
+        encodeField(buf, pos, decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA))
+        encodeField(buf, pos, decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA))
+        encodeField(buf, pos, decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
         i = i + 1
-    cell_store32(buf, pos, tc)
+    encodeField(buf, pos, tc, littleEndianField(4))
     pos = pos + 4
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= tc:
             break
-        cell_store(buf, pos, tt_tag(j))
+        encodeField(buf, pos, tt_tag(j), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, tt_a(j))
+        encodeField(buf, pos, tt_a(j), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, tt_b(j))
+        encodeField(buf, pos, tt_b(j), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, tt_c(j))
+        encodeField(buf, pos, tt_c(j), littleEndianField(8))
         pos = pos + 8
-        cell_store(buf, pos, tt_d(j))
+        encodeField(buf, pos, tt_d(j), littleEndianField(8))
         pos = pos + 8
         j = j + 1
     g_ccr_type_seg = buf
@@ -232,123 +232,123 @@ fn ccr_type_seg_build() -> int:
 // Size is 4 + 16*24 for section 1, plus 4 + sc*8, 4 + sum(16 + mc*80),
 // 4 + ic*8, and 4 + gc*12 for sections 2..5. The calculator reads this function.
 fn ccr_iface_seg_build() -> int:
-    need : ., mut = 4 + IFACE_ENTRY_COUNT * 24
+    need: mut = 4 + IFACE_ENTRY_COUNT * 24
     need = need + 4 + g_iface_shape_count * 8
     need = need + 4
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
         need = need + 16 + mc * 80
         ii = ii + 1
     need = need + 4 + g_impl_for_count * 8
-    need = need + 4 + g_method_count * 12
+    need = need + 4 + state.methods.methodCount * 12
     buf := alloc(need + 64)
-    pos : ., mut = 0
+    pos: mut = 0
     // Section 1: native entries. The count is the constant IFACE_ENTRY_COUNT, not
     // g_iface_entry_count, so writer and loader use the same value.
-    cell_store32(buf, pos, IFACE_ENTRY_COUNT)
+    encodeField(buf, pos, IFACE_ENTRY_COUNT, littleEndianField(4))
     pos = pos + 4
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= IFACE_ENTRY_COUNT:
             break
         eo := ei * ESZ_IFACE_ENTRY
-        buf_write_i32(buf, pos, cell_load(g_iface_entries, eo + OFF_IE_AK))
+        buf_write_i32(buf, pos, decodeField(g_iface_entries, eo + OFF_IE_AK, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_iface_entries, eo + OFF_IE_TI))
+        buf_write_i32(buf, pos, decodeField(g_iface_entries, eo + OFF_IE_TI, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_iface_entries, eo + OFF_IE_NAME))
+        buf_write_i32(buf, pos, decodeField(g_iface_entries, eo + OFF_IE_NAME, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_iface_entries, eo + OFF_IE_LIT))
+        buf_write_i32(buf, pos, decodeField(g_iface_entries, eo + OFF_IE_LIT, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i64(buf, pos, cell_load(g_iface_entries, eo + OFF_IE_OPS))
+        buf_write_i64(buf, pos, decodeField(g_iface_entries, eo + OFF_IE_OPS, signedLittleEndianField(8)))
         pos = pos + 8
         ei = ei + 1
     // Section 2: cross-cutting shapes {name_ni, term}.
-    cell_store32(buf, pos, g_iface_shape_count)
+    encodeField(buf, pos, g_iface_shape_count, littleEndianField(4))
     pos = pos + 4
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_iface_shape_count:
             break
-        buf_write_i32(buf, pos, cell_load(g_iface_shape_names, si * 8))
+        buf_write_i32(buf, pos, decodeField(g_iface_shape_names, si * 8, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_iface_shape_terms, si * 8))
+        buf_write_i32(buf, pos, decodeField(g_iface_shape_terms, si * 8, signedLittleEndianField(8)))
         pos = pos + 4
         si = si + 1
     // Section 3: user interfaces, 16-byte header plus 80 bytes per method.
-    cell_store32(buf, pos, g_iface_count)
+    encodeField(buf, pos, g_iface_count, littleEndianField(4))
     pos = pos + 4
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_iface_count:
             break
         fo := fi * ESZ_IFACEINFO
-        buf_write_i32(buf, pos, cell_load(g_ifaces, fo + OFF_IF_NAME))
+        buf_write_i32(buf, pos, decodeField(g_ifaces, fo + OFF_IF_NAME, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_ifaces, fo + OFF_IF_METHOD_COUNT))
+        buf_write_i32(buf, pos, decodeField(g_ifaces, fo + OFF_IF_METHOD_COUNT, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_ifaces, fo + OFF_IF_GENERIC_COUNT))
+        buf_write_i32(buf, pos, decodeField(g_ifaces, fo + OFF_IF_GENERIC_COUNT, signedLittleEndianField(8)))
         pos = pos + 4
         buf_write_i32(buf, pos, 0)
         pos = pos + 4   // pad for alignment
-        mc2 := cell_load(g_ifaces, fo + OFF_IF_METHOD_COUNT)
-        mj : ., mut = 0
+        mc2 := decodeField(g_ifaces, fo + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mj: mut = 0
         loop:
             if mj >= mc2:
                 break
             mo := fo + OFF_IF_METHODS + mj * ESZ_IFMETHOD
-            buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_NAME))
+            buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_NAME, signedLittleEndianField(8)))
             pos = pos + 4
-            buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_PARAM_COUNT))
+            buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8)))
             pos = pos + 4
-            buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_SELF_MODE))
+            buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_SELF_MODE, signedLittleEndianField(8)))
             pos = pos + 4
-            buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_RET_TERM))
+            buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_RET_TERM, signedLittleEndianField(8)))
             pos = pos + 4
-            pk2 : ., mut = 0
+            pk2: mut = 0
             loop:
                 if pk2 >= MAX_IFACE_METHOD_PARAMS:
                     break
-                buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pk2 * 8))
+                buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pk2 * 8, signedLittleEndianField(8)))
                 pos = pos + 4
                 pk2 = pk2 + 1
-            pq : ., mut = 0
+            pq: mut = 0
             loop:
                 if pq >= MAX_IFACE_METHOD_PARAMS:
                     break
-                buf_write_i32(buf, pos, cell_load(g_ifaces, mo + OFF_IFM_PARAM_TYPES + pq * 8))
+                buf_write_i32(buf, pos, decodeField(g_ifaces, mo + OFF_IFM_PARAM_TYPES + pq * 8, signedLittleEndianField(8)))
                 pos = pos + 4
                 pq = pq + 1
             mj = mj + 1
         fi = fi + 1
     // Section 4: impl edges {trait_ni, type_ni}; declaration metadata only.
-    cell_store32(buf, pos, g_impl_for_count)
+    encodeField(buf, pos, g_impl_for_count, littleEndianField(4))
     pos = pos + 4
-    gi2 : ., mut = 0
+    gi2: mut = 0
     loop:
         if gi2 >= g_impl_for_count:
             break
-        buf_write_i32(buf, pos, cell_load(g_impl_for, gi2 * 16))
+        buf_write_i32(buf, pos, decodeField(g_impl_for, gi2 * 16, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_impl_for, gi2 * 16 + 8))
+        buf_write_i32(buf, pos, decodeField(g_impl_for, gi2 * 16 + 8, signedLittleEndianField(8)))
         pos = pos + 4
         gi2 = gi2 + 1
     // Section 5: method table {type_ni, method_ni, mangled_ni}, the data behind
     // iface_find_method.
-    cell_store32(buf, pos, g_method_count)
+    encodeField(buf, pos, state.methods.methodCount, littleEndianField(4))
     pos = pos + 4
-    mi2 : ., mut = 0
+    mi2: mut = 0
     loop:
-        if mi2 >= g_method_count:
+        if mi2 >= state.methods.methodCount:
             break
-        buf_write_i32(buf, pos, cell_load(g_methods, mi2 * 24))
+        buf_write_i32(buf, pos, methodRowType(state, mi2))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_methods, mi2 * 24 + 8))
+        buf_write_i32(buf, pos, methodRowName(state, mi2))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load(g_methods, mi2 * 24 + 16))
+        buf_write_i32(buf, pos, methodRowMangled(state, mi2))
         pos = pos + 4
         mi2 = mi2 + 1
     g_ccr_iface_seg = buf
@@ -362,7 +362,7 @@ fn ccr_iface_seg_build() -> int:
 fn ccr_seg_prepare_save() -> int:
     if g_tk_face_fail != 0:
         print("error: ")
-        print_i(g_tk_face_fail)
+        print("${g_tk_face_fail}")
         println(" type-face DF node(s) with untranslatable type row — refusing to save .ccr (D23)")
         return -1
     if ccr_type_populate() != 0:
@@ -417,7 +417,7 @@ fn ccr_inner_type_row(t: int) -> int:
 fn ccr_named_row_of_name(ni: int) -> int:
     if ni < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
@@ -456,7 +456,7 @@ fn ccr_nod_type_domain(ii: int, op: int, d: int, s1: int, s2: int, s3: int) -> i
             return ein
         // Some literal/tuple allocations get their array row after the node.
         // Fall back to the first value stored into this base.
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= g_ir_instr_count:
                 break
@@ -516,14 +516,14 @@ fn ccr_nod_type_populate() -> int:
     g_ccr_nod_type_count = n
     g_ccr_nod_flags = alloc((n + 8) * 4)
     g_ccr_nod_flags_count = n
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= n:
             break
         op := iri_op(ii)
         tk := iri_tk(ii)
-        tid : ., mut = -1
-        fl : ., mut = 0
+        tid: mut = -1
+        fl: mut = 0
         if sh_tk_face_of_code(op, tk) == 0:
             tid = tk
         else:
@@ -558,8 +558,8 @@ fn ccr_nod_type_populate() -> int:
             // Unclassified legacy aux code: refuse to save rather than invent a
             // wire meaning for it.
             return -1
-        cell_store32(g_ccr_nod_type, ii * 4, tid)
-        cell_store32(g_ccr_nod_flags, ii * 4, fl)
+        encodeField(g_ccr_nod_type, ii * 4, tid, littleEndianField(4))
+        encodeField(g_ccr_nod_flags, ii * 4, fl, littleEndianField(4))
         ii = ii + 1
     return 0
 
@@ -570,37 +570,37 @@ fn ccr_nod_type_populate() -> int:
 fn ccr_type_selftest_dump():
     ccr_type_surface_dump()
     print("rowterms: ")
-    print_i(g_type_count)
+    print("${g_type_count}")
     println("")
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
         print("rowterm ")
-        print_i(i)
+        print("${i}")
         print(" ")
-        println(int_str(sh_term_of_ti(i)))
+        println(intStr(sh_term_of_ti(i)))
         i = i + 1
     // v10 NOD semantic type ids and feature flags. Read the in-memory object
     // record through the shared accessors so tests see exactly what the writer
     // emits. One deterministic line per node.
     print("nodtypes: ")
-    print_i(g_ccr_nod_type_count)
+    print("${g_ccr_nod_type_count}")
     println("")
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_ccr_nod_type_count:
             break
         print("nodtype ")
-        print_i(ni)
+        print("${ni}")
         print(" op ")
-        print_i(iri_op(ni))
+        print("${iri_op(ni)}")
         print(" tk ")
-        print_i(iri_tk(ni))
+        print("${iri_tk(ni)}")
         print(" tid ")
-        print_i(nod_type_id(ni))
+        print("${nod_type_id(ni)}")
         print(" flags ")
-        print_i(nod_type_flags(ni))
+        print("${nod_type_flags(ni)}")
         println("")
         ni = ni + 1
 
@@ -608,43 +608,43 @@ fn ccr_type_selftest_dump():
 // corearch. This corec-only section recomputes signature terms after the segment
 // buffer is built, using an independent read path. Tests compare the stored values
 // with these live values; tests split on "ifacesig:".
-fn ccr_iface_selftest_dump():
-    ccr_iface_surface_dump()
+fn ccr_iface_selftest_dump(state: &CompilerState):
+    ccr_iface_surface_dump(state)
     print("ifacesig: ")
-    print_i(g_iface_count)
+    print("${g_iface_count}")
     println("")
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            pc := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT)
+            pc := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
             print("ifacesig ")
-            print_i(ii)
+            print("${ii}")
             print(" ")
-            print_i(mi)
+            print("${mi}")
             print(" ret ")
-            print_i(sh_iface_sig_ret_term(ii, mi))
+            print("${sh_iface_sig_ret_term(ii, mi)}")
             print(" pc ")
-            print_i(pc)
+            print("${pc}")
             println("")
-            pj : ., mut = 0
+            pj: mut = 0
             loop:
                 if pj >= pc:
                     break
                 print("ifacesigp ")
-                print_i(ii)
+                print("${ii}")
                 print(" ")
-                print_i(mi)
+                print("${mi}")
                 print(" ")
-                print_i(pj)
+                print("${pj}")
                 print(" ")
-                println(int_str(sh_iface_sig_param_term(ii, mi, pj)))
+                println(intStr(sh_iface_sig_param_term(ii, mi, pj)))
                 pj = pj + 1
             mi = mi + 1
         ii = ii + 1

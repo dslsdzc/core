@@ -97,7 +97,7 @@ fn ret_bits() -> int:
 
 fn field_lit_bits() -> int:
     d : dex, apx = 7.0
-    s : ., mut = <f: d>
+    s: mut = <f: d>
     return match s.f:
         | Some(v):
             return @raw_int(v) / 1000000
@@ -106,7 +106,7 @@ fn field_lit_bits() -> int:
 
 fn field_assign_bits() -> int:
     d : dex, apx = 7.0
-    s : ., mut = <f: none>
+    s: mut = <f: none>
     s.f = d
     return match s.f:
         | Some(v):

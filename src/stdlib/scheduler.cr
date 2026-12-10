@@ -16,12 +16,12 @@ fn sched_create(n: int) -> string:
 @[!pub]
 fn sched_set(entries: string, idx: int, val: int):
     p := idx * 8
-    v : ., mut = val
-    i : ., mut = 0
+    v: mut = val
+    i: mut = 0
     loop:
         if i >= 8:
             break
-        store8(entries, p + i, v % 256)
+        byteStore(entries, p + i, v % 256)
         v = v / 256
         i = i + 1
 
@@ -29,12 +29,12 @@ fn sched_set(entries: string, idx: int, val: int):
 @[!pub]
 fn sched_get(entries: string, idx: int) -> int:
     p := idx * 8
-    r : ., mut = 0
-    i : ., mut = 7
+    r: mut = 0
+    i: mut = 7
     loop:
         if i < 0:
             break
-        b : ., mut = load8(entries, p + i)
+        b: mut = byteLoad(entries, p + i)
         if b < 0:
             b = b + 256
         r = r * 256 + b
@@ -82,19 +82,19 @@ fn runq_push(fi: int):
     if g_runq_count >= g_runq_cap:
         nc := g_runq_cap * 2
         nb := alloc(nc * 8)
-        ci : ., mut = 0
-        pos : ., mut = g_runq_head
+        ci: mut = 0
+        pos: mut = g_runq_head
         loop:
             if ci >= g_runq_count:
                 break
-            cell_store(nb, ci * 8, cell_load(g_runq, pos * 8))
+            encodeField(nb, ci * 8, decodeField(g_runq, pos * 8, signedLittleEndianField(8)), littleEndianField(8))
             pos = (pos + 1) % g_runq_cap
             ci = ci + 1
         g_runq = nb
         g_runq_head = 0
         g_runq_tail = g_runq_count
         g_runq_cap = nc
-    cell_store(g_runq, g_runq_tail * 8, fi)
+    encodeField(g_runq, g_runq_tail * 8, fi, littleEndianField(8))
     g_runq_tail = (g_runq_tail + 1) % g_runq_cap
     g_runq_count = g_runq_count + 1
 
@@ -103,7 +103,7 @@ fn runq_push(fi: int):
 fn runq_pop() -> int:
     if g_runq_count <= 0:
         return -1
-    fi := cell_load(g_runq, g_runq_head * 8)
+    fi := decodeField(g_runq, g_runq_head * 8, signedLittleEndianField(8))
     g_runq_head = (g_runq_head + 1) % g_runq_cap
     g_runq_count = g_runq_count - 1
     return fi
@@ -112,36 +112,36 @@ fn runq_pop() -> int:
 // enqueue it as runnable. Returns the fiber index.
 @[!pub]
 fn fiber_spawn(fn_idx: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_fiber_count:
             break
-        if cell_load(g_fibers, i * 32 + 16) == FIBER_FREE:
-            cell_store(g_fibers, i * 32, fn_idx)
+        if decodeField(g_fibers, i * 32 + 16, signedLittleEndianField(8)) == FIBER_FREE:
+            encodeField(g_fibers, i * 32, fn_idx, littleEndianField(8))
             saved := arena_current_unchecked()
             aid := arena.arena_new()
             arena_set_current_unchecked(saved)
-            cell_store(g_fibers, i * 32 + 8, aid)
-            cell_store(g_fibers, i * 32 + 16, FIBER_RUNNABLE)
+            encodeField(g_fibers, i * 32 + 8, aid, littleEndianField(8))
+            encodeField(g_fibers, i * 32 + 16, FIBER_RUNNABLE, littleEndianField(8))
             runq_push(i)
             return i
         i = i + 1
     if g_fiber_count >= g_fiber_cap:
         nc := g_fiber_cap * 2
         nb := alloc(nc * 32)
-        _dyncpy(g_fibers, g_fiber_cap * 32, nb)
+        byteCopy(g_fibers, 0, nb, 0, g_fiber_cap * 32)
         g_fiber_cap = nc
         g_fibers = nb
     fi := g_fiber_count
     g_fiber_count = g_fiber_count + 1
     off := fi * 32
-    cell_store(g_fibers, off, fn_idx)
+    encodeField(g_fibers, off, fn_idx, littleEndianField(8))
     saved := arena_current_unchecked()
     aid := arena.arena_new()
     arena_set_current_unchecked(saved)
-    cell_store(g_fibers, off + 8, aid)
-    cell_store(g_fibers, off + 16, FIBER_RUNNABLE)
-    cell_store(g_fibers, off + 24, 0)
+    encodeField(g_fibers, off + 8, aid, littleEndianField(8))
+    encodeField(g_fibers, off + 16, FIBER_RUNNABLE, littleEndianField(8))
+    encodeField(g_fibers, off + 24, 0, littleEndianField(8))
     runq_push(fi)
     return fi
 
@@ -151,7 +151,7 @@ fn fiber_yield():
     if g_cur_fiber < 0:
         return
     off := g_cur_fiber * 32
-    if cell_load(g_fibers, off + 16) == FIBER_RUNNABLE:
+    if decodeField(g_fibers, off + 16, signedLittleEndianField(8)) == FIBER_RUNNABLE:
         runq_push(g_cur_fiber)
 
 // Mark the current fiber waiting and record its target id; it leaves the run
@@ -161,8 +161,8 @@ fn fiber_wait(target: int):
     if g_cur_fiber < 0:
         return
     off := g_cur_fiber * 32
-    cell_store(g_fibers, off + 16, FIBER_WAITING)
-    cell_store(g_fibers, off + 24, target)
+    encodeField(g_fibers, off + 16, FIBER_WAITING, littleEndianField(8))
+    encodeField(g_fibers, off + 24, target, littleEndianField(8))
 
 // Move a waiting fiber back to runnable and enqueue it.
 @[!pub]
@@ -170,9 +170,9 @@ fn fiber_wake(fi: int):
     if fi < 0:
         return
     off := fi * 32
-    if cell_load(g_fibers, off + 16) == FIBER_WAITING:
-        cell_store(g_fibers, off + 16, FIBER_RUNNABLE)
-        cell_store(g_fibers, off + 24, 0)
+    if decodeField(g_fibers, off + 16, signedLittleEndianField(8)) == FIBER_WAITING:
+        encodeField(g_fibers, off + 16, FIBER_RUNNABLE, littleEndianField(8))
+        encodeField(g_fibers, off + 24, 0, littleEndianField(8))
         runq_push(fi)
 
 // Reset the fiber's arena and mark the slot done. The slot is not returned to
@@ -182,10 +182,10 @@ fn fiber_done(fi: int):
     if fi < 0 || fi >= g_fiber_count:
         return
     off := fi * 32
-    ai := cell_load(g_fibers, off + 8)
+    ai := decodeField(g_fibers, off + 8, signedLittleEndianField(8))
     if ai >= 0:
         arena.arena_reset(ai)
-    cell_store(g_fibers, off + 16, FIBER_DONE)
+    encodeField(g_fibers, off + 16, FIBER_DONE, littleEndianField(8))
 
 // Drain the run queue until empty, skipping entries that are no longer
 // runnable.
@@ -197,7 +197,7 @@ fn sched_run():
             break
         g_cur_fiber = fi
         off := fi * 32
-        if cell_load(g_fibers, off + 16) != FIBER_RUNNABLE:
+        if decodeField(g_fibers, off + 16, signedLittleEndianField(8)) != FIBER_RUNNABLE:
             next
         // Placeholder: fibers complete immediately in interpreter mode.
         // Native backend (corearch) will call the actual function pointer

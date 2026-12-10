@@ -54,13 +54,13 @@ type StubAllocator = <
 >
 
 fn sr_new(instr_count: int, vreg_count: int, reg_count: int) -> StubAllocator:
-    icap : ., mut = instr_count
+    icap: mut = instr_count
     if icap < 1:
         icap = 1
-    vcap : ., mut = vreg_count
+    vcap: mut = vreg_count
     if vcap < 1:
         vcap = 1
-    rcap : ., mut = reg_count
+    rcap: mut = reg_count
     if rcap < 1:
         rcap = 1
 
@@ -86,79 +86,79 @@ fn sr_new(instr_count: int, vreg_count: int, reg_count: int) -> StubAllocator:
         spill_count: 0
         error: SR_OK
     >
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= icap:
             break
-        cell_store(a.ops, i * 8, 0)
-        cell_store(a.read_n, i * 8, 0)
-        cell_store(a.write_n, i * 8, 0)
-        cell_store(a.pin_n, i * 8, 0)
+        encodeField(a.ops, i * 8, 0, littleEndianField(8))
+        encodeField(a.read_n, i * 8, 0, littleEndianField(8))
+        encodeField(a.write_n, i * 8, 0, littleEndianField(8))
+        encodeField(a.pin_n, i * 8, 0, littleEndianField(8))
         i = i + 1
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= vcap:
             break
-        cell_store(a.v_start, vi * 8, -1)
-        cell_store(a.v_end, vi * 8, -1)
-        cell_store(a.v_pin, vi * 8, -1)
-        cell_store(a.assign, vi * 8, -1)
-        cell_store(a.spill, vi * 8, -1)
+        encodeField(a.v_start, vi * 8, -1, littleEndianField(8))
+        encodeField(a.v_end, vi * 8, -1, littleEndianField(8))
+        encodeField(a.v_pin, vi * 8, -1, littleEndianField(8))
+        encodeField(a.assign, vi * 8, -1, littleEndianField(8))
+        encodeField(a.spill, vi * 8, -1, littleEndianField(8))
         vi = vi + 1
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= rcap:
             break
-        cell_store(a.regs, k * 8, -1)
+        encodeField(a.regs, k * 8, -1, littleEndianField(8))
         k = k + 1
     return a
 
 impl StubAllocator:
     fn reg(&mut this, k: int, phys: int):
         if k >= 0 && k < this.reg_count:
-            cell_store(this.regs, k * 8, phys)
+            encodeField(this.regs, k * 8, phys, littleEndianField(8))
 
     fn op(&mut this, i: int, op: int):
         if i >= 0 && i < this.instr_count:
-            cell_store(this.ops, i * 8, op)
+            encodeField(this.ops, i * 8, op, littleEndianField(8))
 
     fn read(&mut this, i: int, v: int):
         if i < 0 || i >= this.instr_count:
             return
-        n := cell_load(this.read_n, i * 8)
+        n := decodeField(this.read_n, i * 8, signedLittleEndianField(8))
         if n >= SR_INSTR_MAX_READS:
             return
-        cell_store(this.reads, (i * SR_INSTR_MAX_READS + n) * 8, v)
-        cell_store(this.read_n, i * 8, n + 1)
+        encodeField(this.reads, (i * SR_INSTR_MAX_READS + n) * 8, v, littleEndianField(8))
+        encodeField(this.read_n, i * 8, n + 1, littleEndianField(8))
 
     fn write(&mut this, i: int, v: int):
         if i < 0 || i >= this.instr_count:
             return
-        n := cell_load(this.write_n, i * 8)
+        n := decodeField(this.write_n, i * 8, signedLittleEndianField(8))
         if n >= SR_INSTR_MAX_WRITES:
             return
-        cell_store(this.writes, (i * SR_INSTR_MAX_WRITES + n) * 8, v)
-        cell_store(this.write_n, i * 8, n + 1)
+        encodeField(this.writes, (i * SR_INSTR_MAX_WRITES + n) * 8, v, littleEndianField(8))
+        encodeField(this.write_n, i * 8, n + 1, littleEndianField(8))
 
     fn pin(&mut this, i: int, v: int, phys: int):
         if i < 0 || i >= this.instr_count:
             return
-        n := cell_load(this.pin_n, i * 8)
+        n := decodeField(this.pin_n, i * 8, signedLittleEndianField(8))
         if n >= SR_INSTR_MAX_PINS:
             return
-        cell_store(this.pin_v, (i * SR_INSTR_MAX_PINS + n) * 8, v)
-        cell_store(this.pin_p, (i * SR_INSTR_MAX_PINS + n) * 8, phys)
-        cell_store(this.pin_n, i * 8, n + 1)
+        encodeField(this.pin_v, (i * SR_INSTR_MAX_PINS + n) * 8, v, littleEndianField(8))
+        encodeField(this.pin_p, (i * SR_INSTR_MAX_PINS + n) * 8, phys, littleEndianField(8))
+        encodeField(this.pin_n, i * 8, n + 1, littleEndianField(8))
 
     fn assigned(&this, v: int) -> int:
         if v < 0 || v >= this.vreg_count:
             return -1
-        return cell_load(this.assign, v * 8)
+        return decodeField(this.assign, v * 8, signedLittleEndianField(8))
 
     fn spilled(&this, v: int) -> int:
         if v < 0 || v >= this.vreg_count:
             return -1
-        return cell_load(this.spill, v * 8)
+        return decodeField(this.spill, v * 8, signedLittleEndianField(8))
 
     fn spills(&this) -> int:
         return this.spill_count
@@ -171,9 +171,9 @@ impl StubAllocator:
     fn touch(&mut this, v: int, i: int):
         if v < 0 || v >= this.vreg_count:
             return
-        if cell_load(this.v_start, v * 8) < 0:
-            cell_store(this.v_start, v * 8, i)
-        cell_store(this.v_end, v * 8, i)
+        if decodeField(this.v_start, v * 8, signedLittleEndianField(8)) < 0:
+            encodeField(this.v_start, v * 8, i, littleEndianField(8))
+        encodeField(this.v_end, v * 8, i, littleEndianField(8))
 
     // Build live intervals from the instruction list, merge pins, and delegate to
     // CagAllocator. Reads and writes both extend an interval; a conflicting pin
@@ -185,54 +185,54 @@ impl StubAllocator:
         this.error = SR_OK
         this.cag = cag_new(this.vreg_count, this.reg_count)
 
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= this.reg_count:
                 break
-            this.cag.reg(k, cell_load(this.regs, k * 8), CAG_REG_CALLEE)
+            this.cag.reg(k, decodeField(this.regs, k * 8, signedLittleEndianField(8)), CAG_REG_CALLEE)
             k = k + 1
 
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= this.vreg_count:
                 break
-            cell_store(this.v_start, vi * 8, -1)
-            cell_store(this.v_end, vi * 8, -1)
-            cell_store(this.v_pin, vi * 8, -1)
-            cell_store(this.assign, vi * 8, -1)
-            cell_store(this.spill, vi * 8, -1)
+            encodeField(this.v_start, vi * 8, -1, littleEndianField(8))
+            encodeField(this.v_end, vi * 8, -1, littleEndianField(8))
+            encodeField(this.v_pin, vi * 8, -1, littleEndianField(8))
+            encodeField(this.assign, vi * 8, -1, littleEndianField(8))
+            encodeField(this.spill, vi * 8, -1, littleEndianField(8))
             vi = vi + 1
 
-        ii : ., mut = 0
+        ii: mut = 0
         loop:
             if ii >= this.instr_count:
                 break
-            ri : ., mut = 0
+            ri: mut = 0
             loop:
-                if ri >= cell_load(this.read_n, ii * 8):
+                if ri >= decodeField(this.read_n, ii * 8, signedLittleEndianField(8)):
                     break
-                v := cell_load(this.reads, (ii * SR_INSTR_MAX_READS + ri) * 8)
+                v := decodeField(this.reads, (ii * SR_INSTR_MAX_READS + ri) * 8, signedLittleEndianField(8))
                 this.touch(v, ii)
                 ri = ri + 1
-            wi : ., mut = 0
+            wi: mut = 0
             loop:
-                if wi >= cell_load(this.write_n, ii * 8):
+                if wi >= decodeField(this.write_n, ii * 8, signedLittleEndianField(8)):
                     break
-                v := cell_load(this.writes, (ii * SR_INSTR_MAX_WRITES + wi) * 8)
+                v := decodeField(this.writes, (ii * SR_INSTR_MAX_WRITES + wi) * 8, signedLittleEndianField(8))
                 this.touch(v, ii)
                 wi = wi + 1
-            pi : ., mut = 0
+            pi: mut = 0
             loop:
-                if pi >= cell_load(this.pin_n, ii * 8):
+                if pi >= decodeField(this.pin_n, ii * 8, signedLittleEndianField(8)):
                     break
-                v := cell_load(this.pin_v, (ii * SR_INSTR_MAX_PINS + pi) * 8)
-                ph := cell_load(this.pin_p, (ii * SR_INSTR_MAX_PINS + pi) * 8)
+                v := decodeField(this.pin_v, (ii * SR_INSTR_MAX_PINS + pi) * 8, signedLittleEndianField(8))
+                ph := decodeField(this.pin_p, (ii * SR_INSTR_MAX_PINS + pi) * 8, signedLittleEndianField(8))
                 this.touch(v, ii)
-                old := cell_load(this.v_pin, v * 8)
+                old := decodeField(this.v_pin, v * 8, signedLittleEndianField(8))
                 if old >= 0 && old != ph:
                     this.error = SR_ERR_PIN_DISAGREE
                     return this.error
-                cell_store(this.v_pin, v * 8, ph)
+                encodeField(this.v_pin, v * 8, ph, littleEndianField(8))
                 pi = pi + 1
             ii = ii + 1
 
@@ -240,10 +240,10 @@ impl StubAllocator:
         loop:
             if vi >= this.vreg_count:
                 break
-            s := cell_load(this.v_start, vi * 8)
+            s := decodeField(this.v_start, vi * 8, signedLittleEndianField(8))
             if s >= 0:
-                this.cag.cand(vi, s, cell_load(this.v_end, vi * 8))
-            ph := cell_load(this.v_pin, vi * 8)
+                this.cag.cand(vi, s, decodeField(this.v_end, vi * 8, signedLittleEndianField(8)))
+            ph := decodeField(this.v_pin, vi * 8, signedLittleEndianField(8))
             if ph >= 0:
                 this.cag.pin_entry(vi, ph)
             vi = vi + 1
@@ -257,8 +257,8 @@ impl StubAllocator:
         loop:
             if vi >= this.vreg_count:
                 break
-            cell_store(this.assign, vi * 8, this.cag.assigned(vi))
-            cell_store(this.spill, vi * 8, this.cag.spilled(vi))
+            encodeField(this.assign, vi * 8, this.cag.assigned(vi), littleEndianField(8))
+            encodeField(this.spill, vi * 8, this.cag.spilled(vi), littleEndianField(8))
             vi = vi + 1
         this.spill_count = this.cag.spills()
         return this.error

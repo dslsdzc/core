@@ -1,0 +1,5 @@
+fn f(x: int) -> int:
+    return x
+
+fn main() -> int:
+    return f(1)

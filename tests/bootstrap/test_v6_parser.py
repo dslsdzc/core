@@ -253,7 +253,7 @@ def method_label_groups():
     d = first_decl(
         'impl Printable for int:\n'
         '    @[!pub]\n'
-        '    fn render(this) -> string: int_str(this)\n'
+        '    fn render(this) -> string: intStr(this)\n'
     )
     assert d.methods[0].public
     i = first_decl(

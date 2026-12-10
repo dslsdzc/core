@@ -13,7 +13,7 @@
 「原文保留」的静默空转**，该语义保留为本档的对照路径 / 突变路径）；② **展开实现**（维护者裁定 (b)）：
 lexer 把含洞字面量拆成 part（段 = T_STRING、洞 = T_INTERP，**洞内 `{}` 配平**、洞内字符串整体跳过），
 parser 串成 `seg + hole + seg` 链（**只连同一字面量的 part**），checker 按洞类型**就地改写**转换：
-`string` 恒等 · `int → int_str` · `bool → bool_str`（**不经 int**——遵「bool 不隐式转 int」裁定）·
+`string` 恒等 · `int → intStr` · `bool → boolStr`（**不经 int**——遵「bool 不隐式转 int」裁定）·
 其它（`dex` 两表示 / `char` / 结构体…）⇒ **P028 硬错**；畸形插值（未闭合 / `${}` 空 / 洞内尾随垃圾）⇒ **P027 硬错**。
 
 **警告：bootstrap 面分歧（已知、已登记）**：bootstrap lexer 仍按「原文逐字进串值」处理 `${...}`（不展开）
@@ -35,14 +35,14 @@ BASE = Path(__file__).resolve().parents[2]
 COREC = os.environ.get("COREC_BIN") or str(BASE / "build" / "corec")
 P21 = re.compile(r"error\[P21\]")
 
-PRELUDE = ('import io\nimport fmt\nstruct S:\n    f: int\nfn f(v: int) -> int:\n    return v * 3\nfn g(s: string) -> int:\n    return str_len(s)\nfn f42(c: int) -> int:\n    return 42\n')
+PRELUDE = ('import io\nimport fmt\nstruct S:\n    f: int\nfn f(v: int) -> int:\n    return v * 3\nfn g(s: string) -> int:\n    return strlen(s)\nfn f42(c: int) -> int:\n    return 42\n')
 
 # (名, 串字面量, 期望值, 备注) —— 值 = **展开后**语义
 VALUES = [
     ("plain", "plain", "plain", "对照：无插值"),
-    ("var", "x=${n}", "x=7", "变量（int ⇒ int_str）"),
+    ("var", "x=${n}", "x=7", "变量（int ⇒ intStr）"),
     ("expr", "${1 + 2}", "3", "表达式"),
-    ("bool_true", "${b}", "true", "bool ⇒ bool_str（**不经 int**）"),
+    ("bool_true", "${b}", "true", "bool ⇒ boolStr（**不经 int**）"),
     ("string_identity", "s=${str}", "s=S", "string ⇒ 恒等"),
     ("multi", "${n}-${n}", "7-7", "多段/多洞"),
     ("adjacent", "${n}${str}", "7S", "相邻插值"),
@@ -52,7 +52,7 @@ VALUES = [
     # ── 扫描硬化三例（对抗复核点名的「手写 `{}` 计数」漏点；lexer 洞扫描现跳过这三类）──
     # 洞内 char 字面量：用「返回常量」的函数 ⇒ 值与该 char 的运行期表示无关（只测扫描不被 `'}'` 截断）
     ("char_lit_in_hole", "${f42('}')}", "42", "洞内 char 字面量 `'}'` 不得截断洞扫描（f42 返常量，避开 char 表示面）"),
-    ("nested_str_in_hole", '${g("}!")}', "2", "洞内嵌套字符串整体跳过（含其内花括号；g 返回 str_len ⇒ 期望 2 = '}!' 的长度）"),
+    ("nested_str_in_hole", '${g("}!")}', "2", "洞内嵌套字符串整体跳过（含其内花括号；g 返回 strlen ⇒ 期望 2 = '}!' 的长度）"),
     ("block_comment_in_hole", "${n /* } */ }", "7", "洞内块注释整体跳过（含其内 `}`）"),
 ]
 
@@ -128,7 +128,7 @@ def main():
 
     # B' 实参位 / let 初值（位置形态）
     # 警告：v4 迁移修复：载荷去 v3 语句分号（v4 语句尾 `;` ⇒ `Unexpected token in expression`）。
-    rc, val, p21, out = build_run("v=${n}", extra_body='    println(int_str(g(s)))\n')
+    rc, val, p21, out = build_run("v=${n}", extra_body='    println(intStr(g(s)))\n')
     last = (val or "").splitlines()[-1] if val else None
     print(f"[B arg_position] 串作实参 g(s) ⇒ 末行={last}（整输出=[{val}]）build_rc={rc}")
     expect("B.arg_position", last == "3", f"得 {val!r}（期望末行 3 = 'v=7' 长度）")
@@ -201,8 +201,8 @@ def main():
     expect("E.lexer_emits_interp_tok", "add_tok_str(T_INTERP" in lex_src, "lexer 未发 T_INTERP")
     expect("E.parser_interp_run", "fn parse_interp_run()" in p_src, "parser 无 parse_interp_run")
     expect("E.checker_rewrites_hole", "EXPR_INTERP_HOLE" in c_src, "checker 无洞改写")
-    expect("E.bool_str_present", "fn bool_str" in (BASE / "src" / "stdlib" / "fmt.cr").read_text(encoding="utf-8"),
-           "fmt.cr 无 bool_str")
+    expect("E.bool_str_present", "fn boolStr" in (BASE / "src" / "stdlib" / "fmt.cr").read_text(encoding="utf-8"),
+           "fmt.cr 无 boolStr")
 
     print(("STRING-INTERP " + ("PASS" if ok else "FAIL")) + f" · 失败项 = {fails}")
     return 0 if ok else 1

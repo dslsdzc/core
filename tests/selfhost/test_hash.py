@@ -21,8 +21,8 @@ import fmt
 import hash
 
 fn repeatByte(b: int, n: int) -> string:
-    s : ., mut = ""
-    i : ., mut = 0
+    s: mut = ""
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -31,8 +31,8 @@ fn repeatByte(b: int, n: int) -> string:
     return s
 
 fn rangeBytes(start: int, n: int) -> string:
-    s : ., mut = ""
-    i : ., mut = 0
+    s: mut = ""
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -43,12 +43,12 @@ fn rangeBytes(start: int, n: int) -> string:
 fn main() -> int:
     println(crc32Hex(""))
     println(crc32Hex("123456789"))
-    println_i(crc32With("123456789", 0, 3988292384))
-    println_i(crc32With("123456789", 4294967295, 2197175160))
-    s : ., mut = crc32Init(4294967295)
+    println("${crc32With("123456789", 0, 3988292384)}")
+    println("${crc32With("123456789", 4294967295, 2197175160)}")
+    s: mut = crc32Init(4294967295)
     s = crc32Update(s, "1234", 3988292384)
     s = crc32Update(s, "56789", 3988292384)
-    println_i(crc32Final(s))
+    println("${crc32Final(s)}")
     println(sha256Hex(""))
     println(sha256Hex("abc"))
     println(sha256Hex(repeatByte(97, 200)))

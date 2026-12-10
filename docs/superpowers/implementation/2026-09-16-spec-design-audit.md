@@ -49,7 +49,7 @@ CIC 提供 Coq 级别的全部表达力，逐项对应：
 |---|---|---|
 | 全称/存在量词（无限域） | `forall/exists` 是语言一等构造 | 零，量词是规约语言语法 |
 | 归纳类型 + 归纳原理 | 枚举/结构体，归纳类型，原理在内核 | 零 |
-| 递归函数 + 终止性 | 递归定义 + `loop variant` 标注 | 变体标注（EBNF 尚未定义，待实现；2026-09-16 文档审计修订，原写「EBNF 已有」不成立：`grammar/core.ebnf` 对 `variant` 零命中。见第 9.3 节修订注） |
+| 递归函数 + 终止性 | 递归定义 + `loop variant` 标注 | 变体标注（EBNF 尚未定义，待实现；2026-09-16 文档审计修订，原写“EBNF 已有”不成立：`grammar/core.ebnf` 对 `variant` 零命中。见第 9.3 节修订注） |
 | 高阶量词（∀f: int，int） | 函数空间原生可量化 | 零（规约层函数类型，见第 10 节） |
 | 依赖类型（`Vec n`） | 内核有，但 Core 不需要 | 被图验证替代：边界安全由图保证，长度性质由谓词表达（`#ensure(result.len() == |a|)`） |
 | 引理/定理复用 | 证明项可组合 | 见第 12 节用户入口 |
@@ -258,12 +258,12 @@ spec fn all_nonneg(arr: [int]) -> bool
 `forall x: int => P(x)` 要求是规约语言的一等构造（不是 for 循环的翻译），int 域无限，无法用遍历表达；for 循环只是有限域的便利糖（第 7 节纯公式支持的 `forall x in arr` 是有限域情形）。
 
 ```core
-// 修订（2026-09-16 文档审计）：EBNF 尚未定义，原写「EBNF 已定义（2026-09 起归属
-// grammar/core.ebnf；corespec.ebnf 为迁移期残留）」两处均不成立：
+// 修订（2026-09-16 文档审计）：EBNF 尚未定义，原写“EBNF 已定义（2026-09 起归属
+// grammar/core.ebnf；corespec.ebnf 为迁移期残留）”两处均不成立：
 //   1 `grammar/core.ebnf` 对 `forall|exists|#check|#ensure|spec ` 零命中（实核 2026-09-16）；
-//   2 `grammar/corespec.ebnf` 已于 2026-09-06 退役（ADR-0001；其头部自述「规约语法并入
-//      grammar/core.ebnf（迁移事项）」）=> 它不是「迁移期残留」而是已废弃的迁移源。
-// => 量词是待实现语法（迁移事项，见 TODO「规约语法并入 .cr」），不是既有能力。
+//   2 `grammar/corespec.ebnf` 已于 2026-09-06 退役（ADR-0001；其头部自述“规约语法并入
+//      grammar/core.ebnf（迁移事项）”）=> 它不是“迁移期残留”而是已废弃的迁移源。
+// => 量词是待实现语法（迁移事项，见 TODO“规约语法并入 .cr”），不是既有能力。
 forall (x: int) => x >= 0
 exists (i: int) => a[i] == target
 ```

@@ -34,8 +34,8 @@ fn ast_fold_binary(node: int) -> int:
         return 0
     v1 := ast_const_val(left)
     v2 := ast_const_val(right)
-    rv : ., mut = 0
-    known : ., mut = 1
+    rv: mut = 0
+    known: mut = 1
     if opc == OP_ADD:
         rv = v1 + v2
     else if opc == OP_SUB:
@@ -92,11 +92,11 @@ fn ast_optimize_body(body: int):
     if bk == EXPR_BLOCK:
         ss := ast_a(body)
         sc := ast_b(body)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= sc:
                 break
-            sn := cell_load(g_block_stmts, (ss + i) * 8)
+            sn := decodeField(g_block_stmts, (ss + i) * 8, signedLittleEndianField(8))
             ast_optimize_body(sn)
             i = i + 1
         return
@@ -137,9 +137,9 @@ fn ast_optimize_body(body: int):
     if bk == EXPR_CALL:
         if ast_a(body) >= 0:
             ast_optimize_body(ast_a(body))
-        an : ., mut = ast_b(body)
+        an: mut = ast_b(body)
         ac := ast_c(body)
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= ac:
                 break
@@ -152,14 +152,14 @@ fn ast_optimize_body(body: int):
     // the field count. wrapper.a holds the field value, so recurse into that
     // value rather than the wrapper node.
     if bk == EXPR_STRUCT:
-        fn2 : ., mut = ast_b(body)
+        fn2: mut = ast_b(body)
         fc := ast_c(body)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= fc:
                 break
             if fn2 >= 0:
-                vn : ., mut = -1
+                vn: mut = -1
                 if ast_kind(fn2) == EXPR_NONE:
                     vn = ast_a(fn2)
                 if vn >= 0:
@@ -197,7 +197,7 @@ fn ast_optimize_body(body: int):
     if bk == EXPR_MATCH:
         if ast_a(body) >= 0:
             ast_optimize_body(ast_a(body))
-        an : ., mut = ast_b(body)
+        an: mut = ast_b(body)
         loop:
             if an < 0:
                 break
@@ -215,14 +215,14 @@ fn ast_optimize_body(body: int):
     // EXPR_ARRAY: a is the first consecutive wrapper and b the element count.
     // wrapper.a holds the element value, so recurse into that value.
     if bk == EXPR_ARRAY:
-        an : ., mut = ast_a(body)
+        an: mut = ast_a(body)
         ac := ast_b(body)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= ac:
                 break
             if an >= 0:
-                vn : ., mut = -1
+                vn: mut = -1
                 if ast_kind(an) == EXPR_NONE:
                     vn = ast_a(an)
                 if vn >= 0:
@@ -233,14 +233,14 @@ fn ast_optimize_body(body: int):
     // EXPR_TUPLE: a is the first consecutive wrapper and b the element count.
     // wrapper.a holds the element value.
     if bk == EXPR_TUPLE:
-        an : ., mut = ast_a(body)
+        an: mut = ast_a(body)
         ac := ast_b(body)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= ac:
                 break
             if an >= 0:
-                vn : ., mut = -1
+                vn: mut = -1
                 if ast_kind(an) == EXPR_NONE:
                     vn = ast_a(an)
                 if vn >= 0:
@@ -261,29 +261,29 @@ fn ast_optimize_body(body: int):
 fn pass_cse():
     if g_ir_func_count <= 0:
         return
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        ic := cell_load(g_ir_func_instr_count, fi * 8)
-        ist := cell_load(g_ir_func_instr_start, fi * 8)
+        ic := decodeField(g_ir_func_instr_count, fi * 8, signedLittleEndianField(8))
+        ist := decodeField(g_ir_func_instr_start, fi * 8, signedLittleEndianField(8))
         if ic <= 0:
             fi = fi + 1
             next
 
         // Track seen (op, s1, s2, dest) expressions. A linear scan is sufficient
         // at O1.
-        seen_count : ., mut = 0
+        seen_count: mut = 0
         // Flat array: each entry is {op, s1, s2, dest}, 32 bytes.
         seen : string, mut = alloc(ic * 32)
         // Flat buffer of old-to-canonical replacement pairs.
         replace_map : string, mut = alloc(ic * 8)
-        replace_count : ., mut = 0
+        replace_count: mut = 0
 
-        ii : ., mut = 0
+        ii: mut = 0
         loop:
             if ii >= ic:
                 break
@@ -349,49 +349,49 @@ fn pass_cse():
             // Eliminate only pure computations: binary and unary operations.
             if (op == IR_BINARY || op == IR_UNARY) && d >= 0:
                 // Check whether the expression was already seen.
-                found : ., mut = -1
-                sj : ., mut = 0
+                found: mut = -1
+                sj: mut = 0
                 loop:
                     if sj >= seen_count:
                         break
                     so := sj * 32
-                    if cell_load(seen, so) == op && cell_load(seen, so+8) == s1 && cell_load(seen, so+16) == s2:
+                    if decodeField(seen, so, signedLittleEndianField(8)) == op && decodeField(seen, so+8, signedLittleEndianField(8)) == s1 && decodeField(seen, so+16, signedLittleEndianField(8)) == s2:
                         found = sj
                         break
                     sj = sj + 1
                 if found >= 0:
                     // Duplicate: map d to the canonical destination and replace
                     // this instruction with a no-op.
-                    canonical := cell_load(seen, found * 32 + 24)
-                    cell_store(replace_map, replace_count * 8, d)
-                    cell_store(replace_map, replace_count * 8 + 8, canonical)
+                    canonical := decodeField(seen, found * 32 + 24, signedLittleEndianField(8))
+                    encodeField(replace_map, replace_count * 8, d, littleEndianField(8))
+                    encodeField(replace_map, replace_count * 8 + 8, canonical, littleEndianField(8))
                     replace_count = replace_count + 1
                     // Replace the instruction with a no-op.
                     iri_set_op(inst, IR_NOP)
                 else:
                     // New expression: record it.
                     so := seen_count * 32
-                    cell_store(seen, so, op)
-                    cell_store(seen, so+8, s1)
-                    cell_store(seen, so+16, s2)
-                    cell_store(seen, so+24, d)
+                    encodeField(seen, so, op, littleEndianField(8))
+                    encodeField(seen, so+8, s1, littleEndianField(8))
+                    encodeField(seen, so+16, s2, littleEndianField(8))
+                    encodeField(seen, so+24, d, littleEndianField(8))
                     seen_count = seen_count + 1
 
             // Apply replacements to the operands of every instruction.
             if replace_count > 0:
-                rj : ., mut = 0
+                rj: mut = 0
                 loop:
                     if rj >= replace_count:
                         break
-                    old_v := cell_load(replace_map, rj * 8)
-                    new_v := cell_load(replace_map, rj * 8 + 8)
+                    old_v := decodeField(replace_map, rj * 8, signedLittleEndianField(8))
+                    new_v := decodeField(replace_map, rj * 8 + 8, signedLittleEndianField(8))
                     if iri_s1(inst) == old_v:
                         iri_set_s1(inst, new_v)
                     // MATCH s2/s3 are CASE start/count, not variables. Packed
                     // layout operands (field widths/offsets, index strides) are
                     // not variable ids either.
-                    r2 : ., mut = 1
-                    r3 : ., mut = 1
+                    r2: mut = 1
+                    r3: mut = 1
                     if op == IR_MATCH:
                         r2 = 0
                         r3 = 0
@@ -428,7 +428,7 @@ fn optimize_all():
     provenance_verify_all()
     if g_opt_level < 1:
         return
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_func_count:
             break

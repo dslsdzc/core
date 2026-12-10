@@ -20,14 +20,14 @@ fn ts_check(name: string, got: int, want: int) -> int:
     print("FAIL ")
     print(name)
     print(": got ")
-    print(int_str(got))
+    print(intStr(got))
     print(" want ")
-    println(int_str(want))
+    println(intStr(want))
     return 1
 
 // Boolean variant of ts_check. The semantics are identical, but got and want are
 // bool, so call sites do not need an implicit bool-to-int conversion. The FAIL
-// branch prints bool_str instead of int_str.
+// branch prints boolStr instead of intStr.
 fn ts_check_b(name: string, got: bool, want: bool) -> int:
     if got == want:
         print("PASS ")
@@ -36,9 +36,9 @@ fn ts_check_b(name: string, got: bool, want: bool) -> int:
     print("FAIL ")
     print(name)
     print(": got ")
-    print(bool_str(got))
+    print(boolStr(got))
     print(" want ")
-    println(bool_str(want))
+    println(boolStr(want))
     return 1
 
 // Diagnostic probe for end-to-end cases. check_error only appends to g_diags and
@@ -49,7 +49,7 @@ fn ts_diag_code_at(idx: int) -> int:
         return -1
     if idx >= g_diag_count:
         return -1
-    return cell_load(g_diags, idx * DIAG_REC_SIZE)
+    return decodeField(g_diags, idx * DIAG_REC_SIZE, signedLittleEndianField(8))
 
 // Read the message pointer of diagnostic idx. check_error stores that pointer.
 fn ts_diag_msg_at(idx: int) -> string:
@@ -57,7 +57,7 @@ fn ts_diag_msg_at(idx: int) -> string:
         return ""
     if idx >= g_diag_count:
         return ""
-    return cell_load_str(g_diags, idx * DIAG_REC_SIZE + 8)
+    return handleFromWord(decodeField(g_diags, idx * DIAG_REC_SIZE + 8, signedLittleEndianField(8)))
 
 // Frozen expected AK mapping, compared cell by cell with iface_by_ty_code.
 // This table is expected data, not a second production implementation.
@@ -98,8 +98,8 @@ fn ts_t4_native_ak_expected(ti: int) -> int:
 // A deep mu chain does not work because literal implication at argument positions
 // does not expand and short-circuits there.
 fn tt_probe_wide_union(depth: int) -> int:
-    acc : ., mut = tt_atom(AK_INT, TI_INT, -1)
-    d : ., mut = 0
+    acc: mut = tt_atom(AK_INT, TI_INT, -1)
+    d: mut = 0
     loop:
         if d >= depth:
             break
@@ -116,7 +116,7 @@ fn ts_unf_mk_int_struct(name: string) -> int:
     si_set_field_name(sa, 0, str_intern("a"))
     si_set_field_type(sa, 0, TY_INT)
     si_set_field_type_node(sa, 0, alloc_node(0, 0, 0, 0, 0, TY_INT, 0, 0, 0))
-    cell_store(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1)
+    encodeField(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1, littleEndianField(8))
     return alloc_named_type(str_intern(name))
 
 // Count union leaves in a domain term. This walks the union tree by term shape
@@ -131,12 +131,12 @@ fn ts_unf_union_leaves(t: int) -> int:
 
 // g_gen_map 按名字查绑定，返回 -1 表示未绑定。t5.f4 使用，独立读取，不复用 checker 内部循环。
 fn ts_gen_map_ti(name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_gen_map_count:
             return -1
-        if cell_load(g_gen_map_names, i * 8) == name_ni:
-            return cell_load(g_gen_map_types, i * 8)
+        if decodeField(g_gen_map_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            return decodeField(g_gen_map_types, i * 8, signedLittleEndianField(8))
         i = i + 1
     return -1
 
@@ -144,19 +144,19 @@ fn ts_gen_map_ti(name_ni: int) -> int:
 // 函数 save_struct_gen_constrs 写入侧表，测试真实路径，不手写侧表。
 fn ts_t5_mk_constr_struct(name: string, cname: string) -> int:
     sa := add_struct(name)
-    cell_store(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 1)
-    cell_store(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES, str_intern("T5_CS_T"))
+    encodeField(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_structs, sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES, str_intern("T5_CS_T"), littleEndianField(8))
     cb := alloc(8)
-    cell_store(cb, 0, str_intern(cname))
+    encodeField(cb, 0, str_intern(cname), littleEndianField(8))
     save_struct_gen_constrs(sa, cb, 1)
     return sa
 
 fn ts_t5_mk_constr_enum(name: string, cname: string) -> int:
     ea := add_enum(name)
-    cell_store(g_enums, ea * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1)
-    cell_store(g_enums, ea * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T5_CE_T"))
+    encodeField(g_enums, ea * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_enums, ea * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T5_CE_T"), littleEndianField(8))
     cb := alloc(8)
-    cell_store(cb, 0, str_intern(cname))
+    encodeField(cb, 0, str_intern(cname), littleEndianField(8))
     save_enum_gen_constrs(ea, cb, 1)
     return ea
 
@@ -165,14 +165,14 @@ fn ts_t5_mk_constr_enum(name: string, cname: string) -> int:
 fn ts_t5_mk_iface(name: string) -> int:
     grow_ifaces(g_iface_count + 1)
     base := g_iface_count * ESZ_IFACEINFO
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= ESZ_IFACEINFO:
             break
-        cell_store8(g_ifaces, base + zi, 0)
+        byteStore(g_ifaces, base + zi, 0)
         zi = zi + 1
-    cell_store(g_ifaces, base + OFF_IF_NAME, str_intern(name))
-    cell_store(g_ifaces, base + OFF_IF_GENERIC_COUNT, 0)
+    encodeField(g_ifaces, base + OFF_IF_NAME, str_intern(name), littleEndianField(8))
+    encodeField(g_ifaces, base + OFF_IF_GENERIC_COUNT, 0, littleEndianField(8))
     g_iface_count = g_iface_count + 1
     return g_iface_count - 1
 
@@ -181,7 +181,7 @@ fn ts_t5_mk_iface(name: string) -> int:
 // code generation. This function returns the failure count.
 // 用例数 = 9，调用方的 total = total + 9 必须同步修改。
 fn ts_t5_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // === 泛型约束：保留、实例化判定、反例、实例键类型项化 ===
     // 检查：
     // 1. 参数列表导航。形参节点不连续时的正向和负向控制；旧 pn+1 导航曾在
@@ -229,7 +229,7 @@ fn ts_t5_run() -> int:
     infer_gen_call(t5_fi, t5_calln, t5_arg1, 2)
     t5_ti_bound := ts_gen_map_ti(t5_t_ni)
     fails = fails + ts_check_b("t5.f4_later_param_declared_type", (t5_ti_bound == TI_STR && ts_gen_map_ti(t5_u_ni) == -1), true)
-    fails = fails + ts_check_b("t5.f4_bind_seg_recorded", (g_gen_binds_count == 2 && cell_load(g_gen_binds, 0 * 8) == 1 && cell_load(g_gen_binds, 1 * 8) == TI_STR && ast_int_val(t5_calln) == 1), true)
+    fails = fails + ts_check_b("t5.f4_bind_seg_recorded", (g_gen_binds_count == 2 && decodeField(g_gen_binds, 0 * 8, signedLittleEndianField(8)) == 1 && decodeField(g_gen_binds, 1 * 8, signedLittleEndianField(8)) == TI_STR && ast_int_val(t5_calln) == 1), true)
     // 2. 约束名解析和本质轴判定结果。
     t5_ni_int := str_intern("int")
     t5_ni_str := str_intern("string")
@@ -242,14 +242,14 @@ fn ts_t5_run() -> int:
     t5_if_ii := ts_t5_mk_iface("T5_Show")
     fails = fails + ts_check_b("t5.constr_iface_primitive_vacuous", (find_iface(str_intern("T5_Show")) == t5_if_ii && gen_constr_satisfied(str_intern("T5_Show"), TI_INT) == 1), true)
     // 4. 反例文本：失败时非空，通过时为空。
-    fails = fails + ts_check_b("t5.constr_witness_text", (str_len(gen_constr_witness_str(TI_STR, t5_ni_int)) > 0 && str_len(gen_constr_witness_str(TI_INT, t5_ni_int)) == 0 && str_len(gen_constr_witness_str(TI_INT, t5_ni_nope)) == 0), true)
+    fails = fails + ts_check_b("t5.constr_witness_text", (strlen(gen_constr_witness_str(TI_STR, t5_ni_int)) > 0 && strlen(gen_constr_witness_str(TI_INT, t5_ni_int)) == 0 && strlen(gen_constr_witness_str(TI_INT, t5_ni_nope)) == 0), true)
     // 5 和 6. 实例化点检查：结构和枚举约束经 parser 登记函数写入侧表，检查判定、去重、正负控制和接口数据零动作。
     t5_si := ts_t5_mk_constr_struct("T5BoxInt", "int")
     t5_ei := ts_t5_mk_constr_enum("T5EBoxInt", "int")
     t5_si2 := ts_t5_mk_constr_struct("T5BoxShow", "T5_Show")
     fails = fails + ts_check_b("t5.constr_side_table_readback", (si_generic_count(t5_si) == 1 && si_gen_constr(t5_si, 0) == t5_ni_int && si_gen_constr(t5_si, 1) == -1 && si_gen_constr(-1, 0) == -1 && ei_generic_count(t5_ei) == 1 && ei_gen_constr(t5_ei, 0) == t5_ni_int && ei_gen_constr(t5_ei, 4) == -1), true)
     t5_args := alloc(8)
-    cell_store(t5_args, 0 * 8, TI_STR)
+    encodeField(t5_args, 0 * 8, TI_STR, littleEndianField(8))
     t5_gnode := alloc_node(EXPR_GENERIC_APPLY, str_intern("T5BoxInt"), -1, 1, 0, 0, 0, 41, 3)
     t5_d0 := g_diag_count
     gen_inst_constr_check(t5_gnode, t5_si, -1, t5_args, 1)
@@ -259,12 +259,12 @@ fn ts_t5_run() -> int:
     t5_gnode2 := alloc_node(EXPR_GENERIC_APPLY, str_intern("T5BoxInt"), -1, 1, 0, 0, 0, 42, 3)
     gen_inst_constr_check(t5_gnode2, t5_si, -1, t5_args, 1)     // 新节点 -> 再报（去重不跨节点）
     t5_d3 := g_diag_count
-    cell_store(t5_args, 0 * 8, TI_INT)
+    encodeField(t5_args, 0 * 8, TI_INT, littleEndianField(8))
     t5_gnode3 := alloc_node(EXPR_GENERIC_APPLY, str_intern("T5BoxInt"), -1, 1, 0, 0, 0, 43, 3)
     gen_inst_constr_check(t5_gnode3, t5_si, -1, t5_args, 1)     // 正控：满足 -> 零诊断
     gen_inst_constr_check(t5_gnode3, t5_ei, -1, t5_args, 1)     // 枚举侧同（满足）
     t5_d4 := g_diag_count
-    cell_store(t5_args, 0 * 8, TI_STR)
+    encodeField(t5_args, 0 * 8, TI_STR, littleEndianField(8))
     t5_gnode4 := alloc_node(EXPR_GENERIC_APPLY, str_intern("T5EBoxInt"), -1, 1, 0, 0, 0, 44, 3)
     gen_inst_constr_check(t5_gnode4, -1, t5_ei, t5_args, 1)     // 枚举侧违反 -> 诊断
     t5_d5 := g_diag_count
@@ -279,7 +279,7 @@ fn ts_t5_run() -> int:
     t5_arr_ti := alloc_type(TYP_ARRAY, TI_INT, 3)
     t5_ptr_ti := alloc_type(TYP_PTR, t5_a_ti, 0)
     t5_slice_ti := alloc_type(TYP_SLICE, TI_INT, 0)
-    fails = fails + ts_check_b("t5.inst_key_structural_faithful", (str_eq(inst_key_of_ti(t5_a_ti), inst_key_of_ti(t5_b_ti)) == 0 && str_eq(inst_key_of_ti(t5_a_ti), inst_key_of_ti(t5_a2_ti)) != 0 && str_eq(inst_key_of_ti(TI_INT), "int") != 0 && str_eq(inst_key_of_ti(t5_arr_ti), "[int; 3]") != 0 && str_eq(inst_key_of_ti(t5_ptr_ti), "*T5_A") != 0), true)
+    fails = fails + ts_check_b("t5.inst_key_structural_faithful", (streq(inst_key_of_ti(t5_a_ti), inst_key_of_ti(t5_b_ti)) == 0 && streq(inst_key_of_ti(t5_a_ti), inst_key_of_ti(t5_a2_ti)) != 0 && streq(inst_key_of_ti(TI_INT), "int") != 0 && streq(inst_key_of_ti(t5_arr_ti), "[int; 3]") != 0 && streq(inst_key_of_ti(t5_ptr_ti), "*T5_A") != 0), true)
     // 8. ti 类型替换端到端：克隆体内的泛型形参位替换成实参类型节点；
     // 异键异实例，同键缓存命中。夹具形参实参是切片 [int]，键 "[int]"。
     // ti 路径产生 EXPR_ARRAY 类型节点；名字路径只会产生 EXPR_IDENT("[int]")，
@@ -298,14 +298,14 @@ fn ts_t5_run() -> int:
     // 绑定段按 checker 的写入形态人工构造：块 = [count, ti...]，节点 int_val = 起始 + 1。
     grow_gen_binds(g_gen_binds_count + 2)
     t5_bstart := g_gen_binds_count
-    cell_store(g_gen_binds, t5_bstart * 8, 1)
-    cell_store(g_gen_binds, (t5_bstart + 1) * 8, t5_slice_ti)
+    encodeField(g_gen_binds, t5_bstart * 8, 1, littleEndianField(8))
+    encodeField(g_gen_binds, (t5_bstart + 1) * 8, t5_slice_ti, littleEndianField(8))
     g_gen_binds_count = t5_bstart + 2
     t5_key_s := inst_key_of_ti(t5_slice_ti)
     t5_f1 := gen_find_or_create_bind(t5_m_fi, t5_key_s, t5_bstart)
     t5_f2 := gen_find_or_create_bind(t5_m_fi, t5_key_s, t5_bstart)   // 同键 -> 缓存命中
     t5_f3 := gen_find_or_create_bind(t5_m_fi, inst_key_of_ti(t5_b_ti), t5_bstart)  // 异键 -> 新实例
-    t5_cp_ok : ., mut = 0
+    t5_cp_ok: mut = 0
     if t5_f1 >= 0:
         t5_cb := ast_data(fi_ast_node(t5_f1))      // 克隆体（EXPR_FN）的 body
         if t5_cb >= 0 && ast_kind(t5_cb) == EXPR_RETURN:
@@ -327,23 +327,23 @@ fn ts_t5_run() -> int:
 
 // 追加接口方法，写入位置与 parser 的 interface 分支相同：mbase + name、param_count、ret_ti。
 fn ts_isat_add_method(ii: int, mname: string, pc: int, rt: int) -> int:
-    n := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+    n := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + n * ESZ_IFMETHOD
-    cell_store(g_ifaces, mbase + OFF_IFM_NAME, str_intern(mname))
-    cell_store(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc)
-    cell_store(g_ifaces, mbase + OFF_IFM_RET_TI, rt)
+    encodeField(g_ifaces, mbase + OFF_IFM_NAME, str_intern(mname), littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc, littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_RET_TI, rt, littleEndianField(8))
     // 返回类型节点槽与 parser 相同：基类型节点是 kind 0，type_val = TY_*。
     // 接收者模式 0 表示无接收者，本组夹具使用这种形态。
-    cell_store(g_ifaces, mbase + OFF_IFM_RET_NODE, ts_ifc_base_node(rt))
-    cell_store(g_ifaces, mbase + OFF_IFM_SELF_MODE, 0)
-    pj : ., mut = 0
+    encodeField(g_ifaces, mbase + OFF_IFM_RET_NODE, ts_ifc_base_node(rt), littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_SELF_MODE, 0, littleEndianField(8))
+    pj: mut = 0
     loop:
         if pj >= pc || pj >= MAX_IFACE_METHOD_PARAMS:
             break
-        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, TY_INT)
-        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, ts_ifc_base_node(TY_INT))
+        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, TY_INT, littleEndianField(8))
+        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, ts_ifc_base_node(TY_INT), littleEndianField(8))
         pj = pj + 1
-    cell_store(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, n + 1)
+    encodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, n + 1, littleEndianField(8))
     return mbase
 
 // 基类型节点，与 parser 的 parse_type 产物同形：kind 0，type_val = TY_*。
@@ -360,8 +360,8 @@ fn ts_ifc_base_node(ty: int) -> int:
 fn ts_isat_add_impl_method(tname_ni: int, mname: string, pc: int, rt: int) -> int:
     mn := istr_get(tname_ni) + "." + mname
     mangled_ni := str_intern(mn)
-    pf : ., mut = -1
-    pj : ., mut = 0
+    pf: mut = -1
+    pj: mut = 0
     loop:
         if pj >= pc:
             break
@@ -373,11 +373,10 @@ fn ts_isat_add_impl_method(tname_ni: int, mname: string, pc: int, rt: int) -> in
     rtn := ts_ifc_base_node(rt)
     fn_node := alloc_node(EXPR_FN, mangled_ni, pf, pc, rt, rtn, -1, 0, 0)
     fi := add_func(mn, pc, rt, fn_node)
-    grow_methods(g_method_count + 1)
-    cell_store(g_methods, g_method_count * 24, tname_ni)
-    cell_store(g_methods, g_method_count * 24 + 8, str_intern(mname))
-    cell_store(g_methods, g_method_count * 24 + 16, mangled_ni)
-    g_method_count = g_method_count + 1
+    methodRowSetType(state, state.methods.methodCount, tname_ni)
+    methodRowSetName(state, state.methods.methodCount, str_intern(mname))
+    methodRowSetMangled(state, state.methods.methodCount, mangled_ni)
+    state.methods.methodCount = state.methods.methodCount + 1
     return fi
 
 fn ts_isat_b2i(b: bool) -> int:
@@ -387,7 +386,7 @@ fn ts_isat_b2i(b: bool) -> int:
 
 // 用例数 = 16，调用方的 total = total + 16 必须同步修改。
 fn ts_isat_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // 夹具：接口 T0bShow { fn show(pc=1, rt=0) }；命名记录 T0bS 有 show，
     // T0bT 没有方法。
     // rt 码是映射层编码：0 = TY_INT，见 type_engine.cr 轴 C 的说明。
@@ -438,7 +437,7 @@ fn ts_isat_run() -> int:
     fails = fails + ts_check("isat.axis_order_iface_over_essence", ts_isat_b2i(iface_satisfies(TI_INT, str_intern("int")) == 0), 1)
     // 10. 与 check_iface 逐例比较：满足、参数计数不符、返回类型码不符
     // 三种形态。缺方法形态在第 2 和第 11 例分别检查 0 和零驻留表增长。
-    isat_eq : ., mut = -1
+    isat_eq: mut = -1
     if ts_isat_b2i(check_iface(str_intern("T0bS"), isat_ii)) == iface_satisfies(isat_s_ti, str_intern("T0bShow")):
         if ts_isat_b2i(check_iface(str_intern("T0bC"), isat_ii)) == iface_satisfies(isat_c_ti, str_intern("T0bShow")):
             if ts_isat_b2i(check_iface(str_intern("T0bR"), isat_ii)) == iface_satisfies(isat_r_ti, str_intern("T0bShow")):
@@ -457,8 +456,8 @@ fn ts_isat_run() -> int:
     // 13. 泛型应用记录：查方法使用基名，走 decl_name_of_ti 的 TYP_GENERIC_APPLY 分支。
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     isat_ga_s := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, isat_ga_s * 8, 1)
-    cell_store(g_gen_apply_data, (isat_ga_s + 1) * 8, TI_INT)
+    encodeField(g_gen_apply_data, isat_ga_s * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (isat_ga_s + 1) * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = isat_ga_s + 2
     isat_ga_ti := alloc_type(TYP_GENERIC_APPLY, isat_s_ti, isat_ga_s)
     fails = fails + ts_check("isat.generic_apply_base_name", iface_satisfies(isat_ga_ti, str_intern("T0bShow")), 1)
@@ -491,7 +490,7 @@ fn ts_x2_b(b: bool) -> int:
     return 0
 
 fn ts_x2_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // 夹具：类型表记录。
     x2_arr := alloc_type(TYP_ARRAY, TI_INT, 3)        // 固定长序列（固定性位 = N = 3）
     x2_slice := alloc_type(TYP_SLICE, TI_INT, 0)      // 视图（固定性位 = -1）
@@ -499,7 +498,7 @@ fn ts_x2_run() -> int:
     x2_rw_view := alloc_type(TYP_REF, x2_slice, 1)    // &mut [int]（可写视图）
     grow_gen_apply_data(g_gen_apply_data_count + 1)   // 元组行：字段列（product 类型表记录）
     x2_tup_start := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, x2_tup_start * 8, TI_INT)
+    encodeField(g_gen_apply_data, x2_tup_start * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = x2_tup_start + 1
     x2_tup := alloc_type(TYP_TUPLE, 1, x2_tup_start)
     x2_named := alloc_named_type(str_intern("X2ShapeN"))
@@ -530,11 +529,11 @@ fn ts_x2_run() -> int:
     fails = fails + ts_check("x2.iterable_and_product", ts_x2_b(iface_satisfies_term(x2_arr, sh_shape_iterable()) == 1 && iface_satisfies_term(x2_slice, sh_shape_iterable()) == 1 && iface_satisfies_term(TI_INT, sh_shape_iterable()) == 0 && iface_satisfies_term(x2_tup, sh_shape_product()) == 1 && iface_satisfies_term(TI_INT, sh_shape_product()) == 0 && iface_satisfies_term(x2_named, sh_shape_product()) == 0), 1)
     // 7. 索引检查换位等价：可索引形状的满足集等于 IP_INDEX 许可集，
     // 枚举全部类型表记录。单独断言枚举规模：记录数和许可记录数下界。
-    x2_n_rows : ., mut = 0
-    x2_bad : ., mut = 0
-    x2_n_perm : ., mut = 0
-    x2_n_undec : ., mut = 0
-    x2_i : ., mut = 0
+    x2_n_rows: mut = 0
+    x2_bad: mut = 0
+    x2_n_perm: mut = 0
+    x2_n_undec: mut = 0
+    x2_i: mut = 0
     loop:
         if x2_i >= g_type_count:
             break
@@ -553,20 +552,20 @@ fn ts_x2_run() -> int:
     // 8. range 分支换位等价：形状满足且固定性位 >= 0 等价于
     // kind == TYP_ARRAY，枚举全部类型表记录。固定长度记录和视图记录都必须
     // 出现，否则枚举集为空。
-    x2_bad2 : ., mut = 0
-    x2_n_fixed : ., mut = 0
-    x2_n_view : ., mut = 0
-    x2_j : ., mut = 0
+    x2_bad2: mut = 0
+    x2_n_fixed: mut = 0
+    x2_n_view: mut = 0
+    x2_j: mut = 0
     loop:
         if x2_j >= g_type_count:
             break
         x2_s2 := iface_satisfies_term(x2_j, sh_shape_seq())
         if x2_s2 != -1:
-            x2_fixed : ., mut = 0
+            x2_fixed: mut = 0
             if x2_s2 == 1:
                 if sh_seq_fixed_len_of_ti(x2_j) >= 0:
                     x2_fixed = 1
-            x2_k : ., mut = 0
+            x2_k: mut = 0
             if get_type_kind(x2_j) == TYP_ARRAY:
                 x2_k = 1
             if x2_fixed != x2_k:
@@ -602,7 +601,7 @@ fn ts_x2_run() -> int:
     // 复位检查规则不变（count = 0 + 旧键 -1）；新增生产注册表的
     // 复位后可重建断言（生产重置点 = reset_frontend_state 清 count，随 init_types 尾部
     // 的 iface_shape_builtin_init 重建 -> 长驻进程每请求一致）。
-    x2_restored : ., mut = 0
+    x2_restored: mut = 0
     if iface_shape_count() == 0 && iface_satisfies(x2_arr, str_intern("X2NameSeq")) == -1:
         iface_shape_builtin_init()
         if iface_shape_count() == 6 && iface_shape_lookup(str_intern("sequence")) == sh_shape_seq():
@@ -636,7 +635,7 @@ fn ts_x2_run() -> int:
     fails = fails + ts_check("x2.iface_shape_term_built", ts_x2_b(find_iface(str_intern("X2ShapeIface")) == x2_ii && sh_iface_shape_term(str_intern("X2ShapeIface")) >= 0 && sh_iface_shape_term(str_intern("X2NoSuchIface")) == -1 && iface_satisfies(x2_named, str_intern("X2ShapeIface")) == 1 && iface_satisfies(TI_INT, str_intern("X2ShapeIface")) == 1), 1)
     // 13. 形状项和类型表记录的桥接：切片的项除固定性位外与数组项同形，
     // 两者同判。固定性不进入形状判定。
-    x2_same : ., mut = 0
+    x2_same: mut = 0
     x2_ta := sh_term_of_ti(x2_arr)
     x2_ts := sh_term_of_ti(x2_slice)
     if x2_ta >= 0 && x2_ts >= 0 && x2_ta != x2_ts:
@@ -681,18 +680,18 @@ fn ts_ifc_apply_node(base_name: string, arg_node: int) -> int:
 // 接口方法条目（节点数据可控：pnodes = 参数节点缓冲（可 -1 = 全无节点）；rnode = 返回型节点；
 // smode = 接收者模式（0 = 无接收者，1/2/3 = self/&self/&mut self））
 fn ts_ifc_add_method_n(ii: int, mname: string, pc: int, smode: int, n0: int, n1: int, n2: int, n3: int, rnode: int) -> int:
-    n := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+    n := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + n * ESZ_IFMETHOD
-    cell_store(g_ifaces, mbase + OFF_IFM_NAME, str_intern(mname))
-    cell_store(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc)
-    cell_store(g_ifaces, mbase + OFF_IFM_RET_TI, 0)
-    cell_store(g_ifaces, mbase + OFF_IFM_RET_NODE, rnode)
-    cell_store(g_ifaces, mbase + OFF_IFM_SELF_MODE, smode)
-    pj : ., mut = 0
+    encodeField(g_ifaces, mbase + OFF_IFM_NAME, str_intern(mname), littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc, littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_RET_TI, 0, littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_RET_NODE, rnode, littleEndianField(8))
+    encodeField(g_ifaces, mbase + OFF_IFM_SELF_MODE, smode, littleEndianField(8))
+    pj: mut = 0
     loop:
         if pj >= pc || pj >= MAX_IFACE_METHOD_PARAMS:
             break
-        pn : ., mut = -1
+        pn: mut = -1
         if pj == 0:
             pn = n0
         if pj == 1:
@@ -701,10 +700,10 @@ fn ts_ifc_add_method_n(ii: int, mname: string, pc: int, smode: int, n0: int, n1:
             pn = n2
         if pj == 3:
             pn = n3
-        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, TY_INT)
-        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, pn)
+        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, TY_INT, littleEndianField(8))
+        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, pn, littleEndianField(8))
         pj = pj + 1
-    cell_store(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, n + 1)
+    encodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, n + 1, littleEndianField(8))
     return mbase
 
 // impl 侧函数行（节点数据可控；mode0 = 首参接收者模式（≠0 时该参无节点，接收者槽约定））。
@@ -712,13 +711,13 @@ fn ts_ifc_add_method_n(ii: int, mname: string, pc: int, smode: int, n0: int, n1:
 fn ts_ifc_add_impl(tname_ni: int, mname: string, pc: int, mode0: int, n0: int, n1: int, rnode: int) -> int:
     mn := istr_get(tname_ni) + "." + mname
     mangled_ni := str_intern(mn)
-    pf : ., mut = -1
-    pj : ., mut = 0
+    pf: mut = -1
+    pj: mut = 0
     loop:
         if pj >= pc:
             break
-        pn2 : ., mut = -1
-        m : ., mut = 0
+        pn2: mut = -1
+        m: mut = 0
         if pj == 0:
             m = mode0
         if m == 0:
@@ -731,16 +730,15 @@ fn ts_ifc_add_impl(tname_ni: int, mname: string, pc: int, mode0: int, n0: int, n
         alloc_node(EXPR_PARAM, str_intern("p"), 0, 0, m, TY_INT, pn2, 0, 0)
         pj = pj + 1
     fn_node := alloc_node(EXPR_FN, mangled_ni, pf, pc, 0, rnode, -1, 0, 0)
-    fi : ., mut = add_func(mn, pc, 0, fn_node)
-    grow_methods(g_method_count + 1)
-    cell_store(g_methods, g_method_count * 24, tname_ni)
-    cell_store(g_methods, g_method_count * 24 + 8, str_intern(mname))
-    cell_store(g_methods, g_method_count * 24 + 16, mangled_ni)
-    g_method_count = g_method_count + 1
+    fi: mut = add_func(mn, pc, 0, fn_node)
+    methodRowSetType(state, state.methods.methodCount, tname_ni)
+    methodRowSetName(state, state.methods.methodCount, str_intern(mname))
+    methodRowSetMangled(state, state.methods.methodCount, mangled_ni)
+    state.methods.methodCount = state.methods.methodCount + 1
     return fi
 
 fn ts_ifc_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // ── 夹具：4 个命名类型（A/B 同构异名，名义 vs 结构）+ 3 个 impl 实现类型 ──
     ifc_a_ti := ts_ifc_mk_named("IfcA")
     ts_ifc_mk_named("IfcB")
@@ -813,7 +811,7 @@ fn ts_ifc_run() -> int:
     ifc_shp := sh_iface_shape_term(str_intern("IfcI4"))
     ifc_m0 := sh_shape_member_at(ifc_shp, 0)
     ifc_m1 := sh_shape_member_at(ifc_shp, 1)
-    ifc_chain_ok : ., mut = 0
+    ifc_chain_ok: mut = 0
     if ifc_m0 >= 0 && ifc_m1 >= 0:
         c0 := tt_c(ifc_m0)
         c1 := tt_c(ifc_m1)
@@ -838,7 +836,7 @@ fn ts_ifc_run() -> int:
     // 11. 方法解析是表查询：type_has_method 为真当且仅当 iface_find_method >= 0。
     fails = fails + ts_check("ifc.type_has_method_table", ts_isat_b2i(type_has_method(str_intern("IfcH"), str_intern("m")) == true && type_has_method(str_intern("IfcZz"), str_intern("m")) == false && iface_find_method(str_intern("IfcH"), str_intern("m")) >= 0 && iface_find_method(str_intern("IfcZz"), str_intern("m")) < 0), 1)
     // 12. 与 check_iface 同源：三种形态逐例相等。
-    ifc_eq : ., mut = 0
+    ifc_eq: mut = 0
     if ts_isat_b2i(check_iface(str_intern("IfcH"), ifc_ii0)) == iface_satisfies(ifc_h_ti, str_intern("IfcI0")):
         if ts_isat_b2i(check_iface(str_intern("IfcP"), ifc_ii0)) == iface_satisfies(ifc_p_ti, str_intern("IfcI0")):
             if ts_isat_b2i(check_iface(str_intern("IfcR"), ifc_ii0)) == iface_satisfies(ifc_r_ti, str_intern("IfcI0")):
@@ -872,7 +870,7 @@ fn ts_ifc_run() -> int:
 //    te_elem_cmp 处理，断言在 ts_t3b_run。
 // 夹具是人造记录，不登记到生产名字表，只服务本段断言。
 fn ts_t3n_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     ty_budget_reset(200000)
     n_a := alloc_named_type(str_intern("T3NA"))
     n_b := alloc_named_type(str_intern("T3NB"))
@@ -912,7 +910,7 @@ fn ts_t3n_run() -> int:
     fails = fails + ts_check_b("t3n.arg_var_out_of_domain", (mis2 == -1 && ty_uncovered() == 1), true)
     // 5. 命名类型经 type_equal 由引擎直接判定，不产生 ICE04。
     t3n_d0 := g_diag_count
-    eqf : ., mut = 0
+    eqf: mut = 0
     if !type_equal(n_a, n_b):
         if g_diag_count == t3n_d0:
             eqf = 1
@@ -920,15 +918,15 @@ fn ts_t3n_run() -> int:
     // 2 泛型应用：规范形 b = 基型记录 + 序列 [基名令牌, 实参项…]
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     gs1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, gs1 * 8, 1)
-    cell_store(g_gen_apply_data, (gs1 + 1) * 8, TI_INT)
+    encodeField(g_gen_apply_data, gs1 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (gs1 + 1) * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = gs1 + 2
     ga1 := alloc_type(TYP_GENERIC_APPLY, n_a, gs1)
     ga2 := alloc_type(TYP_GENERIC_APPLY, n_a, gs1)      // 另一行，同基型同实参
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     gs2 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, gs2 * 8, 1)
-    cell_store(g_gen_apply_data, (gs2 + 1) * 8, TI_STR)
+    encodeField(g_gen_apply_data, gs2 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (gs2 + 1) * 8, TI_STR, littleEndianField(8))
     g_gen_apply_data_count = gs2 + 2
     ga3 := alloc_type(TYP_GENERIC_APPLY, n_a, gs2)      // 同基型异实参
     t_ga1 := sh_term_of_ti(ga1)
@@ -944,14 +942,14 @@ fn ts_t3n_run() -> int:
     // 2 嵌套应用：Box[Box[int]] 两处（外层实参分别指向同实参的不同行）-> 同节点
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     gs3 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, gs3 * 8, 1)
-    cell_store(g_gen_apply_data, (gs3 + 1) * 8, ga1)
+    encodeField(g_gen_apply_data, gs3 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (gs3 + 1) * 8, ga1, littleEndianField(8))
     g_gen_apply_data_count = gs3 + 2
     ga4 := alloc_type(TYP_GENERIC_APPLY, n_a, gs3)
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     gs4 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, gs4 * 8, 1)
-    cell_store(g_gen_apply_data, (gs4 + 1) * 8, ga2)
+    encodeField(g_gen_apply_data, gs4 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (gs4 + 1) * 8, ga2, littleEndianField(8))
     g_gen_apply_data_count = gs4 + 2
     ga5 := alloc_type(TYP_GENERIC_APPLY, n_a, gs4)
     fails = fails + ts_check_b("t3n.nested_apply_same", (ga4 != ga5 && sh_term_of_ti(ga4) == sh_term_of_ti(ga5)), true)
@@ -989,7 +987,7 @@ fn ts_t3n_run() -> int:
 // 夹具是人造记录（alloc_named_type/alloc_type），同名记录去重，不登记到
 // 生产名字表。
 fn ts_t3b_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     ty_budget_reset(200000)
     n_a := alloc_named_type(str_intern("T3NA"))
     n_b := alloc_named_type(str_intern("T3NB"))
@@ -1064,7 +1062,7 @@ fn ts_t3b_run() -> int:
     fails = fails + ts_check("t3b.ref_elem_and_marker", ts_isat_b2i(rb == 0 && rm == 0 && ty_uncovered() == 0), 1)
     // 6. 数组记录经 type_equal 由引擎直接判定，不产生 ICE04。
     t3b_d0 := g_diag_count
-    dec : ., mut = 0
+    dec: mut = 0
     if !type_equal(arr_a, arr_b):
         if g_diag_count == t3b_d0:
             dec = 1
@@ -1080,30 +1078,30 @@ fn ts_t3b_run() -> int:
 // 3. 零误报：引擎直接判定的 0/1 和同一记录快路径都不产生 ICE04。
 // 诊断是故意触发的，本段结束时复位 g_diag_count。
 fn ts_t4_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // 1. 桥接缺口：ti 越界，没有类型项。
     t4_d0 := g_diag_count
-    t4_b1 : ., mut = 0
+    t4_b1: mut = 0
     if !type_equal(g_type_count + 100, TI_INT):
         t4_b1 = 1
     t4_d1 := g_diag_count
     t4_m_bridge := ts_diag_msg_at(t4_d0)
-    fails = fails + ts_check_b("t4.ice04_bridge_gap_hard_error", (t4_b1 == 1 && t4_d1 == t4_d0 + 1 && ts_diag_code_at(t4_d0) == EC_ICE_TY_INDET && str_len(t4_m_bridge) > 0), true)
+    fails = fails + ts_check_b("t4.ice04_bridge_gap_hard_error", (t4_b1 == 1 && t4_d1 == t4_d0 + 1 && ts_diag_code_at(t4_d0) == EC_ICE_TY_INDET && strlen(t4_m_bridge) > 0), true)
     // 2. 引擎返回 -1：命名原子和 NEVER 原子混类，te_named_pair 的
     // NEVER/DYN 检查返回 -1 并置未实现位。桥接能翻译两条记录，但引擎
     // 判不了，这是与桥接缺口不同的出口。
     // 反例：AK_NEVER × AK_DYN 是已判情形，返回 0，不产生 -1。
     t4_na := alloc_named_type(str_intern("T4IndetNamed"))
     t4_d2 := g_diag_count
-    t4_b2 : ., mut = 0
+    t4_b2: mut = 0
     if !type_equal(t4_na, TI_NEVER):
         t4_b2 = 1
     t4_d3 := g_diag_count
     t4_m_engine := ts_diag_msg_at(t4_d2)
-    fails = fails + ts_check_b("t4.ice04_engine_uncovered_hard_error", (t4_b2 == 1 && t4_d3 == t4_d2 + 1 && ts_diag_code_at(t4_d2) == EC_ICE_TY_INDET && str_len(t4_m_engine) > 0 && str_eq(t4_m_bridge, t4_m_engine) == 0), true)
+    fails = fails + ts_check_b("t4.ice04_engine_uncovered_hard_error", (t4_b2 == 1 && t4_d3 == t4_d2 + 1 && ts_diag_code_at(t4_d2) == EC_ICE_TY_INDET && strlen(t4_m_engine) > 0 && streq(t4_m_bridge, t4_m_engine) == 0), true)
     // 3. 零误报：引擎直接判 0 和同一记录快路径都不产生诊断。
     t4_d4 := g_diag_count
-    t4_ok : ., mut = 0
+    t4_ok: mut = 0
     if !type_equal(TI_INT, TI_STR):
         // 引擎自决 0
         if type_equal(TI_INT, TI_INT):
@@ -1132,23 +1130,23 @@ fn ts_ccr_roundtrip_ok() -> int:
         return 0
     if buf_read_u32(g_ccr_type_seg, 0) != rc:
         return 0
-    pos : ., mut = 4
-    i : ., mut = 0
+    pos: mut = 4
+    i: mut = 0
     loop:
         if i >= rc:
             break
-        if buf_read_i64(g_ccr_type_seg, pos) != cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND):
+        if buf_read_i64(g_ccr_type_seg, pos) != decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND, signedLittleEndianField(8)):
             return 0
-        if buf_read_i64(g_ccr_type_seg, pos + 8) != cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA):
+        if buf_read_i64(g_ccr_type_seg, pos + 8) != decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA, signedLittleEndianField(8)):
             return 0
-        if buf_read_i64(g_ccr_type_seg, pos + 16) != cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA):
+        if buf_read_i64(g_ccr_type_seg, pos + 16) != decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA, signedLittleEndianField(8)):
             return 0
         pos = pos + ESZ_TYPE_ROW
         i = i + 1
     if buf_read_u32(g_ccr_type_seg, pos) != tc:
         return 0
     pos = pos + 4
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= tc:
             break
@@ -1176,11 +1174,11 @@ fn ts_ccr_dedup_ok(opt_a: int, opt_b: int, arr3: int, arr4: int) -> int:
         return 0
     // DAG 不变量：项表中不存在两个 tag 和 a..d 都相同的项。tt_term 负责去重，这段直接检查重建结果。
     n := tt_count()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        j : ., mut = i + 1
+        j: mut = i + 1
         loop:
             if j >= n:
                 break
@@ -1193,11 +1191,11 @@ fn ts_ccr_dedup_ok(opt_a: int, opt_b: int, arr3: int, arr4: int) -> int:
 fn ts_ccr_purity_ok() -> int:
     n0 := g_ccr_type_seg_len
     cp := alloc(n0 + 8)
-    cell_copy(g_ccr_type_seg, n0, cp)
+    byteCopy(g_ccr_type_seg, 0, cp, 0, n0)
     // IFACE 段也纳入。类型表和接口表的装填都是纯函数。
     i0 := g_ccr_iface_seg_len
     ip := alloc(i0 + 8)
-    cell_copy(g_ccr_iface_seg, i0, ip)
+    byteCopy(g_ccr_iface_seg, 0, ip, 0, i0)
     // 判定历史扰动：跨项判定 + 规范化（向项表追加新项，旧直接序列化活表必在此变）
     pa := tt_atom(AK_INT, TI_INT, -1)
     pb := tt_atom(AK_STRING, TI_STR, -1)
@@ -1222,46 +1220,46 @@ fn ts_ccr_purity_ok() -> int:
         return 0
     if g_ccr_type_seg_len != n0:
         print("ct.seg_determinism: buffer length changed ")
-        print(int_str(n0))
+        print(intStr(n0))
         print(" -> ")
-        println(int_str(g_ccr_type_seg_len))
+        println(intStr(g_ccr_type_seg_len))
         return 0
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= n0:
             break
-        if cell_load_byte(g_ccr_type_seg, k) != cell_load_byte(cp, k):
+        if byteLoad(g_ccr_type_seg, k) != byteLoad(cp, k):
             print("ct.seg_determinism: buffer byte mismatch at ")
-            println(int_str(k))
+            println(intStr(k))
             return 0
         k = k + 1
     // IFACE 段同判（重装填后逐字节同（形状重注册/签名装填皆纯函数）
     if g_ccr_iface_seg_len != i0:
         print("ct.seg_determinism: iface buffer length changed ")
-        print(int_str(i0))
+        print(intStr(i0))
         print(" -> ")
-        println(int_str(g_ccr_iface_seg_len))
+        println(intStr(g_ccr_iface_seg_len))
         return 0
-    k2 : ., mut = 0
+    k2: mut = 0
     loop:
         if k2 >= i0:
             break
-        if cell_load_byte(g_ccr_iface_seg, k2) != cell_load_byte(ip, k2):
+        if byteLoad(g_ccr_iface_seg, k2) != byteLoad(ip, k2):
             print("ct.seg_determinism: iface buffer byte mismatch at ")
-            println(int_str(k2))
+            println(intStr(k2))
             return 0
         k2 = k2 + 1
     return 1
 
 fn ts_ccr_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     init_types()   // 干净表（9 原生行，不受前段夹具影响）
     // 接口表同阶段清零（段体含 IFACE 五小节 -> 上游 ifc/isat 夹具的死节点
     // （EXPR_IDENT 指向已被 init_types 作废的命名记录 -> res_type_node 落 dyn 行）会令签名项
     // 不可建 -> 装填拒绝。本组语义 = 干净类型表 + 干净接口表的段体往返夹具。
     g_iface_count = 0
     g_impl_for_count = 0
-    g_method_count = 0
+    state.methods.methodCount = 0
     iface_shape_reset()
     iface_shape_builtin_init()
     opt_a := alloc_type(TYP_OPTIONAL, TI_INT, 0)
@@ -1278,7 +1276,7 @@ fn ts_ccr_run() -> int:
         fails = fails + 3   // 后续三例无法运行 -> 计失败（不得漏算且不报错）
     // 4 不可译行（子行越界）-> 装填拒绝（save 拒落盘），最后（使类型表失效）
     bad_row := alloc_type(TYP_ARRAY, 999999, 0)
-    rej : ., mut = ccr_type_populate()
+    rej: mut = ccr_type_populate()
     if bad_row < 0:
         rej = 1
     // 夹具未建成 -> 不算通过（防假通过）
@@ -1296,20 +1294,20 @@ fn ts_ccr_run() -> int:
 //    TYP_OPTIONAL 记录仍返回 -1。
 // 6. 不可建签名（dyn 位图记录进入签名）导致装填拒绝，保存侧不写入文件。
 // 夹具：本组自建干净接口表，清零 g_iface_count、g_impl_for_count 和
-// g_method_count，复位形状表并重跑生产注册表。上游 ts_ifc_run 的夹具包含
+// state.methods.methodCount，复位形状表并重跑生产注册表。上游 ts_ifc_run 的夹具包含
 // 9 形参接口，不可建项；不清零会导致装填拒绝。必须最后运行，populate 会
 // 复位三部分缓存。
 fn ts_ccr2_row_ok(b: string, p: int, i: int) -> int:
     eo := i * ESZ_IFACE_ENTRY
-    if buf_read_i32(b, p) != cell_load(g_iface_entries, eo + OFF_IE_AK):
+    if buf_read_i32(b, p) != decodeField(g_iface_entries, eo + OFF_IE_AK, signedLittleEndianField(8)):
         return 0
-    if buf_read_i32(b, p + 4) != cell_load(g_iface_entries, eo + OFF_IE_TI):
+    if buf_read_i32(b, p + 4) != decodeField(g_iface_entries, eo + OFF_IE_TI, signedLittleEndianField(8)):
         return 0
-    if buf_read_i32(b, p + 8) != cell_load(g_iface_entries, eo + OFF_IE_NAME):
+    if buf_read_i32(b, p + 8) != decodeField(g_iface_entries, eo + OFF_IE_NAME, signedLittleEndianField(8)):
         return 0
-    if buf_read_i32(b, p + 12) != cell_load(g_iface_entries, eo + OFF_IE_LIT):
+    if buf_read_i32(b, p + 12) != decodeField(g_iface_entries, eo + OFF_IE_LIT, signedLittleEndianField(8)):
         return 0
-    if buf_read_i64(b, p + 16) != cell_load(g_iface_entries, eo + OFF_IE_OPS):
+    if buf_read_i64(b, p + 16) != decodeField(g_iface_entries, eo + OFF_IE_OPS, signedLittleEndianField(8)):
         return 0
     return 1
 
@@ -1323,8 +1321,8 @@ fn ts_ccr2_seg_walk_ok() -> int:
         return 0
     if buf_read_u32(b, 0) != g_iface_entry_count:
         return 0
-    p : ., mut = 4
-    ei : ., mut = 0
+    p: mut = 4
+    ei: mut = 0
     loop:
         if ei >= IFACE_ENTRY_COUNT:
             break
@@ -1336,13 +1334,13 @@ fn ts_ccr2_seg_walk_ok() -> int:
     if buf_read_u32(b, p) != g_iface_shape_count:
         return 0
     p = p + 4
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_iface_shape_count:
             break
-        if buf_read_i32(b, p) != cell_load(g_iface_shape_names, si * 8):
+        if buf_read_i32(b, p) != decodeField(g_iface_shape_names, si * 8, signedLittleEndianField(8)):
             return 0
-        if buf_read_i32(b, p + 4) != cell_load(g_iface_shape_terms, si * 8):
+        if buf_read_i32(b, p + 4) != decodeField(g_iface_shape_terms, si * 8, signedLittleEndianField(8)):
             return 0
         p = p + 8
         si = si + 1
@@ -1350,46 +1348,46 @@ fn ts_ccr2_seg_walk_ok() -> int:
     if buf_read_u32(b, p) != g_iface_count:
         return 0
     p = p + 4
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_iface_count:
             break
         fo := fi * ESZ_IFACEINFO
-        mc := cell_load(g_ifaces, fo + OFF_IF_METHOD_COUNT)
-        if buf_read_i32(b, p) != cell_load(g_ifaces, fo + OFF_IF_NAME):
+        mc := decodeField(g_ifaces, fo + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        if buf_read_i32(b, p) != decodeField(g_ifaces, fo + OFF_IF_NAME, signedLittleEndianField(8)):
             return 0
         if buf_read_i32(b, p + 4) != mc:
             return 0
-        if buf_read_i32(b, p + 8) != cell_load(g_ifaces, fo + OFF_IF_GENERIC_COUNT):
+        if buf_read_i32(b, p + 8) != decodeField(g_ifaces, fo + OFF_IF_GENERIC_COUNT, signedLittleEndianField(8)):
             return 0
         p = p + 16
-        mj : ., mut = 0
+        mj: mut = 0
         loop:
             if mj >= mc:
                 break
             mo := fo + OFF_IF_METHODS + mj * ESZ_IFMETHOD
-            if buf_read_i32(b, p) != cell_load(g_ifaces, mo + OFF_IFM_NAME):
+            if buf_read_i32(b, p) != decodeField(g_ifaces, mo + OFF_IFM_NAME, signedLittleEndianField(8)):
                 return 0
-            if buf_read_i32(b, p + 4) != cell_load(g_ifaces, mo + OFF_IFM_PARAM_COUNT):
+            if buf_read_i32(b, p + 4) != decodeField(g_ifaces, mo + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8)):
                 return 0
-            if buf_read_i32(b, p + 8) != cell_load(g_ifaces, mo + OFF_IFM_SELF_MODE):
+            if buf_read_i32(b, p + 8) != decodeField(g_ifaces, mo + OFF_IFM_SELF_MODE, signedLittleEndianField(8)):
                 return 0
-            if buf_read_i32(b, p + 12) != cell_load(g_ifaces, mo + OFF_IFM_RET_TERM):
+            if buf_read_i32(b, p + 12) != decodeField(g_ifaces, mo + OFF_IFM_RET_TERM, signedLittleEndianField(8)):
                 return 0
             p = p + 16
-            kq : ., mut = 0
+            kq: mut = 0
             loop:
                 if kq >= MAX_IFACE_METHOD_PARAMS:
                     break
-                if buf_read_i32(b, p) != cell_load(g_ifaces, mo + OFF_IFM_PARAM_TERMS + kq * 8):
+                if buf_read_i32(b, p) != decodeField(g_ifaces, mo + OFF_IFM_PARAM_TERMS + kq * 8, signedLittleEndianField(8)):
                     return 0
                 p = p + 4
                 kq = kq + 1
-            qq : ., mut = 0
+            qq: mut = 0
             loop:
                 if qq >= MAX_IFACE_METHOD_PARAMS:
                     break
-                if buf_read_i32(b, p) != cell_load(g_ifaces, mo + OFF_IFM_PARAM_TYPES + qq * 8):
+                if buf_read_i32(b, p) != decodeField(g_ifaces, mo + OFF_IFM_PARAM_TYPES + qq * 8, signedLittleEndianField(8)):
                     return 0
                 p = p + 4
                 qq = qq + 1
@@ -1399,29 +1397,29 @@ fn ts_ccr2_seg_walk_ok() -> int:
     if buf_read_u32(b, p) != g_impl_for_count:
         return 0
     p = p + 4
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_impl_for_count:
             break
-        if buf_read_i32(b, p) != cell_load(g_impl_for, gi * 16):
+        if buf_read_i32(b, p) != decodeField(g_impl_for, gi * 16, signedLittleEndianField(8)):
             return 0
-        if buf_read_i32(b, p + 4) != cell_load(g_impl_for, gi * 16 + 8):
+        if buf_read_i32(b, p + 4) != decodeField(g_impl_for, gi * 16 + 8, signedLittleEndianField(8)):
             return 0
         p = p + 8
         gi = gi + 1
     // 5 方法表
-    if buf_read_u32(b, p) != g_method_count:
+    if buf_read_u32(b, p) != state.methods.methodCount:
         return 0
     p = p + 4
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
-        if mi >= g_method_count:
+        if mi >= state.methods.methodCount:
             break
-        if buf_read_i32(b, p) != cell_load(g_methods, mi * 24):
+        if buf_read_i32(b, p) != methodRowType(state, mi):
             return 0
-        if buf_read_i32(b, p + 4) != cell_load(g_methods, mi * 24 + 8):
+        if buf_read_i32(b, p + 4) != methodRowName(state, mi):
             return 0
-        if buf_read_i32(b, p + 8) != cell_load(g_methods, mi * 24 + 16):
+        if buf_read_i32(b, p + 8) != methodRowMangled(state, mi):
             return 0
         p = p + 12
         mi = mi + 1
@@ -1431,29 +1429,29 @@ fn ts_ccr2_seg_walk_ok() -> int:
     return 1
 
 fn ts_ccr2_sig_slots_ok() -> int:
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mo := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
             // 返回槽 == 活算（签名的唯一来源 = sh_iface_sig_ret_term）
-            if cell_load(g_ifaces, mo + OFF_IFM_RET_TERM) != sh_iface_sig_ret_term(ii, mi):
+            if decodeField(g_ifaces, mo + OFF_IFM_RET_TERM, signedLittleEndianField(8)) != sh_iface_sig_ret_term(ii, mi):
                 return 0
-            pc := cell_load(g_ifaces, mo + OFF_IFM_PARAM_COUNT)
-            pj : ., mut = 0
+            pc := decodeField(g_ifaces, mo + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
+            pj: mut = 0
             loop:
                 if pj >= MAX_IFACE_METHOD_PARAMS:
                     break
                 if pj < pc:
-                    if cell_load(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pj * 8) != sh_iface_sig_param_term(ii, mi, pj):
+                    if decodeField(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pj * 8, signedLittleEndianField(8)) != sh_iface_sig_param_term(ii, mi, pj):
                         return 0
                 else:
-                    if cell_load(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pj * 8) != -1:
+                    if decodeField(g_ifaces, mo + OFF_IFM_PARAM_TERMS + pj * 8, signedLittleEndianField(8)) != -1:
                         return 0
                     // 未用槽 = -1
                 pj = pj + 1
@@ -1545,7 +1543,7 @@ fn ts_ccr2_entries_ok() -> int:
 fn ts_ccr2_kind_domain_ok() -> int:
     // 判定逻辑零变化（扩列只加可查询性）：全部类型表记录枚举，三新原子不得被任何行命中
     // （若未来给某行新映射到 AK_NULL/AK_SUM/AK_FN，本用例转红 = 有意的检查）
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
@@ -1556,7 +1554,7 @@ fn ts_ccr2_kind_domain_ok() -> int:
     return 1
 
 fn ts_ccr2_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     // 生产重置路径检查：reset_frontend_state 清形状表计数，check_all 首行的
     // init_types 重建六个名字，不显式调用 iface_shape_builtin_init。若
     // init_types 尾部调用缺失或被移走，本条失败。
@@ -1565,7 +1563,7 @@ fn ts_ccr2_run() -> int:
     fails = fails + ts_check_b("ct2.shape_face_from_init_types", (iface_shape_count() == 6 && iface_shape_lookup(str_intern("sequence")) == sh_shape_seq() && iface_shape_lookup(str_intern("product")) == sh_shape_product()), true)
     g_iface_count = 0            // 干净接口表。上游 ts_ifc_run 夹具包含不可建项，不清零会被拒绝装填。
     g_impl_for_count = 0
-    g_method_count = 0
+    state.methods.methodCount = 0
     iface_shape_reset()
     iface_shape_builtin_init()   // 生产注册表（6 名），populate 会重跑（幂等）
     // 夹具：命名记录 + null/可选行（判定逻辑显式断言）+ 1 接口（self 接收者 + 命名型形参）
@@ -1579,14 +1577,13 @@ fn ts_ccr2_run() -> int:
     ts_ifc_add_method_n(ct2_ii, "a", 1, 1, -1, -1, -1, -1, ct2_int_n)      // fn a(self) -> int
     ts_ifc_add_method_n(ct2_ii, "b", 1, 0, ct2_n, -1, -1, -1, ct2_int_n)   // fn b(x: Ct2Named) -> int
     grow_impl_for(1)
-    cell_store(g_impl_for, 0, str_intern("Ct2Iface"))
-    cell_store(g_impl_for, 8, str_intern("Ct2Named"))
+    encodeField(g_impl_for, 0, str_intern("Ct2Iface"), littleEndianField(8))
+    encodeField(g_impl_for, 8, str_intern("Ct2Named"), littleEndianField(8))
     g_impl_for_count = 1
-    grow_methods(1)
-    cell_store(g_methods, 0, str_intern("Ct2Named"))
-    cell_store(g_methods, 8, str_intern("b"))
-    cell_store(g_methods, 16, str_intern("Ct2Named.b"))
-    g_method_count = 1
+    methodRowSetType(state, 0, str_intern("Ct2Named"))
+    methodRowSetName(state, 0, str_intern("b"))
+    methodRowSetMangled(state, 0, str_intern("Ct2Named.b"))
+    state.methods.methodCount = 1
     prep := ccr_seg_prepare_save()
     fails = fails + ts_check("ct2.seg_prepare", prep, 0)
     if prep == 0:
@@ -1622,7 +1619,7 @@ fn ts_ccr2_run() -> int:
 // g_types、sh_term_of_ti 或 init_types。
 // 用例数 = 11，调用方的 total = total + 11 必须同步修改。
 fn ts_t2_neg_run() -> int:
-    fails : ., mut = 0
+    fails: mut = 0
     e1 := str_intern("T2NegE1")
     v1 := str_intern("T2NegV1")
     v2 := str_intern("T2NegV2")
@@ -1684,8 +1681,8 @@ fn ts_t2_neg_run() -> int:
 fn type_selftest_run() -> int:
     saved_lib := g_cur_lib
     g_cur_lib = -1
-    fails : ., mut = 0
-    total : ., mut = 0
+    fails: mut = 0
+    total: mut = 0
 
     // ---  最小用例 ---
     a_int := tt_atom(AK_INT, TI_INT, -1)
@@ -1805,8 +1802,8 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("neg.supertype_rev", ty_sub(tt_not(tt_top_k(AK_SEQUENCE)), tt_not(seq_i)), 1)
     // 预算耗尽不得被当成 0。用小预算逐个查询，要求每次耗尽都返回 -1。
     // 只测预算 1 不够，因为规范化可能先消耗掉预算，比较还没开始。
-    ok_sw : ., mut = 1
-    bi : ., mut = 1
+    ok_sw: mut = 1
+    bi: mut = 1
     loop:
         if bi > 12:
             break
@@ -1830,8 +1827,8 @@ fn type_selftest_run() -> int:
     ty_budget_reset(200000)
         // memo 表扩容：1200 个互异对触发装填因子检查和重建。
     // 能执行到下一行，说明重建没有死循环。
-    d2 : ., mut = 0
-    last : ., mut = 0
+    d2: mut = 0
+    last: mut = 0
     loop:
         if d2 >= 1200:
             break
@@ -1862,7 +1859,7 @@ fn type_selftest_run() -> int:
     after := tt_atom(AK_SEQUENCE, -1, tt_cons(a_int, tt_nil()))
     total = total + 1
     fails = fails + ts_check_b("grow.index_rebuilt", (after == ref), true)
-    d : ., mut = 0
+    d: mut = 0
     loop:
         if d >= 40:
             break
@@ -1870,7 +1867,7 @@ fn type_selftest_run() -> int:
         d = d + 1
     // 构造 40 个互异项两遍。第二遍必须命中已有项，项数量不变。
     c_after_first := tt_count()
-    d4 : ., mut = 0
+    d4: mut = 0
     loop:
         if d4 >= 40:
             break
@@ -1913,12 +1910,12 @@ fn type_selftest_run() -> int:
     // 记录 7：TI_DYN 的 kind = TYP_DYN，但 data = 0，数值等于 TY_INT。
     // 实现必须先看 kind。否则 dyn 会被译成 AK_INT。这里同时断言
     // sh_native_ak(TI_DYN) == -1，而 sh_term_of_ti(TI_DYN) 仍返回 AK_DYN。
-    acc_nat : ., mut = 1
-    ri : ., mut = 0
+    acc_nat: mut = 1
+    ri: mut = 0
     loop:
         if ri >= 8:
             break
-        want_ak : ., mut = -1
+        want_ak: mut = -1
         if ri == TI_INT:
             want_ak = AK_INT
         else if ri == TI_DEX:
@@ -2106,7 +2103,7 @@ fn type_selftest_run() -> int:
     t5s_m2 := (g_sh_slot_term == -1 && g_sh_slot_aux != 0)
     sh_tk_split(IR_STORE, 0)
     t5s_m3 := (g_sh_slot_term == -1 && g_sh_slot_aux == 0)
-    t5s_m_ok : ., mut = 1
+    t5s_m_ok: mut = 1
     if t5s_m1 == 0 || t5s_m2 == 0 || t5s_m3 == 0:
         t5s_m_ok = 0
     total = total + 1
@@ -2140,8 +2137,8 @@ fn type_selftest_run() -> int:
     // g_gen_apply_data 的起始下标，每项 8 字节。
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     tup_start := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, tup_start * 8, TI_INT)
-    cell_store(g_gen_apply_data, (tup_start + 1) * 8, TI_STR)
+    encodeField(g_gen_apply_data, tup_start * 8, TI_INT, littleEndianField(8))
+    encodeField(g_gen_apply_data, (tup_start + 1) * 8, TI_STR, littleEndianField(8))
     g_gen_apply_data_count = g_gen_apply_data_count + 2
     t_tup := sh_term_of_ti(alloc_type(TYP_TUPLE, 2, tup_start))
     total = total + 1
@@ -2163,7 +2160,7 @@ fn type_selftest_run() -> int:
     // 用 600 条互异记录触发一次扩容重建。检查两件事：条目数恰好增加 600；
     // 重建前已入表的条目仍命中。
     g_before := sh_map_entries()
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= 600:
             break
@@ -2176,7 +2173,7 @@ fn type_selftest_run() -> int:
     // 再增加 1100 条互异记录，触发第二次扩容。检查条目数恰好增加 1100，
     // 容量至少 4096，首阶段记录仍命中。
     g2_before := sh_map_entries()
-    gj : ., mut = 0
+    gj: mut = 0
     loop:
         if gj >= 1100:
             break
@@ -2204,11 +2201,11 @@ fn type_selftest_run() -> int:
     // 加入 1700 个互异真实名字，触发两次扩容。检查容量至少 4096；
     // 条目数恰好增加 1700；首条记录仍映射到原记录；名字记录数仍为 1。
     c_before := g_named_dedup_count
-    f1i : ., mut = 0
+    f1i: mut = 0
     loop:
         if f1i >= 1700:
             break
-        alloc_named_type(str_intern("DedupGrow" + int_str(f1i)))
+        alloc_named_type(str_intern("DedupGrow" + intStr(f1i)))
         f1i = f1i + 1
     total = total + 1
     fails = fails + ts_check_b("f1.dedup_rehash_survived", (g_named_dedup_cap >= 4096 && g_named_dedup_count == c_before + 1700 && alloc_named_type(str_intern("DedupProbe")) == n1 && named_dedup_rows(str_intern("DedupProbe")) == 1), true)
@@ -2238,11 +2235,11 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("f2.nested_elem_reject", (array_len_constraint_ok(f2_outer3, f2_outer3) == 1 && array_len_constraint_ok(f2_outer4, f2_outer3) == 0), true)
     grow_gen_apply_data(g_gen_apply_data_count + 4)
     f2_ga_s1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, f2_ga_s1 * 8, 1)
-    cell_store(g_gen_apply_data, (f2_ga_s1 + 1) * 8, f2_arr3)
+    encodeField(g_gen_apply_data, f2_ga_s1 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (f2_ga_s1 + 1) * 8, f2_arr3, littleEndianField(8))
     f2_ga_s2 := f2_ga_s1 + 2
-    cell_store(g_gen_apply_data, f2_ga_s2 * 8, 1)
-    cell_store(g_gen_apply_data, (f2_ga_s2 + 1) * 8, f2_arr4)
+    encodeField(g_gen_apply_data, f2_ga_s2 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (f2_ga_s2 + 1) * 8, f2_arr4, littleEndianField(8))
     g_gen_apply_data_count = f2_ga_s2 + 2
     // 基类型记录裸分配：人造记录不登记到名字表，避免假键破坏 name->ti 映射。
     f2_base := alloc_type(TYP_NAMED, 1202, 0)
@@ -2256,11 +2253,11 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("f2.ptr_elem_reject", (array_len_constraint_ok(f2_pt3, f2_pt3) == 1 && array_len_constraint_ok(f2_pt4, f2_pt3) == 0), true)
     grow_gen_apply_data(g_gen_apply_data_count + 4)
     f2_tp_s1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, f2_tp_s1 * 8, TI_INT)
-    cell_store(g_gen_apply_data, (f2_tp_s1 + 1) * 8, f2_arr3)
+    encodeField(g_gen_apply_data, f2_tp_s1 * 8, TI_INT, littleEndianField(8))
+    encodeField(g_gen_apply_data, (f2_tp_s1 + 1) * 8, f2_arr3, littleEndianField(8))
     f2_tp_s2 := f2_tp_s1 + 2
-    cell_store(g_gen_apply_data, f2_tp_s2 * 8, TI_INT)
-    cell_store(g_gen_apply_data, (f2_tp_s2 + 1) * 8, f2_arr4)
+    encodeField(g_gen_apply_data, f2_tp_s2 * 8, TI_INT, littleEndianField(8))
+    encodeField(g_gen_apply_data, (f2_tp_s2 + 1) * 8, f2_arr4, littleEndianField(8))
     g_gen_apply_data_count = f2_tp_s2 + 2
     f2_tup3 := alloc_type(TYP_TUPLE, 2, f2_tp_s1)
     f2_tup4 := alloc_type(TYP_TUPLE, 2, f2_tp_s2)
@@ -2301,7 +2298,7 @@ fn type_selftest_run() -> int:
     ty_budget_reset(200000)
     t3_arr3 := alloc_type(TYP_ARRAY, TI_INT, 3)
     t3_arr4 := alloc_type(TYP_ARRAY, TI_INT, 4)
-    t3_ok : ., mut = 0
+    t3_ok: mut = 0
     if type_equal(t3_arr3, t3_arr4):
         if array_len_constraint_ok(t3_arr4, t3_arr3) == 0:
             t3_ok = 1
@@ -2313,7 +2310,7 @@ fn type_selftest_run() -> int:
     // 命名类型接入引擎后，两个不同名字由引擎直接判 0，不回落，
     // 也不产生未知诊断。
     t3_d0 := g_diag_count
-    t3_ub : ., mut = 0
+    t3_ub: mut = 0
     if !type_equal(t3_na, t3_nb):
         if g_diag_count == t3_d0:
             t3_ub = 1
@@ -2323,7 +2320,7 @@ fn type_selftest_run() -> int:
     // type_equal 判 false 并产生一条 ICE04。本例只检查行为和诊断码，
     // 措辞由 t4.ice04_* 检查。
     t3_bf_d0 := g_diag_count
-    t3_bf : ., mut = 0
+    t3_bf: mut = 0
     if !type_equal(g_type_count + 100, TI_INT):
         if g_diag_count == t3_bf_d0 + 1:
             if ts_diag_code_at(t3_bf_d0) == EC_ICE_TY_INDET:
@@ -2349,7 +2346,7 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("t3c.map_reset_clears_bridge", (t3c_entries_mid >= 1 && t3c_entries_after == 0 && g_term_map_cap == 0), true)
     t3c_tiB := alloc_type(TYP_ARRAY, TI_BOOL, 2)    // 同一行号 T（复用）
     t3c_termB := sh_term_of_ti(t3c_tiB)
-    t3c_ok : ., mut = 0
+    t3c_ok: mut = 0
     if t3c_tiB == t3c_tiA:
         // 场景成立：行号确实复用
         if t3c_termB != t3c_termA:
@@ -2483,30 +2480,30 @@ fn type_selftest_run() -> int:
     // 的情况，所以下面另加显式断言。
     // 1. TY 码表：9 个 TY_* 码和 1 个未映射码。
     t2_codes := alloc(10 * 8)
-    cell_store(t2_codes, 0, TY_INT)
-    cell_store(t2_codes, 8, TY_DEX)
-    cell_store(t2_codes, 16, TY_BOOL)
-    cell_store(t2_codes, 24, TY_STRING)
-    cell_store(t2_codes, 32, TY_UNIT)
-    cell_store(t2_codes, 40, TY_NEVER)
-    cell_store(t2_codes, 48, TY_CHAR)
-    cell_store(t2_codes, 56, TY_GENERIC_PARAM)
-    cell_store(t2_codes, 64, TY_DEX_S)
-    cell_store(t2_codes, 72, 999)
-    t2_ty_bad : ., mut = 0
-    t2_i : ., mut = 0
+    encodeField(t2_codes, 0, TY_INT, littleEndianField(8))
+    encodeField(t2_codes, 8, TY_DEX, littleEndianField(8))
+    encodeField(t2_codes, 16, TY_BOOL, littleEndianField(8))
+    encodeField(t2_codes, 24, TY_STRING, littleEndianField(8))
+    encodeField(t2_codes, 32, TY_UNIT, littleEndianField(8))
+    encodeField(t2_codes, 40, TY_NEVER, littleEndianField(8))
+    encodeField(t2_codes, 48, TY_CHAR, littleEndianField(8))
+    encodeField(t2_codes, 56, TY_GENERIC_PARAM, littleEndianField(8))
+    encodeField(t2_codes, 64, TY_DEX_S, littleEndianField(8))
+    encodeField(t2_codes, 72, 999, littleEndianField(8))
+    t2_ty_bad: mut = 0
+    t2_i: mut = 0
     loop:
         if t2_i >= 10:
             break
-        t2_code := cell_load(t2_codes, t2_i * 8)
+        t2_code := decodeField(t2_codes, t2_i * 8, signedLittleEndianField(8))
         if iface_by_ty_code(t2_code) != ts_t4_ak_expected(t2_code):
             t2_ty_bad = t2_ty_bad + 1
         t2_i = t2_i + 1
     total = total + 1
     fails = fails + ts_check("iface.by_ty_code_all_codes", t2_ty_bad, 0)
     // 2. 类型表记录：逐条检查 [0, g_type_count)，包括 TI_DYN、TI_DEX_S 和结构/命名记录。
-    t2_ti_bad : ., mut = 0
-    t2_j : ., mut = 0
+    t2_ti_bad: mut = 0
+    t2_j: mut = 0
     loop:
         if t2_j >= g_type_count:
             break
@@ -2518,7 +2515,7 @@ fn type_selftest_run() -> int:
     // 3. 防止空跑：扫描计数必须是 10；记录数必须等于 g_type_count 且至少 9；
     // 比较必须能区分两个已知不同的格子。
     total = total + 1
-    fails = fails + ts_check_b("iface.scan_coverage", (t2_i == 10 && cell_load(t2_codes, 56) == TY_GENERIC_PARAM && cell_load(t2_codes, 64) == TY_DEX_S && t2_j == g_type_count && t2_j >= 9), true)
+    fails = fails + ts_check_b("iface.scan_coverage", (t2_i == 10 && decodeField(t2_codes, 56, signedLittleEndianField(8)) == TY_GENERIC_PARAM && decodeField(t2_codes, 64, signedLittleEndianField(8)) == TY_DEX_S && t2_j == g_type_count && t2_j >= 9), true)
     total = total + 1
     fails = fails + ts_check_b("iface.compare_is_live", (iface_by_ty_code(999) == ts_t4_ak_expected(TY_INT)), false)
     // 4. 生产入口确实委托给同一张表：逐项检查，包括两个特殊映射和未映射码。
@@ -2582,39 +2579,39 @@ fn type_selftest_run() -> int:
     //    while 1 仍报 TC04。
     // 另设许可为 1 的格数哨兵，全 0 表会失败；再加条目数据一致性和端到端段。
     o4_aks := alloc(13 * 8)   // 13 类枚举（顺序 = 条目表声明序）
-    cell_store(o4_aks, 0, AK_INT)
-    cell_store(o4_aks, 8, AK_DEX)
-    cell_store(o4_aks, 16, AK_STRING)
-    cell_store(o4_aks, 24, AK_BOOL)
-    cell_store(o4_aks, 32, AK_UNIT)
-    cell_store(o4_aks, 40, AK_NEVER)
-    cell_store(o4_aks, 48, AK_CHAR)
-    cell_store(o4_aks, 56, AK_DYN)
-    cell_store(o4_aks, 64, AK_PRODUCT)
-    cell_store(o4_aks, 72, AK_SEQUENCE)
-    cell_store(o4_aks, 80, AK_REF)
-    cell_store(o4_aks, 88, AK_PTR)
-    cell_store(o4_aks, 96, AK_NAMED)
+    encodeField(o4_aks, 0, AK_INT, littleEndianField(8))
+    encodeField(o4_aks, 8, AK_DEX, littleEndianField(8))
+    encodeField(o4_aks, 16, AK_STRING, littleEndianField(8))
+    encodeField(o4_aks, 24, AK_BOOL, littleEndianField(8))
+    encodeField(o4_aks, 32, AK_UNIT, littleEndianField(8))
+    encodeField(o4_aks, 40, AK_NEVER, littleEndianField(8))
+    encodeField(o4_aks, 48, AK_CHAR, littleEndianField(8))
+    encodeField(o4_aks, 56, AK_DYN, littleEndianField(8))
+    encodeField(o4_aks, 64, AK_PRODUCT, littleEndianField(8))
+    encodeField(o4_aks, 72, AK_SEQUENCE, littleEndianField(8))
+    encodeField(o4_aks, 80, AK_REF, littleEndianField(8))
+    encodeField(o4_aks, 88, AK_PTR, littleEndianField(8))
+    encodeField(o4_aks, 96, AK_NAMED, littleEndianField(8))
     o4_ops := alloc(5 * 8)    // 算术族 5 op（检查消费点：OP_ADD..OP_MOD）
-    cell_store(o4_ops, 0, OP_ADD)
-    cell_store(o4_ops, 8, OP_SUB)
-    cell_store(o4_ops, 16, OP_MUL)
-    cell_store(o4_ops, 24, OP_DIV)
-    cell_store(o4_ops, 32, OP_MOD)
+    encodeField(o4_ops, 0, OP_ADD, littleEndianField(8))
+    encodeField(o4_ops, 8, OP_SUB, littleEndianField(8))
+    encodeField(o4_ops, 16, OP_MUL, littleEndianField(8))
+    encodeField(o4_ops, 24, OP_DIV, littleEndianField(8))
+    encodeField(o4_ops, 32, OP_MOD, littleEndianField(8))
     // 1 算术检查：逐 ak × 逐 op 对拍许可 ⟺ int|dex
-    o4_arith_bad : ., mut = 0
-    o4_arith_yes : ., mut = 0
-    o4_i : ., mut = 0
+    o4_arith_bad: mut = 0
+    o4_arith_yes: mut = 0
+    o4_i: mut = 0
     loop:
         if o4_i >= 13:
             break
-        o4_ak := cell_load(o4_aks, o4_i * 8)
-        o4_j : ., mut = 0
+        o4_ak := decodeField(o4_aks, o4_i * 8, signedLittleEndianField(8))
+        o4_j: mut = 0
         loop:
             if o4_j >= 5:
                 break
-            o4_op := cell_load(o4_ops, o4_j * 8)
-            o4_want : ., mut = 0
+            o4_op := decodeField(o4_ops, o4_j * 8, signedLittleEndianField(8))
+            o4_want: mut = 0
             if o4_ak == AK_INT || o4_ak == AK_DEX:
                 o4_want = 1
             if iface_permits(o4_ak, o4_op) != o4_want:
@@ -2628,14 +2625,14 @@ fn type_selftest_run() -> int:
     total = total + 1
     fails = fails + ts_check("ops.arith_permit_count", o4_arith_yes, 10)  // = 2 ak × 5 op
     // 2 逻辑族：逐 ak × 逐 op（OP_AND/OP_OR）对拍许可 ⟺ int|bool，判断条件取 OP_AND（不另设 IP_LOGIC）
-    o4_logic_bad : ., mut = 0
-    o4_logic_yes : ., mut = 0
-    o4_k : ., mut = 0
+    o4_logic_bad: mut = 0
+    o4_logic_yes: mut = 0
+    o4_k: mut = 0
     loop:
         if o4_k >= 13:
             break
-        o4_ak2 := cell_load(o4_aks, o4_k * 8)
-        o4_want2 : ., mut = 0
+        o4_ak2 := decodeField(o4_aks, o4_k * 8, signedLittleEndianField(8))
+        o4_want2: mut = 0
         if o4_ak2 == AK_INT || o4_ak2 == AK_BOOL:
             o4_want2 = 1
         if iface_permits(o4_ak2, OP_AND) != o4_want2:
@@ -2650,14 +2647,14 @@ fn type_selftest_run() -> int:
     total = total + 1
     fails = fails + ts_check("ops.logic_permit_count", o4_logic_yes, 2)  // int + bool
     // 3 条件族：IP_COND = {bool}；if 与 while 共用同一条规则。
-    o4_cond_bad : ., mut = 0
-    o4_cond_yes : ., mut = 0
-    o4_m : ., mut = 0
+    o4_cond_bad: mut = 0
+    o4_cond_yes: mut = 0
+    o4_m: mut = 0
     loop:
         if o4_m >= 13:
             break
-        o4_ak3 := cell_load(o4_aks, o4_m * 8)
-        o4_want3 : ., mut = 0
+        o4_ak3 := decodeField(o4_aks, o4_m * 8, signedLittleEndianField(8))
+        o4_want3: mut = 0
         if o4_ak3 == AK_BOOL:
             o4_want3 = 1
         if iface_permits(o4_ak3, IP_COND) != o4_want3:
@@ -2671,14 +2668,14 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("ops.cond_permit_count", o4_cond_yes, 1)
     // 4. 比较、一元和 AS 操作目前全部许可，没有拒绝路径。这里只登记为
     // 待接线项，逐格检查 13 类 × 11 op = 143 格。
-    o4_all_bad : ., mut = 0
-    o4_all_yes : ., mut = 0
-    o4_n : ., mut = 0
+    o4_all_bad: mut = 0
+    o4_all_yes: mut = 0
+    o4_n: mut = 0
     loop:
         if o4_n >= 13:
             break
-        o4_ak4 := cell_load(o4_aks, o4_n * 8)
-        o4_n2 : ., mut = 0
+        o4_ak4 := decodeField(o4_aks, o4_n * 8, signedLittleEndianField(8))
+        o4_n2: mut = 0
         loop:
             if o4_n2 >= 6:
                 break
@@ -2688,7 +2685,7 @@ fn type_selftest_run() -> int:
             if iface_permits(o4_ak4, o4_cop) == 1:
                 o4_all_yes = o4_all_yes + 1
             o4_n2 = o4_n2 + 1
-        o4_n3 : ., mut = 0
+        o4_n3: mut = 0
         loop:
             if o4_n3 >= 4:
                 break
@@ -2717,14 +2714,14 @@ fn type_selftest_run() -> int:
     // 6. 条目数据一致性：iface_ops(ak) 必须回读该条记录的 ops 字段，
     // 防止列未填或查错记录。新增的 AK_NULL、AK_SUM、AK_FN 三个条目只有信息，
     // ops = 0 是设计值。零 ops 行恰好三行，并且可以逐名指出；其余行的 ops 必须非 0。
-    o4_row_bad : ., mut = 0
-    o4_zero : ., mut = 0
-    o4_r : ., mut = 0
+    o4_row_bad: mut = 0
+    o4_zero: mut = 0
+    o4_r: mut = 0
     loop:
         if o4_r >= g_iface_entry_count:
             break
-        o4_akr := cell_load(g_iface_entries, o4_r * ESZ_IFACE_ENTRY + OFF_IE_AK)
-        if iface_ops(o4_akr) != cell_load(g_iface_entries, o4_r * ESZ_IFACE_ENTRY + OFF_IE_OPS):
+        o4_akr := decodeField(g_iface_entries, o4_r * ESZ_IFACE_ENTRY + OFF_IE_AK, signedLittleEndianField(8))
+        if iface_ops(o4_akr) != decodeField(g_iface_entries, o4_r * ESZ_IFACE_ENTRY + OFF_IE_OPS, signedLittleEndianField(8)):
             o4_row_bad = o4_row_bad + 1
         if iface_ops(o4_akr) == 0:
             if o4_akr == AK_NULL || o4_akr == AK_SUM || o4_akr == AK_FN:
@@ -2766,7 +2763,7 @@ fn type_selftest_run() -> int:
     // 结果保持操作数的 kind。o4_ref 是 REF，所以结果是 TYP_REF。
     // alloc_type 不去重，每次调用追加新记录，不能拿两次推断的记录编号比较。
     // 本条同时证明检查接受 REF：如果算术检查被整条关掉，诊断计数会变化。
-    o4_pa_ok : ., mut = 0
+    o4_pa_ok: mut = 0
     if get_type_kind(o4_r_pa) == TYP_REF && get_type_data(o4_r_pa) == TI_INT:
         if g_diag_count - o4_m2 == 0:
             o4_pa_ok = 1
@@ -2778,7 +2775,7 @@ fn type_selftest_run() -> int:
     o4_b_intaddr := alloc_node(EXPR_BINARY, li_int, o4_ref2, OP_ADD, 0, 0, -1, 0, 0)
     o4_m2b := g_diag_count
     o4_r_ia := infer_expr(o4_b_intaddr)
-    o4_ia_ok : ., mut = 0
+    o4_ia_ok: mut = 0
     if get_type_kind(o4_r_ia) == TYP_REF && get_type_data(o4_r_ia) == TI_INT:
         if g_diag_count - o4_m2b == 0:
             o4_ia_ok = 1
@@ -2852,26 +2849,26 @@ fn type_selftest_run() -> int:
     total = total + 1
     fails = fails + ts_check_b("idx.node_kinds", (ast_kind(ix_idx_arr) == EXPR_INDEX && ast_kind(ix_arr3) == EXPR_ARRAY && ast_b(ix_idx_arr) == li_int && ast_kind(ix_range) == EXPR_RANGE && ast_kind(ix_idx_ptr) == EXPR_INDEX && ast_c(ix_ref) == UOP_REF), true)
     // 1. 集等价：逐条记录检查 perm == 1 当且仅当该记录不属于结果分支已处理集 {ARRAY, SLICE, TI_STR}。
-    ix_bad : ., mut = 0
-    ix_n_rows : ., mut = 0
-    ix_n_seq : ., mut = 0
-    ix_n_str : ., mut = 0
-    ix_n_named : ., mut = 0
-    ix_n_prod : ., mut = 0
-    ix_n_ref : ., mut = 0
-    ix_n_ptr : ., mut = 0
-    ix_n_dyn : ., mut = 0
-    ix_i : ., mut = 0
+    ix_bad: mut = 0
+    ix_n_rows: mut = 0
+    ix_n_seq: mut = 0
+    ix_n_str: mut = 0
+    ix_n_named: mut = 0
+    ix_n_prod: mut = 0
+    ix_n_ref: mut = 0
+    ix_n_ptr: mut = 0
+    ix_n_dyn: mut = 0
+    ix_i: mut = 0
     loop:
         if ix_i >= g_type_count:
             break
         ix_k := get_type_kind(ix_i)
         ix_ak := iface_kind_of(ix_i)
-        ix_reach : ., mut = 1   // 1 = 到达后备检查（结果分支都不命中）
+        ix_reach: mut = 1   // 1 = 到达后备检查（结果分支都不命中）
         if ix_k == TYP_ARRAY || ix_k == TYP_SLICE || ix_i == TI_STR:
             ix_reach = 0
         ix_perm := iface_permits(ix_ak, IP_INDEX)
-        ix_want : ., mut = 1
+        ix_want: mut = 1
         if ix_reach == 1:
             ix_want = 0
         if ix_perm != ix_want:
@@ -2909,7 +2906,7 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("idx.infer_str_ok", ix_r_str * 100 + (g_diag_count - ix_m1), TI_INT * 100)
     ix_m2 := g_diag_count
     ix_r_asc := infer_expr(ix_idx_arr_range)
-    ix_asc_ok : ., mut = 0
+    ix_asc_ok: mut = 0
     if get_type_kind(ix_r_asc) == TYP_SLICE && get_type_data(ix_r_asc) == TI_INT:
         if g_diag_count - ix_m2 == 0:
             ix_asc_ok = 1
@@ -3019,24 +3016,24 @@ fn type_selftest_run() -> int:
     unf_gp := str_intern("UnfTGparamU")
     def_sym(unf_gp, SYM_TYPE, alloc_type(TYP_GENERIC_PARAM, unf_gp, 0), -1)
     unf_box_sa := add_struct("UnfBoxU")
-    cell_store(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 1)
-    cell_store(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES, unf_gp)
+    encodeField(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES, unf_gp, littleEndianField(8))
     si_set_field_name(unf_box_sa, 0, str_intern("val"))
     si_set_field_type(unf_box_sa, 0, 0)   // 裸码槽是 parser 对非基型的塌缩值（0 = TY_INT）；本层不读这个槽。
     si_set_field_type_node(unf_box_sa, 0, alloc_node(EXPR_IDENT, -1, -1, -1, unf_gp, 0, -1, 0, 0))
-    cell_store(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1)
+    encodeField(g_structs, unf_box_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1, littleEndianField(8))
     unf_box_ti := alloc_named_type(str_intern("UnfBoxU"))
     // 应用记录 `UnfBoxU[int]` / `UnfBoxU[string]`（g_gen_apply_data: [count, arg]）
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     unf_gas1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, unf_gas1 * 8, 1)
-    cell_store(g_gen_apply_data, (unf_gas1 + 1) * 8, TI_INT)
+    encodeField(g_gen_apply_data, unf_gas1 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (unf_gas1 + 1) * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = unf_gas1 + 2
     unf_ga_int := alloc_type(TYP_GENERIC_APPLY, unf_box_ti, unf_gas1)
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     unf_gas2 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, unf_gas2 * 8, 1)
-    cell_store(g_gen_apply_data, (unf_gas2 + 1) * 8, TI_STR)
+    encodeField(g_gen_apply_data, unf_gas2 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (unf_gas2 + 1) * 8, TI_STR, littleEndianField(8))
     g_gen_apply_data_count = unf_gas2 + 2
     unf_ga_str := alloc_type(TYP_GENERIC_APPLY, unf_box_ti, unf_gas2)
     unf_ta := sh_struct_term(unf_ga_int)
@@ -3056,7 +3053,7 @@ fn type_selftest_run() -> int:
     si_set_field_name(unf_p1_sa, 1, str_intern("b"))
     si_set_field_type(unf_p1_sa, 1, TY_STRING)
     si_set_field_type_node(unf_p1_sa, 1, alloc_node(0, 0, 0, 0, 0, TY_STRING, 0, 0, 0))
-    cell_store(g_structs, unf_p1_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 2)
+    encodeField(g_structs, unf_p1_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 2, littleEndianField(8))
     unf_p1_ti := alloc_named_type(str_intern("UnfP1U"))
     unf_tp1 := sh_struct_term(unf_p1_ti)
     total = total + 1
@@ -3068,7 +3065,7 @@ fn type_selftest_run() -> int:
     si_set_field_name(unf_p2_sa, 0, str_intern("x"))
     si_set_field_type(unf_p2_sa, 0, 0)
     si_set_field_type_node(unf_p2_sa, 0, unf_arrn)
-    cell_store(g_structs, unf_p2_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1)
+    encodeField(g_structs, unf_p2_sa * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, 1, littleEndianField(8))
     unf_p2_ti := alloc_named_type(str_intern("UnfP2U"))
     unf_tp2 := sh_struct_term(unf_p2_ti)
     total = total + 1
@@ -3089,7 +3086,7 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("unf.nominal_equiv_atomic_decided", ty_equiv(sh_term_of_ti(unf_s1_ti), sh_term_of_ti(unf_s2_ti)), 0)
     // type_equal 判 false，且不产生未知诊断。
     unf_d0 := g_diag_count
-    unf_eqf : ., mut = 0
+    unf_eqf: mut = 0
     if !type_equal(unf_s1_ti, unf_s2_ti):
         if g_diag_count == unf_d0:
             unf_eqf = 1
@@ -3101,7 +3098,7 @@ fn type_selftest_run() -> int:
     ei_set_variant_name(unf_col_ei, 0, str_intern("UnfRedU"))
     ei_set_variant_name(unf_col_ei, 1, str_intern("UnfGreenU"))
     ei_set_variant_name(unf_col_ei, 2, str_intern("UnfBlueU"))
-    cell_store(g_enums, unf_col_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 3)
+    encodeField(g_enums, unf_col_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 3, littleEndianField(8))
     unf_col_ti := alloc_named_type(str_intern("UnfColorU"))
     unf_dom := sh_enum_domain_term(unf_col_ti)
     total = total + 1
@@ -3114,14 +3111,14 @@ fn type_selftest_run() -> int:
     // 变体身份包含枚举名。引擎只比较 a 和 c 两个槽，所以身份必须放进参数列表；不同枚举的同名变体不得判等价。
     unf_dup_ei := add_enum("UnfDupU")
     ei_set_variant_name(unf_dup_ei, 0, str_intern("UnfRedU"))
-    cell_store(g_enums, unf_dup_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1)
+    encodeField(g_enums, unf_dup_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1, littleEndianField(8))
     unf_dup_ti := alloc_named_type(str_intern("UnfDupU"))
     unf_vdup := sh_variant_term(unf_dup_ti, str_intern("UnfRedU"))
     total = total + 1
     fails = fails + ts_check_b("unf.enum_variant_identity_scoped", (unf_vdup >= 0 && ty_sub(unf_vdup, unf_vr) != 1 && ty_sub(unf_vr, unf_vdup) != 1), true)
     // 空枚举的域是底部。
     unf_emp_ei := add_enum("UnfEmptyU")
-    cell_store(g_enums, unf_emp_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 0)
+    encodeField(g_enums, unf_emp_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 0, littleEndianField(8))
     unf_emp_ti := alloc_named_type(str_intern("UnfEmptyU"))
     total = total + 1
     fails = fails + ts_check("unf.enum_empty_domain_bot", tt_tag(sh_enum_domain_term(unf_emp_ti)), TT_BOT)
@@ -3131,13 +3128,13 @@ fn type_selftest_run() -> int:
     // 非基型塌缩为 0，本层不读它；携带值不进入变体项，见 ty_shadow.cr
     // 展开段的说明。
     unf_opt_ei := add_enum("UnfOptU")
-    cell_store(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1)
-    cell_store(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("UnfTOptU"))
+    encodeField(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("UnfTOptU"), littleEndianField(8))
     ei_set_variant_name(unf_opt_ei, 0, str_intern("UnfNoneU"))
     ei_set_variant_name(unf_opt_ei, 1, str_intern("UnfSomeU"))
     ei_set_variant_type_count(unf_opt_ei, 1, 1)
     ei_set_variant_type(unf_opt_ei, 1, 0, TY_INT)   // 裸码槽（parser 事实；本层不读）
-    cell_store(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2)
+    encodeField(g_enums, unf_opt_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2, littleEndianField(8))
     unf_opt_ti := alloc_named_type(str_intern("UnfOptU"))
     unf_odom := sh_enum_domain_term(unf_opt_ti)
     unf_onone := sh_variant_term(unf_opt_ti, str_intern("UnfNoneU"))
@@ -3214,11 +3211,11 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("t1.dir_nested_elem", (array_len_constraint_ok(t1_out_sl, t1_out_arr) == 0 && array_len_constraint_ok(t1_out_arr, t1_out_sl) == 1), true)
     grow_gen_apply_data(g_gen_apply_data_count + 4)
     t1_tp_s1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, t1_tp_s1 * 8, TI_INT)
-    cell_store(g_gen_apply_data, (t1_tp_s1 + 1) * 8, t1_sl)
+    encodeField(g_gen_apply_data, t1_tp_s1 * 8, TI_INT, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t1_tp_s1 + 1) * 8, t1_sl, littleEndianField(8))
     t1_tp_s2 := t1_tp_s1 + 2
-    cell_store(g_gen_apply_data, t1_tp_s2 * 8, TI_INT)
-    cell_store(g_gen_apply_data, (t1_tp_s2 + 1) * 8, t1_arr3)
+    encodeField(g_gen_apply_data, t1_tp_s2 * 8, TI_INT, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t1_tp_s2 + 1) * 8, t1_arr3, littleEndianField(8))
     g_gen_apply_data_count = t1_tp_s2 + 2
     t1_tup_sl := alloc_type(TYP_TUPLE, 2, t1_tp_s1)     // (int, [int])
     t1_tup_arr := alloc_type(TYP_TUPLE, 2, t1_tp_s2)    // (int, [int;3])
@@ -3226,11 +3223,11 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("t1.dir_nested_tuple", (array_len_constraint_ok(t1_tup_sl, t1_tup_arr) == 0 && array_len_constraint_ok(t1_tup_arr, t1_tup_sl) == 1), true)
     grow_gen_apply_data(g_gen_apply_data_count + 4)
     t1_ga_s1 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, t1_ga_s1 * 8, 1)
-    cell_store(g_gen_apply_data, (t1_ga_s1 + 1) * 8, t1_sl)
+    encodeField(g_gen_apply_data, t1_ga_s1 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t1_ga_s1 + 1) * 8, t1_sl, littleEndianField(8))
     t1_ga_s2 := t1_ga_s1 + 2
-    cell_store(g_gen_apply_data, t1_ga_s2 * 8, 1)
-    cell_store(g_gen_apply_data, (t1_ga_s2 + 1) * 8, t1_arr3)
+    encodeField(g_gen_apply_data, t1_ga_s2 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t1_ga_s2 + 1) * 8, t1_arr3, littleEndianField(8))
     g_gen_apply_data_count = t1_ga_s2 + 2
     t1_base := alloc_type(TYP_NAMED, 1203, 0)           // 人造基类型记录，裸分配，避免假键破坏 name->ti 映射。
     t1_ga_sl := alloc_type(TYP_GENERIC_APPLY, t1_base, t1_ga_s1)
@@ -3280,7 +3277,7 @@ fn type_selftest_run() -> int:
     t1_out_arr4 := alloc_type(TYP_ARRAY, t1_arr4, 2)   // [[int;4];2]
     // 不产生未知诊断。
     t1_d0 := g_diag_count
-    t1_nest_ok : ., mut = 0
+    t1_nest_ok: mut = 0
     if type_equal(t1_out_arr, t1_out_arr4):
         if g_diag_count == t1_d0:
             t1_nest_ok = 1
@@ -3307,7 +3304,7 @@ fn type_selftest_run() -> int:
     ei_set_variant_name(t3_col_ei, 0, str_intern("T3Red"))
     ei_set_variant_name(t3_col_ei, 1, str_intern("T3Green"))
     ei_set_variant_name(t3_col_ei, 2, str_intern("T3Blue"))
-    cell_store(g_enums, t3_col_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 3)
+    encodeField(g_enums, t3_col_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 3, littleEndianField(8))
     t3_col_ti := alloc_named_type(str_intern("T3Color"))
     t3_r := sh_match_variant_term(t3_col_ti, 0)
     t3_g := sh_match_variant_term(t3_col_ti, 1)
@@ -3321,9 +3318,9 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("t3.missing_one_verdict", sh_match_exhaustive(t3_col_ti, t3_ab, 0), 0)
     t3_w := ty_exhaust_witness(sh_enum_domain_term(t3_col_ti), t3_ab)
     t3_cx := sh_match_first_missing(sh_match_bit(0) + sh_match_bit(1), ei_variant_count(t3_col_ei))
-    t3_cx_named : ., mut = 0
+    t3_cx_named: mut = 0
     if t3_cx == 2:
-        if str_eq(istr_get(ei_variant_name(t3_col_ei, t3_cx)), "T3Blue") != 0:
+        if streq(istr_get(ei_variant_name(t3_col_ei, t3_cx)), "T3Blue") != 0:
             t3_cx_named = 1
     // 引擎的原始 witness 是包含空析取支的并集。它与缺失变体的关系是：
     // ty_sub(w, b) = 1；反向 ty_sub(b, w) = -1，因为空析取支使反向结构比较
@@ -3350,7 +3347,7 @@ fn type_selftest_run() -> int:
     // 4. 单变体枚举：有臂返回 1，无臂返回 0，空序列的补集是全域。
     t3_only_ei := add_enum("T3Only")
     ei_set_variant_name(t3_only_ei, 0, str_intern("T3One"))
-    cell_store(g_enums, t3_only_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1)
+    encodeField(g_enums, t3_only_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1, littleEndianField(8))
     t3_only_ti := alloc_named_type(str_intern("T3Only"))
     t3_one := sh_match_variant_term(t3_only_ti, 0)
     total = total + 1
@@ -3365,7 +3362,7 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check("t3.unmappable_guard_unknown", sh_match_exhaustive(t3_col_ti, tt_cons(t3_r, tt_cons(t3_g, tt_cons(t3_b, tt_nil()))), 1), -1)
     // 6. 空枚举的域是底部，补集语义下空洞穷尽：没有值可漏，也没有反例。
     t3_emp_ei := add_enum("T3Empty")
-    cell_store(g_enums, t3_emp_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 0)
+    encodeField(g_enums, t3_emp_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 0, littleEndianField(8))
     t3_emp_ti := alloc_named_type(str_intern("T3Empty"))
     total = total + 1
     fails = fails + ts_check_b("t3.empty_domain_vacuous", (sh_match_exhaustive(t3_emp_ti, tt_nil(), 0) == 1 && sh_match_first_missing(0, 0) == -1), true)
@@ -3375,7 +3372,7 @@ fn type_selftest_run() -> int:
     ei_set_variant_name(t3_mix_ei, 1, str_intern("T3Some"))
     ei_set_variant_type_count(t3_mix_ei, 1, 1)
     ei_set_variant_type(t3_mix_ei, 1, 0, TY_INT)
-    cell_store(g_enums, t3_mix_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2)
+    encodeField(g_enums, t3_mix_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2, littleEndianField(8))
     t3_mix_ti := alloc_named_type(str_intern("T3Mix"))
     t3_none := sh_match_variant_term(t3_mix_ti, 0)
     t3_some := sh_match_variant_term(t3_mix_ti, 1)
@@ -3401,18 +3398,18 @@ fn type_selftest_run() -> int:
     fails = fails + ts_check_b("t3.dup_arm_complement", (sh_match_exhaustive(t3_only_ti, tt_cons(t3_one, tt_cons(t3_one, tt_nil())), 0) == 1 && sh_match_first_missing(sh_match_bit(0), 3) == 1), true)
     // 10. 泛型应用记录 T3GOpt[int]：域可展开，全覆盖返回 1，变体身份与实参无关。
     t3_go_ei := add_enum("T3GOpt")
-    cell_store(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1)
-    cell_store(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T3GT"))
+    encodeField(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T3GT"), littleEndianField(8))
     ei_set_variant_name(t3_go_ei, 0, str_intern("T3GN"))
     ei_set_variant_name(t3_go_ei, 1, str_intern("T3GS"))
     ei_set_variant_type_count(t3_go_ei, 1, 1)
     ei_set_variant_type(t3_go_ei, 1, 0, 0)
-    cell_store(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2)
+    encodeField(g_enums, t3_go_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2, littleEndianField(8))
     t3_go_ti := alloc_named_type(str_intern("T3GOpt"))
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     t3_gas := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, t3_gas * 8, 1)
-    cell_store(g_gen_apply_data, (t3_gas + 1) * 8, TI_INT)
+    encodeField(g_gen_apply_data, t3_gas * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t3_gas + 1) * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = t3_gas + 2
     t3_go_ga := alloc_type(TYP_GENERIC_APPLY, t3_go_ti, t3_gas)
     t3_gn := sh_match_variant_term(t3_go_ga, 0)
@@ -3465,27 +3462,27 @@ fn type_selftest_run() -> int:
     total = total + 1
     fails = fails + ts_check_b("t4.null_no_ops_no_entry", (iface_kind_of(t4_null) == -1 && iface_kind_of(t4_int_opt) == -1 && iface_permits(-1, OP_ADD) == 0 && iface_entry(AK_NULL) >= 0 && iface_ops(AK_NULL) == 0 && iface_permits(AK_NULL, OP_ADD) == 0 && iface_count() == 16), true)
     // 6. AK_NULL 的互斥规则：对 13 个类逐类检查。除 AK_DYN（top，相容）和自身外都不相交。
-    t4_dj : ., mut = 0
-    t4_k : ., mut = 0
+    t4_dj: mut = 0
+    t4_k: mut = 0
     t4_aks := alloc(13 * 8)
-    cell_store(t4_aks, 0 * 8, AK_INT)
-    cell_store(t4_aks, 1 * 8, AK_DEX)
-    cell_store(t4_aks, 2 * 8, AK_STRING)
-    cell_store(t4_aks, 3 * 8, AK_BOOL)
-    cell_store(t4_aks, 4 * 8, AK_UNIT)
-    cell_store(t4_aks, 5 * 8, AK_NEVER)
-    cell_store(t4_aks, 6 * 8, AK_CHAR)
-    cell_store(t4_aks, 7 * 8, AK_DYN)
-    cell_store(t4_aks, 8 * 8, AK_PRODUCT)
-    cell_store(t4_aks, 9 * 8, AK_SUM)
-    cell_store(t4_aks, 10 * 8, AK_SEQUENCE)
-    cell_store(t4_aks, 11 * 8, AK_REF)
-    cell_store(t4_aks, 12 * 8, AK_PTR)
+    encodeField(t4_aks, 0 * 8, AK_INT, littleEndianField(8))
+    encodeField(t4_aks, 1 * 8, AK_DEX, littleEndianField(8))
+    encodeField(t4_aks, 2 * 8, AK_STRING, littleEndianField(8))
+    encodeField(t4_aks, 3 * 8, AK_BOOL, littleEndianField(8))
+    encodeField(t4_aks, 4 * 8, AK_UNIT, littleEndianField(8))
+    encodeField(t4_aks, 5 * 8, AK_NEVER, littleEndianField(8))
+    encodeField(t4_aks, 6 * 8, AK_CHAR, littleEndianField(8))
+    encodeField(t4_aks, 7 * 8, AK_DYN, littleEndianField(8))
+    encodeField(t4_aks, 8 * 8, AK_PRODUCT, littleEndianField(8))
+    encodeField(t4_aks, 9 * 8, AK_SUM, littleEndianField(8))
+    encodeField(t4_aks, 10 * 8, AK_SEQUENCE, littleEndianField(8))
+    encodeField(t4_aks, 11 * 8, AK_REF, littleEndianField(8))
+    encodeField(t4_aks, 12 * 8, AK_PTR, littleEndianField(8))
     loop:
         if t4_k >= 13:
             break
-        ka := cell_load(t4_aks, t4_k * 8)
-        want : ., mut = 1
+        ka := decodeField(t4_aks, t4_k * 8, signedLittleEndianField(8))
+        want: mut = 1
         if ka == AK_DYN:
             want = 0
         // AK_DYN 是 top，与一切相容，包括 null。
@@ -3522,7 +3519,7 @@ fn type_selftest_run() -> int:
     ei_set_variant_type_count(t4_p_ei, 1, 1)
     ei_set_variant_type(t4_p_ei, 1, 0, TY_INT)
     ei_set_variant_type_node(t4_p_ei, 1, 0, alloc_node(0, 0, 0, 0, 0, TY_STRING, 0, 0, 0))
-    cell_store(g_enums, t4_p_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2)
+    encodeField(g_enums, t4_p_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 2, littleEndianField(8))
     t4_p_ti := alloc_named_type(str_intern("T4Payload"))
     total = total + 1
     fails = fails + ts_check_b("t4.payload_node_beats_bare_code", (sh_variant_payload_term(t4_p_ti, str_intern("T4Str")) == sh_term_of_ti(TI_STR) && ty_disjoint(sh_variant_payload_term(t4_p_ti, str_intern("T4Str")), t4_intt) == 1 && sh_variant_payload_term(t4_p_ti, str_intern("T4Tag")) == -1 && sh_variant_payload_term(t4_p_ti, str_intern("T4Nope")) == -1), true)
@@ -3530,24 +3527,24 @@ fn type_selftest_run() -> int:
     // application takes the payload term from its argument. The int and string
     // instances must produce different terms.
     t4_g_ei := add_enum("T4GP")
-    cell_store(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1)
-    cell_store(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T4GT"))
+    encodeField(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 1, littleEndianField(8))
+    encodeField(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES, str_intern("T4GT"), littleEndianField(8))
     ei_set_variant_name(t4_g_ei, 0, str_intern("T4GS"))
     ei_set_variant_type_count(t4_g_ei, 0, 1)
     ei_set_variant_type(t4_g_ei, 0, 0, TY_INT)
     ei_set_variant_type_node(t4_g_ei, 0, 0, alloc_node(EXPR_IDENT, 0, 0, 0, str_intern("T4GT"), 0, 0, 0, 0))
-    cell_store(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1)
+    encodeField(g_enums, t4_g_ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, 1, littleEndianField(8))
     t4_g_ti := alloc_named_type(str_intern("T4GP"))
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     t4_gs := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, t4_gs * 8, 1)
-    cell_store(g_gen_apply_data, (t4_gs + 1) * 8, TI_INT)
+    encodeField(g_gen_apply_data, t4_gs * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t4_gs + 1) * 8, TI_INT, littleEndianField(8))
     g_gen_apply_data_count = t4_gs + 2
     t4_g_ga := alloc_type(TYP_GENERIC_APPLY, t4_g_ti, t4_gs)
     grow_gen_apply_data(g_gen_apply_data_count + 2)
     t4_gs2 := g_gen_apply_data_count
-    cell_store(g_gen_apply_data, t4_gs2 * 8, 1)
-    cell_store(g_gen_apply_data, (t4_gs2 + 1) * 8, TI_STR)
+    encodeField(g_gen_apply_data, t4_gs2 * 8, 1, littleEndianField(8))
+    encodeField(g_gen_apply_data, (t4_gs2 + 1) * 8, TI_STR, littleEndianField(8))
     g_gen_apply_data_count = t4_gs2 + 2
     t4_g_ga2 := alloc_type(TYP_GENERIC_APPLY, t4_g_ti, t4_gs2)
     total = total + 1
@@ -3607,9 +3604,9 @@ fn type_selftest_run() -> int:
     fails = fails + ts_ccr2_run()
 
     g_cur_lib = saved_lib
-    print(int_str(total - fails))
+    print(intStr(total - fails))
     print("/")
-    print(int_str(total))
+    print(intStr(total))
     println(" type-engine cases passed")
     if fails != 0:
         return 1

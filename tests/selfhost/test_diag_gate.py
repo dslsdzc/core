@@ -160,7 +160,7 @@ def neg_check(name, src_path, want_code):
 # 警告：探针形态：**直接把 `@raw_int(...)` 当返回值**（`int` 函数）。写成 `@raw_int(x) != 0` 会得到
 #   `bool` ⇒ 与 `-> int` 冲突 ⇒ **TF01**（我第一版就这么写，三条正/对照固定全红——**是探针错，不是门错**）。
 _s2_addr = write("s2_addr_ok",
-                 "fn main() -> int:\n    x : ., mut = 7\n    return @raw_int(&x)\n")
+                 "fn main() -> int:\n    x: mut = 7\n    return @raw_int(&x)\n")
 clean()
 _r = cc(["check", str(_s2_addr)])
 t.ok("s2_raw_int_ref_accepted", _r.returncode == 0,

@@ -33,9 +33,9 @@ fn main() -> int:
     if pid <= 0:
         return 4
 
-    s : ., mut = "hi"
-    p : ., mut = 0
-    q : ., mut = 0
+    s: mut = "hi"
+    p: mut = 0
+    q: mut = 0
     unsafe:
         p = @ptr_of(s)
         q = @ptr_of(@str_of(p))
@@ -69,7 +69,7 @@ fn main() -> int:
 STR_OF_BIG = r"""
 fn main() -> int:
     x := 1267650600228229401496703205376
-    p : ., mut = ""
+    p: mut = ""
     unsafe:
         p = @str_of(x)
     return 0
@@ -230,7 +230,7 @@ def main() -> int:
                     "    g = big_inc(g)\n"
                     "    if g != 6:\n"
                     "        return 1\n"
-                    "    if str_len(s) != " + str(pad_n) + ":\n"
+                    "    if strlen(s) != " + str(pad_n) + ":\n"
                     "        return 2\n"
                     "    return 0\n",
                     encoding="utf-8")

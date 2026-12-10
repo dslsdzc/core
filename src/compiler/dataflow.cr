@@ -17,20 +17,20 @@ fn init_df():
     g_df_node_region_cap = 0   // node region array rebuilt on grow
     g_cur_sg = -1              // no region open yet
     g_last_state_node = -1     // state chain starts empty per compile
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_func_count:
             break
         grow_df_arrays(fi + 1)
-        cell_store(g_df_func_node_start, fi * 8, -1)
-        cell_store(g_df_func_node_count, fi * 8, 0)
+        encodeField(g_df_func_node_start, fi * 8, -1, littleEndianField(8))
+        encodeField(g_df_func_node_count, fi * 8, 0, littleEndianField(8))
         fi = fi + 1
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= g_ir_var_count:
             break
         grow_df_arrays(vi + 1)
-        cell_store(g_df_var_producer, vi * 8, -1)
+        encodeField(g_df_var_producer, vi * 8, -1, littleEndianField(8))
         vi = vi + 1
 
 // --- Subgraph management (bare pointer model) ---
@@ -45,20 +45,20 @@ g_sg_ast_node_cap : int, mut
 fn grow_sg_ast_node(needed: int):
     if needed <= g_sg_ast_node_cap:
         return
-    nc : ., mut = g_sg_ast_node_cap * 2
+    nc: mut = g_sg_ast_node_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_sg_ast_node_cap > 0:
-        cell_copy(g_sg_ast_node, g_sg_ast_node_cap * 8, nb)
+        byteCopy(g_sg_ast_node, 0, nb, 0, g_sg_ast_node_cap * 8)
     g_sg_ast_node = nb
     g_sg_ast_node_cap = nc
 
@@ -66,35 +66,35 @@ fn sg_set_ast_node(node: int):
     if g_sg_count <= 0:
         return
     grow_sg_ast_node(g_sg_count)
-    cell_store(g_sg_ast_node, (g_sg_count - 1) * 8, node)
+    encodeField(g_sg_ast_node, (g_sg_count - 1) * 8, node, littleEndianField(8))
 
 fn sg_ast_node(si: int) -> int:
     if si < 0 || si >= g_sg_ast_node_cap:
         return -1
-    return cell_load(g_sg_ast_node, si * 8)
+    return decodeField(g_sg_ast_node, si * 8, signedLittleEndianField(8))
 
 fn sg_push(kind: int):
     grow_sg(g_sg_count + 1)
     grow_sg_ast_node(g_sg_count + 1)
-    idx : ., mut = g_sg_count
-    cell_store(g_sg_ast_node, idx * 8, -1)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_KIND, kind)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_ENTER, g_df_node_count)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, -1)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_NSTART, g_df_node_count)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT, 0)
+    idx: mut = g_sg_count
+    encodeField(g_sg_ast_node, idx * 8, -1, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_KIND, kind, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_ENTER, g_df_node_count, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, -1, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_NSTART, g_df_node_count, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT, 0, littleEndianField(8))
     // Parent: find innermost currently open subgraph
-    parent : ., mut = -1
-    pi : ., mut = idx - 1
+    parent: mut = -1
+    pi: mut = idx - 1
     loop:
         if pi < 0:
             break
-        if cell_load(g_sgs, pi * ESZ_SG + OFF_SG_EXIT) < 0:
+        if decodeField(g_sgs, pi * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8)) < 0:
             // still open
             parent = pi
             break
         pi = pi - 1
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_PARENT, parent)
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_PARENT, parent, littleEndianField(8))
     g_cur_sg = idx  // new innermost open region
     g_sg_count = idx + 1
 
@@ -106,26 +106,26 @@ fn sg_push(kind: int):
 fn sg_pop():
     if g_sg_count <= 0:
         return
-    idx : ., mut = -1
-    pi : ., mut = g_sg_count - 1
+    idx: mut = -1
+    pi: mut = g_sg_count - 1
     loop:
         if pi < 0:
             break
-        if cell_load(g_sgs, pi * ESZ_SG + OFF_SG_EXIT) < 0:
+        if decodeField(g_sgs, pi * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8)) < 0:
             idx = pi
             break
         pi = pi - 1
     if idx < 0:
         return
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, g_df_node_count)
-    cell_store(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT, g_df_node_count - cell_load(g_sgs, idx * ESZ_SG + OFF_SG_NSTART))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_EXIT, g_df_node_count, littleEndianField(8))
+    encodeField(g_sgs, idx * ESZ_SG + OFF_SG_NCOUNT, g_df_node_count - decodeField(g_sgs, idx * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8)), littleEndianField(8))
     // Loop termination dependency: the region exit node (last node created in
     // the region, i.e. the exit label) must happen after the region's last
     // side effect — a VSDG state edge enforcing loop-exit ordering.
     // 循环终止依赖（kind=1）与序列头推进不在本处连接，状态依赖边序列统一在
     // 全部 IR 生成结束后重建（df_replay_state_chain；时点理由见该函数头注）：
     // 被调函数真纯度只有拿到全程序 IR 体才能算，状态依赖关系不能边生成边连接。
-    g_cur_sg = cell_load(g_sgs, idx * ESZ_SG + OFF_SG_PARENT)
+    g_cur_sg = decodeField(g_sgs, idx * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
 
 // --- Node creation ---
 
@@ -138,16 +138,16 @@ fn df_create_node(opcode: int, dest: int, src1: int, src2: int, src3: int, tk_te
     nid := g_df_node_count
     grow_df_nodes(nid + 1)
     grow_df_node_region(nid + 1)
-    cell_store(g_df_node_region, nid * 8, g_cur_sg)  // owning region (-1 = none)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_OPCODE, opcode)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_DEST, dest)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S1, src1)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S2, src2)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S3, src3)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_TK, tk_term)   // type-term reference
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_AUX, tk_aux)   // auxiliary code
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_FIRST_EDGE, -1)
-    cell_store(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_EDGE_COUNT, 0)
+    encodeField(g_df_node_region, nid * 8, g_cur_sg, littleEndianField(8))  // owning region (-1 = none)
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_OPCODE, opcode, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_DEST, dest, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S1, src1, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S2, src2, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_S3, src3, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_TK, tk_term, littleEndianField(8))   // type-term reference
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_AUX, tk_aux, littleEndianField(8))   // auxiliary code
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_FIRST_EDGE, -1, littleEndianField(8))
+    encodeField(g_df_nodes, nid * ESZ_DFNODE + OFF_DF_EDGE_COUNT, 0, littleEndianField(8))
     g_df_node_count = nid + 1
 
     // Record that this node produces `dest`. IR_STORE_INDEX_VAR is the one
@@ -158,7 +158,7 @@ fn df_create_node(opcode: int, dest: int, src1: int, src2: int, src3: int, tk_te
     // defines a variable.
     if dest >= 0 && opcode != IR_STORE_INDEX_VAR && opcode != IR_STORE_INDEX && opcode != IR_STORE_FIELD:
         grow_df_arrays(dest + 1)
-        cell_store(g_df_var_producer, dest * 8, nid)
+        encodeField(g_df_var_producer, dest * 8, nid, littleEndianField(8))
 
     // Add edges for src fields that are IR variables (based on opcode)
     // 第 6 参 = 辅码（IR_BOUNDS_CHECK 的 `!= 0` = 动态上限旗标，单槽化后旗标在
@@ -186,14 +186,14 @@ fn df_add_edge_kind(from_id: int, to_id: int, kind: int):
         return
     eid := g_df_edge_count
     grow_df_edges(eid + 1)
-    cell_store(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_FROM, from_id)
-    cell_store(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO, to_id)
-    cell_store(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND, kind)
-    old_first := cell_load(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
-    cell_store(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT, old_first)
-    cell_store(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_FIRST_EDGE, eid)
-    old_cnt := cell_load(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_EDGE_COUNT)
-    cell_store(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_EDGE_COUNT, old_cnt + 1)
+    encodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_FROM, from_id, littleEndianField(8))
+    encodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO, to_id, littleEndianField(8))
+    encodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND, kind, littleEndianField(8))
+    old_first := decodeField(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
+    encodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT, old_first, littleEndianField(8))
+    encodeField(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_FIRST_EDGE, eid, littleEndianField(8))
+    old_cnt := decodeField(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_EDGE_COUNT, signedLittleEndianField(8))
+    encodeField(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_EDGE_COUNT, old_cnt + 1, littleEndianField(8))
     g_df_edge_count = eid + 1
 
 // Data edge (def-use). This is the common case.
@@ -205,7 +205,7 @@ fn df_add_edge(from_id: int, to_id: int):
 // impure or unresolved function. The chain is replayed after IR generation by
 // df_replay_state_chain; the admission rule stays in this function.
 fn df_connect_state(node_id: int, opcode: int, s3: int):
-    is_side_effect : ., mut = 0
+    is_side_effect: mut = 0
     // The opcode-level effect list has one source: purity_op_effect. Chain
     // classification and purity judgment share this table, so the two cannot
     // drift apart.
@@ -235,14 +235,14 @@ fn df_connect_state(node_id: int, opcode: int, s3: int):
 // The replay keeps node creation order as program order, resets the chain head
 // per function, and closes loop and for regions at OFF_SG_EXIT.
 fn df_state_close_regions_at(head: string, next_slot: string, pos: int):
-    sg : ., mut = cell_load(head, pos * 8)
+    sg: mut = decodeField(head, pos * 8, signedLittleEndianField(8))
     loop:
         if sg < 0:
             break
         // A region closes at the node after its last node. last_node is the
         // node immediately before the close position.
         last_node := pos - 1
-        nstart := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
+        nstart := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if last_node >= nstart:
             // 终止边源必须在区内（循环体无副作用时序列头是区前的 store，连过去等于
             // 宣称循环退出依赖于该区不含的副作用）。
@@ -251,7 +251,7 @@ fn df_state_close_regions_at(head: string, next_slot: string, pos: int):
             // 序列头推进到区退出节点：循环之后的副作用必须依赖循环终止
             // （spec 4.2：不终止的循环必须终止整图）。
             g_last_state_node = last_node
-        sg = cell_load(next_slot, sg * 8)
+        sg = decodeField(next_slot, sg * 8, signedLittleEndianField(8))
 
 fn df_replay_state_chain():
     if g_ir_func_count <= 0:
@@ -261,38 +261,38 @@ fn df_replay_state_chain():
     // alloc 不保证清零（rt.s bump 分配器）-> head 逐项显式置 -1。
     head := alloc((g_df_node_count + 1) * 8)
     next_slot := alloc((g_sg_count + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i > g_df_node_count:
             break
-        cell_store(head, i * 8, -1)
+        encodeField(head, i * 8, -1, littleEndianField(8))
         i = i + 1
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        k := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
+        k := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if k == SG_LOOP || k == SG_FOR:
-            ex := cell_load(g_sgs, si * ESZ_SG + OFF_SG_EXIT)
+            ex := decodeField(g_sgs, si * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
             if ex >= 0 && ex <= g_df_node_count:
-                cell_store(next_slot, si * 8, cell_load(head, ex * 8))
-                cell_store(head, ex * 8, si)
+                encodeField(next_slot, si * 8, decodeField(head, ex * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(head, ex * 8, si, littleEndianField(8))
         si = si + 1
-    irf : ., mut = 0
+    irf: mut = 0
     loop:
         if irf >= g_ir_func_count:
             break
-        start := cell_load(g_df_func_node_start, irf * 8)
-        cnt := cell_load(g_df_func_node_count, irf * 8)
+        start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+        cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
         g_last_state_node = -1   // 每函数独立的状态依赖序列（与 df_begin_func 同语义）
-        n : ., mut = 0
+        n: mut = 0
         loop:
             if n >= cnt:
                 break
             if n > 0:
                 df_state_close_regions_at(head, next_slot, start + n)
             pos := start + n
-            df_connect_state(pos, cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_OPCODE), cell_load(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_S3))
+            df_connect_state(pos, decodeField(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)), decodeField(g_df_nodes, pos * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)))
             n = n + 1
         // 函数末端关闭位（SG_FUNC 恒在此；循环落在函数末句时该环也在此），只在此
         // 处理：下一函数走 n=0 时跳过 start -> 每个关闭位恰好处理一次。函数 0 的
@@ -322,7 +322,7 @@ fn df_use_var(consumer_node: int, var_idx: int):
     // where dest=-1 but src1 is a high arena ID variable).
     if var_idx >= g_df_cap:
         grow_df_arrays(var_idx + 1)
-    producer := cell_load(g_df_var_producer, var_idx * 8)
+    producer := decodeField(g_df_var_producer, var_idx * 8, signedLittleEndianField(8))
     if producer >= 0:
         df_add_edge(producer, consumer_node)
 
@@ -345,7 +345,7 @@ fn df_connect_srcs(node_id: int, opcode: int, s1: int, s2: int, s3: int, tk_aux:
     if opcode == IR_CALL:
         // s1 = first argument var index, s2 = arg count (int), s3 = func name idx (int)
         // All args are contiguous vars starting at s1
-        ac : ., mut = 0
+        ac: mut = 0
         loop:
             if ac >= s2:
                 break
@@ -462,13 +462,13 @@ fn df_connect_srcs(node_id: int, opcode: int, s1: int, s2: int, s3: int, tk_aux:
 fn grow_var_use_count(needed: int):
     if needed < g_var_use_count_cap:
         return
-    nc : ., mut = g_var_use_count_cap * 2
+    nc: mut = g_var_use_count_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * 8)
-    cell_copy(g_var_use_count, g_var_use_count_cap * 8, nb)
+    byteCopy(g_var_use_count, 0, nb, 0, g_var_use_count_cap * 8)
     g_var_use_count = nb
     g_var_use_count_cap = nc
 
@@ -476,26 +476,26 @@ fn compute_usage_counts():
     // For each edge from_id->to_id, increment the usage count of
     // from_id's dest variable (the IR variable it produces). Clear first so a
     // second call (post-finalize planning and later lowering) is idempotent.
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= g_var_use_count_cap:
             break
-        cell_store(g_var_use_count, vi * 8, 0)
+        encodeField(g_var_use_count, vi * 8, 0, littleEndianField(8))
         vi = vi + 1
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_df_edge_count:
             break
         // State edges are not data consumers — skip them for usage counts
-        if cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND) != 0:
+        if decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) != 0:
             ei = ei + 1
             next
-        from_id := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM)
-        dest := cell_load(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_DEST)
+        from_id := decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8))
+        dest := decodeField(g_df_nodes, from_id * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if dest >= 0:
             grow_var_use_count(dest + 1)
-            prev := cell_load(g_var_use_count, dest * 8)
-            cell_store(g_var_use_count, dest * 8, prev + 1)
+            prev := decodeField(g_var_use_count, dest * 8, signedLittleEndianField(8))
+            encodeField(g_var_use_count, dest * 8, prev + 1, littleEndianField(8))
         ei = ei + 1
 
 // --- Mark function boundary in graph ---
@@ -503,18 +503,18 @@ fn compute_usage_counts():
 fn df_begin_func(func_idx: int):
     if func_idx >= 0:
         grow_df_arrays(func_idx + 1)
-        cell_store(g_df_func_node_start, func_idx * 8, g_df_node_count)
+        encodeField(g_df_func_node_start, func_idx * 8, g_df_node_count, littleEndianField(8))
         // Record the edge start for this function. Edges created after this
         // point belong to the function; df_begin_func and df_end_func do not
         // create edges, and the state chain is replayed later.
-        cell_store(g_df_func_edge_start, func_idx * 8, g_df_edge_count)
+        encodeField(g_df_func_edge_start, func_idx * 8, g_df_edge_count, littleEndianField(8))
         sg_push(SG_FUNC)
     g_last_state_node = -1  // fresh state chain per function
 
 fn df_end_func(func_idx: int):
     if func_idx >= 0:
-        start := cell_load(g_df_func_node_start, func_idx * 8)
-        cell_store(g_df_func_node_count, func_idx * 8, g_df_node_count - start)
+        start := decodeField(g_df_func_node_start, func_idx * 8, signedLittleEndianField(8))
+        encodeField(g_df_func_node_count, func_idx * 8, g_df_node_count - start, littleEndianField(8))
         sg_pop()
 
 // --- DOT output ---
@@ -528,12 +528,12 @@ fn df_graph_to_dot() -> string:
     dump_buf_append("    rankdir=TB;\n")
 
     // Region clusters: group each subgraph's nodes into a DOT cluster
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        skind := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
-        sname : ., mut = "region"
+        skind := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+        sname: mut = "region"
         if skind == SG_IF:
             sname = "if"
         if skind == SG_LOOP:
@@ -546,64 +546,64 @@ fn df_graph_to_dot() -> string:
             sname = "unsafe"
         dump_buf_append("  subgraph cluster_")
         dump_buf_append(sname)
-        dump_buf_append(int_str(si))
+        dump_buf_append(intStr(si))
         dump_buf_append(" { label=\"")
         dump_buf_append(sname)
         dump_buf_append("\";\n")
         // Nodes in this region:
-        n0 := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
-        n1 := cell_load(g_sgs, si * ESZ_SG + OFF_SG_EXIT)
+        n0 := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+        n1 := decodeField(g_sgs, si * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
         if n1 >= 0:
             // skip unclosed (EXIT<0) entries
-            ni : ., mut = n0
+            ni: mut = n0
             loop:
                 if ni >= n1:
                     break
                 dump_buf_append("    n")
-                dump_buf_append(int_str(ni))
+                dump_buf_append(intStr(ni))
                 dump_buf_append(";\n")
                 ni = ni + 1
         dump_buf_append("  }\n")
         si = si + 1
 
     // Node definitions
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_df_node_count:
             break
-        n_op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        n_dest := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        n_s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-        label : ., mut = df_opcode_name(n_op, n_s3)
+        n_op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        n_dest := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        n_s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+        label: mut = df_opcode_name(n_op, n_s3)
         if n_dest >= 0:
             vname := get_ir_var_name(n_dest)
-            if str_len(vname) > 0:
+            if strlen(vname) > 0:
                 label = vname + ":" + label
         dump_buf_append("    n")
-        dump_buf_append(int_str(ni))
+        dump_buf_append(intStr(ni))
         dump_buf_append(" [label=\"")
         dump_buf_append(label)
         dump_buf_append("\", shape=box];\n")
         ni = ni + 1
 
     // Edges (state edges dashed/red so ordering constraints stand out)
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_df_edge_count:
             break
-        e_from := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM)
-        e_to := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_TO)
-        if cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND) != 0:
+        e_from := decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8))
+        e_to := decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
+        if decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) != 0:
             dump_buf_append("    n")
-            dump_buf_append(int_str(e_from))
+            dump_buf_append(intStr(e_from))
             dump_buf_append(" -> n")
-            dump_buf_append(int_str(e_to))
+            dump_buf_append(intStr(e_to))
             dump_buf_append(" [style=dashed,color=red];\n")
         else:
             dump_buf_append("    n")
-            dump_buf_append(int_str(e_from))
+            dump_buf_append(intStr(e_from))
             dump_buf_append(" -> n")
-            dump_buf_append(int_str(e_to))
+            dump_buf_append(intStr(e_to))
             dump_buf_append(";\n")
         ei = ei + 1
 

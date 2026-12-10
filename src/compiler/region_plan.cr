@@ -99,7 +99,7 @@ g_lazy_memo_flag : string, mut
 fn lazy_memo_grow(n: int):
     if n <= g_lazy_memo_cap:
         return
-    nc : ., mut = g_lazy_memo_cap * 2
+    nc: mut = g_lazy_memo_cap * 2
     if nc < 32:
         nc = 32
     loop:
@@ -116,15 +116,15 @@ fn lazy_memo_grow(n: int):
     nfl := alloc(nc * 8)
     nk := alloc(nc * 8)
     if g_lazy_memo_cap > 0:
-        cell_copy(g_lazy_memo_ast, g_lazy_memo_cap * 8, na)
-        cell_copy(g_lazy_memo_sg, g_lazy_memo_cap * 8, ns)
-        cell_copy(g_lazy_memo_func, g_lazy_memo_cap * 8, nf)
-        cell_copy(g_lazy_memo_ti, g_lazy_memo_cap * 8, nt)
-        cell_copy(g_lazy_memo_arg0, g_lazy_memo_cap * 8, n0)
-        cell_copy(g_lazy_memo_argc, g_lazy_memo_cap * 8, nc2)
-        cell_copy(g_lazy_memo_var, g_lazy_memo_cap * 8, nv)
-        cell_copy(g_lazy_memo_flag, g_lazy_memo_cap * 8, nfl)
-        cell_copy(g_lazy_memo_kind, g_lazy_memo_cap * 8, nk)
+        byteCopy(g_lazy_memo_ast, 0, na, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_sg, 0, ns, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_func, 0, nf, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_ti, 0, nt, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_arg0, 0, n0, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_argc, 0, nc2, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_var, 0, nv, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_flag, 0, nfl, 0, g_lazy_memo_cap * 8)
+        byteCopy(g_lazy_memo_kind, 0, nk, 0, g_lazy_memo_cap * 8)
     g_lazy_memo_ast = na
     g_lazy_memo_sg = ns
     g_lazy_memo_func = nf
@@ -138,25 +138,25 @@ fn lazy_memo_grow(n: int):
 
 fn lazy_memo_add(ast: int, sg: int, func_ni: int, ti: int, arg0: int, argc: int, kind: int):
     lazy_memo_grow(g_lazy_memo_count + 1)
-    cell_store(g_lazy_memo_ast, g_lazy_memo_count * 8, ast)
-    cell_store(g_lazy_memo_sg, g_lazy_memo_count * 8, sg)
-    cell_store(g_lazy_memo_func, g_lazy_memo_count * 8, func_ni)
-    cell_store(g_lazy_memo_ti, g_lazy_memo_count * 8, ti)
-    cell_store(g_lazy_memo_arg0, g_lazy_memo_count * 8, arg0)
-    cell_store(g_lazy_memo_argc, g_lazy_memo_count * 8, argc)
-    cell_store(g_lazy_memo_kind, g_lazy_memo_count * 8, kind)
-    cell_store(g_lazy_memo_var, g_lazy_memo_count * 8, -1)
-    cell_store(g_lazy_memo_flag, g_lazy_memo_count * 8, -1)
+    encodeField(g_lazy_memo_ast, g_lazy_memo_count * 8, ast, littleEndianField(8))
+    encodeField(g_lazy_memo_sg, g_lazy_memo_count * 8, sg, littleEndianField(8))
+    encodeField(g_lazy_memo_func, g_lazy_memo_count * 8, func_ni, littleEndianField(8))
+    encodeField(g_lazy_memo_ti, g_lazy_memo_count * 8, ti, littleEndianField(8))
+    encodeField(g_lazy_memo_arg0, g_lazy_memo_count * 8, arg0, littleEndianField(8))
+    encodeField(g_lazy_memo_argc, g_lazy_memo_count * 8, argc, littleEndianField(8))
+    encodeField(g_lazy_memo_kind, g_lazy_memo_count * 8, kind, littleEndianField(8))
+    encodeField(g_lazy_memo_var, g_lazy_memo_count * 8, -1, littleEndianField(8))
+    encodeField(g_lazy_memo_flag, g_lazy_memo_count * 8, -1, littleEndianField(8))
     g_lazy_memo_count = g_lazy_memo_count + 1
 
 fn lazy_memo_index_of_ast(ast: int) -> int:
     if ast < 0:
         return -1
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_lazy_memo_count:
             return -1
-        if cell_load(g_lazy_memo_ast, mi * 8) == ast:
+        if decodeField(g_lazy_memo_ast, mi * 8, signedLittleEndianField(8)) == ast:
             return mi
         mi = mi + 1
     return -1
@@ -164,7 +164,7 @@ fn lazy_memo_index_of_ast(ast: int) -> int:
 fn lazy_plan_grow(n: int):
     if n <= g_lazy_plan_cap:
         return
-    nc : ., mut = g_lazy_plan_cap * 2
+    nc: mut = g_lazy_plan_cap * 2
     if nc < 32:
         nc = 32
     loop:
@@ -172,14 +172,14 @@ fn lazy_plan_grow(n: int):
             break
         nc = nc * 2
     nb := alloc(nc * 8)
-    li : ., mut = 0
+    li: mut = 0
     loop:
         if li >= nc:
             break
-        cell_store(nb, li * 8, 0)
+        encodeField(nb, li * 8, 0, littleEndianField(8))
         li = li + 1
     if g_lazy_plan_cap > 0:
-        cell_copy(g_lazy_plan_nodes, g_lazy_plan_cap * 8, nb)
+        byteCopy(g_lazy_plan_nodes, 0, nb, 0, g_lazy_plan_cap * 8)
     g_lazy_plan_nodes = nb
     g_lazy_plan_cap = nc
 
@@ -187,17 +187,17 @@ fn lazy_plan_add(ast_node: int):
     if ast_node < 0:
         return
     lazy_plan_grow(g_lazy_plan_count + 1)
-    cell_store(g_lazy_plan_nodes, g_lazy_plan_count * 8, ast_node)
+    encodeField(g_lazy_plan_nodes, g_lazy_plan_count * 8, ast_node, littleEndianField(8))
     g_lazy_plan_count = g_lazy_plan_count + 1
 
 fn lazy_plan_has(ast_node: int) -> int:
     if ast_node < 0:
         return 0
-    li : ., mut = 0
+    li: mut = 0
     loop:
         if li >= g_lazy_plan_count:
             return 0
-        if cell_load(g_lazy_plan_nodes, li * 8) == ast_node:
+        if decodeField(g_lazy_plan_nodes, li * 8, signedLittleEndianField(8)) == ast_node:
             return 1
         li = li + 1
     return 0
@@ -205,7 +205,7 @@ fn lazy_plan_has(ast_node: int) -> int:
 fn lazy_ast_grow(n: int):
     if n <= g_lazy_call_ast_cap:
         return
-    nc : ., mut = g_lazy_call_ast_cap * 2
+    nc: mut = g_lazy_call_ast_cap * 2
     if nc < 256:
         nc = 256
     loop:
@@ -214,7 +214,7 @@ fn lazy_ast_grow(n: int):
         nc = nc * 2
     nb := alloc(nc * 8)
     if g_lazy_call_ast_cap > 0:
-        cell_copy(g_lazy_call_ast, g_lazy_call_ast_cap * 8, nb)
+        byteCopy(g_lazy_call_ast, 0, nb, 0, g_lazy_call_ast_cap * 8)
     g_lazy_call_ast = nb
     g_lazy_call_ast_cap = nc
 
@@ -222,17 +222,17 @@ fn lazy_ast_set(instr_idx: int, ast_node: int):
     if instr_idx < 0:
         return
     lazy_ast_grow(instr_idx + 1)
-    cell_store(g_lazy_call_ast, instr_idx * 8, ast_node)
+    encodeField(g_lazy_call_ast, instr_idx * 8, ast_node, littleEndianField(8))
 
 fn lazy_ast_get(instr_idx: int) -> int:
     if instr_idx < 0 || instr_idx >= g_lazy_call_ast_cap:
         return -1
-    return cell_load(g_lazy_call_ast, instr_idx * 8)
+    return decodeField(g_lazy_call_ast, instr_idx * 8, signedLittleEndianField(8))
 
 fn lazy_def_grow(n: int):
     if n <= g_lazy_def_cap:
         return
-    nc : ., mut = g_lazy_def_cap * 2
+    nc: mut = g_lazy_def_cap * 2
     if nc < 32:
         nc = 32
     loop:
@@ -248,14 +248,14 @@ fn lazy_def_grow(n: int):
     nk := alloc(nc * 8)
     nm := alloc(nc * 8)
     if g_lazy_def_cap > 0:
-        cell_copy(g_lazy_def_var, g_lazy_def_cap * 8, nv)
-        cell_copy(g_lazy_def_func, g_lazy_def_cap * 8, nf)
-        cell_copy(g_lazy_def_ti, g_lazy_def_cap * 8, nt)
-        cell_copy(g_lazy_def_args, g_lazy_def_cap * 8, na)
-        cell_copy(g_lazy_def_argc, g_lazy_def_cap * 8, nac)
-        cell_copy(g_lazy_def_done, g_lazy_def_cap * 8, nd)
-        cell_copy(g_lazy_def_kind, g_lazy_def_cap * 8, nk)
-        cell_copy(g_lazy_def_memo, g_lazy_def_cap * 8, nm)
+        byteCopy(g_lazy_def_var, 0, nv, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_func, 0, nf, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_ti, 0, nt, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_args, 0, na, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_argc, 0, nac, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_done, 0, nd, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_kind, 0, nk, 0, g_lazy_def_cap * 8)
+        byteCopy(g_lazy_def_memo, 0, nm, 0, g_lazy_def_cap * 8)
     g_lazy_def_var = nv
     g_lazy_def_func = nf
     g_lazy_def_ti = nt
@@ -268,14 +268,14 @@ fn lazy_def_grow(n: int):
 
 fn lazy_def_add(var: int, func_ni: int, ti: int, args: int, argc: int):
     lazy_def_grow(g_lazy_def_count + 1)
-    cell_store(g_lazy_def_var, g_lazy_def_count * 8, var)
-    cell_store(g_lazy_def_func, g_lazy_def_count * 8, func_ni)
-    cell_store(g_lazy_def_ti, g_lazy_def_count * 8, ti)
-    cell_store(g_lazy_def_args, g_lazy_def_count * 8, args)
-    cell_store(g_lazy_def_argc, g_lazy_def_count * 8, argc)
-    cell_store(g_lazy_def_done, g_lazy_def_count * 8, 0)
-    cell_store(g_lazy_def_kind, g_lazy_def_count * 8, 0)
-    cell_store(g_lazy_def_memo, g_lazy_def_count * 8, -1)
+    encodeField(g_lazy_def_var, g_lazy_def_count * 8, var, littleEndianField(8))
+    encodeField(g_lazy_def_func, g_lazy_def_count * 8, func_ni, littleEndianField(8))
+    encodeField(g_lazy_def_ti, g_lazy_def_count * 8, ti, littleEndianField(8))
+    encodeField(g_lazy_def_args, g_lazy_def_count * 8, args, littleEndianField(8))
+    encodeField(g_lazy_def_argc, g_lazy_def_count * 8, argc, littleEndianField(8))
+    encodeField(g_lazy_def_done, g_lazy_def_count * 8, 0, littleEndianField(8))
+    encodeField(g_lazy_def_kind, g_lazy_def_count * 8, 0, littleEndianField(8))
+    encodeField(g_lazy_def_memo, g_lazy_def_count * 8, -1, littleEndianField(8))
     g_lazy_def_count = g_lazy_def_count + 1
 
 // Turn `target := <deferred pure call>` into a deferred target definition.
@@ -283,24 +283,24 @@ fn lazy_def_add(var: int, func_ni: int, ti: int, args: int, argc: int):
 fn lazy_defer_store(src: int, target: int) -> int:
     if src < 0 || target < 0 || rc_is_global_var(target) != 0:
         return -1
-    di : ., mut = 0
+    di: mut = 0
     loop:
         if di >= g_lazy_def_count:
             return -1
-        if cell_load(g_lazy_def_var, di * 8) == src:
+        if decodeField(g_lazy_def_var, di * 8, signedLittleEndianField(8)) == src:
             // Memo defs (kind 1) describe a guard, not a call with explicit
             // func/args fields. Copying one as a plain def would emit an empty
             // call for an ordinary assignment like `v = hd`.
-            if cell_load(g_lazy_def_kind, di * 8) != 0:
+            if decodeField(g_lazy_def_kind, di * 8, signedLittleEndianField(8)) != 0:
                 di = di + 1
                 next
-            if cell_load(g_lazy_def_done, di * 8) != 0:
+            if decodeField(g_lazy_def_done, di * 8, signedLittleEndianField(8)) != 0:
                 return -1
-            cell_store(g_lazy_def_done, di * 8, 1)
-            fn_ni := cell_load(g_lazy_def_func, di * 8)
-            ti := cell_load(g_lazy_def_ti, di * 8)
-            args := cell_load(g_lazy_def_args, di * 8)
-            argc := cell_load(g_lazy_def_argc, di * 8)
+            encodeField(g_lazy_def_done, di * 8, 1, littleEndianField(8))
+            fn_ni := decodeField(g_lazy_def_func, di * 8, signedLittleEndianField(8))
+            ti := decodeField(g_lazy_def_ti, di * 8, signedLittleEndianField(8))
+            args := decodeField(g_lazy_def_args, di * 8, signedLittleEndianField(8))
+            argc := decodeField(g_lazy_def_argc, di * 8, signedLittleEndianField(8))
             lazy_def_add(target, fn_ni, ti, args, argc)
             irv_set_type(target, ti)
             return ti
@@ -309,24 +309,24 @@ fn lazy_defer_store(src: int, target: int) -> int:
 
 fn lazy_memo_def_add(var: int, memo_idx: int):
     lazy_def_grow(g_lazy_def_count + 1)
-    cell_store(g_lazy_def_var, g_lazy_def_count * 8, var)
-    cell_store(g_lazy_def_func, g_lazy_def_count * 8, -1)
-    cell_store(g_lazy_def_ti, g_lazy_def_count * 8, -1)
-    cell_store(g_lazy_def_args, g_lazy_def_count * 8, -1)
-    cell_store(g_lazy_def_argc, g_lazy_def_count * 8, 0)
-    cell_store(g_lazy_def_done, g_lazy_def_count * 8, 0)
-    cell_store(g_lazy_def_kind, g_lazy_def_count * 8, 1)
-    cell_store(g_lazy_def_memo, g_lazy_def_count * 8, memo_idx)
+    encodeField(g_lazy_def_var, g_lazy_def_count * 8, var, littleEndianField(8))
+    encodeField(g_lazy_def_func, g_lazy_def_count * 8, -1, littleEndianField(8))
+    encodeField(g_lazy_def_ti, g_lazy_def_count * 8, -1, littleEndianField(8))
+    encodeField(g_lazy_def_args, g_lazy_def_count * 8, -1, littleEndianField(8))
+    encodeField(g_lazy_def_argc, g_lazy_def_count * 8, 0, littleEndianField(8))
+    encodeField(g_lazy_def_done, g_lazy_def_count * 8, 0, littleEndianField(8))
+    encodeField(g_lazy_def_kind, g_lazy_def_count * 8, 1, littleEndianField(8))
+    encodeField(g_lazy_def_memo, g_lazy_def_count * 8, memo_idx, littleEndianField(8))
     g_lazy_def_count = g_lazy_def_count + 1
 
 fn lazy_memo_index_of_var(var: int) -> int:
     if var < 0:
         return -1
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_lazy_memo_count:
             return -1
-        if cell_load(g_lazy_memo_var, mi * 8) == var:
+        if decodeField(g_lazy_memo_var, mi * 8, signedLittleEndianField(8)) == var:
             return mi
         mi = mi + 1
     return -1
@@ -343,12 +343,12 @@ fn lazy_memo_defer_store(src: int, target: int) -> int:
 fn lazy_memo_ensure_vars(mi: int) -> int:
     if mi < 0 || mi >= g_lazy_memo_count:
         return 0
-    if cell_load(g_lazy_memo_var, mi * 8) >= 0:
+    if decodeField(g_lazy_memo_var, mi * 8, signedLittleEndianField(8)) >= 0:
         return 1
-    memo := new_ir_var("_lazy_memo", cell_load(g_lazy_memo_ti, mi * 8))
+    memo := new_ir_var("_lazy_memo", decodeField(g_lazy_memo_ti, mi * 8, signedLittleEndianField(8)))
     flag := new_ir_var("_lazy_flag", TI_INT)
-    cell_store(g_lazy_memo_var, mi * 8, memo)
-    cell_store(g_lazy_memo_flag, mi * 8, flag)
+    encodeField(g_lazy_memo_var, mi * 8, memo, littleEndianField(8))
+    encodeField(g_lazy_memo_flag, mi * 8, flag, littleEndianField(8))
     return 1
 
 // Site memo: the flag is reset where the source call stood, so every dynamic
@@ -357,11 +357,11 @@ fn lazy_memo_ensure_vars(mi: int) -> int:
 fn lazy_memo_site_begin(mi: int, first_arg: int, ac: int) -> int:
     if lazy_memo_ensure_vars(mi) == 0:
         return 0
-    if cell_load(g_lazy_memo_kind, mi * 8) != 1:
+    if decodeField(g_lazy_memo_kind, mi * 8, signedLittleEndianField(8)) != 1:
         return 0
     arg0 := lazy_pack_args(first_arg, ac)
-    cell_store(g_lazy_memo_arg0, mi * 8, arg0)
-    flag := cell_load(g_lazy_memo_flag, mi * 8)
+    encodeField(g_lazy_memo_arg0, mi * 8, arg0, littleEndianField(8))
+    flag := decodeField(g_lazy_memo_flag, mi * 8, signedLittleEndianField(8))
     z := new_ir_var("_memo_init", TI_INT)
     emit(IR_CONST, z, 0, 0, 0, TI_INT)
     emit(IR_STORE, -1, flag, z, 0, 0)
@@ -370,8 +370,8 @@ fn lazy_memo_site_begin(mi: int, first_arg: int, ac: int) -> int:
 fn lazy_memo_guard(mi: int, target: int) -> int:
     if mi < 0 || mi >= g_lazy_memo_count:
         return 0
-    memo := cell_load(g_lazy_memo_var, mi * 8)
-    flag := cell_load(g_lazy_memo_flag, mi * 8)
+    memo := decodeField(g_lazy_memo_var, mi * 8, signedLittleEndianField(8))
+    flag := decodeField(g_lazy_memo_flag, mi * 8, signedLittleEndianField(8))
     if memo < 0 || flag < 0:
         return 0
     z := new_ir_var("_memo_zero", TI_INT)
@@ -382,7 +382,7 @@ fn lazy_memo_guard(mi: int, target: int) -> int:
     done := new_label()
     emit_cond_match(cond, done, body)
     emit(IR_LABEL, -1, body, 0, 0, 0)
-    emit(IR_CALL, memo, cell_load(g_lazy_memo_arg0, mi * 8), cell_load(g_lazy_memo_argc, mi * 8), cell_load(g_lazy_memo_func, mi * 8), cell_load(g_lazy_memo_ti, mi * 8))
+    emit(IR_CALL, memo, decodeField(g_lazy_memo_arg0, mi * 8, signedLittleEndianField(8)), decodeField(g_lazy_memo_argc, mi * 8, signedLittleEndianField(8)), decodeField(g_lazy_memo_func, mi * 8, signedLittleEndianField(8)), decodeField(g_lazy_memo_ti, mi * 8, signedLittleEndianField(8)))
     one := new_ir_var("_memo_one", TI_INT)
     emit(IR_CONST, one, 1, 0, 0, TI_INT)
     emit(IR_STORE, -1, flag, one, 0, 0)
@@ -392,14 +392,14 @@ fn lazy_memo_guard(mi: int, target: int) -> int:
     return 1
 
 fn lazy_memo_emit_for_sg(sg: int):
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_lazy_memo_count:
             return
-        if cell_load(g_lazy_memo_sg, mi * 8) == sg:
-            if cell_load(g_lazy_memo_kind, mi * 8) == 0:
+        if decodeField(g_lazy_memo_sg, mi * 8, signedLittleEndianField(8)) == sg:
+            if decodeField(g_lazy_memo_kind, mi * 8, signedLittleEndianField(8)) == 0:
                 if lazy_memo_ensure_vars(mi) != 0:
-                    flag := cell_load(g_lazy_memo_flag, mi * 8)
+                    flag := decodeField(g_lazy_memo_flag, mi * 8, signedLittleEndianField(8))
                     z := new_ir_var("_memo_init", TI_INT)
                     emit(IR_CONST, z, 0, 0, 0, TI_INT)
                     emit(IR_STORE, -1, flag, z, 0, 0)
@@ -408,19 +408,19 @@ fn lazy_memo_emit_for_sg(sg: int):
 fn lazy_def_emit(var: int) -> int:
     if var < 0:
         return 0
-    di : ., mut = 0
+    di: mut = 0
     loop:
         if di >= g_lazy_def_count:
             return 0
-        if cell_load(g_lazy_def_var, di * 8) == var:
-            if cell_load(g_lazy_def_kind, di * 8) == 1:
+        if decodeField(g_lazy_def_var, di * 8, signedLittleEndianField(8)) == var:
+            if decodeField(g_lazy_def_kind, di * 8, signedLittleEndianField(8)) == 1:
                 // Memo target: guard at every force site; the runtime flag
                 // prevents duplicate calls.
-                lazy_memo_guard(cell_load(g_lazy_def_memo, di * 8), var)
+                lazy_memo_guard(decodeField(g_lazy_def_memo, di * 8, signedLittleEndianField(8)), var)
                 return 1
-            if cell_load(g_lazy_def_done, di * 8) == 0:
-                cell_store(g_lazy_def_done, di * 8, 1)
-                emit(IR_CALL, var, cell_load(g_lazy_def_args, di * 8), cell_load(g_lazy_def_argc, di * 8), cell_load(g_lazy_def_func, di * 8), cell_load(g_lazy_def_ti, di * 8))
+            if decodeField(g_lazy_def_done, di * 8, signedLittleEndianField(8)) == 0:
+                encodeField(g_lazy_def_done, di * 8, 1, littleEndianField(8))
+                emit(IR_CALL, var, decodeField(g_lazy_def_args, di * 8, signedLittleEndianField(8)), decodeField(g_lazy_def_argc, di * 8, signedLittleEndianField(8)), decodeField(g_lazy_def_func, di * 8, signedLittleEndianField(8)), decodeField(g_lazy_def_ti, di * 8, signedLittleEndianField(8)))
                 return 1
             return 0
         di = di + 1
@@ -428,12 +428,12 @@ fn lazy_def_emit(var: int) -> int:
 
 fn lazy_gen_reset():
     g_lazy_def_count = 0
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_lazy_memo_count:
             break
-        cell_store(g_lazy_memo_var, mi * 8, -1)
-        cell_store(g_lazy_memo_flag, mi * 8, -1)
+        encodeField(g_lazy_memo_var, mi * 8, -1, littleEndianField(8))
+        encodeField(g_lazy_memo_flag, mi * 8, -1, littleEndianField(8))
         mi = mi + 1
     g_lazy_call_ast_cap = 0
     g_lazy_call_ast = ""
@@ -441,7 +441,7 @@ fn lazy_gen_reset():
 fn region_plan_grow(n: int):
     if n < g_plan_split_cap:
         return
-    nc : ., mut = g_plan_split_cap * 2
+    nc: mut = g_plan_split_cap * 2
     if nc < 16:
         nc = 16
     loop:
@@ -449,14 +449,14 @@ fn region_plan_grow(n: int):
             break
         nc = nc * 2
     nb := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, 0)
+        encodeField(nb, i * 8, 0, littleEndianField(8))
         i = i + 1
     if g_plan_split_cap > 0:
-        cell_copy(g_plan_split, g_plan_split_cap * 8, nb)
+        byteCopy(g_plan_split, 0, nb, 0, g_plan_split_cap * 8)
     g_plan_split = nb
     g_plan_split_cap = nc
 
@@ -465,11 +465,11 @@ fn region_plan_reset():
     g_rp_pdom_ok = 0
     g_lazy_plan_count = 0
     if g_lazy_plan_cap > 0:
-        li : ., mut = 0
+        li: mut = 0
         loop:
             if li >= g_lazy_plan_cap:
                 break
-            cell_store(g_lazy_plan_nodes, li * 8, 0)
+            encodeField(g_lazy_plan_nodes, li * 8, 0, littleEndianField(8))
             li = li + 1
     g_lazy_def_count = 0
     g_lazy_memo_count = 0
@@ -492,44 +492,44 @@ fn region_plan_reset():
     // table is cleared independently: merge/share can be allocated without a
     // split table in the same process.
     if g_plan_split_cap > 0:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_plan_split_cap:
                 break
-            cell_store(g_plan_split, i * 8, 0)
+            encodeField(g_plan_split, i * 8, 0, littleEndianField(8))
             i = i + 1
     g_plan_split_count = 0
     g_plan_clear_count = 0
     if g_plan_merge_cap > 0:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_plan_merge_cap:
                 break
-            cell_store(g_plan_merge, i * 8, 0)
-            cell_store(g_plan_merge_kind, i * 8, -1)
-            cell_store(g_plan_merge_name, i * 8, -1)
-            cell_store(g_plan_merge_str1, i * 8, -1)
-            cell_store(g_plan_merge_str2, i * 8, -1)
+            encodeField(g_plan_merge, i * 8, 0, littleEndianField(8))
+            encodeField(g_plan_merge_kind, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_merge_name, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_merge_str1, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_merge_str2, i * 8, -1, littleEndianField(8))
             i = i + 1
     g_plan_merge_count = 0
     if g_plan_share_cap > 0:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_plan_share_cap:
                 break
-            cell_store(g_plan_share, i * 8, 0)
-            cell_store(g_plan_share_exit, i * 8, -1)
-            cell_store(g_plan_share_mode, i * 8, -1)
-            cell_store(g_plan_share_own_event, i * 8, -1)
-            cell_store(g_plan_share_own_point, i * 8, -1)
-            cell_store(g_plan_share_reset_mode, i * 8, -1)
-            cell_store(g_plan_share_reset_label, i * 8, -1)
-            cell_store(g_plan_share_reset_event, i * 8, -1)
-            cell_store(g_plan_share_after, i * 8, 0)
-            cell_store(g_plan_share_cow, i * 8, 0)
-            cell_store(g_plan_share_dest, i * 8, -1)
-            cell_store(g_plan_share_len, i * 8, 0)
-            cell_store(g_plan_share_elem, i * 8, -1)
+            encodeField(g_plan_share, i * 8, 0, littleEndianField(8))
+            encodeField(g_plan_share_exit, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_mode, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_own_event, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_own_point, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_reset_mode, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_reset_label, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_reset_event, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_after, i * 8, 0, littleEndianField(8))
+            encodeField(g_plan_share_cow, i * 8, 0, littleEndianField(8))
+            encodeField(g_plan_share_dest, i * 8, -1, littleEndianField(8))
+            encodeField(g_plan_share_len, i * 8, 0, littleEndianField(8))
+            encodeField(g_plan_share_elem, i * 8, -1, littleEndianField(8))
             i = i + 1
     g_plan_share_count = 0
 
@@ -537,14 +537,14 @@ fn region_plan_mark_split(sg: int):
     if sg < 0:
         return
     region_plan_grow(sg + 1)
-    if cell_load(g_plan_split, sg * 8) == 0:
-        cell_store(g_plan_split, sg * 8, 1)
+    if decodeField(g_plan_split, sg * 8, signedLittleEndianField(8)) == 0:
+        encodeField(g_plan_split, sg * 8, 1, littleEndianField(8))
         g_plan_split_count = g_plan_split_count + 1
 
 fn region_plan_grow_merge(n: int):
     if n <= g_plan_merge_cap:
         return
-    nc : ., mut = g_plan_merge_cap * 2
+    nc: mut = g_plan_merge_cap * 2
     if nc < g_sg_count + 16:
         nc = g_sg_count + 16
     loop:
@@ -556,22 +556,22 @@ fn region_plan_grow_merge(n: int):
     nn := alloc(nc * 8)
     ns1 := alloc(nc * 8)
     ns2 := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, 0)
-        cell_store(nk, i * 8, -1)
-        cell_store(nn, i * 8, -1)
-        cell_store(ns1, i * 8, -1)
-        cell_store(ns2, i * 8, -1)
+        encodeField(nb, i * 8, 0, littleEndianField(8))
+        encodeField(nk, i * 8, -1, littleEndianField(8))
+        encodeField(nn, i * 8, -1, littleEndianField(8))
+        encodeField(ns1, i * 8, -1, littleEndianField(8))
+        encodeField(ns2, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_plan_merge_cap > 0:
-        cell_copy(g_plan_merge, g_plan_merge_cap * 8, nb)
-        cell_copy(g_plan_merge_kind, g_plan_merge_cap * 8, nk)
-        cell_copy(g_plan_merge_name, g_plan_merge_cap * 8, nn)
-        cell_copy(g_plan_merge_str1, g_plan_merge_cap * 8, ns1)
-        cell_copy(g_plan_merge_str2, g_plan_merge_cap * 8, ns2)
+        byteCopy(g_plan_merge, 0, nb, 0, g_plan_merge_cap * 8)
+        byteCopy(g_plan_merge_kind, 0, nk, 0, g_plan_merge_cap * 8)
+        byteCopy(g_plan_merge_name, 0, nn, 0, g_plan_merge_cap * 8)
+        byteCopy(g_plan_merge_str1, 0, ns1, 0, g_plan_merge_cap * 8)
+        byteCopy(g_plan_merge_str2, 0, ns2, 0, g_plan_merge_cap * 8)
     g_plan_merge = nb
     g_plan_merge_kind = nk
     g_plan_merge_name = nn
@@ -583,20 +583,20 @@ fn region_plan_mark_merge(sg: int, kind: int, elem_count: int, name: int, str1: 
     if sg < 0 || elem_count < 0 || kind < 0:
         return
     region_plan_grow_merge(sg + 1)
-    if cell_load(g_plan_merge, sg * 8) == 0:
+    if decodeField(g_plan_merge, sg * 8, signedLittleEndianField(8)) == 0:
         // Store count+1 so a zero-length array is distinguishable from an
         // unplanned slot.
-        cell_store(g_plan_merge, sg * 8, elem_count + 1)
-        cell_store(g_plan_merge_kind, sg * 8, kind)
-        cell_store(g_plan_merge_name, sg * 8, name)
-        cell_store(g_plan_merge_str1, sg * 8, str1)
-        cell_store(g_plan_merge_str2, sg * 8, str2)
+        encodeField(g_plan_merge, sg * 8, elem_count + 1, littleEndianField(8))
+        encodeField(g_plan_merge_kind, sg * 8, kind, littleEndianField(8))
+        encodeField(g_plan_merge_name, sg * 8, name, littleEndianField(8))
+        encodeField(g_plan_merge_str1, sg * 8, str1, littleEndianField(8))
+        encodeField(g_plan_merge_str2, sg * 8, str2, littleEndianField(8))
         g_plan_merge_count = g_plan_merge_count + 1
 
 fn region_plan_is_merge(sg: int) -> int:
     if sg < 0 || g_plan_merge_count <= 0 || sg >= g_plan_merge_cap:
         return 0
-    return cell_load(g_plan_merge, sg * 8)
+    return decodeField(g_plan_merge, sg * 8, signedLittleEndianField(8))
 
 // Element/field count of the parent copy for a merge IF.
 fn region_plan_merge_len(sg: int) -> int:
@@ -608,27 +608,27 @@ fn region_plan_merge_len(sg: int) -> int:
 fn region_plan_merge_kind_of(sg: int) -> int:
     if region_plan_is_merge(sg) == 0 || sg >= g_plan_merge_cap:
         return -1
-    return cell_load(g_plan_merge_kind, sg * 8)
+    return decodeField(g_plan_merge_kind, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_merge_name_of(sg: int) -> int:
     if region_plan_is_merge(sg) == 0 || sg >= g_plan_merge_cap:
         return -1
-    return cell_load(g_plan_merge_name, sg * 8)
+    return decodeField(g_plan_merge_name, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_merge_str1_of(sg: int) -> int:
     if region_plan_is_merge(sg) == 0 || sg >= g_plan_merge_cap:
         return -1
-    return cell_load(g_plan_merge_str1, sg * 8)
+    return decodeField(g_plan_merge_str1, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_merge_str2_of(sg: int) -> int:
     if region_plan_is_merge(sg) == 0 || sg >= g_plan_merge_cap:
         return -1
-    return cell_load(g_plan_merge_str2, sg * 8)
+    return decodeField(g_plan_merge_str2, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_grow_share(n: int):
     if n <= g_plan_share_cap:
         return
-    nc : ., mut = g_plan_share_cap * 2
+    nc: mut = g_plan_share_cap * 2
     if nc < g_sg_count + 16:
         nc = g_sg_count + 16
     loop:
@@ -648,38 +648,38 @@ fn region_plan_grow_share(n: int):
     nd := alloc(nc * 8)
     nl := alloc(nc * 8)
     nel := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, 0)
-        cell_store(ne, i * 8, -1)
-        cell_store(nm, i * 8, -1)
-        cell_store(noe, i * 8, -1)
-        cell_store(nop, i * 8, -1)
-        cell_store(nrm, i * 8, -1)
-        cell_store(nrl, i * 8, -1)
-        cell_store(nre, i * 8, -1)
-        cell_store(na, i * 8, 0)
-        cell_store(ncw, i * 8, 0)
-        cell_store(nd, i * 8, -1)
-        cell_store(nl, i * 8, 0)
-        cell_store(nel, i * 8, -1)
+        encodeField(nb, i * 8, 0, littleEndianField(8))
+        encodeField(ne, i * 8, -1, littleEndianField(8))
+        encodeField(nm, i * 8, -1, littleEndianField(8))
+        encodeField(noe, i * 8, -1, littleEndianField(8))
+        encodeField(nop, i * 8, -1, littleEndianField(8))
+        encodeField(nrm, i * 8, -1, littleEndianField(8))
+        encodeField(nrl, i * 8, -1, littleEndianField(8))
+        encodeField(nre, i * 8, -1, littleEndianField(8))
+        encodeField(na, i * 8, 0, littleEndianField(8))
+        encodeField(ncw, i * 8, 0, littleEndianField(8))
+        encodeField(nd, i * 8, -1, littleEndianField(8))
+        encodeField(nl, i * 8, 0, littleEndianField(8))
+        encodeField(nel, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_plan_share_cap > 0:
-        cell_copy(g_plan_share, g_plan_share_cap * 8, nb)
-        cell_copy(g_plan_share_exit, g_plan_share_cap * 8, ne)
-        cell_copy(g_plan_share_mode, g_plan_share_cap * 8, nm)
-        cell_copy(g_plan_share_own_event, g_plan_share_cap * 8, noe)
-        cell_copy(g_plan_share_own_point, g_plan_share_cap * 8, nop)
-        cell_copy(g_plan_share_reset_mode, g_plan_share_cap * 8, nrm)
-        cell_copy(g_plan_share_reset_label, g_plan_share_cap * 8, nrl)
-        cell_copy(g_plan_share_reset_event, g_plan_share_cap * 8, nre)
-        cell_copy(g_plan_share_after, g_plan_share_cap * 8, na)
-        cell_copy(g_plan_share_cow, g_plan_share_cap * 8, ncw)
-        cell_copy(g_plan_share_dest, g_plan_share_cap * 8, nd)
-        cell_copy(g_plan_share_len, g_plan_share_cap * 8, nl)
-        cell_copy(g_plan_share_elem, g_plan_share_cap * 8, nel)
+        byteCopy(g_plan_share, 0, nb, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_exit, 0, ne, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_mode, 0, nm, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_own_event, 0, noe, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_own_point, 0, nop, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_reset_mode, 0, nrm, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_reset_label, 0, nrl, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_reset_event, 0, nre, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_after, 0, na, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_cow, 0, ncw, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_dest, 0, nd, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_len, 0, nl, 0, g_plan_share_cap * 8)
+        byteCopy(g_plan_share_elem, 0, nel, 0, g_plan_share_cap * 8)
     g_plan_share = nb
     g_plan_share_exit = ne
     g_plan_share_mode = nm
@@ -698,60 +698,60 @@ fn region_plan_grow_share(n: int):
 fn region_plan_unmark_merge(sg: int):
     if sg < 0 || g_plan_merge_count <= 0 || sg >= g_plan_merge_cap:
         return
-    if cell_load(g_plan_merge, sg * 8) != 0:
-        cell_store(g_plan_merge, sg * 8, 0)
+    if decodeField(g_plan_merge, sg * 8, signedLittleEndianField(8)) != 0:
+        encodeField(g_plan_merge, sg * 8, 0, littleEndianField(8))
         g_plan_merge_count = g_plan_merge_count - 1
 
 fn region_plan_mark_share(sg: int, exit_label: int, mode: int, event: int, own_point: int):
     if sg < 0 || exit_label < 0 || own_point < 0:
         return
-    n : ., mut = sg + 1
+    n: mut = sg + 1
     if event + 1 > n:
         n = event + 1
     region_plan_grow_share(n)
     if event >= g_plan_share_cap:
         return
-    if cell_load(g_plan_share, sg * 8) == 0:
-        cell_store(g_plan_share, sg * 8, 1)
-        cell_store(g_plan_share_exit, sg * 8, exit_label)
-        cell_store(g_plan_share_mode, sg * 8, mode)
-        cell_store(g_plan_share_own_event, sg * 8, event)
-        cell_store(g_plan_share_own_point, sg * 8, own_point)
-        cell_store(g_plan_share_reset_mode, sg * 8, mode)
-        cell_store(g_plan_share_reset_label, sg * 8, exit_label)
-        cell_store(g_plan_share_reset_event, sg * 8, event)
-        cell_store(g_plan_share_cow, sg * 8, g_rp_share_cow)
-        cell_store(g_plan_share_dest, sg * 8, g_rp_share_dest)
-        cell_store(g_plan_share_len, sg * 8, g_rp_share_len)
-        cell_store(g_plan_share_elem, sg * 8, g_rp_share_elem)
+    if decodeField(g_plan_share, sg * 8, signedLittleEndianField(8)) == 0:
+        encodeField(g_plan_share, sg * 8, 1, littleEndianField(8))
+        encodeField(g_plan_share_exit, sg * 8, exit_label, littleEndianField(8))
+        encodeField(g_plan_share_mode, sg * 8, mode, littleEndianField(8))
+        encodeField(g_plan_share_own_event, sg * 8, event, littleEndianField(8))
+        encodeField(g_plan_share_own_point, sg * 8, own_point, littleEndianField(8))
+        encodeField(g_plan_share_reset_mode, sg * 8, mode, littleEndianField(8))
+        encodeField(g_plan_share_reset_label, sg * 8, exit_label, littleEndianField(8))
+        encodeField(g_plan_share_reset_event, sg * 8, event, littleEndianField(8))
+        encodeField(g_plan_share_cow, sg * 8, g_rp_share_cow, littleEndianField(8))
+        encodeField(g_plan_share_dest, sg * 8, g_rp_share_dest, littleEndianField(8))
+        encodeField(g_plan_share_len, sg * 8, g_rp_share_len, littleEndianField(8))
+        encodeField(g_plan_share_elem, sg * 8, g_rp_share_elem, littleEndianField(8))
         g_plan_share_count = g_plan_share_count + 1
 
 fn region_plan_is_share(sg: int) -> int:
     if sg < 0 || g_plan_share_count <= 0 || sg >= g_plan_share_cap:
         return 0
-    return cell_load(g_plan_share, sg * 8)
+    return decodeField(g_plan_share, sg * 8, signedLittleEndianField(8))
 
 // Lifetime exit for a share slot: the last consumer's exit label id.
 fn region_plan_share_exit(sg: int) -> int:
     if region_plan_is_share(sg) == 0:
         return -1
-    return cell_load(g_plan_share_exit, sg * 8)
+    return decodeField(g_plan_share_exit, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_share_mode_of(sg: int) -> int:
     if region_plan_is_share(sg) == 0:
         return -1
-    return cell_load(g_plan_share_mode, sg * 8)
+    return decodeField(g_plan_share_mode, sg * 8, signedLittleEndianField(8))
 
 // Mode-1 share whose reset is emitted at this label (or -1).
 fn region_plan_share_for_label(lbl: int) -> int:
     if lbl < 0 || g_plan_share_count <= 0:
         return -1
-    s : ., mut = 0
+    s: mut = 0
     loop:
         if s >= g_plan_share_cap:
             return -1
         if region_plan_is_share(s) != 0:
-            if cell_load(g_plan_share_mode, s * 8) == 1 && cell_load(g_plan_share_exit, s * 8) == lbl:
+            if decodeField(g_plan_share_mode, s * 8, signedLittleEndianField(8)) == 1 && decodeField(g_plan_share_exit, s * 8, signedLittleEndianField(8)) == lbl:
                 return s
         s = s + 1
     return -1
@@ -761,34 +761,34 @@ fn region_plan_share_for_label(lbl: int) -> int:
 fn region_plan_share_cow(sg: int) -> int:
     if region_plan_is_share(sg) == 0 || sg >= g_plan_share_cap:
         return 0
-    return cell_load(g_plan_share_cow, sg * 8)
+    return decodeField(g_plan_share_cow, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_share_dest(sg: int) -> int:
     if region_plan_is_share(sg) == 0 || sg >= g_plan_share_cap:
         return -1
-    return cell_load(g_plan_share_dest, sg * 8)
+    return decodeField(g_plan_share_dest, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_share_len(sg: int) -> int:
     if region_plan_is_share(sg) == 0 || sg >= g_plan_share_cap:
         return 0
-    return cell_load(g_plan_share_len, sg * 8)
+    return decodeField(g_plan_share_len, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_share_elem(sg: int) -> int:
     if region_plan_is_share(sg) == 0 || sg >= g_plan_share_cap:
         return -1
-    return cell_load(g_plan_share_elem, sg * 8)
+    return decodeField(g_plan_share_elem, sg * 8, signedLittleEndianField(8))
 
 // Walk from an open SG to the nearest share owner. The share array is
 // allocated directly in the IF SG, so a LET/ASSIGN inside that IF finds it by
 // walking parents (nested structured regions may sit between).
 fn region_plan_share_owner_of_sg(sg: int) -> int:
-    cur : ., mut = sg
+    cur: mut = sg
     loop:
         if cur < 0:
             return -1
         if region_plan_is_share(cur) != 0:
             return cur
-        cur = cell_load(g_sgs, cur * ESZ_SG + OFF_SG_PARENT)
+        cur = decodeField(g_sgs, cur * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     return -1
 
 // Record the Phase B outer-slot variable for a COW share. Matching by the
@@ -803,18 +803,18 @@ fn region_plan_record_share_base(var: int) -> int:
     owner := region_plan_share_owner_of_sg(g_cur_sg)
     if owner < 0 || region_plan_share_cow(owner) == 0:
         return 0
-    cell_store(g_sg_cow_base, owner * 8, var)
+    encodeField(g_sg_cow_base, owner * 8, var, littleEndianField(8))
     return 1
 
 // A write through the outer slot after the IF. Writes inside the owner IF
 // (then/else construction) are not consumer writes and must not copy.
 fn region_plan_cow_owner_of_base(base: int) -> int:
-    s : ., mut = 0
+    s: mut = 0
     loop:
         if s >= g_sg_count:
             return -1
         if region_plan_is_share(s) != 0 && region_plan_share_cow(s) != 0:
-            if cell_load(g_sg_cow_base, s * 8) == base:
+            if decodeField(g_sg_cow_base, s * 8, signedLittleEndianField(8)) == base:
                 if g_cur_sg >= 0 && rc_sg_is_ancestor(s, g_cur_sg) != 0:
                     s = s + 1
                     next
@@ -824,7 +824,7 @@ fn region_plan_cow_owner_of_base(base: int) -> int:
 
 fn rp_emit_cow_copy(src: int, dst: int, cnt: int, elem: int):
     if cnt <= 8:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
@@ -866,8 +866,8 @@ fn region_plan_emit_cow_write(base: int) -> int:
     owner := region_plan_cow_owner_of_base(base)
     if owner < 0:
         return 0
-    copy := cell_load(g_sg_cow_var, owner * 8)
-    flag := cell_load(g_sg_cow_flag, owner * 8)
+    copy := decodeField(g_sg_cow_var, owner * 8, signedLittleEndianField(8))
+    flag := decodeField(g_sg_cow_flag, owner * 8, signedLittleEndianField(8))
     cnt := region_plan_share_len(owner)
     elem := region_plan_share_elem(owner)
     if copy < 0 || flag < 0 || cnt <= 0 || elem < 0:
@@ -891,7 +891,7 @@ fn region_plan_emit_cow_write(base: int) -> int:
 fn region_plan_share_after(cg: int) -> int:
     if cg < 0 || g_plan_share_count <= 0 || cg >= g_plan_share_cap:
         return -1
-    v := cell_load(g_plan_share_after, cg * 8)
+    v := decodeField(g_plan_share_after, cg * 8, signedLittleEndianField(8))
     if v <= 0:
         return -1
     return v - 1
@@ -903,7 +903,7 @@ fn region_plan_is_split(sg: int) -> int:
         return 0
     if sg >= g_plan_split_cap:
         return 0
-    return cell_load(g_plan_split, sg * 8)
+    return decodeField(g_plan_split, sg * 8, signedLittleEndianField(8))
 
 fn region_plan_has_split() -> int:
     if g_plan_split_count > 0:
@@ -913,7 +913,7 @@ fn region_plan_has_split() -> int:
 fn region_plan_grow_clear(n: int):
     if n < g_plan_clear_cap:
         return
-    nc : ., mut = g_plan_clear_cap * 2
+    nc: mut = g_plan_clear_cap * 2
     if nc < 16:
         nc = 16
     loop:
@@ -922,16 +922,16 @@ fn region_plan_grow_clear(n: int):
         nc = nc * 2
     nb := alloc(nc * 8)
     nb2 := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, 0)
-        cell_store(nb2, i * 8, 0)
+        encodeField(nb, i * 8, 0, littleEndianField(8))
+        encodeField(nb2, i * 8, 0, littleEndianField(8))
         i = i + 1
     if g_plan_clear_cap > 0:
-        cell_copy(g_plan_clear_label, g_plan_clear_cap * 8, nb)
-        cell_copy(g_plan_clear_sg, g_plan_clear_cap * 8, nb2)
+        byteCopy(g_plan_clear_label, 0, nb, 0, g_plan_clear_cap * 8)
+        byteCopy(g_plan_clear_sg, 0, nb2, 0, g_plan_clear_cap * 8)
     g_plan_clear_label = nb
     g_plan_clear_sg = nb2
     g_plan_clear_cap = nc
@@ -939,16 +939,16 @@ fn region_plan_grow_clear(n: int):
 fn region_plan_mark_clear(label_id: int, sg: int):
     if label_id < 0 || sg < 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_plan_clear_count:
             break
-        if cell_load(g_plan_clear_label, i * 8) == label_id && cell_load(g_plan_clear_sg, i * 8) == sg:
+        if decodeField(g_plan_clear_label, i * 8, signedLittleEndianField(8)) == label_id && decodeField(g_plan_clear_sg, i * 8, signedLittleEndianField(8)) == sg:
             return
         i = i + 1
     region_plan_grow_clear(g_plan_clear_count + 1)
-    cell_store(g_plan_clear_label, g_plan_clear_count * 8, label_id)
-    cell_store(g_plan_clear_sg, g_plan_clear_count * 8, sg)
+    encodeField(g_plan_clear_label, g_plan_clear_count * 8, label_id, littleEndianField(8))
+    encodeField(g_plan_clear_sg, g_plan_clear_count * 8, sg, littleEndianField(8))
     g_plan_clear_count = g_plan_clear_count + 1
 
 fn region_plan_has_clear() -> int:
@@ -969,16 +969,16 @@ fn region_plan_has_plan() -> int:
 fn region_plan_emit_clears(label_id: int):
     if g_plan_clear_count <= 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_plan_clear_count:
             return
-        if cell_load(g_plan_clear_label, i * 8) == label_id:
-            sg := cell_load(g_plan_clear_sg, i * 8)
+        if decodeField(g_plan_clear_label, i * 8, signedLittleEndianField(8)) == label_id:
+            sg := decodeField(g_plan_clear_sg, i * 8, signedLittleEndianField(8))
             if sg >= 0 && sg < g_sg_arena_var_cap && sg < g_sg_count:
-                k := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND)
+                k := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
                 if k == SG_FUNC || k == SG_LOOP || k == SG_FOR || k == SG_UNSAFE:
-                    slot := cell_load(g_sg_arena_var, sg * 8)
+                    slot := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
                     if slot >= 0:
                         emit(IR_ARENA_CLEAR, -1, slot, 0, 0, 0)
         i = i + 1
@@ -1007,7 +1007,7 @@ fn rp_var_may_point(var: int) -> int:
 fn rp_slot_inside(slot: int, sg: int) -> int:
     if slot < 0 || rc_is_global_var(slot) != 0:
         return 0
-    prod := cell_load(g_df_var_producer, slot * 8)
+    prod := decodeField(g_df_var_producer, slot * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
     return rc_sg_is_ancestor(sg, subgraph_containing(prod))
@@ -1018,12 +1018,12 @@ fn rp_slot_inside(slot: int, sg: int) -> int:
 fn rp_slot_addr_taken(slot: int, nstart: int, ncount: int) -> int:
     if slot < 0:
         return 0
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if op == IR_REF && s1 == slot:
             return 1
         ni = ni + 1
@@ -1036,24 +1036,24 @@ fn rp_target_inside(ptr_var: int, at_node: int, sg: int, nstart: int, ncount: in
     if rc_is_global_var(ptr_var) != 0:
         return 0
     if pa_pts_empty(ptr_var) == 0:
-        saw : ., mut = 0
-        ai : ., mut = 0
+        saw: mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 return saw
             if pa_pts_has(ptr_var, ai) != 0:
                 saw = 1
-                an := cell_load(g_pa_alloc_nodes, ai * 8)
+                an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
                 if rc_sg_is_ancestor(sg, subgraph_containing(an)) == 0:
                     return 0
             ai = ai + 1
         return saw
-    prod := cell_load(g_df_var_producer, ptr_var * 8)
+    prod := decodeField(g_df_var_producer, ptr_var * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
-    op := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE)
-    s1 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1)
-    s2 := cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S2)
+    op := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+    s1 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+    s2 := decodeField(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
     if op == IR_REF:
         if rp_slot_inside(s1, sg) == 0:
             return 0
@@ -1072,7 +1072,7 @@ fn rp_target_inside(ptr_var: int, at_node: int, sg: int, nstart: int, ncount: in
     return 0
 
 fn rp_if_has_unsafe(sg_start: int, sg_count: int) -> int:
-    ni : ., mut = sg_start
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             return 0
@@ -1090,12 +1090,12 @@ fn rp_label_inside(target: int, sg_start: int, sg_count: int) -> int:
 // Non-local exit or an opaque effect: return, calls, spawn/await, address
 // observation, or a jump/match target outside the IF. Conservative on purpose.
 fn rp_if_has_exit_or_effect(sg_start: int, sg_count: int) -> int:
-    ni : ., mut = sg_start
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if op == IR_RETURN || op == IR_CALL || op == IR_CALL_EXTERN || op == IR_YIELD || op == IR_AWAIT || op == IR_PTR_OF || op == IR_STR_OF:
             return 1
         if op == IR_JUMP:
@@ -1105,17 +1105,17 @@ fn rp_if_has_exit_or_effect(sg_start: int, sg_count: int) -> int:
         ni = ni + 1
 
 fn rp_alloc_escapes(alloc_id: int, sg: int, nstart: int, ncount: int, sg_start: int, sg_count: int) -> int:
-    an := cell_load(g_pa_alloc_nodes, alloc_id * 8)
-    ni : ., mut = nstart
+    an := decodeField(g_pa_alloc_nodes, alloc_id * 8, signedLittleEndianField(8))
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-        uses_alloc : ., mut = 0
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d  := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+        uses_alloc: mut = 0
         if s1 >= 0 && rp_var_may_point(s1) != 0 && pa_pts_has(s1, alloc_id) != 0:
             uses_alloc = 1
         if s2 >= 0 && rp_var_may_point(s2) != 0 && pa_pts_has(s2, alloc_id) != 0:
@@ -1151,25 +1151,25 @@ fn rp_alloc_escapes(alloc_id: int, sg: int, nstart: int, ncount: int, sg_start: 
 // unsafe, or an already planned split/merge IF). Such an allocation never lands
 // in the current IF's arena and its lifetime is handled by that region.
 fn rp_alloc_has_nested_release(an: int, sg: int) -> int:
-    csg : ., mut = subgraph_containing(an)
+    csg: mut = subgraph_containing(an)
     loop:
         if csg < 0 || csg == sg:
             return 0
         if rc_sg_releases(csg) != 0:
             return 1
-        csg = cell_load(g_sgs, csg * ESZ_SG + OFF_SG_PARENT)
+        csg = decodeField(g_sgs, csg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     return 0
 
 // Returns 1 when the IF has at least one direct allocation and every allocation
 // that lands in its arena stays inside.
 fn rp_if_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int) -> int:
-    found : ., mut = 0
-    ai : ., mut = 0
+    found: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return found
-        an := cell_load(g_pa_alloc_nodes, ai * 8)
-        aop := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
+        an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
+        aop := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if aop == IR_ALLOC_ARRAY || aop == IR_ALLOC_STRUCT:
             csg := subgraph_containing(an)
             if csg == sg:
@@ -1184,30 +1184,30 @@ fn rp_if_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: in
     return found
 
 fn rp_global_var_named(name: string) -> int:
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             return -1
-        if str_eq(istr_get(cell_load(g_ir_globals, gi * 24)), name) != 0:
-            return cell_load(g_ir_globals, gi * 24 + 8)
+        if streq(istr_get(backendGlobalNodeAt(gi)), name) != 0:
+            return backendGlobalVarAt(gi)
         gi = gi + 1
     return -1
 
 fn rp_if_reads_var(sg_start: int, sg_count: int, var: int) -> int:
     if var < 0:
         return 0
-    ni : ., mut = sg_start
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-        d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         // Literal-only fields (values, labels, type tags) must not be treated
         // as variable slots: CASE bases in particular can collide with var ids.
-        literal_only : ., mut = 0
+        literal_only: mut = 0
         if op == IR_CONST || op == IR_CONST_BIG || op == IR_LABEL || op == IR_JUMP || op == IR_ALLOC || op == IR_ALLOC_ARRAY || op == IR_ALLOC_STRUCT || op == IR_ALLOC_AT || op == IR_BOUNDS_CHECK:
             literal_only = 1
         if literal_only == 0:
@@ -1247,13 +1247,13 @@ fn rp_alloc_slot(an: int) -> int:
     s := rc_releasing_region(an)
     if s >= 0:
         return s
-    sg : ., mut = subgraph_containing(an)
+    sg: mut = subgraph_containing(an)
     loop:
         if sg < 0:
             return -1
-        if cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND) == SG_FUNC:
+        if decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_FUNC:
             return sg
-        sg = cell_load(g_sgs, sg * ESZ_SG + OFF_SG_PARENT)
+        sg = decodeField(g_sgs, sg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     return -1
 
 RP_FULL : int = 9223372036854775807
@@ -1264,44 +1264,44 @@ fn rp_bit_set(buf: string, base: int, bit: int):
     w := bit / 63
     m := pa_bit_mask(bit % 63)
     idx := (base + w) * 8
-    cur := cell_load(buf, idx)
+    cur := decodeField(buf, idx, signedLittleEndianField(8))
     if (cur / m) % 2 == 0:
-        cell_store(buf, idx, cur + m)
+        encodeField(buf, idx, cur + m, littleEndianField(8))
 
 fn rp_bit_has(buf: string, base: int, bit: int) -> int:
     if bit < 0:
         return 0
     w := bit / 63
     m := pa_bit_mask(bit % 63)
-    return (cell_load(buf, (base + w) * 8) / m) % 2
+    return (decodeField(buf, (base + w) * 8, signedLittleEndianField(8)) / m) % 2
 
 fn rp_bits_clear(buf: string, base: int, words: int):
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= words:
             return
-        cell_store(buf, (base + w) * 8, 0)
+        encodeField(buf, (base + w) * 8, 0, littleEndianField(8))
         w = w + 1
 
 fn rp_bits_fill(buf: string, base: int, words: int):
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= words:
             return
-        cell_store(buf, (base + w) * 8, RP_FULL)
+        encodeField(buf, (base + w) * 8, RP_FULL, littleEndianField(8))
         w = w + 1
 
 fn rp_bits_and(dst: string, dbase: int, src: string, sbase: int, words: int) -> int:
-    changed : ., mut = 0
-    w : ., mut = 0
+    changed: mut = 0
+    w: mut = 0
     loop:
         if w >= words:
             return changed
-        a := cell_load(dst, (dbase + w) * 8)
-        b := cell_load(src, (sbase + w) * 8)
-        out : ., mut = 0
-        mask : ., mut = 1
-        k : ., mut = 0
+        a := decodeField(dst, (dbase + w) * 8, signedLittleEndianField(8))
+        b := decodeField(src, (sbase + w) * 8, signedLittleEndianField(8))
+        out: mut = 0
+        mask: mut = 1
+        k: mut = 0
         loop:
             if k >= 63:
                 break
@@ -1310,25 +1310,25 @@ fn rp_bits_and(dst: string, dbase: int, src: string, sbase: int, words: int) -> 
             mask = mask * 2
             k = k + 1
         if out != a:
-            cell_store(dst, (dbase + w) * 8, out)
+            encodeField(dst, (dbase + w) * 8, out, littleEndianField(8))
             changed = 1
         w = w + 1
     return changed
 
 fn rp_bits_copy(dst: string, dbase: int, src: string, sbase: int, words: int):
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= words:
             return
-        cell_store(dst, (dbase + w) * 8, cell_load(src, (sbase + w) * 8))
+        encodeField(dst, (dbase + w) * 8, decodeField(src, (sbase + w) * 8, signedLittleEndianField(8)), littleEndianField(8))
         w = w + 1
 
 fn rp_bits_same(a: string, abase: int, b: string, bbase: int, words: int) -> int:
-    w : ., mut = 0
+    w: mut = 0
     loop:
         if w >= words:
             return 1
-        if cell_load(a, (abase + w) * 8) != cell_load(b, (bbase + w) * 8):
+        if decodeField(a, (abase + w) * 8, signedLittleEndianField(8)) != decodeField(b, (bbase + w) * 8, signedLittleEndianField(8)):
             return 0
         w = w + 1
 
@@ -1344,12 +1344,12 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
     g_rp_pdom_ok = 0
     if ncount <= 0 || ncount > 8000:
         return
-    words : ., mut = (ncount + 62) / 63
+    words: mut = (ncount + 62) / 63
     if words < 1:
         words = 1
     g_rp_pdom_words = words
     g_rp_pdom = alloc(ncount * words * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= ncount:
             break
@@ -1365,7 +1365,7 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
             rp_bit_set(g_rp_pdom, i * words, i)
         i = i + 1
     // Predecessor lists.
-    edge_total : ., mut = 0
+    edge_total: mut = 0
     i = 0
     loop:
         if i >= ncount:
@@ -1379,24 +1379,24 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
     loop:
         if i >= ncount:
             break
-        cell_store(pred_head, i * 8, -1)
+        encodeField(pred_head, i * 8, -1, littleEndianField(8))
         i = i + 1
-    e : ., mut = 0
+    e: mut = 0
     i = 0
     loop:
         if i >= ncount:
             break
         sc := rc_ctl_succ_count(nstart + i)
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= sc:
                 break
             v := rc_ctl_succ_at(nstart + i, k)
             if v >= nstart && v < nstart + ncount:
                 vi := v - nstart
-                cell_store(pred_from, e * 8, i)
-                cell_store(pred_next, e * 8, cell_load(pred_head, vi * 8))
-                cell_store(pred_head, vi * 8, e)
+                encodeField(pred_from, e * 8, i, littleEndianField(8))
+                encodeField(pred_next, e * 8, decodeField(pred_head, vi * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(pred_head, vi * 8, e, littleEndianField(8))
                 e = e + 1
             k = k + 1
         i = i + 1
@@ -1406,24 +1406,24 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
     loop:
         if i >= ncount:
             break
-        cell_store(work, i * 8, i)
-        cell_store(queued, i * 8, 1)
+        encodeField(work, i * 8, i, littleEndianField(8))
+        encodeField(queued, i * 8, 1, littleEndianField(8))
         i = i + 1
-    top : ., mut = ncount
+    top: mut = ncount
     temp := alloc(words * 8)
-    guard : ., mut = 0
+    guard: mut = 0
     loop:
         if top <= 0:
             break
         top = top - 1
-        u := cell_load(work, top * 8)
-        cell_store(queued, u * 8, 0)
+        u := decodeField(work, top * 8, signedLittleEndianField(8))
+        encodeField(queued, u * 8, 0, littleEndianField(8))
         sc := rc_ctl_succ_count(nstart + u)
         if sc <= 0:
             rp_bits_clear(temp, 0, words)
         else:
             rp_bits_fill(temp, 0, words)
-            k : ., mut = 0
+            k: mut = 0
             loop:
                 if k >= sc:
                     break
@@ -1434,58 +1434,58 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
         rp_bit_set(temp, 0, u - nstart)
         if rp_bits_same(temp, 0, g_rp_pdom, u * words, words) == 0:
             rp_bits_copy(g_rp_pdom, u * words, temp, 0, words)
-            pe : ., mut = cell_load(pred_head, u * 8)
+            pe: mut = decodeField(pred_head, u * 8, signedLittleEndianField(8))
             loop:
                 if pe < 0:
                     break
-                pv := cell_load(pred_from, pe * 8)
-                if cell_load(queued, pv * 8) == 0:
-                    cell_store(work, top * 8, pv)
+                pv := decodeField(pred_from, pe * 8, signedLittleEndianField(8))
+                if decodeField(queued, pv * 8, signedLittleEndianField(8)) == 0:
+                    encodeField(work, top * 8, pv, littleEndianField(8))
                     top = top + 1
-                    cell_store(queued, pv * 8, 1)
-                pe = cell_load(pred_next, pe * 8)
+                    encodeField(queued, pv * 8, 1, littleEndianField(8))
+                pe = decodeField(pred_next, pe * 8, signedLittleEndianField(8))
         guard = guard + 1
         if guard > ncount * 8 + 2000:
             return
     // common[alloc] = intersection of pdom[use] over every use of that alloc.
     if g_pa_alloc_count > 0:
         g_rp_common = alloc(g_pa_alloc_count * words * 8)
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= g_pa_alloc_count:
                 break
             rp_bits_fill(g_rp_common, ai * words, words)
             ai = ai + 1
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
             if s1 >= 0 && rp_var_may_point(s1) != 0:
-                ai2 : ., mut = 0
+                ai2: mut = 0
                 loop:
                     if ai2 >= g_pa_alloc_count:
                         break
-                    if pa_pts_has(s1, ai2) != 0 && ni != cell_load(g_pa_alloc_nodes, ai2 * 8):
+                    if pa_pts_has(s1, ai2) != 0 && ni != decodeField(g_pa_alloc_nodes, ai2 * 8, signedLittleEndianField(8)):
                         rp_bits_and(g_rp_common, ai2 * words, g_rp_pdom, (ni - nstart) * words, words)
                     ai2 = ai2 + 1
             if s2 >= 0 && rp_var_may_point(s2) != 0:
-                ai3 : ., mut = 0
+                ai3: mut = 0
                 loop:
                     if ai3 >= g_pa_alloc_count:
                         break
-                    if pa_pts_has(s2, ai3) != 0 && ni != cell_load(g_pa_alloc_nodes, ai3 * 8):
+                    if pa_pts_has(s2, ai3) != 0 && ni != decodeField(g_pa_alloc_nodes, ai3 * 8, signedLittleEndianField(8)):
                         rp_bits_and(g_rp_common, ai3 * words, g_rp_pdom, (ni - nstart) * words, words)
                     ai3 = ai3 + 1
             if s3 >= 0 && rp_var_may_point(s3) != 0:
-                ai4 : ., mut = 0
+                ai4: mut = 0
                 loop:
                     if ai4 >= g_pa_alloc_count:
                         break
-                    if pa_pts_has(s3, ai4) != 0 && ni != cell_load(g_pa_alloc_nodes, ai4 * 8):
+                    if pa_pts_has(s3, ai4) != 0 && ni != decodeField(g_pa_alloc_nodes, ai4 * 8, signedLittleEndianField(8)):
                         rp_bits_and(g_rp_common, ai4 * words, g_rp_pdom, (ni - nstart) * words, words)
                     ai4 = ai4 + 1
             ni = ni + 1
@@ -1494,14 +1494,14 @@ fn rp_pdom_prepare(nstart: int, ncount: int):
 // No later jump/match may reach a node at or before the clear point. A backedge
 // to a use after the clear would make the clear unsound.
 fn rp_clear_suffix_safe(qn: int, sg_end: int) -> int:
-    ni : ., mut = qn + 1
+    ni: mut = qn + 1
     loop:
         if ni >= sg_end:
             return 1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         if op == IR_JUMP:
             t := rc_ctl_label_node(s1)
             if t >= 0 && t <= qn:
@@ -1509,12 +1509,12 @@ fn rp_clear_suffix_safe(qn: int, sg_end: int) -> int:
         if op == IR_MATCH:
             base := s2
             cnt := s3
-            k : ., mut = 0
+            k: mut = 0
             loop:
                 if k >= cnt:
                     break
                 if base >= 0 && base + k < g_lat_case_count:
-                    lbl := cell_load_i32(g_lat_case, (base + k) * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
+                    lbl := decodeField(g_lat_case, (base + k) * CCR_V12_CASE_DISK + CCR_CASE_TARGET, signedLittleEndianField(4))
                     t := rc_ctl_label_node(lbl)
                     if t >= 0 && t <= qn:
                         return 0
@@ -1523,11 +1523,11 @@ fn rp_clear_suffix_safe(qn: int, sg_end: int) -> int:
     return 1
 
 fn rp_same_block_alloc_after(qn: int, sg: int, sg_end: int) -> int:
-    ni : ., mut = qn + 1
+    ni: mut = qn + 1
     loop:
         if ni >= sg_end:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_LABEL || op == IR_JUMP || op == IR_MATCH || op == IR_RETURN:
             return 0
         if op == IR_ALLOC_ARRAY || op == IR_ALLOC_STRUCT:
@@ -1539,30 +1539,30 @@ fn rp_prior_uses_pdom(qn: int, sg: int, nstart: int) -> int:
     if g_rp_pdom_ok == 0:
         return 0
     words := g_rp_pdom_words
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return 1
-        an := cell_load(g_pa_alloc_nodes, ai * 8)
+        an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
         if an < qn && rp_alloc_slot(an) == sg:
             if rp_bit_has(g_rp_common, ai * words, qn - nstart) == 0:
                 return 0
         ai = ai + 1
 
 fn rp_clear_candidate(sg: int, nstart: int, ncount: int, sg_start: int, sg_end: int) -> int:
-    qn : ., mut = sg_start
+    qn: mut = sg_start
     loop:
         if qn >= sg_end:
             return -1
-        op := cell_load(g_df_nodes, qn * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, qn * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_LABEL:
-            before : ., mut = 0
-            ai : ., mut = 0
+            before: mut = 0
+            ai: mut = 0
             loop:
                 if ai >= g_pa_alloc_count:
                     break
-                an := cell_load(g_pa_alloc_nodes, ai * 8)
-                aop := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
+                an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
+                aop := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                 if rp_alloc_slot(an) == sg && (aop == IR_ALLOC_ARRAY || aop == IR_ALLOC_STRUCT):
                     if an < qn:
                         before = 1
@@ -1570,7 +1570,7 @@ fn rp_clear_candidate(sg: int, nstart: int, ncount: int, sg_start: int, sg_end: 
             if before != 0 && rp_prior_uses_pdom(qn, sg, nstart) != 0:
                 if rp_same_block_alloc_after(qn, sg, sg_end) != 0:
                     if rp_clear_suffix_safe(qn, sg_end) != 0:
-                        return cell_load(g_df_nodes, qn * ESZ_DFNODE + OFF_DF_S1)
+                        return decodeField(g_df_nodes, qn * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         qn = qn + 1
     return -1
 
@@ -1578,7 +1578,7 @@ fn rp_clear_candidate(sg: int, nstart: int, ncount: int, sg_start: int, sg_end: 
 fn rp_call_arg_uses_alloc(s1: int, s2: int, ai_sel: int) -> int:
     if s1 < 0 || s2 <= 0:
         return 0
-    ac : ., mut = 0
+    ac: mut = 0
     loop:
         if ac >= s2:
             return 0
@@ -1599,7 +1599,7 @@ fn rp_scalar_elem(ti: int) -> int:
     return 0
 
 // A leaf that can be copied by value: scalar or an owned string. Strings are
-// deep-copied with str_sub; arrays/structs would need nested allocation and are
+// deep-copied with substr; arrays/structs would need nested allocation and are
 // handled separately.
 fn rp_copyable_leaf(ti: int) -> int:
     if rp_scalar_elem(ti) != 0:
@@ -1616,34 +1616,34 @@ fn rp_string_ti(ti: int) -> int:
     return 0
 
 fn rp_if_merge_ancestors_ok(sg: int) -> int:
-    p : ., mut = cell_load(g_sgs, sg * ESZ_SG + OFF_SG_PARENT)
+    p: mut = decodeField(g_sgs, sg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     loop:
         if p < 0:
             return 1
-        k := cell_load(g_sgs, p * ESZ_SG + OFF_SG_KIND)
+        k := decodeField(g_sgs, p * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if k == SG_FUNC:
             return 1
         // Identity inside unsafe is observable; no merge there.
         if k == SG_UNSAFE:
             return 0
-        p = cell_load(g_sgs, p * ESZ_SG + OFF_SG_PARENT)
+        p = decodeField(g_sgs, p * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
 
 // The copy is allocated in the nearest releasing ancestor's arena (loop/for/
 // unsafe/planned IF). It may be merged only when the rebound outer slot has no
 // use at or after that ancestor's exit, and is not aliased into another
 // variable that could outlive the arena.
 fn rp_merge_lifetime_ok(sg: int, dest: int, nstart: int, ncount: int) -> int:
-    s_end := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART) + cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT)
-    p : ., mut = cell_load(g_sgs, sg * ESZ_SG + OFF_SG_PARENT)
+    s_end := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8)) + decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
+    p: mut = decodeField(g_sgs, sg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     loop:
         if p < 0:
             return 1
-        k := cell_load(g_sgs, p * ESZ_SG + OFF_SG_KIND)
+        k := decodeField(g_sgs, p * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if k == SG_FUNC:
             return 1
         if rc_sg_releases(p) != 0:
-            pe := cell_load(g_sgs, p * ESZ_SG + OFF_SG_EXIT)
-            ni : ., mut = s_end
+            pe := decodeField(g_sgs, p * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
+            ni: mut = s_end
             loop:
                 if ni >= nstart + ncount:
                     break
@@ -1656,10 +1656,10 @@ fn rp_merge_lifetime_ok(sg: int, dest: int, nstart: int, ncount: int) -> int:
             loop:
                 if ni >= nstart + ncount:
                     return 1
-                op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-                d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-                s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-                s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+                op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+                d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+                s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+                s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
                 if op == IR_STORE && s2 == dest && s1 != dest:
                     return 0
                 if (op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_STORE_FIELD || op == IR_STORE_PTR) && s2 == dest:
@@ -1667,7 +1667,7 @@ fn rp_merge_lifetime_ok(sg: int, dest: int, nstart: int, ncount: int) -> int:
                 if op == IR_STORE_INDEX_VAR && d == dest:
                     return 0
                 ni = ni + 1
-        p = cell_load(g_sgs, p * ESZ_SG + OFF_SG_PARENT)
+        p = decodeField(g_sgs, p * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
 
 // True when `var` may point to either selected allocation.
 fn rp_sel_pts(var: int, ai1: int, ai2: int) -> int:
@@ -1690,18 +1690,18 @@ fn rp_call_arg_uses_sel(s1: int, s2: int, ai1: int, ai2: int) -> int:
 fn rp_merge_alloc_kind(an: int) -> int:
     if an < 0:
         return -1
-    op := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
+    op := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
     if op == IR_ALLOC_STRUCT:
         // Tuples use the same allocation opcode with no struct name; their
         // element count rides in src1 and the byte extent in src2.
-        if cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3) < 0:
+        if decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) < 0:
             return 1
-        if cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3) == 0:
+        if decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) == 0:
             return 2
         return 1
     if op != IR_ALLOC_ARRAY:
         return -1
-    ad := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST)
+    ad := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
     ti := irv_type(ad)
     if ti >= 0 && ti < g_type_count && get_type_kind(ti) == TYP_ARRAY:
         return 0
@@ -1713,22 +1713,22 @@ fn rp_merge_alloc_kind(an: int) -> int:
 fn rp_tuple_pod(an: int, cnt: int, sg_start: int, sg_count: int) -> int:
     if an < 0 || cnt <= 0 || cnt > 64:
         return 0
-    ad := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST)
+    ad := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
     tti := irv_type(ad)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cnt:
             return 1
-        off := target_introspect_tuple_field_offset(tti, i)
-        found : ., mut = 0
-        ni : ., mut = sg_start
+        off := targetIntrospectTupleFieldOffset(tti, i)
+        found: mut = 0
+        ni: mut = sg_start
         loop:
             if ni >= sg_start + sg_count:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
             if op == IR_STORE_FIELD && s1 == ad && s3 == off:
                 found = 1
                 if rp_copyable_leaf(irv_type(s2)) == 0:
@@ -1741,34 +1741,34 @@ fn rp_tuple_pod(an: int, cnt: int, sg_start: int, sg_count: int) -> int:
 
 // Narrow string merge: the IF has no direct allocations and assigns a string
 // value into one outer local slot, once per assigning branch. The copy is made
-// at the branch exit by switching to the parent arena and calling str_sub, so
+// at the branch exit by switching to the parent arena and calling substr, so
 // the result lives in the parent slot even when the source string was built in
 // the child arena. Plan name carries the outer destination variable.
 fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int) -> int:
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
-        an := cell_load(g_pa_alloc_nodes, ai * 8)
+        an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
         if subgraph_containing(an) == sg:
             return 0
         ai = ai + 1
-    dest : ., mut = -1
-    count : ., mut = 0
-    st1 : ., mut = -1
-    st2 : ., mut = -1
-    src1 : ., mut = -1
-    src2 : ., mut = -1
-    lit1 : ., mut = -1
-    lit2 : ., mut = -1
-    ni : ., mut = sg_start
+    dest: mut = -1
+    count: mut = 0
+    st1: mut = -1
+    st2: mut = -1
+    src1: mut = -1
+    src2: mut = -1
+    lit1: mut = -1
+    lit2: mut = -1
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_STORE:
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
             if s1 >= 0 && irv_type(s2) == TI_STR:
                 if subgraph_containing(ni) != sg:
                     return 0
@@ -1779,11 +1779,11 @@ fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: in
                 // A literal source can be precomputed in the parent arena
                 // before the child exists. Any other string value is copied at
                 // the branch exit through the runtime arena switch.
-                lit : ., mut = -1
-                pv := cell_load(g_df_var_producer, s2 * 8)
+                lit: mut = -1
+                pv := decodeField(g_df_var_producer, s2 * 8, signedLittleEndianField(8))
                 if pv >= 0:
-                    if cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CONST:
-                        lv := cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S1)
+                    if decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CONST:
+                        lv := decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                         if lv >= 0:
                             lit = lv
                 count = count + 1
@@ -1802,7 +1802,7 @@ fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: in
         return 0
     if irv_type(dest) != TI_STR:
         return 0
-    prod := cell_load(g_df_var_producer, dest * 8)
+    prod := decodeField(g_df_var_producer, dest * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
     if rc_sg_is_ancestor(sg, subgraph_containing(prod)) != 0:
@@ -1812,26 +1812,26 @@ fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: in
     loop:
         if ni >= sg_start + sg_count:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s1 == dest:
             if irv_type(s2) != TI_STR:
                 return 0
         ni = ni + 1
     if count == 2:
         mnode := sg_start + sg_count - 1
-        if cell_load(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_OPCODE) != IR_LABEL:
+        if decodeField(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) != IR_LABEL:
             return 0
-        j1 : ., mut = -1
-        j2 : ., mut = -1
-        jc : ., mut = 0
+        j1: mut = -1
+        j2: mut = -1
+        jc: mut = 0
         ni = sg_start
         loop:
             if ni >= sg_start + sg_count:
                 break
-            if cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE) == IR_JUMP:
-                if rc_ctl_label_node(cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)) == mnode:
+            if decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_JUMP:
+                if rc_ctl_label_node(decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))) == mnode:
                     jc = jc + 1
                     if jc == 1:
                         j1 = ni
@@ -1856,7 +1856,7 @@ fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: in
 // merge IF. The owner check prevents a user-defined function with the same
 // name from being mistaken for the library routine.
 fn rp_fmt_owner() -> int:
-    fi := rc_func_by_name(str_intern("str_len"))
+    fi := rc_func_by_name(str_intern("strlen"))
     if fi < 0:
         return -1
     return func_owner(fi)
@@ -1865,35 +1865,35 @@ fn rp_string_call_name_ok(ni: int) -> int:
     if ni < 0:
         return 0
     n := istr_get(ni)
-    if str_eq(n, "str_len") != 0:
+    if streq(n, "strlen") != 0:
         return 1
-    if str_eq(n, "chr") != 0:
+    if streq(n, "chr") != 0:
         return 1
-    if str_eq(n, "get_char") != 0:
+    if streq(n, "get_char") != 0:
         return 1
-    if str_eq(n, "str_sub") != 0:
+    if streq(n, "substr") != 0:
         return 1
-    if str_eq(n, "str_eq") != 0:
+    if streq(n, "streq") != 0:
         return 1
-    if str_eq(n, "str_cmp") != 0:
+    if streq(n, "strcmp") != 0:
         return 1
-    if str_eq(n, "concat") != 0:
+    if streq(n, "concat") != 0:
         return 1
-    if str_eq(n, "int_str") != 0:
+    if streq(n, "intStr") != 0:
         return 1
-    if str_eq(n, "str_int") != 0:
+    if streq(n, "atoi") != 0:
         return 1
-    if str_eq(n, "to_str") != 0:
+    if streq(n, "to_str") != 0:
         return 1
-    if str_eq(n, "bool_str") != 0:
+    if streq(n, "boolStr") != 0:
         return 1
-    if str_eq(n, "format") != 0:
+    if streq(n, "format") != 0:
         return 1
-    if str_eq(n, "format2") != 0:
+    if streq(n, "format2") != 0:
         return 1
-    if str_eq(n, "format_int") != 0:
+    if streq(n, "format_int") != 0:
         return 1
-    if str_eq(n, "float_str_bits") != 0:
+    if streq(n, "float_str_bits") != 0:
         return 1
     return 0
 
@@ -1901,13 +1901,13 @@ fn rp_string_calls_ok(sg_start: int, sg_count: int) -> int:
     owner := rp_fmt_owner()
     if owner < 0:
         return 0
-    ni : ., mut = sg_start
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             return 1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         if op == IR_CALL:
             if rp_string_call_name_ok(s3) == 0:
                 return 0
@@ -1936,32 +1936,32 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         return 0
     if rp_if_string_merge_eligible(sg, sg_start, sg_count, nstart, ncount) != 0:
         return 1
-    alloc_count : ., mut = 0
-    kind : ., mut = -1
-    name1 : ., mut = -1
-    an1 : ., mut = -1
-    an2 : ., mut = -1
-    ai1 : ., mut = -1
-    ai2 : ., mut = -1
-    ai : ., mut = 0
+    alloc_count: mut = 0
+    kind: mut = -1
+    name1: mut = -1
+    an1: mut = -1
+    an2: mut = -1
+    ai1: mut = -1
+    ai2: mut = -1
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
-        an := cell_load(g_pa_alloc_nodes, ai * 8)
+        an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
         if subgraph_containing(an) == sg:
             k := rp_merge_alloc_kind(an)
             if k < 0:
                 return 0
             if alloc_count == 0:
                 kind = k
-                name1 = cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3)
+                name1 = decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
                 an1 = an
                 ai1 = ai
             else if alloc_count == 1:
                 if k != kind:
                     return 0
                 if kind == 1:
-                    if cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3) != name1:
+                    if decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) != name1:
                         return 0
                 an2 = an
                 ai2 = ai
@@ -1985,8 +1985,8 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         if ai >= g_pa_alloc_count:
             break
         if ai != ai1 && ai != ai2:
-            an := cell_load(g_pa_alloc_nodes, ai * 8)
-            aop2 := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
+            an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
+            aop2 := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if aop2 == IR_ALLOC_ARRAY || aop2 == IR_ALLOC_STRUCT:
                 csg2 := subgraph_containing(an)
                 if csg2 == sg || rc_sg_is_ancestor(sg, csg2) != 0:
@@ -1994,14 +1994,14 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
                         if rp_alloc_escapes(ai, sg, nstart, ncount, sg_start, sg_count) != 0:
                             return 0
         ai = ai + 1
-    ad1 := cell_load(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_DEST)
-    cnt : ., mut = 0
-    elem : ., mut = -1
+    ad1 := decodeField(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+    cnt: mut = 0
+    elem: mut = -1
     if kind == 0:
         at := irv_type(ad1)
         if at < 0 || at >= g_type_count || get_type_kind(at) != TYP_ARRAY:
             return 0
-        cnt = cell_load(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_S1)
+        cnt = decodeField(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if cnt < 0:
             return 0
         elem = get_type_data(at)
@@ -2014,7 +2014,7 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         cnt = si_field_count(si)
         if cnt <= 0 || cnt > 64:
             return 0
-        fi : ., mut = 0
+        fi: mut = 0
         loop:
             if fi >= cnt:
                 break
@@ -2022,27 +2022,27 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
                 return 0
             fi = fi + 1
     else:
-        cnt = cell_load(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_S1)
+        cnt = decodeField(g_df_nodes, an1 * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if rp_tuple_pod(an1, cnt, sg_start, sg_count) == 0:
             return 0
-    ad2 : ., mut = -1
-    mid : ., mut = -1
-    ni : ., mut = sg_start
+    ad2: mut = -1
+    mid: mut = -1
+    ni: mut = sg_start
     if alloc_count == 2:
-        ad2 = cell_load(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_DEST)
+        ad2 = decodeField(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if kind == 0:
             at2 := irv_type(ad2)
             if at2 < 0 || at2 >= g_type_count || get_type_kind(at2) != TYP_ARRAY:
                 return 0
-            if cell_load(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S1) != cnt:
+            if decodeField(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) != cnt:
                 return 0
             if get_type_data(at2) != elem:
                 return 0
         else if kind == 1:
-            if cell_load(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S3) != name1:
+            if decodeField(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) != name1:
                 return 0
         else:
-            if cell_load(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S1) != cnt:
+            if decodeField(g_df_nodes, an2 * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) != cnt:
                 return 0
             if rp_tuple_pod(an2, cnt, sg_start, sg_count) == 0:
                 return 0
@@ -2050,18 +2050,18 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         // at the first jump to the IF merge label, the else branch at the
         // second. Splitting here keeps one copy emission per branch range.
         mnode := sg_start + sg_count - 1
-        if cell_load(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_OPCODE) != IR_LABEL:
+        if decodeField(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) != IR_LABEL:
             return 0
-        mlbl := cell_load(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_S1)
-        j1 : ., mut = -1
-        j2 : ., mut = -1
-        jc : ., mut = 0
+        mlbl := decodeField(g_df_nodes, mnode * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        j1: mut = -1
+        j2: mut = -1
+        jc: mut = 0
         ni = sg_start
         loop:
             if ni >= sg_start + sg_count:
                 break
-            if cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE) == IR_JUMP:
-                if rc_ctl_label_node(cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)) == mnode:
+            if decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_JUMP:
+                if rc_ctl_label_node(decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))) == mnode:
                     jc = jc + 1
                     if jc == 1:
                         j1 = ni
@@ -2075,16 +2075,16 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         mid = j1
     // Each selected array must be bound to the same outer local slot exactly
     // once, in its own branch.
-    dest : ., mut = -1
-    stores1 : ., mut = 0
-    stores2 : ., mut = 0
+    dest: mut = -1
+    stores1: mut = 0
+    stores2: mut = 0
     ni = sg_start
     loop:
         if ni >= sg_start + sg_count:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s2 == ad1:
             if subgraph_containing(ni) != sg:
                 return 0
@@ -2112,7 +2112,7 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
         return 0
     if rp_merge_lifetime_ok(sg, dest, nstart, ncount) == 0:
         return 0
-    prod := cell_load(g_df_var_producer, dest * 8)
+    prod := decodeField(g_df_var_producer, dest * 8, signedLittleEndianField(8))
     if prod < 0:
         return 0
     if rc_sg_is_ancestor(sg, subgraph_containing(prod)) != 0:
@@ -2123,9 +2123,9 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
     loop:
         if ni >= sg_start + sg_count:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s1 == dest:
             if s2 != ad1 && (alloc_count < 2 || s2 != ad2):
                 return 0
@@ -2140,16 +2140,16 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
             g_rp_merge_name = name1
             g_rp_merge_len = cnt
             return 1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        dv := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        dv := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         if ni > an1:
-            base : ., mut = -1
-            value : ., mut = -1
-            extra : ., mut = 0
-            known : ., mut = 0
+            base: mut = -1
+            value: mut = -1
+            extra: mut = 0
+            known: mut = 0
             if kind == 0:
                 if op == IR_LOAD_INDEX || op == IR_LOAD_INDEX_VAR:
                     base = s1
@@ -2182,7 +2182,7 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
                         next
                 // Literal-only opcodes: their source fields are values, label
                 // ids, or type tags, not variable slots.
-                literal_only : ., mut = 0
+                literal_only: mut = 0
                 if op == IR_CONST || op == IR_CONST_BIG || op == IR_LABEL || op == IR_JUMP || op == IR_ALLOC || op == IR_ALLOC_ARRAY || op == IR_ALLOC_STRUCT || op == IR_BOUNDS_CHECK:
                     // Bounds checks carry only integer indices and lengths; the
                     // array pointer is not an operand.
@@ -2233,17 +2233,17 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
 // consumer loop's own reset (the LCPD of the readers).
 // Node of the SG's own IR_ARENA_NEW (the arena is not current before it).
 fn rp_sg_arena_new_node(sg: int) -> int:
-    av := cell_load(g_sg_arena_var, sg * 8)
+    av := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
     if av < 0:
         return -1
-    ns := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
-    ne := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_EXIT)
-    ni : ., mut = ns
+    ns := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+    ne := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
+    ni: mut = ns
     loop:
         if ni >= ne:
             return -1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if op == IR_ARENA_NEW && d == av:
             return ni
         ni = ni + 1
@@ -2256,47 +2256,47 @@ fn rp_sg_arena_new_node(sg: int) -> int:
 fn rp_share_bad_set(fi: int, bits: int):
     if fi < 0 || fi >= g_ir_func_count:
         return
-    cur := cell_load(g_share_bad, fi * 8)
+    cur := decodeField(g_share_bad, fi * 8, signedLittleEndianField(8))
     nv := cur + bits
     // OR the four independent bits without a bitwise opcode.
-    out : ., mut = 0
-    b : ., mut = 1
+    out: mut = 0
+    b: mut = 1
     loop:
         if b > 8:
             break
         if (cur / b) % 2 == 1 || (bits / b) % 2 == 1:
             out = out + b
         b = b * 2
-    cell_store(g_share_bad, fi * 8, out)
+    encodeField(g_share_bad, fi * 8, out, littleEndianField(8))
 
 fn rp_share_bad_prepare():
     g_share_bad = alloc(g_ir_func_count * 8)
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        cell_store(g_share_bad, fi * 8, 0)
+        encodeField(g_share_bad, fi * 8, 0, littleEndianField(8))
         fi = fi + 1
     cav := rp_global_var_named("g_current_arena")
     fi = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        cs := cell_load(g_df_func_node_start, fi * 8)
-        cc := cell_load(g_df_func_node_count, fi * 8)
+        cs := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        cc := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if cs >= 0 && cc > 0:
             if cav >= 0:
                 if rp_if_reads_var(cs, cc, cav) != 0:
                     rp_share_bad_set(fi, 2)
-            ni : ., mut = cs
+            ni: mut = cs
             loop:
                 if ni >= cs + cc:
                     break
-                op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-                d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-                s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-                s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-                s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+                op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+                d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+                s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+                s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+                s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
                 if op == IR_STORE && s1 == cav:
                     rp_share_bad_set(fi, 2)
                 if op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_STORE_FIELD || op == IR_STORE_PTR || op == IR_ADDR_INDEX || op == IR_REF || op == IR_SLICE || op == IR_PTR_OF || op == IR_STR_OF:
@@ -2324,13 +2324,13 @@ fn rp_share_bad_prepare():
                     else if rc_func_by_name(s3) < 0:
                         rp_share_bad_set(fi, 15)
                 ni = ni + 1
-            sg : ., mut = 0
+            sg: mut = 0
             loop:
                 if sg >= g_sg_count:
                     break
-                ss := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
+                ss := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
                 if ss >= cs && ss < cs + cc:
-                    if cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND) == SG_UNSAFE:
+                    if decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_UNSAFE:
                         rp_share_bad_set(fi, 1)
                 sg = sg + 1
         fi = fi + 1
@@ -2344,62 +2344,62 @@ fn rp_share_bad_prepare():
     loop:
         if fi >= g_ir_func_count:
             break
-        cell_store(head, fi * 8, -1)
+        encodeField(head, fi * 8, -1, littleEndianField(8))
         fi = fi + 1
     cap := g_ir_instr_count
     if cap < 1:
         return
     from := alloc(cap * 8)
     next_slot := alloc(cap * 8)
-    ec : ., mut = 0
+    ec: mut = 0
     fi = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        cs := cell_load(g_df_func_node_start, fi * 8)
-        cc := cell_load(g_df_func_node_count, fi * 8)
+        cs := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        cc := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if cs >= 0 && cc > 0:
-            ni : ., mut = cs
+            ni: mut = cs
             loop:
                 if ni >= cs + cc:
                     break
-                op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+                op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                 if op == IR_CALL:
-                    s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+                    s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
                     cfi := rc_func_by_name(s3)
                     if cfi >= 0 && cfi < g_ir_func_count:
                         if ec < cap:
-                            cell_store(from, ec * 8, fi)
-                            cell_store(next_slot, ec * 8, cell_load(head, cfi * 8))
-                            cell_store(head, cfi * 8, ec)
+                            encodeField(from, ec * 8, fi, littleEndianField(8))
+                            encodeField(next_slot, ec * 8, decodeField(head, cfi * 8, signedLittleEndianField(8)), littleEndianField(8))
+                            encodeField(head, cfi * 8, ec, littleEndianField(8))
                             ec = ec + 1
                 ni = ni + 1
         fi = fi + 1
     q := alloc(g_ir_func_count * 8)
-    qh : ., mut = 0
-    qt : ., mut = 0
+    qh: mut = 0
+    qt: mut = 0
     fi = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        if cell_load(g_share_bad, fi * 8) != 0:
-            cell_store(q, qt * 8, fi)
+        if decodeField(g_share_bad, fi * 8, signedLittleEndianField(8)) != 0:
+            encodeField(q, qt * 8, fi, littleEndianField(8))
             qt = qt + 1
         fi = fi + 1
     loop:
         if qh >= qt:
             return
-        callee := cell_load(q, qh * 8)
+        callee := decodeField(q, qh * 8, signedLittleEndianField(8))
         qh = qh + 1
-        cb := cell_load(g_share_bad, callee * 8)
-        e : ., mut = cell_load(head, callee * 8)
+        cb := decodeField(g_share_bad, callee * 8, signedLittleEndianField(8))
+        e: mut = decodeField(head, callee * 8, signedLittleEndianField(8))
         loop:
             if e < 0:
                 break
-            caller := cell_load(from, e * 8)
-            ob := cell_load(g_share_bad, caller * 8)
-            nb : ., mut = 0
-            b : ., mut = 1
+            caller := decodeField(from, e * 8, signedLittleEndianField(8))
+            ob := decodeField(g_share_bad, caller * 8, signedLittleEndianField(8))
+            nb: mut = 0
+            b: mut = 1
             loop:
                 if b > 8:
                     break
@@ -2407,29 +2407,29 @@ fn rp_share_bad_prepare():
                     nb = nb + b
                 b = b * 2
             if nb != ob:
-                cell_store(g_share_bad, caller * 8, nb)
-                cell_store(q, qt * 8, caller)
+                encodeField(g_share_bad, caller * 8, nb, littleEndianField(8))
+                encodeField(q, qt * 8, caller, littleEndianField(8))
                 qt = qt + 1
-            e = cell_load(next_slot, e * 8)
+            e = decodeField(next_slot, e * 8, signedLittleEndianField(8))
 
 fn rp_share_event_for_label(q: int, p: int) -> int:
     g_rp_share_mode = -1
     g_rp_share_consumer = -1
     g_rp_share_reset_node = -1
-    event : ., mut = -1
-    mode : ., mut = -1
-    rn : ., mut = q
-    cur : ., mut = subgraph_containing(q)
+    event: mut = -1
+    mode: mut = -1
+    rn: mut = q
+    cur: mut = subgraph_containing(q)
     loop:
         if cur < 0:
             return 0
         if cur == p:
             break
-        k := cell_load(g_sgs, cur * ESZ_SG + OFF_SG_KIND)
+        k := decodeField(g_sgs, cur * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if k == SG_UNSAFE:
             return 0
         if k == SG_LOOP || k == SG_FOR:
-            ex := cell_load(g_sgs, cur * ESZ_SG + OFF_SG_EXIT)
+            ex := decodeField(g_sgs, cur * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
             if q == ex - 1:
                 if event >= 0:
                     return 0
@@ -2444,7 +2444,7 @@ fn rp_share_event_for_label(q: int, p: int) -> int:
             if region_plan_is_merge(cur) != 0:
                 return 0
             if region_plan_is_split(cur) != 0:
-                ex := cell_load(g_sgs, cur * ESZ_SG + OFF_SG_EXIT)
+                ex := decodeField(g_sgs, cur * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
                 if q == ex - 1:
                     if event >= 0:
                         return 0
@@ -2453,7 +2453,7 @@ fn rp_share_event_for_label(q: int, p: int) -> int:
                     rn = ex
                 else:
                     return 0
-        cur = cell_load(g_sgs, cur * ESZ_SG + OFF_SG_PARENT)
+        cur = decodeField(g_sgs, cur * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     if event < 0:
         mode = 1
         rn = q
@@ -2461,7 +2461,7 @@ fn rp_share_event_for_label(q: int, p: int) -> int:
         // A structured region exit is a reset point only when the region is a
         // top-level statement after the share IF. Inside a plain IF it can be
         // skipped; the enclosing join label is the safe point instead.
-        ep := cell_load(g_sgs, event * ESZ_SG + OFF_SG_PARENT)
+        ep := decodeField(g_sgs, event * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
         if ep != p:
             return 0
     g_rp_share_mode = mode
@@ -2478,28 +2478,28 @@ fn rp_share_event_for_label(q: int, p: int) -> int:
 // must not perform any heap/array/field/pointer store. A leaf callee may still
 // store scalars into its own stack slots; those do not reach the shared bytes.
 fn rp_share_callee_heap_readonly(cfi: int) -> int:
-    cs := cell_load(g_df_func_node_start, cfi * 8)
-    cc := cell_load(g_df_func_node_count, cfi * 8)
+    cs := decodeField(g_df_func_node_start, cfi * 8, signedLittleEndianField(8))
+    cc := decodeField(g_df_func_node_count, cfi * 8, signedLittleEndianField(8))
     if cs < 0 || cc <= 0:
         return 0
-    ni : ., mut = cs
+    ni: mut = cs
     loop:
         if ni >= cs + cc:
             return 1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_STORE_FIELD || op == IR_STORE_PTR:
             return 0
         ni = ni + 1
     return 0
 
 fn rp_share_call_args_ok(cfi: int, s1: int, s2: int, ai_sel: int) -> int:
-    pc := cell_load(g_ir_func_param_count, cfi * 8)
-    saw_array : ., mut = 0
-    ac : ., mut = 0
+    pc := decodeField(g_ir_func_param_count, cfi * 8, signedLittleEndianField(8))
+    saw_array: mut = 0
+    ac: mut = 0
     loop:
         if ac >= s2:
             if saw_array != 0:
-                hb := cell_load(g_share_bad, cfi * 8)
+                hb := decodeField(g_share_bad, cfi * 8, signedLittleEndianField(8))
                 if (hb / 8) % 2 == 1:
                     return 0
             return 1
@@ -2520,9 +2520,9 @@ fn rp_share_call_args_ok(cfi: int, s1: int, s2: int, ai_sel: int) -> int:
     return 0
 
 fn rp_share_callee_clean(cfi: int) -> int:
-    if cfi < 0 || cfi >= g_ir_func_count || str_len(g_share_bad) == 0:
+    if cfi < 0 || cfi >= g_ir_func_count || strlen(g_share_bad) == 0:
         return 0
-    bits := cell_load(g_share_bad, cfi * 8)
+    bits := decodeField(g_share_bad, cfi * 8, signedLittleEndianField(8))
     if (bits / 1) % 2 == 1 || (bits / 2) % 2 == 1 || (bits / 4) % 2 == 1:
         return 0
     return 1
@@ -2541,14 +2541,14 @@ fn rp_share_call_ok(s1: int, s2: int, s3: int, ai_sel: int) -> int:
 // switch, allocate through the shared slot, leave a nested arena current, or
 // contain a write/escape of the shared array. Calls are rejected in this slice.
 fn rp_share_window_ok(s_end: int, rn: int, mode: int, ai_sel: int, nstart: int, ncount: int) -> int:
-    ni : ., mut = s_end
+    ni: mut = s_end
     loop:
         if ni >= rn:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         if op == IR_YIELD || op == IR_AWAIT:
             return 0
         if op == IR_CALL_EXTERN || op == IR_HOTPATCH_ROUTE || op == IR_DYN_DISPATCH:
@@ -2559,7 +2559,7 @@ fn rp_share_window_ok(s_end: int, rn: int, mode: int, ai_sel: int, nstart: int, 
         if op == IR_RETURN:
             return 0
         if op == IR_JUMP:
-            t := rc_ctl_label_node(cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1))
+            t := rc_ctl_label_node(decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)))
             if t < s_end:
                 return 0
             if mode == 1:
@@ -2568,26 +2568,26 @@ fn rp_share_window_ok(s_end: int, rn: int, mode: int, ai_sel: int, nstart: int, 
             else:
                 if t >= rn:
                     return 0
-            d : ., mut = 0
+            d: mut = 0
             loop:
                 if d >= g_sg_count:
                     break
-                ds := cell_load(g_sgs, d * ESZ_SG + OFF_SG_NSTART)
+                ds := decodeField(g_sgs, d * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
                 if ds >= s_end && ds < rn:
-                    dk := cell_load(g_sgs, d * ESZ_SG + OFF_SG_KIND)
+                    dk := decodeField(g_sgs, d * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
                     if dk == SG_LOOP || dk == SG_FOR:
-                        de := cell_load(g_sgs, d * ESZ_SG + OFF_SG_EXIT)
+                        de := decodeField(g_sgs, d * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
                         if t == de - 1:
                             return 0
                 d = d + 1
         ni = ni + 1
-    d : ., mut = 0
+    d: mut = 0
     loop:
         if d >= g_sg_count:
             break
-        ds := cell_load(g_sgs, d * ESZ_SG + OFF_SG_NSTART)
+        ds := decodeField(g_sgs, d * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if ds >= s_end && ds < rn:
-            dk := cell_load(g_sgs, d * ESZ_SG + OFF_SG_KIND)
+            dk := decodeField(g_sgs, d * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
             if dk == SG_UNSAFE:
                 return 0
             if dk == SG_IF && region_plan_is_merge(d) != 0:
@@ -2596,29 +2596,29 @@ fn rp_share_window_ok(s_end: int, rn: int, mode: int, ai_sel: int, nstart: int, 
     cav := rp_global_var_named("g_current_arena")
     if cav >= 0 && rp_if_reads_var(s_end, rn - s_end, cav) != 0:
         return 0
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
-        an2 := cell_load(g_pa_alloc_nodes, ai * 8)
+        an2 := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
         if an2 > s_end && an2 < rn:
-            cur2 : ., mut = subgraph_containing(an2)
-            owned : ., mut = 0
+            cur2: mut = subgraph_containing(an2)
+            owned: mut = 0
             loop:
                 if cur2 < 0:
                     break
                 if rc_sg_releases(cur2) != 0:
-                    an_new : ., mut = rp_sg_arena_new_node(cur2)
+                    an_new: mut = rp_sg_arena_new_node(cur2)
                     if an_new < 0:
                         // A split/merge IF has no arena node in Phase A; its
                         // child arena is created at the IF entry in Phase B.
-                        ck := cell_load(g_sgs, cur2 * ESZ_SG + OFF_SG_KIND)
+                        ck := decodeField(g_sgs, cur2 * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
                         if ck == SG_IF && (region_plan_is_split(cur2) != 0 || region_plan_is_merge(cur2) != 0 || region_plan_is_share(cur2) != 0):
-                            an_new = cell_load(g_sgs, cur2 * ESZ_SG + OFF_SG_NSTART)
+                            an_new = decodeField(g_sgs, cur2 * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
                     if an_new >= 0 && an2 > an_new:
                         owned = 1
                         break
-                cur2 = cell_load(g_sgs, cur2 * ESZ_SG + OFF_SG_PARENT)
+                cur2 = decodeField(g_sgs, cur2 * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
             if owned == 0:
                 return 0
         ai = ai + 1
@@ -2646,35 +2646,35 @@ fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
     cav0 := rp_global_var_named("g_current_arena")
     if rp_if_reads_var(sg_start, sg_count, cav0) != 0:
         return 0
-    p := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_PARENT)
-    if p < 0 || cell_load(g_sgs, p * ESZ_SG + OFF_SG_KIND) != SG_FUNC:
+    p := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
+    if p < 0 || decodeField(g_sgs, p * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) != SG_FUNC:
         return 0
     cnt := rp_if_merge_eligible(sg, sg_start, sg_count, nstart, ncount, 1)
     if cnt <= 0:
         return 0
-    ai_sel : ., mut = -1
-    alloc_count : ., mut = 0
-    ai : ., mut = 0
+    ai_sel: mut = -1
+    alloc_count: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             break
-        an := cell_load(g_pa_alloc_nodes, ai * 8)
+        an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
         if subgraph_containing(an) == sg:
             ai_sel = ai
             alloc_count = alloc_count + 1
         ai = ai + 1
     if ai_sel < 0 || alloc_count != 1:
         return 0
-    an := cell_load(g_pa_alloc_nodes, ai_sel * 8)
-    alloc_dest := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST)
-    dest : ., mut = -1
-    ni : ., mut = sg_start
+    an := decodeField(g_pa_alloc_nodes, ai_sel * 8, signedLittleEndianField(8))
+    alloc_dest := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+    dest: mut = -1
+    ni: mut = sg_start
     loop:
         if ni >= sg_start + sg_count:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s2 == alloc_dest:
             dest = s1
         ni = ni + 1
@@ -2684,24 +2684,24 @@ fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
     if at < 0 || at >= g_type_count || get_type_kind(at) != TYP_ARRAY:
         return 0
     g_rp_share_dest = dest
-    g_rp_share_len = cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1)
+    g_rp_share_len = decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
     g_rp_share_elem = get_type_data(at)
     s_end := sg_start + sg_count
     func_end := nstart + ncount
-    umax : ., mut = -1
-    wrote : ., mut = 0
+    umax: mut = -1
+    wrote: mut = 0
     ni = s_end
     loop:
         if ni >= func_end:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        dv := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-        base : ., mut = -1
-        value : ., mut = -1
-        known : ., mut = 0
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        dv := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+        base: mut = -1
+        value: mut = -1
+        known: mut = 0
         if op == IR_LOAD_INDEX || op == IR_LOAD_INDEX_VAR:
             base = s1
             known = 1
@@ -2723,7 +2723,7 @@ fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
                     wrote = 1
                 umax = ni
         else:
-            literal_only : ., mut = 0
+            literal_only: mut = 0
             if op == IR_CONST || op == IR_CONST_BIG || op == IR_LABEL || op == IR_JUMP || op == IR_ALLOC || op == IR_ALLOC_ARRAY || op == IR_ALLOC_STRUCT || op == IR_BOUNDS_CHECK:
                 literal_only = 1
             if literal_only == 0:
@@ -2759,14 +2759,14 @@ fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
     if g_rp_pdom_ok == 0:
         return 0
     merge_node := s_end - 1
-    if cell_load(g_df_nodes, merge_node * ESZ_DFNODE + OFF_DF_OPCODE) != IR_LABEL:
+    if decodeField(g_df_nodes, merge_node * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) != IR_LABEL:
         return 0
     words := g_rp_pdom_words
-    q : ., mut = umax + 1
+    q: mut = umax + 1
     loop:
         if q >= func_end:
             return 0
-        op := cell_load(g_df_nodes, q * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, q * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_LABEL:
             ev := rp_share_event_for_label(q, p)
             if ev != 0:
@@ -2774,13 +2774,13 @@ fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncou
                 // region exit (mode 0) is unconditional after the share IF;
                 // loops may not appear in post-dominance because of the
                 // non-terminating path, which is harmless here.
-                ok : ., mut = 1
+                ok: mut = 1
                 if g_rp_share_mode == 1:
                     ok = rp_bit_has(g_rp_pdom, (merge_node - nstart) * words, q - nstart)
                 if ok != 0:
                     win := rp_share_window_ok(s_end, g_rp_share_reset_node, g_rp_share_mode, ai_sel, nstart, ncount)
                     if win != 0:
-                        g_rp_share_exit = cell_load(g_df_nodes, q * ESZ_DFNODE + OFF_DF_S1)
+                        g_rp_share_exit = decodeField(g_df_nodes, q * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                         return cnt
         q = q + 1
     return 0
@@ -2795,7 +2795,7 @@ fn rp_emit_merge_arg(av: int, ti: int) -> int:
     return pv
 
 // Materialize a literal string copy in the parent arena before the IF child
-// arena is created. str_sub allocates in the current arena and returns a value
+// arena is created. substr allocates in the current arena and returns a value
 // that survives the child reset.
 fn rp_emit_parent_str_copy(lit: int) -> int:
     if lit < 0:
@@ -2809,29 +2809,29 @@ fn rp_emit_parent_str_copy(lit: int) -> int:
     a0 := rp_emit_merge_arg(litv, TI_STR)
     a1 := rp_emit_merge_arg(zv, TI_INT)
     a2 := rp_emit_merge_arg(lv, TI_INT)
-    // str_sub allocates len+1 bytes; charge the parent slot before the call so
+    // substr allocates len+1 bytes; charge the parent slot before the call so
     // a static arena peak includes the surviving copy.
     track_alloc_size(((istr_len(lit) + 1 + 15) / 8) * 8)
     cp := new_ir_var("_merge_str", TI_STR)
-    emit(IR_CALL, cp, a0, 3, str_intern("str_sub"), TI_STR)
+    emit(IR_CALL, cp, a0, 3, str_intern("substr"), TI_STR)
     return cp
 
 // Dynamic string copy: temporarily point the allocator and the interpreter's
-// current-arena global at the parent, let str_sub allocate/copy there, then
+// current-arena global at the parent, let substr allocate/copy there, then
 // restore the child. The scalar cell is the allocator's authoritative current
 // arena; the global keeps the interpreter and future region code in sync.
 fn rp_emit_str_sub_value(src: int) -> int:
     if src < 0:
         return -1
     lenv := new_ir_var("_merge_str_len", TI_INT)
-    emit(IR_CALL, lenv, src, 1, str_intern("str_len"), TI_INT)
+    emit(IR_CALL, lenv, src, 1, str_intern("strlen"), TI_INT)
     zv := new_ir_var("_merge_zero", TI_INT)
     emit(IR_CONST, zv, 0, 0, 0, TI_INT)
     c0 := rp_emit_merge_arg(src, TI_STR)
     c1 := rp_emit_merge_arg(zv, TI_INT)
     c2 := rp_emit_merge_arg(lenv, TI_INT)
     cp := new_ir_var("_merge_str", TI_STR)
-    emit(IR_CALL, cp, c0, 3, str_intern("str_sub"), TI_STR)
+    emit(IR_CALL, cp, c0, 3, str_intern("substr"), TI_STR)
     return cp
 
 // Switch the allocator's current arena to the parent. Returns the saved child
@@ -2902,30 +2902,30 @@ fn rp_emit_string_merge(sg: int, copy1: int, copy2: int, parent_var: int, range_
     dest := region_plan_merge_name_of(sg)
     if dest < 0:
         return 0
-    src : ., mut = -1
-    lit : ., mut = -1
-    ni : ., mut = range_start
+    src: mut = -1
+    lit: mut = -1
+    ni: mut = range_start
     loop:
         if ni >= range_end:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s1 == dest && irv_type(s2) == TI_STR:
             src = s2
             lit = -1
-            pv := cell_load(g_df_var_producer, s2 * 8)
-            if pv >= 0 && cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CONST:
-                lit = cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S1)
+            pv := decodeField(g_df_var_producer, s2 * 8, signedLittleEndianField(8))
+            if pv >= 0 && decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CONST:
+                lit = decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         ni = ni + 1
     if src < 0:
         return 0
     if region_plan_merge_str1_of(sg) < 0:
-        child := cell_load(g_sg_arena_var, sg * 8)
+        child := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
         return rp_emit_string_switch_copy(dest, src, parent_var, child)
     if lit < 0:
         return 0
-    cp : ., mut = -1
+    cp: mut = -1
     if lit == region_plan_merge_str1_of(sg):
         cp = copy1
     else if lit == region_plan_merge_str2_of(sg):
@@ -2943,15 +2943,15 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
         return rp_emit_string_merge(sg, str1_var, str2_var, parent_var, range_start, range_end)
     if copy_var < 0 || copy_instr < 0:
         return 0
-    an : ., mut = -1
-    ni : ., mut = range_start
+    an: mut = -1
+    ni: mut = range_start
     loop:
         if ni >= range_end:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if subgraph_containing(ni) == sg:
             if kind == 1:
-                if op == IR_ALLOC_STRUCT && cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3) >= 0:
+                if op == IR_ALLOC_STRUCT && decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) >= 0:
                     an = ni
                     break
             else:
@@ -2961,37 +2961,37 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
         ni = ni + 1
     if an < 0:
         return 0
-    alloc_dest := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST)
+    alloc_dest := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
     if kind == 2:
         // The planner allocated a tuple copy with the element count as a byte
         // placeholder. Replace it with the packed byte extent and a unit stride;
         // the copy loop writes fields through their packed offsets.
         tti0 := irv_type(alloc_dest)
         if get_type_kind(tti0) == TYP_TUPLE:
-            total0 := target_introspect_tuple_alloc_size(tti0)
+            total0 := targetIntrospectTupleAllocSize(tti0)
             if total0 > 0:
-                cell_store(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, total0)
-                cell_store(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S2, 1)
-    dest : ., mut = -1
+                encodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, total0, littleEndianField(8))
+                encodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S2, 1, littleEndianField(8))
+    dest: mut = -1
     ni = range_start
     loop:
         if ni >= range_end:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_STORE && s2 == alloc_dest && s1 >= 0:
             dest = s1
             break
         ni = ni + 1
     if dest < 0:
         return 0
-    cnt : ., mut = 0
+    cnt: mut = 0
     if kind == 0:
         at := irv_type(alloc_dest)
         if at < 0 || at >= g_type_count || get_type_kind(at) != TYP_ARRAY:
             return 0
-        cnt = cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1)
+        cnt = decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         elem := get_type_data(at)
         if cnt < 0 || rp_scalar_elem(elem) == 0:
             return 0
@@ -2999,10 +2999,10 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
         // its size already charged to the parent arena; only the type row is
         // patched.
         irv_set_type(copy_var, alloc_type(TYP_ARRAY, elem, cnt))
-        child_av := cell_load(g_sg_arena_var, sg * 8)
+        child_av := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
         elem_str := rp_string_ti(elem)
         if cnt <= 8:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= cnt:
                     break
@@ -3060,15 +3060,15 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
         cnt = si_field_count(si)
         if cnt <= 0 || cnt > 64:
             return 0
-        child_av := cell_load(g_sg_arena_var, sg * 8)
+        child_av := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
         sti := irv_type(alloc_dest)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
             ft := struct_row_field_ti(si, i)
-            off := target_introspect_field_offset(sti, i)
-            fw := target_introspect_field_width(sti, i)
+            off := targetIntrospectFieldOffset(sti, i)
+            fw := targetIntrospectFieldWidth(sti, i)
             ev := new_ir_var("_merge_field", ft)
             if off >= 0 && fw > 0:
                 emit(IR_LOAD_FIELD, ev, alloc_dest, fw, off, 0)
@@ -3089,26 +3089,26 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
                     emit(IR_STORE_FIELD, -1, copy_var, ev, i, 0)
             i = i + 1
     else:
-        cnt = cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1)
+        cnt = decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if cnt <= 0 || cnt > 64:
             return 0
         tti := irv_type(alloc_dest)
         irv_set_type(copy_var, tti)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            off := target_introspect_tuple_field_offset(tti, i)
-            fw := target_introspect_tuple_field_width(tti, i)
-            ft : ., mut = TI_INT
-            fi : ., mut = range_start
+            off := targetIntrospectTupleFieldOffset(tti, i)
+            fw := targetIntrospectTupleFieldWidth(tti, i)
+            ft: mut = TI_INT
+            fi: mut = range_start
             loop:
                 if fi >= range_end:
                     break
-                op := cell_load(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_OPCODE)
-                s1 := cell_load(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S1)
-                s2 := cell_load(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S2)
-                s3 := cell_load(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S3)
+                op := decodeField(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+                s1 := decodeField(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+                s2 := decodeField(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+                s3 := decodeField(g_df_nodes, fi * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
                 if op == IR_STORE_FIELD && s1 == alloc_dest && s3 == off:
                     ft = irv_type(s2)
                 fi = fi + 1
@@ -3118,7 +3118,7 @@ fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int
             else:
                 emit(IR_LOAD_FIELD, ev, alloc_dest, 0, i, 0)
             if rp_string_ti(ft) != 0:
-                child_av2 := cell_load(g_sg_arena_var, sg * 8)
+                child_av2 := decodeField(g_sg_arena_var, sg * 8, signedLittleEndianField(8))
                 cp := rp_emit_string_value_copy(ev, parent_var, child_av2)
                 if cp < 0:
                     return 0
@@ -3142,13 +3142,13 @@ fn region_plan_emit_share_after(cg: int):
     if g_plan_share_count <= 0:
         return
     // Descending SG = innermost share first (LIFO).
-    s : ., mut = g_sg_count - 1
+    s: mut = g_sg_count - 1
     loop:
         if s < 0:
             return
         if region_plan_is_share(s) != 0:
-            if cell_load(g_plan_share_reset_mode, s * 8) == 0 && cell_load(g_plan_share_reset_event, s * 8) == cg:
-                av := cell_load(g_sg_arena_var, s * 8)
+            if decodeField(g_plan_share_reset_mode, s * 8, signedLittleEndianField(8)) == 0 && decodeField(g_plan_share_reset_event, s * 8, signedLittleEndianField(8)) == cg:
+                av := decodeField(g_sg_arena_var, s * 8, signedLittleEndianField(8))
                 if av < 0:
                     check_error(EC_B_LIFETIME, "share reset lost its slot variable", 0, 0)
                     return
@@ -3159,13 +3159,13 @@ fn region_plan_emit_share_after(cg: int):
 fn region_plan_emit_share_resets(lbl: int):
     if g_plan_share_count <= 0:
         return
-    s : ., mut = g_sg_count - 1
+    s: mut = g_sg_count - 1
     loop:
         if s < 0:
             return
         if region_plan_is_share(s) != 0:
-            if cell_load(g_plan_share_reset_mode, s * 8) == 1 && cell_load(g_plan_share_reset_label, s * 8) == lbl:
-                av := cell_load(g_sg_arena_var, s * 8)
+            if decodeField(g_plan_share_reset_mode, s * 8, signedLittleEndianField(8)) == 1 && decodeField(g_plan_share_reset_label, s * 8, signedLittleEndianField(8)) == lbl:
+                av := decodeField(g_sg_arena_var, s * 8, signedLittleEndianField(8))
                 if av < 0:
                     check_error(EC_B_LIFETIME, "share label lost its slot variable", 0, 0)
                     return
@@ -3186,25 +3186,25 @@ fn rp_share_effective_prepare():
     srm := alloc(n * 8)
     srl := alloc(n * 8)
     sre := alloc(n * 8)
-    i : ., mut = 0
-    sg : ., mut = 0
+    i: mut = 0
+    sg: mut = 0
     loop:
         if sg >= g_sg_count:
             break
         if region_plan_is_share(sg) != 0:
             if i < n:
-                cell_store(ssg, i * 8, sg)
-                cell_store(sstart, i * 8, cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART))
-                cell_store(seff, i * 8, cell_load(g_plan_share_own_point, sg * 8))
-                cell_store(srm, i * 8, cell_load(g_plan_share_reset_mode, sg * 8))
-                cell_store(srl, i * 8, cell_load(g_plan_share_reset_label, sg * 8))
-                cell_store(sre, i * 8, cell_load(g_plan_share_reset_event, sg * 8))
+                encodeField(ssg, i * 8, sg, littleEndianField(8))
+                encodeField(sstart, i * 8, decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(seff, i * 8, decodeField(g_plan_share_own_point, sg * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(srm, i * 8, decodeField(g_plan_share_reset_mode, sg * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(srl, i * 8, decodeField(g_plan_share_reset_label, sg * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(sre, i * 8, decodeField(g_plan_share_reset_event, sg * 8, signedLittleEndianField(8)), littleEndianField(8))
                 i = i + 1
         sg = sg + 1
     if i != n:
         return
-    changed : ., mut = 1
-    guard : ., mut = 0
+    changed: mut = 1
+    guard: mut = 0
     loop:
         if changed == 0:
             break
@@ -3212,57 +3212,57 @@ fn rp_share_effective_prepare():
         if guard > n * 2 + 4:
             break
         changed = 0
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= n:
                 break
-            parent : ., mut = -1
-            k : ., mut = j - 1
+            parent: mut = -1
+            k: mut = j - 1
             loop:
                 if k < 0:
                     break
-                if cell_load(seff, k * 8) > cell_load(sstart, j * 8):
+                if decodeField(seff, k * 8, signedLittleEndianField(8)) > decodeField(sstart, j * 8, signedLittleEndianField(8)):
                     parent = k
                     break
                 k = k - 1
-            if parent >= 0 && cell_load(seff, parent * 8) < cell_load(seff, j * 8):
-                cell_store(seff, parent * 8, cell_load(seff, j * 8))
-                cell_store(srm, parent * 8, cell_load(srm, j * 8))
-                cell_store(srl, parent * 8, cell_load(srl, j * 8))
-                cell_store(sre, parent * 8, cell_load(sre, j * 8))
+            if parent >= 0 && decodeField(seff, parent * 8, signedLittleEndianField(8)) < decodeField(seff, j * 8, signedLittleEndianField(8)):
+                encodeField(seff, parent * 8, decodeField(seff, j * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(srm, parent * 8, decodeField(srm, j * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(srl, parent * 8, decodeField(srl, j * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(sre, parent * 8, decodeField(sre, j * 8, signedLittleEndianField(8)), littleEndianField(8))
                 changed = 1
             j = j + 1
     i = 0
     loop:
         if i >= n:
             return
-        s := cell_load(ssg, i * 8)
-        cell_store(g_plan_share_reset_mode, s * 8, cell_load(srm, i * 8))
-        cell_store(g_plan_share_reset_label, s * 8, cell_load(srl, i * 8))
-        cell_store(g_plan_share_reset_event, s * 8, cell_load(sre, i * 8))
+        s := decodeField(ssg, i * 8, signedLittleEndianField(8))
+        encodeField(g_plan_share_reset_mode, s * 8, decodeField(srm, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(g_plan_share_reset_label, s * 8, decodeField(srl, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(g_plan_share_reset_event, s * 8, decodeField(sre, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 1
 
 fn lazy_loop_ancestor(node: int) -> int:
-    sg : ., mut = subgraph_containing(node)
+    sg: mut = subgraph_containing(node)
     loop:
         if sg < 0:
             return -1
-        k := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND)
+        k := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if k == SG_LOOP || k == SG_FOR:
             return sg
-        sg = cell_load(g_sgs, sg * ESZ_SG + OFF_SG_PARENT)
+        sg = decodeField(g_sgs, sg * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     return -1
 
 fn lazy_pts_only_local(var: int, cs: int, cc: int) -> int:
     if var < 0 || rp_var_may_point(var) == 0:
         return 0
-    found : ., mut = 0
-    ai : ., mut = 0
+    found: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return found
         if pa_pts_has(var, ai) != 0:
-            an := cell_load(g_pa_alloc_nodes, ai * 8)
+            an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
             if an < cs || an >= cs + cc:
                 return 0
             found = 1
@@ -3285,13 +3285,13 @@ fn lazy_pointer_arg_safe(av: int) -> int:
         return 0
     if k != TYP_ARRAY && rp_var_may_point(av) == 0:
         return 0
-    found : ., mut = 0
-    ai : ., mut = 0
+    found: mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_pa_alloc_count:
             return found
         if pa_pts_has(av, ai) != 0:
-            an := cell_load(g_pa_alloc_nodes, ai * 8)
+            an := decodeField(g_pa_alloc_nodes, ai * 8, signedLittleEndianField(8))
             if rc_releasing_region(an) >= 0:
                 return 0
             found = 1
@@ -3315,12 +3315,12 @@ fn lazy_op_may_mutate_memory(op: int) -> int:
 // stores are fine (their values are captured); aggregate/pointer stores and
 // any other call could mutate the pointee.
 fn lazy_range_pointee_stable(lo: int, hi: int, skip_call: int) -> int:
-    ni : ., mut = lo
+    ni: mut = lo
     loop:
         if ni >= hi:
             return 1
         if ni != skip_call:
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if lazy_op_may_mutate_memory(op) != 0:
                 return 0
         ni = ni + 1
@@ -3330,12 +3330,12 @@ fn lazy_range_pointee_stable(lo: int, hi: int, skip_call: int) -> int:
 // stable for every dynamic pass through the loop, so no aggregate/pointer
 // store and no other call may appear in the loop body.
 fn lazy_loop_pointee_stable(ls: int, le: int, skip_call: int) -> int:
-    ni : ., mut = ls
+    ni: mut = ls
     loop:
         if ni >= le:
             return 1
         if ni != skip_call:
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if lazy_op_may_mutate_memory(op) != 0:
                 return 0
         ni = ni + 1
@@ -3377,16 +3377,16 @@ fn lazy_node_reads_var(op: int, d: int, s1: int, s2: int, s3: int, aux: int, var
 fn lazy_callee_reads_var(cs: int, cc: int, var: int) -> int:
     if var < 0:
         return 0
-    ni : ., mut = cs
+    ni: mut = cs
     loop:
         if ni >= cs + cc:
             return 0
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-        aux := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_AUX)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+        aux := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8))
         if lazy_node_reads_var(op, d, s1, s2, s3, aux, var) != 0:
             return 1
         ni = ni + 1
@@ -3395,8 +3395,8 @@ fn lazy_callee_reads_var(cs: int, cc: int, var: int) -> int:
 fn lazy_callee_safe(fi: int) -> int:
     if fi < 0:
         return 0
-    cs := cell_load(g_df_func_node_start, fi * 8)
-    cc := cell_load(g_df_func_node_count, fi * 8)
+    cs := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+    cc := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
     if cs < 0 || cc <= 0:
         return 0
     cav := rp_global_var_named("g_current_arena")
@@ -3404,22 +3404,22 @@ fn lazy_callee_safe(fi: int) -> int:
     // point. The language has no immutable-global marker in the IR table, so
     // keep every global-reading callee eager; callers that need laziness pass
     // the value as an argument, which is captured at the call site.
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             break
-        gv := cell_load(g_ir_globals, gi * 24 + 8)
+        gv := backendGlobalVarAt(gi)
         if gv >= 0 && lazy_callee_reads_var(cs, cc, gv) != 0:
             return 0
         gi = gi + 1
-    ni : ., mut = cs
+    ni: mut = cs
     loop:
         if ni >= cs + cc:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
         if op == IR_CALL || op == IR_CALL_EXTERN || op == IR_YIELD || op == IR_AWAIT || op == IR_HOTPATCH_ROUTE || op == IR_DYN_DISPATCH:
             return 0
         if op == IR_STORE_PTR || op == IR_PTR_OF || op == IR_STR_OF || op == IR_ADDR_INDEX || op == IR_SLICE || op == IR_REF || op == IR_FNADDR:
@@ -3438,13 +3438,13 @@ fn lazy_callee_safe(fi: int) -> int:
             if lazy_pts_only_local(s1, cs, cc) == 0:
                 return 0
         ni = ni + 1
-    d : ., mut = 0
+    d: mut = 0
     loop:
         if d >= g_sg_count:
             return 1
-        ds := cell_load(g_sgs, d * ESZ_SG + OFF_SG_NSTART)
+        ds := decodeField(g_sgs, d * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if ds >= cs && ds < cs + cc:
-            if cell_load(g_sgs, d * ESZ_SG + OFF_SG_KIND) == SG_UNSAFE:
+            if decodeField(g_sgs, d * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_UNSAFE:
                 return 0
         d = d + 1
     return 1
@@ -3452,15 +3452,15 @@ fn lazy_callee_safe(fi: int) -> int:
 fn lazy_callee_no_alloc(fi: int) -> int:
     if fi < 0:
         return 0
-    cs := cell_load(g_df_func_node_start, fi * 8)
-    cc := cell_load(g_df_func_node_count, fi * 8)
+    cs := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+    cc := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
     if cs < 0 || cc <= 0:
         return 0
-    ni : ., mut = cs
+    ni: mut = cs
     loop:
         if ni >= cs + cc:
             return 1
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
         if op == IR_ALLOC_ARRAY || op == IR_ALLOC_STRUCT || op == IR_ALLOC_AT || op == IR_ARENA_CLEAR:
             return 0
         if op == IR_CALL || op == IR_CALL_EXTERN || op == IR_YIELD || op == IR_AWAIT:
@@ -3472,12 +3472,12 @@ fn lazy_callee_no_alloc(fi: int) -> int:
 // conditional branch/loop body within the same loop iteration. The plan is
 // keyed by the AST call node id; Phase B defers the call to the force point.
 fn lazy_last_label(node: int, nstart: int) -> int:
-    r : ., mut = -1
-    tj : ., mut = nstart
+    r: mut = -1
+    tj: mut = nstart
     loop:
         if tj >= node:
             return r
-        if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LABEL:
+        if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LABEL:
             r = tj
         tj = tj + 1
     return r
@@ -3491,12 +3491,12 @@ fn lazy_arg_invariant(av: int, ls: int, le: int, nstart: int, ncount: int) -> in
         return 0
     // If the slot's address escapes anywhere in the function, an indirect
     // store or a callee can mutate it across the hoisted region.
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if (op == IR_REF || op == IR_ADDR_INDEX) && s1 == av:
             return 0
         ni = ni + 1
@@ -3505,9 +3505,9 @@ fn lazy_arg_invariant(av: int, ls: int, le: int, nstart: int, ncount: int) -> in
     loop:
         if ni >= le:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-        d := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if op == IR_STORE && s1 == av:
             return 0
         if (op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_STORE_FIELD) && s1 == av:
@@ -3515,17 +3515,17 @@ fn lazy_arg_invariant(av: int, ls: int, le: int, nstart: int, ncount: int) -> in
         if op == IR_STORE_INDEX_VAR && d == av:
             return 0
         ni = ni + 1
-    pv := cell_load(g_df_var_producer, av * 8)
+    pv := decodeField(g_df_var_producer, av * 8, signedLittleEndianField(8))
     if pv < ls || pv >= le:
         return 1
-    op := cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE)
+    op := decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
     if op == IR_CONST || op == IR_CONST_BIG:
         return 1
     if op == IR_STORE:
-        sv := cell_load(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S2)
-        pv2 := cell_load(g_df_var_producer, sv * 8)
+        sv := decodeField(g_df_nodes, pv * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        pv2 := decodeField(g_df_var_producer, sv * 8, signedLittleEndianField(8))
         if pv2 >= 0:
-            op2 := cell_load(g_df_nodes, pv2 * ESZ_DFNODE + OFF_DF_OPCODE)
+            op2 := decodeField(g_df_nodes, pv2 * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if op2 == IR_CONST || op2 == IR_CONST_BIG:
                 return 1
     return 0
@@ -3533,8 +3533,8 @@ fn lazy_arg_invariant(av: int, ls: int, le: int, nstart: int, ncount: int) -> in
 fn lazy_uses_inside(var: int, lo: int, hi: int, nstart: int, ncount: int) -> int:
     if var < 0:
         return 0
-    uses : ., mut = 0
-    ni : ., mut = nstart
+    uses: mut = 0
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             return uses
@@ -3546,23 +3546,23 @@ fn lazy_uses_inside(var: int, lo: int, hi: int, nstart: int, ncount: int) -> int
     return uses
 
 fn lazy_memo_analyze():
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             return
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
             next
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if op != IR_CALL:
                 ni = ni + 1
                 next
@@ -3570,12 +3570,12 @@ fn lazy_memo_analyze():
             if lsg < 0:
                 ni = ni + 1
                 next
-            ls := cell_load(g_sgs, lsg * ESZ_SG + OFF_SG_NSTART)
-            le := cell_load(g_sgs, lsg * ESZ_SG + OFF_SG_EXIT)
-            ac := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-            dest := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+            ls := decodeField(g_sgs, lsg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            le := decodeField(g_sgs, lsg * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
+            ac := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+            dest := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
             if dest < 0 || rp_scalar_elem(irv_type(dest)) == 0:
                 ni = ni + 1
                 next
@@ -3587,9 +3587,9 @@ fn lazy_memo_analyze():
             if cfi < 0 || lazy_callee_safe(cfi) == 0:
                 ni = ni + 1
                 next
-            args_ok : ., mut = 1
-            has_ptr_arg : ., mut = 0
-            ai : ., mut = 0
+            args_ok: mut = 1
+            has_ptr_arg: mut = 0
+            ai: mut = 0
             loop:
                 if ai >= ac:
                     break
@@ -3610,40 +3610,40 @@ fn lazy_memo_analyze():
                 ni = ni + 1
                 next
             // Follow thunk/force; every use must stay inside the loop.
-            res : ., mut = dest
-            tj : ., mut = nstart
+            res: mut = dest
+            tj: mut = nstart
             loop:
                 if tj >= nstart + ncount:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LAZY_THUNK:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1) == res:
-                        res = cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST)
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LAZY_THUNK:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) == res:
+                        res = decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
                         break
                 tj = tj + 1
-            forces : ., mut = 0
+            forces: mut = 0
             tj = nstart
             loop:
                 if tj >= nstart + ncount:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LAZY_FORCE:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1) == res:
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LAZY_FORCE:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) == res:
                         forces = forces + 1
                 tj = tj + 1
             if forces <= 0:
                 ni = ni + 1
                 next
             // Validate each force's uses (or its local store target) stay in loop.
-            ok : ., mut = 1
+            ok: mut = 1
             tj = nstart
             loop:
                 if tj >= nstart + ncount:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LAZY_FORCE:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1) == res:
-                        fd := cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST)
-                        target : ., mut = fd
-                        using : ., mut = -1
-                        scan : ., mut = tj + 1
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LAZY_FORCE:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) == res:
+                        fd := decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+                        target: mut = fd
+                        using: mut = -1
+                        scan: mut = tj + 1
                         loop:
                             if scan >= nstart + ncount:
                                 break
@@ -3652,9 +3652,9 @@ fn lazy_memo_analyze():
                                 break
                             scan = scan + 1
                         if using >= 0:
-                            op2 := cell_load(g_df_nodes, using * ESZ_DFNODE + OFF_DF_OPCODE)
+                            op2 := decodeField(g_df_nodes, using * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
                             if op2 == IR_STORE:
-                                t2 := cell_load(g_df_nodes, using * ESZ_DFNODE + OFF_DF_S1)
+                                t2 := decodeField(g_df_nodes, using * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                                 if t2 >= 0 && rc_is_global_var(t2) == 0:
                                     target = t2
                         u := lazy_uses_inside(target, ls, le, nstart, ncount)
@@ -3670,30 +3670,30 @@ fn lazy_memo_analyze():
         fi = fi + 1
 
 fn lazy_plan_analyze():
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             return
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
             next
-        ni : ., mut = nstart
+        ni: mut = nstart
         loop:
             if ni >= nstart + ncount:
                 break
-            op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
+            op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
             if op != IR_CALL:
                 ni = ni + 1
                 next
-            ac := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
-            s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
-            s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
-            dest := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+            ac := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+            s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+            s3 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
+            dest := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
             if dest < 0:
                 ni = ni + 1
                 next
@@ -3710,44 +3710,44 @@ fn lazy_plan_analyze():
                 ni = ni + 1
                 next
             // Follow the eager lazy-thunk wrapper emitted in Phase A.
-            res : ., mut = dest
-            tj : ., mut = nstart
+            res: mut = dest
+            tj: mut = nstart
             loop:
                 if tj >= nstart + ncount:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LAZY_THUNK:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1) == res:
-                        res = cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST)
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LAZY_THUNK:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) == res:
+                        res = decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
                         break
                 tj = tj + 1
-            fcount : ., mut = 0
-            force_node : ., mut = -1
-            fd : ., mut = -1
+            fcount: mut = 0
+            force_node: mut = -1
+            fd: mut = -1
             tj = nstart
             loop:
                 if tj >= nstart + ncount:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LAZY_FORCE:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1) == res:
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LAZY_FORCE:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)) == res:
                         fcount = fcount + 1
                         force_node = tj
-                        fd = cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST)
+                        fd = decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
                 tj = tj + 1
             if fcount != 1 || fd < 0:
                 ni = ni + 1
                 next
             // A forced value assigned to a local slot: defer the call to the
             // slot's unique use, so `v := pure()` is not evaluated at the LET.
-            store_node : ., mut = -1
-            store_target : ., mut = -1
+            store_node: mut = -1
+            store_target: mut = -1
             tj = force_node + 1
             loop:
                 if tj >= nstart + ncount:
                     break
                 if rp_if_reads_var(tj, 1, fd) != 0:
-                    if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_STORE:
+                    if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_STORE:
                         store_node = tj
-                        store_target = cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1)
+                        store_target = decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                     break
                 tj = tj + 1
             if store_node >= 0 && store_target >= 0 && rc_is_global_var(store_target) == 0:
@@ -3756,19 +3756,19 @@ fn lazy_plan_analyze():
                 // that store and rejects any later write to the slot.
                 fd = store_target
                 force_node = store_node
-            use : ., mut = -1
-            last_use : ., mut = -1
-            uc : ., mut = 0
-            reads : ., mut = 0
-            writes : ., mut = 0
-            block0 : ., mut = -1
-            same_block : ., mut = 1
+            use: mut = -1
+            last_use: mut = -1
+            uc: mut = 0
+            reads: mut = 0
+            writes: mut = 0
+            block0: mut = -1
+            same_block: mut = 1
             tj = force_node + 1
             loop:
                 if tj >= nstart + ncount:
                     break
-                op2 := cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE)
-                s1b := cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1)
+                op2 := decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+                s1b := decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
                 if op2 == IR_STORE && s1b == fd:
                     writes = writes + 1
                     uc = uc + 2
@@ -3794,7 +3794,7 @@ fn lazy_plan_analyze():
             // Reads in one basic block reuse the call emitted at the first
             // force. Reads split across blocks use a runtime memo flag instead:
             // every read guards, the first one evaluates, later ones reuse.
-            memo_use : ., mut = 0
+            memo_use: mut = 0
             if same_block == 0:
                 if writes != 0 || reads < 2:
                     ni = ni + 1
@@ -3805,7 +3805,7 @@ fn lazy_plan_analyze():
                     next
                 csg0 := subgraph_containing(ni)
                 la0 := lazy_loop_ancestor(ni)
-                ok_uses : ., mut = 1
+                ok_uses: mut = 1
                 tj = force_node + 1
                 loop:
                     if tj >= nstart + ncount:
@@ -3828,9 +3828,9 @@ fn lazy_plan_analyze():
             // later mutation cannot change the deferred call's inputs. Pointer
             // arguments are rejected because their pointee may die before the
             // force point.
-            args_ok : ., mut = 1
-            has_ptr_arg : ., mut = 0
-            ai : ., mut = 0
+            args_ok: mut = 1
+            has_ptr_arg: mut = 0
+            ai: mut = 0
             loop:
                 if ai >= ac:
                     break
@@ -3857,23 +3857,23 @@ fn lazy_plan_analyze():
                 lazy_memo_add(ast, -1, s3, irv_type(dest), -1, ac, 1)
                 ni = ni + 1
                 next
-            target : ., mut = -1
+            target: mut = -1
             tj = nstart
             loop:
                 if tj >= use:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LABEL:
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LABEL:
                     target = tj
                 tj = tj + 1
             if target <= ni:
                 ni = ni + 1
                 next
-            has_match : ., mut = 0
+            has_match: mut = 0
             tj = ni
             loop:
                 if tj >= target:
                     break
-                if cell_load(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE) == IR_MATCH:
+                if decodeField(g_df_nodes, tj * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_MATCH:
                     has_match = 1
                     break
                 tj = tj + 1
@@ -3904,12 +3904,12 @@ fn region_plan_analyze():
     if g_gen_instance_count > 0:
         return
     if g_cfg_region_plan_max_nodes > 0:
-        total_nodes : ., mut = 0
-        ti : ., mut = 0
+        total_nodes: mut = 0
+        ti: mut = 0
         loop:
             if ti >= g_ir_func_count:
                 break
-            nc := cell_load(g_df_func_node_count, ti * 8)
+            nc := decodeField(g_df_func_node_count, ti * 8, signedLittleEndianField(8))
             if nc > 0:
                 total_nodes = total_nodes + nc
             ti = ti + 1
@@ -3917,31 +3917,31 @@ fn region_plan_analyze():
             return
     rp_share_bad_prepare()
     timing_mark("rp_prepare")
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
             next
         rc_ctl_prepare(nstart, ncount)
-        sg : ., mut = 0
+        sg: mut = 0
         loop:
             if sg >= g_sg_count:
                 break
-            sg_start := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
-            sg_count := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT)
+            sg_start := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            sg_count := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
             if sg_start >= nstart && sg_start < nstart + ncount:
-                if cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND) == SG_IF:
+                if decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_IF:
                     if rp_if_has_unsafe(sg_start, sg_count) == 0:
                         cav := rp_global_var_named("g_current_arena")
                         if rp_if_reads_var(sg_start, sg_count, cav) == 0:
-                            string_planned : ., mut = 0
+                            string_planned: mut = 0
                             if rp_string_calls_ok(sg_start, sg_count) != 0:
                                 if rp_if_string_merge_eligible(sg, sg_start, sg_count, nstart, ncount) != 0:
                                     region_plan_mark_merge(sg, g_rp_merge_kind, g_rp_merge_len, g_rp_merge_name, g_rp_merge_str1, g_rp_merge_str2)
@@ -3970,8 +3970,8 @@ fn region_plan_analyze():
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
             next
@@ -3979,14 +3979,14 @@ fn region_plan_analyze():
         // Descending SG so a later (inner) share is marked before an earlier
         // candidate tests its window; later share allocations are then active
         // in the earlier window and no merge copy exists for them.
-        sg : ., mut = g_sg_count - 1
+        sg: mut = g_sg_count - 1
         loop:
             if sg < 0:
                 break
-            sg_start := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
-            sg_count := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT)
+            sg_start := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            sg_count := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
             if sg_start >= nstart && sg_start < nstart + ncount:
-                if cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND) == SG_IF:
+                if decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_IF:
                     if region_plan_is_split(sg) == 0:
                         if rp_if_share_eligible(sg, sg_start, sg_count, nstart, ncount) != 0:
                             if region_plan_is_merge(sg) != 0:
@@ -4012,21 +4012,21 @@ fn region_plan_analyze():
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
             next
         rc_ctl_prepare(nstart, ncount)
         rp_pdom_prepare(nstart, ncount)
-        sg : ., mut = 0
+        sg: mut = 0
         loop:
             if sg >= g_sg_count:
                 break
-            sg_start := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NSTART)
-            sg_count := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT)
+            sg_start := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            sg_count := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
             if sg_start >= nstart && sg_start < nstart + ncount:
-                k := cell_load(g_sgs, sg * ESZ_SG + OFF_SG_KIND)
+                k := decodeField(g_sgs, sg * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
                 if k == SG_FUNC || k == SG_LOOP || k == SG_FOR || k == SG_UNSAFE:
                     lbl := rp_clear_candidate(sg, nstart, ncount, sg_start, sg_start + sg_count)
                     if lbl >= 0:

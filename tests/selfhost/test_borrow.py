@@ -28,7 +28,7 @@ fn main() -> int:
         "mutable borrow then use original",
         """
 fn main() -> int:
-    x : ., mut = 42
+    x: mut = 42
     r := &mut x
     y := x
     return y
@@ -50,7 +50,7 @@ fn main() -> int:
         "immutable then mutable borrow",
         """
 fn main() -> int:
-    x : ., mut = 42
+    x: mut = 42
     r1 := &x
     r2 := &mut x
     return 0
@@ -83,7 +83,7 @@ fn main() -> int:
         "mutable then immutable borrow",
         """
 fn main() -> int:
-    x : ., mut = 42
+    x: mut = 42
     r1 := &mut x
     r2 := &x
     return 0

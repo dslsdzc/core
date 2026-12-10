@@ -14,7 +14,7 @@
 //   exit after shutdown returns 0; exit without shutdown returns 1. EOF exits 0.
 //
 // String accumulation starts from a literal-initialized `: string, mut`
-// accumulator. Responses are fixed-shape text with int_str interpolation, not
+// accumulator. Responses are fixed-shape text with intStr interpolation, not
 // JSON node trees.
 
 // Constants.
@@ -47,7 +47,7 @@ fn rpc_read_byte() -> int:
             return -1
         g_rpc_in_pos = 0
         g_rpc_in_len = n
-    c := load8(g_rpc_in_buf, g_rpc_in_pos)
+    c := byteLoad(g_rpc_in_buf, g_rpc_in_pos)
     g_rpc_in_pos = g_rpc_in_pos + 1
     return c
 
@@ -57,8 +57,8 @@ fn rpc_read_header() -> int:
         g_rpc_hdr_buf = alloc(RPC_HDR_MAX)
         g_rpc_hdr_ok = 1
     buf := g_rpc_hdr_buf
-    hlen : ., mut = 0
-    seen : ., mut = 0   // consecutive bytes matched against the "\r\n\r\n" prefix
+    hlen: mut = 0
+    seen: mut = 0   // consecutive bytes matched against the "\r\n\r\n" prefix
     // A mismatch resets the count, but a CR can begin a new terminator immediately.
     loop:
         c := rpc_read_byte()
@@ -68,7 +68,7 @@ fn rpc_read_header() -> int:
         if hlen >= RPC_HDR_MAX:
             return -1
         // Header too long.
-        store8(buf, hlen, c)
+        byteStore(buf, hlen, c)
         hlen = hlen + 1
         if c == 13 && seen == 0:
             seen = 1
@@ -89,22 +89,22 @@ fn rpc_read_header() -> int:
 
 // Compare buf[pos..] with key case-insensitively. The key must be followed by a colon or whitespace.
 fn rpc_key_at(buf: string, pos: int, key: string) -> int:
-    kl := str_len(key)
+    kl := strlen(key)
     if pos < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= kl:
             break
-        c : ., mut = load8(buf, pos + i)
-        kc := load8(key, i)
+        c: mut = byteLoad(buf, pos + i)
+        kc := byteLoad(key, i)
         if c >= 65 && c <= 90:
             c = c + 32
         // Convert uppercase to lowercase.
         if c != kc:
             return 0
         i = i + 1
-    c2 := load8(buf, pos + kl)
+    c2 := byteLoad(buf, pos + kl)
     if c2 == 58:
         return 1
     // Colon.
@@ -115,50 +115,50 @@ fn rpc_key_at(buf: string, pos: int, key: string) -> int:
 
 // Parse Content-Length from the header buffer. Missing, invalid, or oversized values return -1.
 fn rpc_find_len(buf: string, blen: int) -> int:
-    i : ., mut = 0
-    found : ., mut = 0
-    found_len : ., mut = -1
+    i: mut = 0
+    found: mut = 0
+    found_len: mut = -1
     loop:
         if i >= blen:
             break
         // Header fields are matched only at line starts. This prevents a
         // body-like substring in another header from being accepted.
-        if i + 1 < blen && load8(buf, i) == 13 && load8(buf, i + 1) == 10:
+        if i + 1 < blen && byteLoad(buf, i) == 13 && byteLoad(buf, i + 1) == 10:
             break
-        line_end : ., mut = i
+        line_end: mut = i
         loop:
             if line_end + 1 >= blen:
                 return -1
-            if load8(buf, line_end) == 13 && load8(buf, line_end + 1) == 10:
+            if byteLoad(buf, line_end) == 13 && byteLoad(buf, line_end + 1) == 10:
                 break
             line_end = line_end + 1
         if line_end - i < 15:
             i = line_end + 2
             next
         if rpc_key_at(buf, i, "content-length") != 0:
-            j : ., mut = i + 14
+            j: mut = i + 14
             if j >= line_end:
                 return -1
             // The key matcher permits whitespace before the colon.
             loop:
-                if j < line_end && (load8(buf, j) == 32 || load8(buf, j) == 9):
+                if j < line_end && (byteLoad(buf, j) == 32 || byteLoad(buf, j) == 9):
                     j = j + 1
                 else:
                     break
-            if j >= line_end || load8(buf, j) != 58:
+            if j >= line_end || byteLoad(buf, j) != 58:
                 return -1
             j = j + 1
             loop:
-                if j < line_end && (load8(buf, j) == 32 || load8(buf, j) == 9):
+                if j < line_end && (byteLoad(buf, j) == 32 || byteLoad(buf, j) == 9):
                     j = j + 1
                 else:
                     break
-            v : ., mut = 0
-            got : ., mut = 0
+            v: mut = 0
+            got: mut = 0
             loop:
                 if j >= line_end:
                     break
-                c2 := load8(buf, j)
+                c2 := byteLoad(buf, j)
                 if c2 >= 48 && c2 <= 57:
                     if v > RPC_BODY_MAX / 10 || (v == RPC_BODY_MAX / 10 && c2 - 48 > RPC_BODY_MAX % 10):
                         return -1
@@ -170,7 +170,7 @@ fn rpc_find_len(buf: string, blen: int) -> int:
             if got == 0:
                 return -1
             loop:
-                if j < line_end && (load8(buf, j) == 32 || load8(buf, j) == 9):
+                if j < line_end && (byteLoad(buf, j) == 32 || byteLoad(buf, j) == 9):
                     j = j + 1
                 else:
                     break
@@ -186,16 +186,16 @@ fn rpc_find_len(buf: string, blen: int) -> int:
 // Read n body bytes. EOF returns the partial body, which json_parse then rejects.
 fn rpc_read_body(n: int) -> string:
     buf := alloc(n + 1)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
         c := rpc_read_byte()
         if c < 0:
             break
-        store8(buf, i, c)
+        byteStore(buf, i, c)
         i = i + 1
-    store8(buf, i, 0)
+    byteStore(buf, i, 0)
     return buf
 
 // Read one frame body. EOF or a bad header returns ""; the caller checks the length.
@@ -209,17 +209,17 @@ fn rpc_read_frame() -> string:
 
 // Write Content-Length plus the body in one write. Responses are smaller than PIPE_BUF.
 fn rpc_send(body: string):
-    bl := str_len(body)
+    bl := strlen(body)
     hdr : string, mut = "Content-Length: "
-    hdr = hdr + int_str(bl)
+    hdr = hdr + intStr(bl)
     hdr = hdr + "\r\n\r\n"
     hdr = hdr + body
-    syscall3(1, 1, hdr, str_len(hdr))
+    syscall3(1, 1, hdr, strlen(hdr))
 
 // Fixed-shape response bodies. Error messages use literal strings selected by code.
 fn rpc_send_initialize(id: int):
     out : string, mut = "{\"jsonrpc\":\"2.0\",\"id\":"
-    out = out + int_str(id)
+    out = out + intStr(id)
     // Advertise completion with the @ trigger, documentSymbol, hover,
     // definition, and semanticTokens/full. textDocumentSync stays 1 for full
     // synchronization. The semantic token legend order must match
@@ -231,7 +231,7 @@ fn rpc_send_initialize(id: int):
 
 fn rpc_send_shutdown(id: int):
     out : string, mut = "{\"jsonrpc\":\"2.0\",\"id\":"
-    out = out + int_str(id)
+    out = out + intStr(id)
     out = out + ",\"result\":null}"
     rpc_send(out)
 
@@ -246,9 +246,9 @@ fn rpc_send_initialized_ack():
 // messages; every other code uses "Invalid Request".
 fn rpc_send_error(id: int, code: int):
     out : string, mut = "{\"jsonrpc\":\"2.0\",\"id\":"
-    out = out + int_str(id)
+    out = out + intStr(id)
     out = out + ",\"error\":{\"code\":"
-    out = out + int_str(code)
+    out = out + intStr(code)
     out = out + ",\"message\":\""
     if code == -32601:
         out = out + "Method not found"
@@ -265,26 +265,26 @@ fn rpc_send_error(id: int, code: int):
 fn rpc_method_eq(mnode: int, name: string) -> int:
     off := json_get(mnode, 1)
     ln := json_get(mnode, 2)
-    if ln != str_len(name):
+    if ln != strlen(name):
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= ln:
             break
-        if load8(g_json_strs, off + i) != load8(name, i):
+        if byteLoad(g_json_strs, off + i) != byteLoad(name, i):
             return 0
         i = i + 1
     return 1
 
 // Dispatch one request. Returns 0 to continue and 1 to exit.
-fn rpc_dispatch(req: int) -> int:
+fn rpc_dispatch(state: &mut CompilerState, req: int) -> int:
     if json_get(req, 0) != J_OBJ:
         return 0
     // Ignore non-object frames.
     mnode := json_obj_get(req, "method")
     idnode := json_obj_get(req, "id")
-    has_id : ., mut = 0
-    id_val : ., mut = 0
+    has_id: mut = 0
+    id_val: mut = 0
     if idnode >= 0:
         if json_get(idnode, 0) == J_NUM:
             // Only integer ids are requests; string ids are treated as notifications.
@@ -342,34 +342,34 @@ fn rpc_dispatch(req: int) -> int:
         return 0
     // Document synchronization notifications. Results return through publishDiagnostics.
     if rpc_method_eq(mnode, "textDocument/didOpen") != 0:
-        lsp_did_open(req)
+        lsp_did_open(state, req)
         return 0
     if rpc_method_eq(mnode, "textDocument/didChange") != 0:
-        lsp_did_change(req)
+        lsp_did_change(state, req)
         return 0
     if rpc_method_eq(mnode, "textDocument/didSave") != 0:
-        lsp_did_save(req)
+        lsp_did_save(state, req)
         return 0
     if rpc_method_eq(mnode, "textDocument/didClose") != 0:
-        lsp_did_close(req)
+        lsp_did_close(state, req)
         return 0
     // Semantic queries answer from the snapshot and do not run a check.
     if rpc_method_eq(mnode, "textDocument/hover") != 0:
-        lsp_hover(req)
+        lsp_hover(state, req)
         return 0
     if rpc_method_eq(mnode, "textDocument/definition") != 0:
-        lsp_definition(req)
+        lsp_definition(state, req)
         return 0
     // Completion and documentSymbol use the same snapshot.
     if rpc_method_eq(mnode, "textDocument/completion") != 0:
-        lsp_completion(req)
+        lsp_completion(state, req)
         return 0
     if rpc_method_eq(mnode, "textDocument/documentSymbol") != 0:
-        lsp_document_symbol(req)
+        lsp_document_symbol(state, req)
         return 0
     // semanticTokens/full encodes the snapshot token stream.
     if rpc_method_eq(mnode, "textDocument/semanticTokens/full") != 0:
-        lsp_semantic_tokens(req)
+        lsp_semantic_tokens(state, req)
         return 0
     // Unknown methods get -32601; notifications are ignored.
     if has_id != 0:
@@ -379,16 +379,16 @@ fn rpc_dispatch(req: int) -> int:
 // Frame loop.
 
 // Read, dispatch, and respond until exit or EOF, then return the process exit code.
-fn rpc_loop() -> int:
+fn rpc_loop(state: &mut CompilerState) -> int:
     loop:
         body := rpc_read_frame()
-        if str_len(body) == 0:
+        if strlen(body) == 0:
             break
         // End of input.
         root := json_parse(body)
         if root < 0:
             next
         // Ignore invalid JSON.
-        if rpc_dispatch(root) != 0:
+        if rpc_dispatch(state, root) != 0:
             break
     return g_rpc_exit_code

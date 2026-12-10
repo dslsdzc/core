@@ -38,14 +38,19 @@ class MatchDesugarer:
 
     def _expression_enum_owner(self, expr, variants):
         if isinstance(expr, Ident):
-            local_owner = getattr(self, '_local_enum_owners', {}).get(expr.name)
-            if local_owner:
-                return local_owner
+            # Resolve the expression's own symbol first. The constructor-based
+            # fallback is only for locals whose declared type is not in the
+            # symbol table; it must never override an explicitly typed symbol
+            # that merely shares a name with an enum constructor in another
+            # declaration.
             symbol = self.symtab.lookup(expr.name)
             if symbol is not None and isinstance(symbol.type, PathType):
                 owner = symbol.type.path[-1]
                 if owner in variants:
                     return owner
+            local_owner = getattr(self, '_local_enum_owners', {}).get(expr.name)
+            if local_owner:
+                return local_owner
         return None
 
     def _expression_scalar_type(self, expr):
@@ -161,10 +166,15 @@ class MatchDesugarer:
                 self._validate_matches(item, variants)
 
     def desugar(self, ast: CompilationUnit):
-        self._local_enum_owners = {}
-        self._collect_local_enum_owners(ast, self._local_enum_owners)
-        self._validate_matches(ast, self._enum_variants(ast))
+        variants = self._enum_variants(ast)
         for decl in ast.declarations:
+            # Constructor-name hints are local to one declaration. Keeping one
+            # map for the whole compilation unit let an enum constructor in one
+            # function change how an unrelated, explicitly typed local in
+            # another function was interpreted.
+            self._local_enum_owners = {}
+            self._collect_local_enum_owners(decl, self._local_enum_owners)
+            self._validate_matches(decl, variants)
             if isinstance(decl, FunctionDecl):
                 decl.body = self._desugar_expr(decl.body)
             elif isinstance(decl, ImplDecl):
@@ -197,8 +207,10 @@ class MatchDesugarer:
                 bindings = []
                 condition = self._pattern_cond(binding.pattern, Ident(temp), bindings)
                 if isinstance(binding.pattern, IdentPattern):
-                    # Optional success test: Some/pointer values are nonzero.
-                    condition = BinaryOp(Ident(temp), '!=', Literal(0, 'int'))
+                    # Optional success test: the test is `!= none`, and `none` is the
+                    # sentinel object. Comparing against an integer zero would test a
+                    # different value: zero is a payload (`Some(0)`).
+                    condition = BinaryOp(Ident(temp), '!=', Literal(None, 'none'))
                     condition.none_check = True
                 then_branch = self._desugar_expr(expr.then_branch)
                 if not isinstance(then_branch, Block):
@@ -380,19 +392,26 @@ class MatchDesugarer:
             expr=Ident(result_name)
         )
 
-    def _pattern_cond(self, pattern: Pattern, value_expr: Expr, bindings: List[Stmt]) -> Expr:
+    def _pattern_cond(self, pattern: Pattern, value_expr: Expr, bindings: List[Stmt],
+                      unwrap_ident: bool = True) -> Expr:
         """把模式翻译成条件表达式，并收集变量绑定。
         Stage 0 只需要 if-else 形状，不做稠密/稀疏优化。
         """
         if isinstance(pattern, Wildcard):
             return Literal(True, 'bool')
         if isinstance(pattern, NonePattern):
-            # V6 可选值表示：none = 0，Some(v) = v（现有值均为 8 字节句柄/标量）。
-            cond = BinaryOp(value_expr, '==', Literal(0, 'int'))
+            # `none` is the sentinel object, not zero: zero is a payload value, so
+            # `value == 0` would answer "absent" for `Some(0)`.
+            cond = BinaryOp(value_expr, '==', Literal(None, 'none'))
             cond.none_check = True
             return cond
         if isinstance(pattern, IdentPattern):
-            bindings.append(LetStmt(names=[pattern.name], values=[OptionalUnwrap(value_expr)]))
+            # A binding that stands for an optional success unwraps its value. A
+            # binding of a named payload field does not: the field's value is what
+            # the pattern names, and unwrapping it would turn an absent optional
+            # into a fabricated zero.
+            bound = OptionalUnwrap(value_expr) if unwrap_ident else value_expr
+            bindings.append(LetStmt(names=[pattern.name], values=[bound]))
             return Literal(True, 'bool')
         if isinstance(pattern, LiteralPattern):
             lit = pattern.lit
@@ -423,6 +442,7 @@ class MatchDesugarer:
                         FieldAccess(value_expr, f'_field_{idx}', enum_name, variant,
                                     idx + 1),
                         bindings,
+                        unwrap_ident=False,
                     )
                     cond = BinaryOp(cond, '&&', sub_cond)
             return cond
@@ -430,7 +450,8 @@ class MatchDesugarer:
             cond = Literal(True, 'bool')
             for idx, subpat in enumerate(pattern.patterns):
                 sub_cond = self._pattern_cond(
-                    subpat, FieldAccess(value_expr, f'_field_{idx}'), bindings
+                    subpat, FieldAccess(value_expr, f'_field_{idx}'), bindings,
+                    unwrap_ident=False,
                 )
                 cond = BinaryOp(cond, '&&', sub_cond)
             return cond
@@ -438,7 +459,8 @@ class MatchDesugarer:
             cond = Literal(True, 'bool')
             for fname, subpat in pattern.fields:
                 sub_cond = self._pattern_cond(
-                    subpat, FieldAccess(value_expr, fname), bindings
+                    subpat, FieldAccess(value_expr, fname), bindings,
+                    unwrap_ident=False,
                 )
                 cond = BinaryOp(cond, '&&', sub_cond)
             rest = getattr(pattern, 'rest', None)

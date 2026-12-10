@@ -33,7 +33,7 @@ fn main() -> int:
     x := 9223372036854775808
     y := x + 1
 
-    arr : ., mut = [x, y, x + 2]
+    arr: mut = [x, y, x + 2]
     i := 1
     if arr[i] != y:
         return 1
@@ -43,7 +43,7 @@ fn main() -> int:
     if arr[0] + arr[i] != 2 * x + 10:
         return 3
 
-    p : ., mut = Pair { a = x, b = y }
+    p: mut = Pair { a = x, b = y }
     if p.a + p.b != 2 * x + 1:
         return 4
     p.a = x + 3

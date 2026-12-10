@@ -289,14 +289,14 @@ impl ShownIface for U:
 
 fn main() -> int:
     ue := UA()
-    ok : ., mut = 0
+    ok: mut = 0
     match ue:
         UA => ok = 1, UB => ok = 2,
     se := makeShownEnum()
     match se:
         SA => ok = ok + 10, SB => ok = 0,
     x : ShownAlias = "ok"
-    if str_len(x) != 2:
+    if strlen(x) != 2:
         return 3
     if makeShownAlias() != 7:
         return 4

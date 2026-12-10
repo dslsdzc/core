@@ -7,7 +7,7 @@
 fn read_source_line(line: int) -> string:
     // Every parsed line belongs to a SourceManager file. Manifest lines have no
     // fileid and resolve through the line-range fallback.
-    sm : ., mut = file_sm_id(diag_fileid_for_line(line))
+    sm: mut = file_sm_id(diag_fileid_for_line(line))
     if sm < 0:
         sm = sm_for_line(line)
     if sm < 0:
@@ -18,9 +18,9 @@ fn read_source_line(line: int) -> string:
 fn print_source_text(line: int, col: int, ltxt: string, annotation: string):
     if line <= 0:
         return
-    if str_len(ltxt) == 0:
+    if strlen(ltxt) == 0:
         return
-    ln_str : ., mut = int_str(line)
+    ln_str: mut = intStr(line)
     if line < 10:
         ln_str = " " + ln_str
     print(ln_str)
@@ -28,24 +28,24 @@ fn print_source_text(line: int, col: int, ltxt: string, annotation: string):
     println(ltxt)
     // Underline: spaces, a caret under the column, then the annotation.
     print("   | ")
-    ci : ., mut = 0
+    ci: mut = 0
     loop:
         if ci >= col - 1:
             break
         print(" ")
         ci = ci + 1
     print("^")
-    if str_len(annotation) > 0:
+    if strlen(annotation) > 0:
         print(" ")
         // Short annotation: use the text before the first " — " separator.
-        alen := str_len(annotation)
-        cutoff : ., mut = alen
+        alen := strlen(annotation)
+        cutoff: mut = alen
         // Truncate at the separator; the em dash is three UTF-8 bytes.
-        ci2 : ., mut = 0
+        ci2: mut = 0
         loop:
             if ci2 + 3 > alen:
                 break
-            c := cell_load_byte(annotation, ci2)
+            c := byteLoad(annotation, ci2)
             if c == 226:
                 // Start of the em dash U+2014, three UTF-8 bytes.
                 cutoff = ci2
@@ -54,7 +54,7 @@ fn print_source_text(line: int, col: int, ltxt: string, annotation: string):
         // Limit the annotation to 48 characters.
         if cutoff > 48:
             cutoff = 48
-        print(str_sub(annotation, 0, cutoff))
+        print(substr(annotation, 0, cutoff))
     println("")
 
 // Render a line through the SourceManager line map. Used when a diagnostic has
@@ -89,7 +89,7 @@ fn error_cat_prefix(cat: int) -> string:
         | _ => "E"
 
 fn pad_diag_num(num: int) -> string:
-    s : ., mut = int_str(num)
+    s: mut = intStr(num)
     if num < 10:
         s = "0" + s
     return s
@@ -103,32 +103,33 @@ fn diag_fileid_for_line(line: int) -> int:
 fn print_diagnostics():
     if g_diag_count == 0:
         return
-    di : ., mut = 0
+    di: mut = 0
     loop:
         if di >= g_diag_count:
             break
-        ec := cell_load(g_diags, di * DIAG_REC_SIZE)
-        msg := cell_load_str(g_diags, di * DIAG_REC_SIZE + 8)
-        ln := cell_load(g_diags, di * DIAG_REC_SIZE + 16)
-        cl := cell_load(g_diags, di * DIAG_REC_SIZE + 24)
-        smf := cell_load(g_diags, di * DIAG_REC_SIZE + 40)
-        slo := cell_load(g_diags, di * DIAG_REC_SIZE + 48)
-        pln : ., mut = ln
-        pcl : ., mut = cl
-        pltext : ., mut = ""
-        attributed : ., mut = 0
-        path_txt : ., mut = ""
+        row := g_diags[di]
+        ec := row.code
+        msg := row.message
+        ln := row.line
+        cl := row.column
+        smf := row.sourceFile
+        slo := row.low
+        pln: mut = ln
+        pcl: mut = cl
+        pltext: mut = ""
+        attributed: mut = 0
+        path_txt: mut = ""
         if smf >= 0 && smf < sm_file_count():
             pln = sm_location_line(smf, slo)
             pcl = sm_location_col(smf, slo)
             pltext = sm_line_text(smf, pln)
             if smf != g_main_sm:
                 path_txt = sm_file_path(smf)
-            if str_len(pltext) > 0:
+            if strlen(pltext) > 0:
                 attributed = 1
         else:
             fni := diag_fileid_for_line(ln)
-            sm : ., mut = file_sm_id(fni)
+            sm: mut = file_sm_id(fni)
             if sm < 0:
                 sm = sm_for_line(ln)
             if sm >= 0:
@@ -137,11 +138,11 @@ fn print_diagnostics():
                 pltext = sm_line_text(sm, pln)
                 if sm != g_main_sm:
                     path_txt = sm_file_path(sm)
-                if str_len(pltext) > 0:
+                if strlen(pltext) > 0:
                     attributed = 1
-        cat : ., mut = ec / 1000
-        num : ., mut = ec % 1000
-        sev := cell_load(g_diags, di * DIAG_REC_SIZE + 64)
+        cat: mut = ec / 1000
+        num: mut = ec % 1000
+        sev := row.severity
         if sev != 0:
             print("warning[")
         else:
@@ -151,12 +152,12 @@ fn print_diagnostics():
         print("]: ")
         println(msg)
         print(" --> ")
-        if str_len(path_txt) > 0:
+        if strlen(path_txt) > 0:
             print(path_txt)
             print(":")
-        print(int_str(pln))
+        print(intStr(pln))
         print(":")
-        println(int_str(pcl))
+        println(intStr(pcl))
         if attributed != 0:
             println("   |")
             print_source_text(pln, pcl, pltext, msg)
@@ -172,11 +173,12 @@ fn print_parse_errors(d: string):
     cnt := parse_diag_count(d)
     if cnt == 0:
         return
-    ei2 : ., mut = 0
+    ei2: mut = 0
     loop:
         if ei2 >= cnt:
             break
-        println("error: " + istr_get(cell_load(cell_load(d, 0), ei2 * 8)))
+        entries := handleFromWord(decodeField(d, 0, signedLittleEndianField(8)))
+        println("error: " + istr_get(decodeField(entries, ei2 * 8, signedLittleEndianField(8))))
         ei2 = ei2 + 1
 // Fail-closed diagnostic gate exemptions.
 // Diagnostics are blocking by default. main.cr calls this function for every

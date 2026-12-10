@@ -5,7 +5,7 @@
 （rc=1 + 定位诊断 + 零产物），**不得静默**（本仓最忌讳「静默接受/静默误编译」）。
 
 改动面（名分派四处）：
-  * `src/compiler/checker.cr`   — EXPR_AT 名分派（`str_eq(name, "NoBoundsCheck")`）
+  * `src/compiler/checker.cr`   — EXPR_AT 名分派（`streq(name, "NoBoundsCheck")`）
   * `src/compiler/ir_gen.cr`    — 注解发射（同上）
   * `src/compiler/dataflow.cr`  — `.cir` 显示名（`return "NoBoundsCheck"`）
   * `src/lsp/analysis.cr`       — `@` 补全表（has_prefix + citem 两处）
@@ -255,8 +255,8 @@ def dispatch_sites_case():
     故旧名 literal 在四处**任何一处**出现都判红）。
     """
     sites = {
-        "src/compiler/checker.cr": ['str_eq(name, "%s")' % NEW],
-        "src/compiler/ir_gen.cr": ['str_eq(name, "%s")' % NEW],
+        "src/compiler/checker.cr": ['streq(name, "%s")' % NEW],
+        "src/compiler/ir_gen.cr": ['streq(name, "%s")' % NEW],
         "src/lsp/analysis.cr": ['analysis_has_prefix("%s", prefix)' % NEW,
                                 'analysis_citem("%s", 3)' % NEW],
         "src/compiler/dataflow.cr": ['return "%s"' % NEW],

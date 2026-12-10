@@ -14,7 +14,7 @@
 
 [table]
 name = "core-x86-min"
-events = 9            # 运行时核：1-4 数据 + 5-9 控制/调用/系统（M2a）
+events = 27           # + fnaddr/callind/i2f/f2i + dex add/sub/mul/div/cmp
 
 # ════════════════════════════════════════════════════════════════
 # 事件 1-4：数据面（M1 直通事件，v2 = 结构性字段；M1 字节视区不变）
@@ -119,14 +119,14 @@ rel_kind = "event"
 rel_size = 32
 
 # ── 6 branch：cmp + jne 两步序列 ──
-# 第一步 cmp r10(=条件载入), 0 → ZF=(s1==0)：83 /7 ib 带 REX.W+B（rm = r10
-# 需 B 位；/7 digit 组不得带 REX.R）+ imm 字面量 0；条件源槽 cond_role = src1
-#（判定语义 Task 4 对照定稿）。第二步 jne rel32（ZF=0 → 条件≠0 → 真目标 s2）；
-# 假目标 = 事件流下一条（相邻跳过选型 = 降低层 Task 4 定稿——此处仅模板声明）。
+# 第一步 cmp r/m64, imm32：81 /7 id 带 REX.W+B（rm = r10 需 B 位；/7 digit
+# 组不得带 REX.R）；比较值来自事件第二操作数（imm_role = src2），条件源槽
+# 由 cond_role = src1 声明。第二步 jne rel32（真目标 = 事件第三操作数
+# rel_role = src3）；假目标 = 事件流下一条，MATCH 降低用线性比较链。
 [[event]]
 id = 6
 name = "branch"
-inputs = 3            # 条件 s1（≠0 真）、真目标 s2、假目标 s3
+inputs = 3            # 条件、比较值、真目标
 outputs = 0
 side_effect = "pure"
 
@@ -135,27 +135,28 @@ isa = "x86-64"
 [[event.proj.step]]
 rex_w = 1             # REX.W+B（rm = r10 需 B 位）
 rex_b = 1
-opcode = [0x83]       # 83 /7 ib = cmp r/m64, imm8
+opcode = [0x81]       # 81 /7 id = cmp r/m64, imm32
 modrm_reg_digit = 7
 modrm_rm_role = "dst"
 rm_mode = 0
-imm_size = 1
-imm_role = "lit"
-imm_lit = 0
-cond_role = "src1"    # 条件源槽（判定语义 Task 4 对照定稿）
+imm_size = 4
+imm_role = "src2"     # 比较值来自事件第二操作数
+cond_role = "src1"    # 条件源槽
 
 [[event.proj.step]]
 opcode = [0x0F, 0x85] # jne rel32（ZF=0 → 真目标）
-rel_role = "src2"
+rel_role = "src3"     # 真目标来自事件第三操作数
 rel_kind = "event"
 rel_size = 32
 
-# ── 7 call：E8 rel32（rel kind = func → 函数体事件流位置回填表）──
+# ── 7 call：E8 rel32（rel kind = func → 按函数名索引回填目标偏移）──
+# glue = "call" 是保留算法挂点：参数分派、栈参数、返回值存槽、栈清理由发射器
+# 序列完成，模板字节 = 调用指令本身；内核只看到「目标、首参、参数个数」。
 [[event]]
 id = 7
 name = "call"
-inputs = 1            # 目标 = 函数索引（.ccr SYM func 行序）
-outputs = 0           # 值返回 = 调用点序列槽协议（R2/R7 算法保留代码，Task 4）
+inputs = 3            # 目标函数名索引、首参变量、参数个数
+outputs = 1           # 返回值槽（可为 none）
 side_effect = "effect"
 
 [[event.proj]]
@@ -165,8 +166,214 @@ opcode = [0xE8]
 rel_role = "src1"
 rel_kind = "func"
 rel_size = 32
+glue = "call"         # 保留算法：调用点参数分派/栈参/返回值/栈清理
+
+# ── 12 branchEq：cmp imm32 + jcc（je）──
+[[event]]
+id = 12
+name = "branchEq"
+inputs = 3
+outputs = 0
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_b = 1
+opcode = [0x81]
+modrm_reg_digit = 7
+modrm_rm_role = "dst"
+rm_mode = 0
+imm_size = 4
+imm_role = "src2"
+cond_role = "src1"
+
+[[event.proj.step]]
+opcode = [0x0F, 0x84]
+rel_role = "src3"
+rel_kind = "event"
+rel_size = 32
+
+# ── 13 branchLt：cmp imm32 + jcc（jl）──
+[[event]]
+id = 13
+name = "branchLt"
+inputs = 3
+outputs = 0
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_b = 1
+opcode = [0x81]
+modrm_reg_digit = 7
+modrm_rm_role = "dst"
+rm_mode = 0
+imm_size = 4
+imm_role = "src2"
+cond_role = "src1"
+
+[[event.proj.step]]
+opcode = [0x0F, 0x8C]
+rel_role = "src3"
+rel_kind = "event"
+rel_size = 32
+
+# ── 14 branchLe：cmp imm32 + jcc（jle）──
+[[event]]
+id = 14
+name = "branchLe"
+inputs = 3
+outputs = 0
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_b = 1
+opcode = [0x81]
+modrm_reg_digit = 7
+modrm_rm_role = "dst"
+rm_mode = 0
+imm_size = 4
+imm_role = "src2"
+cond_role = "src1"
+
+[[event.proj.step]]
+opcode = [0x0F, 0x8E]
+rel_role = "src3"
+rel_kind = "event"
+rel_size = 32
+
+# ── 15 branchGt：cmp imm32 + jcc（jg）──
+[[event]]
+id = 15
+name = "branchGt"
+inputs = 3
+outputs = 0
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_b = 1
+opcode = [0x81]
+modrm_reg_digit = 7
+modrm_rm_role = "dst"
+rm_mode = 0
+imm_size = 4
+imm_role = "src2"
+cond_role = "src1"
+
+[[event.proj.step]]
+opcode = [0x0F, 0x8F]
+rel_role = "src3"
+rel_kind = "event"
+rel_size = 32
+
+# ── 16 branchGe：cmp imm32 + jcc（jge）──
+[[event]]
+id = 16
+name = "branchGe"
+inputs = 3
+outputs = 0
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_b = 1
+opcode = [0x81]
+modrm_reg_digit = 7
+modrm_rm_role = "dst"
+rm_mode = 0
+imm_size = 4
+imm_role = "src2"
+cond_role = "src1"
+
+[[event.proj.step]]
+opcode = [0x0F, 0x8D]
+rel_role = "src3"
+rel_kind = "event"
+rel_size = 32
+
+# ── 17 cstStr：字符串常量的 rodata 地址载入（glue）──
+# 模板字节只是形态声明；stringConst glue 自己发 lea + 存槽，并登记 rodata 回填。
+[[event]]
+id = 17
+name = "cstStr"
+inputs = 1
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+opcode = [0x90]
+glue = "stringConst"
+
+# ── 18 ref：取变量地址（glue）──
+# 模板声明 lea 槽寻址的形态；ref glue 自己发 lea + 存槽，地址在 r10/r11。
+[[event]]
+id = 18
+name = "ref"
+inputs = 1
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_r = 1
+opcode = [0x8D]
+modrm_reg_role = "dst"
+modrm_rm_role = "addr"
+rm_mode = 1
+disp_size = 4
+glue = "ref"
+
+# ── 19 alloc：分配（glue）──
+# 模板字节只是形态声明；alloc glue 发 mov rdi,size + call rel32 占位并登记
+# allocPatches，最后把 rax 存进目标槽。
+[[event]]
+id = 19
+name = "alloc"
+inputs = 1
+outputs = 1
+side_effect = "effect"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+opcode = [0x90]
+glue = "alloc"
+
+# ── 29 trap：硬陷阱（glue）──
+# 模板字节只是形态声明；trap glue 发 0F 0B（ud2），执行不再继续。
+[[event]]
+id = 29
+name = "trap"
+inputs = 0
+outputs = 0
+side_effect = "effect"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+opcode = [0x90]
+glue = "trap"
 
 # ── 8 ret：C3（调用栈机制 = [runtime.x86] 条目；返回序列 = R7 算法保留代码）──
+# 降低层为 IR_RETURN 发 ret 事件；glue = "return" 跑 cs_ret_value（存返回值 +
+# 跳到尾声），模板 C3 不在这里发——这个实例的 ret 由函数尾声 pf_epilogue 统一
+# 发射，事件只负责返回值序列和跳转。
 [[event]]
 id = 8
 name = "ret"
@@ -178,6 +385,7 @@ side_effect = "pure"
 isa = "x86-64"
 [[event.proj.step]]
 opcode = [0xC3]
+glue = "return"        # 保留算法：存返回值 + 跳到尾声；模板 C3 由尾声发，不在此处重复
 
 # ── 9 extern：E8 rel32 + 外部重定位标记（rel kind = extern → ext_rel 同族
 #    回填）──
@@ -195,10 +403,122 @@ opcode = [0xE8]
 rel_role = "src1"
 rel_kind = "extern"
 rel_size = 32
+glue = "extern"       # 保留算法：extern 参数分派/big-int 边界/返回值装箱
 
 # ════════════════════════════════════════════════════════════════
-# [runtime.x86]：运行时条目最小描述（spec §6；M2a Task 1 声明，消费方 =
-# M2b+）。现行约定 = SysV 寄存器传参（rdi/rsi/rdx/rcx/r8/r9——elf.cr R2
+
+# ── 19 fnaddr：函数地址。发射器用 lea rip+rel32 得到代码地址，重定位由
+#    Function 类别回填；步模板为空，编码完全由具名发射器表达。──
+[[event]]
+id = 19
+name = "fnaddr"
+inputs = 1
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+# ── 20 callind：间接调用。callee 是代码指针变量；参数派发、返回值和栈清理
+#    复用调用序列，编码由具名发射器表达（call r11）。──
+[[event]]
+id = 20
+name = "callind"
+inputs = 3
+outputs = 1
+side_effect = "effect"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+
+# ── 21/22 i2f/f2i：整数与 binary64 位型之间的转换。编码由具名发射器表达
+#    （cvtsi2sd / cvttsd2si），步模板为空。──
+[[event]]
+id = 21
+name = "i2f"
+inputs = 1
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+[[event]]
+id = 22
+name = "f2i"
+inputs = 1
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+
+# ── 23-27 dex：binary64 位型的算术与比较。编码由具名发射器表达（addsd/
+#    subsd/mulsd/divsd/ucomisd+setcc），步模板为空。──
+[[event]]
+id = 23
+name = "dadd"
+inputs = 2
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+[[event]]
+id = 24
+name = "dsub"
+inputs = 2
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+[[event]]
+id = 25
+name = "dmul"
+inputs = 2
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+[[event]]
+id = 26
+name = "ddiv"
+inputs = 2
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+[[event]]
+id = 27
+name = "dcmp"
+inputs = 2
+outputs = 1
+side_effect = "pure"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+
+# [runtime.x86]：运行时条目最小描述（spec §6）。当前消费方式 = 加载期校验：
+# 保留调用序列只实现 SysV 这一档，表声明别的 ABI 会被 x86ValidateRuntimePolicy
+# 拒绝；把序列本身参数化是 M2d 的剩余步骤。现行约定 = SysV 寄存器传参（rdi/rsi/rdx/rcx/r8/r9——elf.cr R2
 # 参数拷贝：callee 帧槽保存，与分配器一致）；save 集 = callee-saved
 # rbx/r12-15；extern = call rel32 + ext_rel 符号解析。
 # ════════════════════════════════════════════════════════════════

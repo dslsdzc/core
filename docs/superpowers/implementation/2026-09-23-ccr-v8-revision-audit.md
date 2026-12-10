@@ -79,9 +79,9 @@ v1 的核心一句话是“`.ccr` 是一个有限的关系理论描述；它定�
 | 维度 | v1 | v2 |
 |---|---|---|
 | Core 的性质 | 一套开放关系理论（含 Rule / Constraint / Theory / μν / 四值 / Query / Bridge） | 四件事：Entity + Relation + Open Relation Domain + Optional Refinement Algebra |
-| 增长方式 | 靠规则生成无限闭包（「有限规则可以生成无限结构」）（v1 主张，已删，裁-2） | 靠开放的关系域：open-ended（外延开放），relation / domain / entity 均可扩展，Core 不封顶（v2 原话：「开放 relation universe 本身已经足够不封顶」）。注意：不是 internally infinite（裁-2） |
+| 增长方式 | 靠规则生成无限闭包（“有限规则可以生成无限结构”）（v1 主张，已删，裁-2） | 靠开放的关系域：open-ended（外延开放），relation / domain / entity 均可扩展，Core 不封顶（v2 原话：“开放 relation universe 本身已经足够不封顶”）。注意：不是 internally infinite（裁-2） |
 | 数学承诺 | 模型类 + 精化格 + ⊤/⊥ 两端 + 四值信息状态 | 最多：per-domain preorder / partial order + 可选 join；`⊤`/`⊥` Core 都不要求 |
-| 谁求值 | CCR 内（Rule 产生闭包，μ/ν 硬编码） | CCR 外（analyzer / spec / compiler；「CCR stores relations, not inference programs」） |
+| 谁求值 | CCR 内（Rule 产生闭包，μ/ν 硬编码） | CCR 外（analyzer / spec / compiler；“CCR stores relations, not inference programs”） |
 | 文件面 | 六节（symbols/relations/facts/rules/constraints/theories） | 四面（Entities / Relation Domains / Relations / Relation Metadata） |
 | 定位定名 | `Core V8 — Open Relational Lattice` | `Entity + Relation + Open Relation Domain + Optional Refinement Algebra` |
 
@@ -136,11 +136,11 @@ jj file show -r <v1 修订> docs/maintainer/design/ccr-v8-open-relational-lattic
 
 | 词 | 本文档（v2）的义 | 仓库既有文档/代码的义 | 处置 |
 |---|---|---|---|
-| EntityRef | V8 的稳定身份（= v1 的 Symbol，改名）。「CCR 不理解这些是什么。它只保证：同一个 ID = 同一个被引用对象」 | 无此概念。本会话实核：`EntityRef` / `entity_ref` 在 `src/` 零命中 | 本文一律写 EntityRef；提 v1 时注明「v1 称 Symbol」 |
-| Entity tag（`hdfg.value` / `target.register` / `foo.bar.whatever`） | 开放点分提示，v2 原文：作为「工具提示，而不是 Core ontology」 | 无 | 注意：不得读成类型系统或 kind 枚举：v2 明说「甚至 EntityKind 都不要封闭枚举」 |
-| RelationDomain | V8 的关系域：`id · version · arity · argument_shape · value_shape · optional refinement/merge` | 无。本会话实核：`RelationDomain` / `relation_domain` 在 `src/` 零命中 | 注意：与 `execution-mapping-design.md` 的「执行域」不是一回事（该档「执行域」14 处，指从计算到执行域的放置，如 `gpu0`），两者都叫「域」，不得混读 |
-| 格 / Lattice | v2 下不再是 Core 要求。Core 最多要求 per-domain preorder / partial order；`⊤`/`⊥` 都不要求（第 3 节 3.4） | 1 存在格（`materialization-space.md` / ADR-0021）`[已设计未实现]`；2 能力格（`memory-model-capability-lattice.md`，archive） | 本文不写「格」作 Core 承诺；一律写「refinement 偏序」。指既有义时写全称「存在格」/「能力格」。注意：v1 的「精化格」（定义域 = `Models(T)`）在 v2 下作废，见第 2 节 2.2 |
-| Theory | 降级为模块/包：v2 原文「就类似 namespace + schema bundle + tooling hooks」，不是核心语义对象 | 无此概念。本会话实核：`\btheory\b` 在 `src/compiler/` + `grammar/` = 0 行（与 v1 同结论） | 本文写「模块/包」；`theory` 关键字是否入语法见第 14 节 U-4（v2 未提） |
+| EntityRef | V8 的稳定身份（= v1 的 Symbol，改名）。“CCR 不理解这些是什么。它只保证：同一个 ID = 同一个被引用对象” | 无此概念。本会话实核：`EntityRef` / `entity_ref` 在 `src/` 零命中 | 本文一律写 EntityRef；提 v1 时注明“v1 称 Symbol” |
+| Entity tag（`hdfg.value` / `target.register` / `foo.bar.whatever`） | 开放点分提示，v2 原文：作为“工具提示，而不是 Core ontology” | 无 | 注意：不得读成类型系统或 kind 枚举：v2 明说“甚至 EntityKind 都不要封闭枚举” |
+| RelationDomain | V8 的关系域：`id · version · arity · argument_shape · value_shape · optional refinement/merge` | 无。本会话实核：`RelationDomain` / `relation_domain` 在 `src/` 零命中 | 注意：与 `execution-mapping-design.md` 的“执行域”不是一回事（该档“执行域”14 处，指从计算到执行域的放置，如 `gpu0`），两者都叫“域”，不得混读 |
+| 格 / Lattice | v2 下不再是 Core 要求。Core 最多要求 per-domain preorder / partial order；`⊤`/`⊥` 都不要求（第 3 节 3.4） | 1 存在格（`materialization-space.md` / ADR-0021）`[已设计未实现]`；2 能力格（`memory-model-capability-lattice.md`，archive） | 本文不写“格”作 Core 承诺；一律写“refinement 偏序”。指既有义时写全称“存在格”/“能力格”。注意：v1 的“精化格”（定义域 = `Models(T)`）在 v2 下作废，见第 2 节 2.2 |
+| Theory | 降级为模块/包：v2 原文“就类似 namespace + schema bundle + tooling hooks”，不是核心语义对象 | 无此概念。本会话实核：`\btheory\b` 在 `src/compiler/` + `grammar/` = 0 行（与 v1 同结论） | 本文写“模块/包”；`theory` 关键字是否入语法见第 14 节 U-4（v2 未提） |
 | metadata | V8 的 relation 元数据（`producer` / `epoch` / `evidence_ref`），不进 relation 的数学含义 | 注意：同名不同物：现行 `g_opt_meta`（`.ccr v3+` 优化元数据缓冲、SYM 段第 6 子节）`[已实现]`（第 8 节 A/B 表） | 不得读成一个：现行 opt_meta 是编译器优化参数，V8 metadata 是关系溯源。登记见第 9 节 C-10 |
 | Unknown / ⊥ | 两个不同的东西：前者 = CCR 的信息状态（没说过）；后者 = 数学 domain 的底元素（如果有） | 无 | 第 4 节专节固定 |
 
@@ -228,7 +228,7 @@ jj file show -r <v1 修订> docs/maintainer/design/ccr-v8-open-relational-lattic
 |---|---|---|
 | 第 1 条 | 命中 1 已处理：第 5 节 5.1 的开放域加 target-independence 约束 | 第 5 节 5.1 |
 | 第 2 / 3 条 | 三分流：优化知识，`.coi`；target 自身描述，Target Model（注意：既不进 `.ccr`、也不进 `.coi`） | 第 5 节 5.1 的分流表 |
-| 第 4 条 | 命中 2 已处理：U-17 结项，TYPE/IFACE 不是「另一套独立机制」，而是 Core 的通用语义 relation domain；关系进 `.ccr`、合法性由 checker 负责 | 第 3 节 3.3 · 第 14 节 U-17 |
+| 第 4 条 | 命中 2 已处理：U-17 结项，TYPE/IFACE 不是“另一套独立机制”，而是 Core 的通用语义 relation domain；关系进 `.ccr`、合法性由 checker 负责 | 第 3 节 3.3 · 第 14 节 U-17 |
 
 两条连带效果（本文展开）：
 
@@ -255,17 +255,17 @@ jj file show -r <v1 修订> docs/maintainer/design/ccr-v8-open-relational-lattic
 
 | # | 处 | 原文（节选） | 判定 | 处置 |
 |---|---|---|---|---|
-| 1 | 第 0.1 节差分表「增长方式」行（v2 侧） | 「靠开放的关系域不封顶」 | 注意：改写 | 改为「open-ended（外延开放）：relation / domain / entity 均可扩展，Core 不封顶」 |
-| 2 | 第 0.1 节差分表「增长方式」行（v1 侧） | 「靠规则生成无限闭包（「有限规则可以生成无限结构」）」 | 保留（v1 引文） | 加 `（v1 主张，已删）` 标记 |
+| 1 | 第 0.1 节差分表“增长方式”行（v2 侧） | “靠开放的关系域不封顶” | 注意：改写 | 改为“open-ended（外延开放）：relation / domain / entity 均可扩展，Core 不封顶” |
+| 2 | 第 0.1 节差分表“增长方式”行（v1 侧） | “靠规则生成无限闭包（“有限规则可以生成无限结构”）” | 保留（v1 引文） | 加 `（v1 主张，已删）` 标记 |
 | 3 | 第 2 节 2.2 S-1d | CCR-4 行 | 注意：整行重写 | 见 裁-2。英文原名 `Unbounded Denotation` 保留为历史名，但其承诺已删 |
-| 4 | 第 2 节 2.2 S-2 | 「有限 presentation，指称可无限」 | 保留（v1 引文） | 处置栏改为「v1 旧承诺，已删（裁-2）」 |
-| 5 | 第 2 节 2.1 #2 | 「有限 CCR 描述无限 term universe」 | 保留（v1 引文） | 不动，它正是被删那条主张的原文出处 |
-| 6 | 第 3 节 3.2 | 「开放 relation universe 本身已经足够不封顶」 | 保留（v2 原话） | 不动，原话逐字，且其义 = open-ended（与裁-2 一致） |
-| 7 | 第 3 节 3.4 · 第 12 节自查 | 「无界域必须能声明」·「`D = ℕ` 无最大元」 | 保留（数学 domain 的性质） | 不动，domain 的无界 |
-| 8 | 第 5 节标题 + 5.1 | 「v2 保留的『不封顶』及其边界」 | 注意：改写 | 标题改「open-ended：v2 保留的『外延开放』及其边界」 |
-| 9 | 第 6 节 6.3 | 「v1 尚可用『`.ccr` 是有限呈现、指称无界』来解释落差」 | 注意：补一句 | 补：v2 已删除该承诺（裁-2），因此落差只能由「CCR 是关系的一处记录、不是关系总和」承担 |
-| 10 | 第 7.2 节 | 反例名「无限递归关系」 | 保留（v1 反例名） | 该反例已停用（裁-3），记录见第 7.2 节 |
-| 11 | 第 15 节 | v1 定性句引文（`potentially unbounded family of relational models`） | 保留（v1 引文，已标注「已由 v2 取代」） | 不动 |
+| 4 | 第 2 节 2.2 S-2 | “有限 presentation，指称可无限” | 保留（v1 引文） | 处置栏改为“v1 旧承诺，已删（裁-2）” |
+| 5 | 第 2 节 2.1 #2 | “有限 CCR 描述无限 term universe” | 保留（v1 引文） | 不动，它正是被删那条主张的原文出处 |
+| 6 | 第 3 节 3.2 | “开放 relation universe 本身已经足够不封顶” | 保留（v2 原话） | 不动，原话逐字，且其义 = open-ended（与裁-2 一致） |
+| 7 | 第 3 节 3.4 · 第 12 节自查 | “无界域必须能声明”·“`D = ℕ` 无最大元” | 保留（数学 domain 的性质） | 不动，domain 的无界 |
+| 8 | 第 5 节标题 + 5.1 | “v2 保留的『不封顶』及其边界” | 注意：改写 | 标题改“open-ended：v2 保留的『外延开放』及其边界” |
+| 9 | 第 6 节 6.3 | “v1 尚可用『`.ccr` 是有限呈现、指称无界』来解释落差” | 注意：补一句 | 补：v2 已删除该承诺（裁-2），因此落差只能由“CCR 是关系的一处记录、不是关系总和”承担 |
+| 10 | 第 7.2 节 | 反例名“无限递归关系” | 保留（v1 反例名） | 该反例已停用（裁-3），记录见第 7.2 节 |
+| 11 | 第 15 节 | v1 定性句引文（`potentially unbounded family of relational models`） | 保留（v1 引文，已标注“已由 v2 取代”） | 不动 |
 
 合计：清点 11 处，其中改写 4 处（#1 / #3 / #8 / #9）· 保留 7 处（其中 5 处是对原文的引用、2 处是数学 domain 的性质）。
 因此无一处把“无限 / 无界”作为 `.ccr` 自身能力保留下来，符合文修-1。
@@ -335,25 +335,25 @@ v1 的第 18 节“如果 Kernel 里出现这些词，V8 就设计失败了”�
 
 | # | v1 里它是什么 | v2 的结论 | 理由（v2 原文 / 展开） | 去处 |
 |---|---|---|---|---|
-| 1 | Entity / Symbol（v1 第 3 节 3.1「最小身份」；开放 `ns`/`local` 字段 + STR 池索引） | 保留（改名 EntityRef） | 原文：「没有稳定引用，关系没法成立」 | V8 Core 第 1 组件（第 3 节 3.1） |
-| 2 | Term 通用代数（v1 第 3 节 3.2：`t ::= s \| f(t₁,…,tₙ)`，「有限 CCR 描述无限 term universe」；是 v1 的原语之一） | 删除核心地位 | 原文：「太容易演变成完整逻辑语言」。展开理由（原文）：一旦有它「再加 Rule：`f(x)` / `g(f(x))` …… CCR 很快就会拥有 unification / term rewriting / occurs check / recursive construction / normalization，然后它已经不是“关系层”了。工程成本暴涨。」 | 不需要（通用自由项代数）。替代表达式见第 3 节 3.2：`relation offset(x) = 16`（value 挂在 relation 上） |
-| 3 | Relation（v1 第 3 节 3.3：`R(t₁,…,tₙ)` 不固定元数） | 绝对保留 | 原文：「V8 的核心」「这是 V8 真正不可删的核心。」 | V8 Core 第 2 组件（第 3 节 3.2） |
-| 4 | N 元 relation（v1 第 3 节 3.3「不固定元数」） | 保留 | 原文：「二元关系明显不够」 | V8 Core 的一部分（`arity` 进 RelationDomain，第 3 节 3.3） |
-| 5 | Relation schema / domain（v1 无独立组件；schema 散在第 3 节 3.3 的字段表 + Theory 声明里） | 保留，但做得很薄 | 原文：「工程上需要 arity、索引、格式校验、consumer compatibility」 | V8 Core 第 3 组件（RelationDomain，第 3 节 3.3） |
-| 6 | Rule（v1 第 3 节 3.4：`P₁ ∧ … ∧ Pₙ => Q`；配第 5 节的 μ/ν） | 移出 CCR 核心 | 原文：「analyzer/spec/compiler 可以推导；CCR 没必要自己运行逻辑程序」。展开理由（原文整段）：一旦有 Rule 就「谁负责求值？」，因此必须回答 eager/lazy · μ/ν · termination · stratification · negation · incremental invalidation · rule priority，因此「一下子整个 V8 都被一个 relation engine 拖走」 | 移出（analyzer / spec / compiler）。CCR 侧只收结果：`reachable(A,B); reachable(A,C); …`，或句柄 `reachabilitySource = analyzer/result handle`（原文），或让 consumer 自己从 `edge` 查 |
-| 7 | Constraint 通用语言（v1 第 3 节 3.5 + 第 4 节专节 + CCR-7 的实现方式） | 移出核心 | 原文：「程序约束属于 Spec；domain invariant 属于 checker」 | 两分：程序级约束，Spec（`#ensure ...`）；domain invariant，domain checker（「regalloc checker consumes CCR relations」） |
-| 8 | Theory（v1 第 3 节 3.6 / 第 10 节 / 第 19 节：V8 的模块单位 + 组合语义 + bridge） | 降级成模块/包 | 原文：「很有工程价值，但不是数学 primitive」「Theory 不应该是新的逻辑语义对象」 | V8 Core 外：等价于 namespace + schema bundle + tooling hooks（第 5 节 5.2） |
-| 9 | Algebra（v1 第 8 节：per-relation 局部代数 `order`/`join`/`meet`/`compose`） | 保留扩展接口，不进根语义 | 原文：「某些 relation 需要，绝不能要求所有 relation 有」 | V8 Core 第 4 组件的可选半（Refinement，第 3 节 3.4） |
-| 10 | μ/ν fixed point（v1 第 5 节：`inductive;` / `coinductive;` / 默认三态；v1 称「最关键的一刀」） | 删除 | 原文：「solver/analyzer 的职责，不应该硬编码 CCR」 | 移出（solver / analyzer）。CCR 不再有「三态」这一维 |
-| 11 | Evidence（v1 第 11 节：`fact … evidence proof42;` / `derived … via …;`；`Claim` vs `VerifiedClaim`） | 降级成 metadata/reference | 原文：「真证明进入 Spec/CSR；CCR 只需可引用证据」 | 降级：`metadata { producer · epoch · evidence_ref }`（第 3 节 3.5 引）。真证明，Spec / CSR |
-| 12 | Assumption（v1 第 12 节：`assume …` vs `prove …` 不能混；origin 四值之一） | 删除 | 原文：「明确属于规约上下文」 | 移出（规约上下文 / Spec）。CCR 不再有 `assumed` 这一 origin |
-| 13 | Query language（v1 第 13 节：三种查询形态 + `Projection_Q(𝓛)`，「也是一等部分」） | 不属于格式语义 | 原文：「是工具/API」「Query Language ≠ CCR Semantics.」+「否则以后你会为了 query optimizer 反过来修改 IR」 | 变成工具 API（第 5 节 5.1）。工具接口只需三条（原文）：find relations by predicate / find relations involving entity / find relations produced by pass |
-| 14 | Higher-order relation（v1 第 9 节：`@relation(R)` reification，「不做完整 HOL」） | 不做真正高阶逻辑（思路保留、机制简化） | 原文：「给 relation 一个 ID，即可让 relation 引用 relation」 | 保留为 first-class relation identity（第 3 节 3.2 的 relation ID）。注意：明令不做：lambda relation / higher-order unification / quantification over arbitrary predicates |
-| 15 | Bridge Theory（v1 第 19.1 节：跨域耦合的专门机制，`theory gpu-time-bridge`） | 删除核心概念 | 原文：「本质就是普通 analyzer/spec 模块」 | 移出（analyzer / spec 模块）。第 5 节 5.3 |
-| 16 | 四值 conflict logic（v1 第 15 节 / CCR-7：`unknown / positive / negative / conflict`，概念上类似 `{⊥,T,F,⊤}`） | 删除 | 原文：「太重；冲突交给 relation domain/checker」 | 移出（relation domain / checker）。注意：但 v1 的「不爆炸」底线被 v2 明确保留，见第 4.4 节 |
-| 17 | Open World（v1 第 2 节 CCR-3 / 第 6 节：`R(a,b) ∉ CCR` 只意味 unknown） | 保留 | 原文：「没有事实 ≠ 假 必须明确」 | V8 Core 的性质（第 4 节）。这条是两版共识，v2 一字未改其义 |
-| 18 | Negation（v1 第 2 节 CCR-3 的「必须显式获得反向证据」+ 第 20 节负证据） | 不内建 | 原文：「noAlias 可以就是另一 relation」 | 不需要 Core 机制：负向知识用另一条 relation 表达（consumer 自己定义），而不是 Core 的 `¬` |
-| 19 | 全局 complete lattice（v1 第 6 节精化格 + 第 7 节 ⊤/⊥ 两端；CCR 层面的完备格承诺） | 删除 | 原文：「这是目前最危险的过度承诺」 | 不需要。替代 = per-domain 可选 refinement（第 3 节 3.4）。注意：连带作废的 v1 内容见第 2 节 2.2 #2 / #4 / #5 |
+| 1 | Entity / Symbol（v1 第 3 节 3.1“最小身份”；开放 `ns`/`local` 字段 + STR 池索引） | 保留（改名 EntityRef） | 原文：“没有稳定引用，关系没法成立” | V8 Core 第 1 组件（第 3 节 3.1） |
+| 2 | Term 通用代数（v1 第 3 节 3.2：`t ::= s \| f(t₁,…,tₙ)`，“有限 CCR 描述无限 term universe”；是 v1 的原语之一） | 删除核心地位 | 原文：“太容易演变成完整逻辑语言”。展开理由（原文）：一旦有它“再加 Rule：`f(x)` / `g(f(x))` …… CCR 很快就会拥有 unification / term rewriting / occurs check / recursive construction / normalization，然后它已经不是“关系层”了。工程成本暴涨。” | 不需要（通用自由项代数）。替代表达式见第 3 节 3.2：`relation offset(x) = 16`（value 挂在 relation 上） |
+| 3 | Relation（v1 第 3 节 3.3：`R(t₁,…,tₙ)` 不固定元数） | 绝对保留 | 原文：“V8 的核心”“这是 V8 真正不可删的核心。” | V8 Core 第 2 组件（第 3 节 3.2） |
+| 4 | N 元 relation（v1 第 3 节 3.3“不固定元数”） | 保留 | 原文：“二元关系明显不够” | V8 Core 的一部分（`arity` 进 RelationDomain，第 3 节 3.3） |
+| 5 | Relation schema / domain（v1 无独立组件；schema 散在第 3 节 3.3 的字段表 + Theory 声明里） | 保留，但做得很薄 | 原文：“工程上需要 arity、索引、格式校验、consumer compatibility” | V8 Core 第 3 组件（RelationDomain，第 3 节 3.3） |
+| 6 | Rule（v1 第 3 节 3.4：`P₁ ∧ … ∧ Pₙ => Q`；配第 5 节的 μ/ν） | 移出 CCR 核心 | 原文：“analyzer/spec/compiler 可以推导；CCR 没必要自己运行逻辑程序”。展开理由（原文整段）：一旦有 Rule 就“谁负责求值？”，因此必须回答 eager/lazy · μ/ν · termination · stratification · negation · incremental invalidation · rule priority，因此“一下子整个 V8 都被一个 relation engine 拖走” | 移出（analyzer / spec / compiler）。CCR 侧只收结果：`reachable(A,B); reachable(A,C); …`，或句柄 `reachabilitySource = analyzer/result handle`（原文），或让 consumer 自己从 `edge` 查 |
+| 7 | Constraint 通用语言（v1 第 3 节 3.5 + 第 4 节专节 + CCR-7 的实现方式） | 移出核心 | 原文：“程序约束属于 Spec；domain invariant 属于 checker” | 两分：程序级约束，Spec（`#ensure ...`）；domain invariant，domain checker（“regalloc checker consumes CCR relations”） |
+| 8 | Theory（v1 第 3 节 3.6 / 第 10 节 / 第 19 节：V8 的模块单位 + 组合语义 + bridge） | 降级成模块/包 | 原文：“很有工程价值，但不是数学 primitive”“Theory 不应该是新的逻辑语义对象” | V8 Core 外：等价于 namespace + schema bundle + tooling hooks（第 5 节 5.2） |
+| 9 | Algebra（v1 第 8 节：per-relation 局部代数 `order`/`join`/`meet`/`compose`） | 保留扩展接口，不进根语义 | 原文：“某些 relation 需要，绝不能要求所有 relation 有” | V8 Core 第 4 组件的可选半（Refinement，第 3 节 3.4） |
+| 10 | μ/ν fixed point（v1 第 5 节：`inductive;` / `coinductive;` / 默认三态；v1 称“最关键的一刀”） | 删除 | 原文：“solver/analyzer 的职责，不应该硬编码 CCR” | 移出（solver / analyzer）。CCR 不再有“三态”这一维 |
+| 11 | Evidence（v1 第 11 节：`fact … evidence proof42;` / `derived … via …;`；`Claim` vs `VerifiedClaim`） | 降级成 metadata/reference | 原文：“真证明进入 Spec/CSR；CCR 只需可引用证据” | 降级：`metadata { producer · epoch · evidence_ref }`（第 3 节 3.5 引）。真证明，Spec / CSR |
+| 12 | Assumption（v1 第 12 节：`assume …` vs `prove …` 不能混；origin 四值之一） | 删除 | 原文：“明确属于规约上下文” | 移出（规约上下文 / Spec）。CCR 不再有 `assumed` 这一 origin |
+| 13 | Query language（v1 第 13 节：三种查询形态 + `Projection_Q(𝓛)`，“也是一等部分”） | 不属于格式语义 | 原文：“是工具/API”“Query Language ≠ CCR Semantics.”+“否则以后你会为了 query optimizer 反过来修改 IR” | 变成工具 API（第 5 节 5.1）。工具接口只需三条（原文）：find relations by predicate / find relations involving entity / find relations produced by pass |
+| 14 | Higher-order relation（v1 第 9 节：`@relation(R)` reification，“不做完整 HOL”） | 不做真正高阶逻辑（思路保留、机制简化） | 原文：“给 relation 一个 ID，即可让 relation 引用 relation” | 保留为 first-class relation identity（第 3 节 3.2 的 relation ID）。注意：明令不做：lambda relation / higher-order unification / quantification over arbitrary predicates |
+| 15 | Bridge Theory（v1 第 19.1 节：跨域耦合的专门机制，`theory gpu-time-bridge`） | 删除核心概念 | 原文：“本质就是普通 analyzer/spec 模块” | 移出（analyzer / spec 模块）。第 5 节 5.3 |
+| 16 | 四值 conflict logic（v1 第 15 节 / CCR-7：`unknown / positive / negative / conflict`，概念上类似 `{⊥,T,F,⊤}`） | 删除 | 原文：“太重；冲突交给 relation domain/checker” | 移出（relation domain / checker）。注意：但 v1 的“不爆炸”底线被 v2 明确保留，见第 4.4 节 |
+| 17 | Open World（v1 第 2 节 CCR-3 / 第 6 节：`R(a,b) ∉ CCR` 只意味 unknown） | 保留 | 原文：“没有事实 ≠ 假 必须明确” | V8 Core 的性质（第 4 节）。这条是两版共识，v2 一字未改其义 |
+| 18 | Negation（v1 第 2 节 CCR-3 的“必须显式获得反向证据”+ 第 20 节负证据） | 不内建 | 原文：“noAlias 可以就是另一 relation” | 不需要 Core 机制：负向知识用另一条 relation 表达（consumer 自己定义），而不是 Core 的 `¬` |
+| 19 | 全局 complete lattice（v1 第 6 节精化格 + 第 7 节 ⊤/⊥ 两端；CCR 层面的完备格承诺） | 删除 | 原文：“这是目前最危险的过度承诺” | 不需要。替代 = per-domain 可选 refinement（第 3 节 3.4）。注意：连带作废的 v1 内容见第 2 节 2.2 #2 / #4 / #5 |
 
 ### 2.2 v2 未点名、但被上述三刀蕴含的 v1 内容（12 条；本表全部是“本文展开”）
 
@@ -363,25 +363,25 @@ v1 的第 18 节“如果 Kernel 里出现这些词，V8 就设计失败了”�
 
 | # | v1 里它是什么 | 本版处置 | 理由（展开，非原话） | 去处 |
 |---|---|---|---|---|
-| S-1 | 八条公理 CCR-1 … CCR-8（v1 第 2 节，v1 自称「本设计的根」） | 逐条处置（下 8 子行） | v2 通篇未提这八条，但四项删除完成后它们分别有了归属 | 见下 8 子行 |
-| S-1a | CCR-1 Open Symbols | 保留（改称 Open Entities） | Entity 保留 = #1；「符号宇宙不封闭」与「开放 tag」同义（第 3 节 3.1） | V8 Core 性质 |
-| S-1b | CCR-2 Open Relations | 保留（并入 Open Relation Domain） | Relation 保留 = #3；#5 的「薄 schema」仍不含允许清单（第 5 节 5.1） | V8 Core 性质 |
-| S-1c | CCR-3 Open World | 保留（= 表 #17） | v2 原文明确「没有事实 ≠ 假 必须明确」 | V8 Core 性质（第 4 节） |
-| S-1d | CCR-4 （v1 名：Finite Presentation, Unbounded Denotation） | 已裁（裁-2 选「（2）」）：删掉 v1 那条旧承诺，不再宣称「有限文件表示无限结构」（`0 / succ(0) / succ(succ(0)) …`）。保留的是「有限呈现」这半边 | v1 的两个支点都随三刀消失：1「无限结构」由自由项代数（#2）表示，已删核心地位；2「由规则生成」由规则闭包（#6）表示，已移出 Core。因此 v1 那条承诺已无表示机制，故不再宣称（不是「降级」，是删除该承诺） | 不需要（旧承诺删除，不搬去任何地方），替代表述 = 裁-2 原文逐字，本档此后唯一合法写法：`.ccr` 本身有限，但 relation universe 是开放的（Core 不封顶 relation / domain / entity 的扩展）。注意：两个「无限」不得混写：这是 open-ended（外延开放），不是 v1 的 internally infinite（内部指称无限） |
-| S-1e | CCR-5 No Universal Relation Algebra | 保留（强一致） | v2 #9 原话「绝不能要求所有 relation 有」，与 CCR-5「默认无代数性质」同义（第 3 节 3.4） | V8 Core 性质 |
-| S-1f | CCR-6 Explicit Derivation（新事实只能来自 given/assumption/external/rule derivation；origin 四值 fail-closed） | 注意：作废一半、降级一半 | 「rule derivation」随 #6 消失；「assumption」随 #12 消失，因此四值 origin 只剩 given/external；fail-closed 的 origin 强制不再有对象（v2 改以 `metadata.producer` 承担溯源，且 v2 未要求它必填） | 溯源，`metadata`（#11）；「谁产生的」的增量用途见第 3 节 3.5 |
-| S-1g | CCR-7 Local Consistency（冲突不爆炸；是否非法由 constraint/theory 判断） | 注意：前半保留、后半换主 | 前半 = v2 唯一底线「CCR 本身绝不采用逻辑爆炸」（第 4.4 节）；后半的判定者 constraint/theory 随 #7/#8 出 Core，因此判定归属改为 relation domain / checker（v2 #16 原话） | 底线留 Core；判定，domain/checker |
-| S-1h | CCR-8 Semantic Non-Authority（`.ccr` 不替代 HDFG 程序语义） | 原则沿用（v2 未逐字重述） | v2 的第 1.4 节反目标（「CCR 再成为第四门完整语言」）+「Core 已经有 HDFG，程序语义」是同一命题的另一种说法；且 v1 第 2 节 CCR-8 的四条机械检查（N-1…N-4）在 v2 下仍是可用的验收工具 | V8 Core 性质（第 12 节自查引用） |
-| S-2 | `.ccr ≠ 𝓛` / 「有限 presentation，指称可无限」（v1 第 1 节，v1 自称「全部设计的支点」） | 改写（且后半被裁-2 明确删除） | 支点的后半（指称可无限）不是「失去机制」，是 v1 旧承诺已被删（裁-2），不再宣称；前半（`.ccr` ≠ 它所指的关系总和）仍然成立且更重要，因为关系由 analyzer/checker 产生，「文件里写的」与「成立的关系」在 v2 下本来就不相等（`reachabilitySource` 句柄即是显例） | 「`.ccr` ≠ 关系总和」，第 6 节 6.3；原记号 `𝓛(G, CCR)` 退出 Core 记号（第 0.5 节）；「指称可无限」进第 0.7 节 #4（保留为 v1 引文 + 标注已删） |
-| S-3 | 五原语计数规则（v1 第 3 节 3.0：原文列举 6 个名字而称「五个」，v1 登记了这处不自洽） | 作废（无对象） | 计数对象（Symbol/Term/Relation/Rule/Constraint/Theory）中 Term/Rule/Constraint/Theory 四个已出 Core，因此新旧清单无可比性。v2 给的是「四件事」且列举恰四项（无 v1 那种「N 个名字称 N-1」的不自洽） | 不需要。本版计数规则见第 3 节 3.0 |
-| S-4 | 「精化格」= 模型类包含（v1 第 6 节：`T ⊑ T' ⟺ Models(T') ⊆ Models(T)`） | 删除 | 其定义域是 `Models(T)`，T（theory）与模型类都不是 Core 对象了（#8 降级、#19 删格）。v2 的 refinement 是另一件事：作用在 relation domain 的信息上（`a ⪯ b` = b 至少细化 a），不是理论间模型类包含 | 不需要（记号与定义一并退出）。替代 = 第 3 节 3.4 |
-| S-5 | ⊤/⊥ 方向陷阱专节（v1 第 7 节：两套方向相反 + 全文不写视觉方向） | 作废（其对象消失） | v1 第 7 节的存在前提是「两端总存在」；v2 明确「Core 根本没必要要求 `⊤`，甚至不需要要求 `⊥`」，因此没有两端，就没有方向陷阱 | 不需要。注意：但 v1 第 7 节的方法论（「不要过早依赖 ⊤/⊥ 的视觉方向」）被 v2 以更强的形式继承：Core 层面根本不出现 ⊤/⊥（第 3 节 3.4） |
-| S-6 | origin 四值 + fail-closed（v1 第 12 节 / CCR-6：`given`/`derived`/`assumed`/`external`，缺失即拒载） | 删除（并入 S-1f） | 四值中两值（`derived`/`assumed`）的产生者已出 Core；v2 改以 metadata 承担溯源，且未要求必填 | 见 #11。注意：「缺失即拒载」这条 fail-closed 纪律随之消失，若将来要恢复，须作为新裁决，不得当作 v1 遗留 |
-| S-7 | Incremental / Rule Dependency Graph（v1 第 14 节：`changed symbols ↓ dependent rules ↓ affected relations`；「只是实现，不进 V8 语义」） | 删除（随 #6） | RDG 的「rule」随 #6 出 Core，因此无对象。v2 保留了动机却换了表示：「尤其做增量编译：AliasAnalysis v17 产生的关系，source 改了以后必须知道删哪些 stale facts」，它的答案现在是 `metadata.producer` + `epoch`（#11），而不是 RDG | 移出（analyzer / 实现层）。增量正确性仍须自证，但不再经 `.ccr` 语义面 |
-| S-8 | Cache / Memory / Time / Execution 四域重建（v1 第 16 节 16.1–16.4：四个 `theory` 示例块） | 整节删除 | 四个 `theory` 块是 v1 的示例性内容，随 #8（Theory 降级）出 Core。v2 的「不属于 V8 Core」清单点名了 Cache / Time / Execution / Security | 移出（普通 relation domain / analyzer / spec 模块）。注意：v2 原文对 Security 的处置见第 2 节 2.3 |
+| S-1 | 八条公理 CCR-1 … CCR-8（v1 第 2 节，v1 自称“本设计的根”） | 逐条处置（下 8 子行） | v2 通篇未提这八条，但四项删除完成后它们分别有了归属 | 见下 8 子行 |
+| S-1a | CCR-1 Open Symbols | 保留（改称 Open Entities） | Entity 保留 = #1；“符号宇宙不封闭”与“开放 tag”同义（第 3 节 3.1） | V8 Core 性质 |
+| S-1b | CCR-2 Open Relations | 保留（并入 Open Relation Domain） | Relation 保留 = #3；#5 的“薄 schema”仍不含允许清单（第 5 节 5.1） | V8 Core 性质 |
+| S-1c | CCR-3 Open World | 保留（= 表 #17） | v2 原文明确“没有事实 ≠ 假 必须明确” | V8 Core 性质（第 4 节） |
+| S-1d | CCR-4 （v1 名：Finite Presentation, Unbounded Denotation） | 已裁（裁-2 选“（2）”）：删掉 v1 那条旧承诺，不再宣称“有限文件表示无限结构”（`0 / succ(0) / succ(succ(0)) …`）。保留的是“有限呈现”这半边 | v1 的两个支点都随三刀消失：1“无限结构”由自由项代数（#2）表示，已删核心地位；2“由规则生成”由规则闭包（#6）表示，已移出 Core。因此 v1 那条承诺已无表示机制，故不再宣称（不是“降级”，是删除该承诺） | 不需要（旧承诺删除，不搬去任何地方），替代表述 = 裁-2 原文逐字，本档此后唯一合法写法：`.ccr` 本身有限，但 relation universe 是开放的（Core 不封顶 relation / domain / entity 的扩展）。注意：两个“无限”不得混写：这是 open-ended（外延开放），不是 v1 的 internally infinite（内部指称无限） |
+| S-1e | CCR-5 No Universal Relation Algebra | 保留（强一致） | v2 #9 原话“绝不能要求所有 relation 有”，与 CCR-5“默认无代数性质”同义（第 3 节 3.4） | V8 Core 性质 |
+| S-1f | CCR-6 Explicit Derivation（新事实只能来自 given/assumption/external/rule derivation；origin 四值 fail-closed） | 注意：作废一半、降级一半 | “rule derivation”随 #6 消失；“assumption”随 #12 消失，因此四值 origin 只剩 given/external；fail-closed 的 origin 强制不再有对象（v2 改以 `metadata.producer` 承担溯源，且 v2 未要求它必填） | 溯源，`metadata`（#11）；“谁产生的”的增量用途见第 3 节 3.5 |
+| S-1g | CCR-7 Local Consistency（冲突不爆炸；是否非法由 constraint/theory 判断） | 注意：前半保留、后半换主 | 前半 = v2 唯一底线“CCR 本身绝不采用逻辑爆炸”（第 4.4 节）；后半的判定者 constraint/theory 随 #7/#8 出 Core，因此判定归属改为 relation domain / checker（v2 #16 原话） | 底线留 Core；判定，domain/checker |
+| S-1h | CCR-8 Semantic Non-Authority（`.ccr` 不替代 HDFG 程序语义） | 原则沿用（v2 未逐字重述） | v2 的第 1.4 节反目标（“CCR 再成为第四门完整语言”）+“Core 已经有 HDFG，程序语义”是同一命题的另一种说法；且 v1 第 2 节 CCR-8 的四条机械检查（N-1…N-4）在 v2 下仍是可用的验收工具 | V8 Core 性质（第 12 节自查引用） |
+| S-2 | `.ccr ≠ 𝓛` / “有限 presentation，指称可无限”（v1 第 1 节，v1 自称“全部设计的支点”） | 改写（且后半被裁-2 明确删除） | 支点的后半（指称可无限）不是“失去机制”，是 v1 旧承诺已被删（裁-2），不再宣称；前半（`.ccr` ≠ 它所指的关系总和）仍然成立且更重要，因为关系由 analyzer/checker 产生，“文件里写的”与“成立的关系”在 v2 下本来就不相等（`reachabilitySource` 句柄即是显例） | “`.ccr` ≠ 关系总和”，第 6 节 6.3；原记号 `𝓛(G, CCR)` 退出 Core 记号（第 0.5 节）；“指称可无限”进第 0.7 节 #4（保留为 v1 引文 + 标注已删） |
+| S-3 | 五原语计数规则（v1 第 3 节 3.0：原文列举 6 个名字而称“五个”，v1 登记了这处不自洽） | 作废（无对象） | 计数对象（Symbol/Term/Relation/Rule/Constraint/Theory）中 Term/Rule/Constraint/Theory 四个已出 Core，因此新旧清单无可比性。v2 给的是“四件事”且列举恰四项（无 v1 那种“N 个名字称 N-1”的不自洽） | 不需要。本版计数规则见第 3 节 3.0 |
+| S-4 | “精化格”= 模型类包含（v1 第 6 节：`T ⊑ T' ⟺ Models(T') ⊆ Models(T)`） | 删除 | 其定义域是 `Models(T)`，T（theory）与模型类都不是 Core 对象了（#8 降级、#19 删格）。v2 的 refinement 是另一件事：作用在 relation domain 的信息上（`a ⪯ b` = b 至少细化 a），不是理论间模型类包含 | 不需要（记号与定义一并退出）。替代 = 第 3 节 3.4 |
+| S-5 | ⊤/⊥ 方向陷阱专节（v1 第 7 节：两套方向相反 + 全文不写视觉方向） | 作废（其对象消失） | v1 第 7 节的存在前提是“两端总存在”；v2 明确“Core 根本没必要要求 `⊤`，甚至不需要要求 `⊥`”，因此没有两端，就没有方向陷阱 | 不需要。注意：但 v1 第 7 节的方法论（“不要过早依赖 ⊤/⊥ 的视觉方向”）被 v2 以更强的形式继承：Core 层面根本不出现 ⊤/⊥（第 3 节 3.4） |
+| S-6 | origin 四值 + fail-closed（v1 第 12 节 / CCR-6：`given`/`derived`/`assumed`/`external`，缺失即拒载） | 删除（并入 S-1f） | 四值中两值（`derived`/`assumed`）的产生者已出 Core；v2 改以 metadata 承担溯源，且未要求必填 | 见 #11。注意：“缺失即拒载”这条 fail-closed 纪律随之消失，若将来要恢复，须作为新裁决，不得当作 v1 遗留 |
+| S-7 | Incremental / Rule Dependency Graph（v1 第 14 节：`changed symbols ↓ dependent rules ↓ affected relations`；“只是实现，不进 V8 语义”） | 删除（随 #6） | RDG 的“rule”随 #6 出 Core，因此无对象。v2 保留了动机却换了表示：“尤其做增量编译：AliasAnalysis v17 产生的关系，source 改了以后必须知道删哪些 stale facts”，它的答案现在是 `metadata.producer` + `epoch`（#11），而不是 RDG | 移出（analyzer / 实现层）。增量正确性仍须自证，但不再经 `.ccr` 语义面 |
+| S-8 | Cache / Memory / Time / Execution 四域重建（v1 第 16 节 16.1–16.4：四个 `theory` 示例块） | 整节删除 | 四个 `theory` 块是 v1 的示例性内容，随 #8（Theory 降级）出 Core。v2 的“不属于 V8 Core”清单点名了 Cache / Time / Execution / Security | 移出（普通 relation domain / analyzer / spec 模块）。注意：v2 原文对 Security 的处置见第 2 节 2.3 |
 | S-9 | `.ccr` 六节形状（v1 第 17 节：`ccr 8` + symbols/relations/facts/rules/constraints/theories + 可选 algebras/evidence） | 换成四面（第 6 节） | `rules`/`constraints`/`theories` 三节随 #6/#7/#8 消失；`facts` 与 `relations` 合并；新增 `Relation Domains` 与 `Relation Metadata`（#5/#11） | 见第 6 节 6.1（含与 v1 的逐节差分） |
-| S-10 | 最小 Kernel 七项（v1 第 18 节：Term formation / Relation application / Substitution / Rule application / Constraint satisfaction / Theory composition / Evidence checking hook） | 收缩为四项（本文重算） | 逐项：Term formation（#2 删）· Rule application（#6 删）· Constraint satisfaction（#7 删）· Theory composition（#8 降级）· Evidence checking hook（#11 降为引用）五项出 Core；Substitution 的存在理由是规则/查询变量（#6/#13 出 Core），因此亦无对象。剩：Entity 引用解析 · Relation 应用（含 value） · RelationDomain 形状校验 · refinement 关系（`⪯` 可选 `⊔`） | 第 3 节 3.0 的「Core 必须理解的四件事」 |
-| S-11 | 验收标准第 31 节 + 三个反例测试（v1 第 21 节：新 domain 入场零修改；无限递归 / 非格 / 矛盾三例「都必须能表示」） | 已裁（裁-3）：停用两条 · 继承一条 · 另设 v2 反例 | v2 删除 Rule/Constraint 后，两条反例的对象消失（因此失去测试力，见第 7.2 节的逐条记录）；继承的那条性质也变了，它现在测的是「CCR stores relations, not truth closure」 | 第 7.2 节（停用两条 + 继承一条）· 第 7.3 节（另设的 v2 反例，全部 `[提案]`） |
+| S-10 | 最小 Kernel 七项（v1 第 18 节：Term formation / Relation application / Substitution / Rule application / Constraint satisfaction / Theory composition / Evidence checking hook） | 收缩为四项（本文重算） | 逐项：Term formation（#2 删）· Rule application（#6 删）· Constraint satisfaction（#7 删）· Theory composition（#8 降级）· Evidence checking hook（#11 降为引用）五项出 Core；Substitution 的存在理由是规则/查询变量（#6/#13 出 Core），因此亦无对象。剩：Entity 引用解析 · Relation 应用（含 value） · RelationDomain 形状校验 · refinement 关系（`⪯` 可选 `⊔`） | 第 3 节 3.0 的“Core 必须理解的四件事” |
+| S-11 | 验收标准第 31 节 + 三个反例测试（v1 第 21 节：新 domain 入场零修改；无限递归 / 非格 / 矛盾三例“都必须能表示”） | 已裁（裁-3）：停用两条 · 继承一条 · 另设 v2 反例 | v2 删除 Rule/Constraint 后，两条反例的对象消失（因此失去测试力，见第 7.2 节的逐条记录）；继承的那条性质也变了，它现在测的是“CCR stores relations, not truth closure” | 第 7.2 节（停用两条 + 继承一条）· 第 7.3 节（另设的 v2 反例，全部 `[提案]`） |
 | S-12 | 定性句与案名（v1 第 29 节：`CCR = finite presentation of an open relational theory` / `[CCR] = a potentially unbounded family of relational models` / 案名 `Core V8 — Open Relational Lattice`） | 换定性（第 0.0 节 / 第 15 节） | 该定性的两个支点（theory 为核心 · 模型族无界）分别在 #8 与 S-1d 处置 | 新定性 = v2 原文那句（第 0.0 节） |
 
 ### 2.3 v2 明确未改变的 v1 结论（防误读为“v1 全删”）
@@ -390,13 +390,13 @@ v1 的第 18 节“如果 Kernel 里出现这些词，V8 就设计失败了”�
 
 | v1 结论 | v2 的对应原话 |
 |---|---|
-| Relation 是核心，且无预设性质（reflexive/symmetric/transitive/… 全默认未知） | #3「这是 V8 真正不可删的核心」+ #9「绝不能要求所有 relation 有」（代数） |
-| N 元（不固定元数） | #4「二元关系明显不够」 |
-| Open World：没有事实 ≠ 假 | #17「没有事实 ≠ 假 必须明确」 |
-| Mapping 非本体（v1 第 20 节：「Mapping 是 relation theory 的一个应用，不是 CCR 本体」） | v2 的「不属于 V8 Core」清单含 Mapping（第 2 节 2.4 表），且 #19 的替代路线与之相容 |
-| 无普适关系代数（v1 CCR-5 / 第 8 节分层固定规则「不能倒过来」） | #9「保留扩展接口，不进根语义」「绝不能要求所有 relation 有」 |
-| 语义非权威（v1 CCR-8：`.ccr` 不替代 HDFG 程序语义） | 第 1.4 节「Core 已经有 HDFG，程序语义」「CCR 再成为第四门完整语言是非常糟糕的工程选择」 |
-| 冲突不爆炸（v1 CCR-7 前半 / 第 15 节「CCR 本身绝不采用逻辑爆炸」） | v2 原文「只有一个底线：CCR 本身绝不采用逻辑爆炸。」+ 理由「因为它根本就不是 classical theorem prover」 |
+| Relation 是核心，且无预设性质（reflexive/symmetric/transitive/… 全默认未知） | #3“这是 V8 真正不可删的核心”+ #9“绝不能要求所有 relation 有”（代数） |
+| N 元（不固定元数） | #4“二元关系明显不够” |
+| Open World：没有事实 ≠ 假 | #17“没有事实 ≠ 假 必须明确” |
+| Mapping 非本体（v1 第 20 节：“Mapping 是 relation theory 的一个应用，不是 CCR 本体”） | v2 的“不属于 V8 Core”清单含 Mapping（第 2 节 2.4 表），且 #19 的替代路线与之相容 |
+| 无普适关系代数（v1 CCR-5 / 第 8 节分层固定规则“不能倒过来”） | #9“保留扩展接口，不进根语义”“绝不能要求所有 relation 有” |
+| 语义非权威（v1 CCR-8：`.ccr` 不替代 HDFG 程序语义） | 第 1.4 节“Core 已经有 HDFG，程序语义”“CCR 再成为第四门完整语言是非常糟糕的工程选择” |
+| 冲突不爆炸（v1 CCR-7 前半 / 第 15 节“CCR 本身绝不采用逻辑爆炸”） | v2 原文“只有一个底线：CCR 本身绝不采用逻辑爆炸。”+ 理由“因为它根本就不是 classical theorem prover” |
 | 序列化层不定义语义（v1 第 17 节层界固定规则） | v2 未提，但 v2 的四面清单同样只是文件面（第 6 节 6.3 登记为沿用） |
 
 ### 2.4 “去处”一览：五个去向各自收什么（本文汇总）
@@ -407,7 +407,7 @@ v1 的第 18 节“如果 Kernel 里出现这些词，V8 就设计失败了”�
 | 移到 domain checker / relation domain | domain invariant（#7 后半）· 冲突的合法性判定（#16 后半）· 负向知识（#18，以另一 relation 表达） |
 | 移到 analyzer / solver / compiler | 规则求值（#6）· fixed point 与 μ/ν（#10）· 增量失效与 RDG（S-7）· bridge 逻辑（#15）· 三个 `*Model` 领域论域（S-8） |
 | 变成工具 API | 查询语言（#13）· 溯源查询（#11 前半，`producer`） |
-| V8 Core 内需要，但作为「扩展接口/可选」 | 局部代数（#9，Refinement 的可选半）· relation 引用 relation（#14，relation ID） |
+| V8 Core 内需要，但作为“扩展接口/可选” | 局部代数（#9，Refinement 的可选半）· relation 引用 relation（#14，relation ID） |
 | 不需要（不搬去任何地方，直接消失） | 通用自由项代数（#2）· 全局完备格（#19）· ⊤/⊥ 两端与方向陷阱（S-5）· 精化格记号（S-4）· 五原语计数规则（S-3） |
 
 ---
@@ -469,7 +469,7 @@ Relation Metadata
 
  | 字段 | 含义 | 约束 |
  |---|---|---|
- | `id` | 稳定身份（Core 只认它） | opaque：Core 不解析、不解释、不比大小；唯一语义 = 相等性（CCR-1a 的「同一个 ID」） |
+ | `id` | 稳定身份（Core 只认它） | opaque：Core 不解析、不解释、不比大小；唯一语义 = 相等性（CCR-1a 的“同一个 ID”） |
  | `tag` | 开放点分提示（`hdfg.value` / `target.register` / `foo.bar.whatever`） | 可选；开放字符串，非枚举；只有工具读它，Core 与任何其他工具不得要求它被解释 |
  | `name_ni` | STR 段串索引（若沿用现行池化惯例） | 编码层细节，不定义语义（沿用 v1 同名注） |
 
@@ -506,10 +506,10 @@ Relation Metadata
 
  | 字段 | 含义 | 约束 |
  |---|---|---|
- | `domain_ref` | 所属 RelationDomain（v2 新增，v1 无此字段） | 必填？v2 未明说，见第 10 节待裁 新-3（关系域外是否允许「无域 relation」） |
+ | `domain_ref` | 所属 RelationDomain（v2 新增，v1 无此字段） | 必填？v2 未明说，见第 10 节待裁 新-3（关系域外是否允许“无域 relation”） |
  | `args` | 实体引用列表（长度 = 域的 `arity`） | 元素是 EntityRef（或域声明的 `argument_shape` 允许者）；不是任意 term |
  | `value` | 可选值 `R(…) = v` | 可缺席（缺席 ≠ 假，见第 4 节）；形态由域的 `value_shape` 约束 |
- | `id` | relation ID（v2 新增，见下） | 用于「relation 引用 relation」（#14）；具体形态未定，因此第 10 节待裁 新-2 |
+ | `id` | relation ID（v2 新增，见下） | 用于“relation 引用 relation”（#14）；具体形态未定，因此第 10 节待裁 新-2 |
  | `metadata` | 溯源（`producer`/`epoch`/`evidence_ref`） | 不进数学含义（第 3 节 3.5） |
 
 - relation 引用 relation（v2 原文，即 #14 的“思路保留、机制简化”）：
@@ -670,10 +670,10 @@ Relation Metadata
 
 | | CCR 的信息状态 `unknown` | relation domain 的数学 `⊥` |
 |---|---|---|
-| 它是什么 | 「CCR 没说过 `R(a,b)`」，一个关于文件/库的陈述 | 「本 domain 按 refinement 序存在最小元」，一个关于 domain 的数学事实 |
+| 它是什么 | “CCR 没说过 `R(a,b)`”，一个关于文件/库的陈述 | “本 domain 按 refinement 序存在最小元”，一个关于 domain 的数学事实 |
 | 谁拥有它 | CCR 层（对任何域都成立，与域的数学结构无关） | 某个域（有的域有、有的域没有，`D = ℕ` 就没有） |
-| 存在性 | 无条件存在（v2：「可以规定 `relation absence = unknown`」） | 不要求存在（v2：「Core 根本没必要要求 `⊤`，甚至不需要要求 `⊥`」） |
-| 若混读会怎样 | 把「CCR 没说」升格成「域的最小元」，因此每个域都必须造一个 `⊥` | 正是 v2 点名要避免的：「不会为了方便实现，反过来限制数学空间」 |
+| 存在性 | 无条件存在（v2：“可以规定 `relation absence = unknown`”） | 不要求存在（v2：“Core 根本没必要要求 `⊤`，甚至不需要要求 `⊥`”） |
+| 若混读会怎样 | 把“CCR 没说”升格成“域的最小元”，因此每个域都必须造一个 `⊥` | 正是 v2 点名要避免的：“不会为了方便实现，反过来限制数学空间” |
 
 一句话（本文概括，非原话）：`unknown` 住在文件语义里，`⊥` 住在域的数学里；前者人人都有，后者可遇不可求。
 
@@ -689,8 +689,8 @@ Relation Metadata
 
 | v1 的东西 | v2 处置 | 依据 |
 |---|---|---|
-| 四值 `unknown / positive / negative / conflict` | 删除 | #16（「太重；冲突交给 relation domain/checker」） |
-| `R(a) ∧ ¬R(a)` 时的逻辑爆炸禁令 | 保留（v2 明称「只有一个底线」） | 第 4.4 节 |
+| 四值 `unknown / positive / negative / conflict` | 删除 | #16（“太重；冲突交给 relation domain/checker”） |
+| `R(a) ∧ ¬R(a)` 时的逻辑爆炸禁令 | 保留（v2 明称“只有一个底线”） | 第 4.4 节 |
 | 冲突的合法性判定 | 换主：constraint/theory，relation domain / checker | #16 + S-1g |
 | 负向知识（`negative`） | 不内建：用另一条 relation 表达 | #18 |
 
@@ -811,9 +811,9 @@ Relation Metadata
 
 | v1 第 19 节的机制 | v2 处置 | 依据 |
 |---|---|---|
-| Theory Composition（`T = T_memory ∪ T_time ∪ T_exec`；「组合默认只是并列」） | 随 #8 出 Core | 组合语义属语义对象；Theory 已降为包，因此打包/命名空间层面的事 |
-| Bridge Theory（跨域耦合的专门机制 `theory gpu-time-bridge`） | 删除核心概念（#15），「本质就是普通 analyzer/spec 模块」 | 第 2 节 2.1 #15 |
-| 「无 bridge，因此无耦合」的固定规则 + 检查 | 随之作废（无 bridge 概念，即无可判之对象） | 本文展开 |
+| Theory Composition（`T = T_memory ∪ T_time ∪ T_exec`；“组合默认只是并列”） | 随 #8 出 Core | 组合语义属语义对象；Theory 已降为包，因此打包/命名空间层面的事 |
+| Bridge Theory（跨域耦合的专门机制 `theory gpu-time-bridge`） | 删除核心概念（#15），“本质就是普通 analyzer/spec 模块” | 第 2 节 2.1 #15 |
+| “无 bridge，因此无耦合”的固定规则 + 检查 | 随之作废（无 bridge 概念，即无可判之对象） | 本文展开 |
 | Rule Dependency Graph（第 14 节） | 删除（S-7） | 随 #6 |
 
 > 注意：不要把“无 bridge，因此无耦合”当成 v2 的隐含要求：v2 没有说跨域耦合需要走某个 Core 机制，
@@ -853,7 +853,7 @@ Relation Metadata
 |---|---|---|
 | Entities | `E`，EntityRef 集合（稳定 ID + 可选开放 tag） | 第 3 节 3.1 |
 | Relation Domains | `D`，RelationDomain 声明（`id`/`version`/`arity`/两 shape/可选 refinement） | 第 3 节 3.3 |
-| Relations | `R`，`R(a₁,…,aₙ)` 与 `R(…) = v` 的实例；含 v1 的「facts」（#3/#4：不特殊区分） | 第 3 节 3.2 |
+| Relations | `R`，`R(a₁,…,aₙ)` 与 `R(…) = v` 的实例；含 v1 的“facts”（#3/#4：不特殊区分） | 第 3 节 3.2 |
 | Relation Metadata | `R` 的附属面（`producer`/`epoch`/`evidence_ref`）；不构成第四个语义集合 | 第 3 节 3.5 + 第 3 节 3.0 规则 1 |
 
 ### 6.2 与 v1 六节形状的逐节差分（本文展开，S-9 的实现）
@@ -863,7 +863,7 @@ Relation Metadata
 | 首行 `ccr 8` | 形态未定（文本/二进制未定，因此首行是否保留未定），因此第 10 节待裁 8；版本裁决本身见第 9 节 C-1 |
 | `symbols { ... }` | 对应Entities |
 | `relations { ... }` | 对应Relations（关系实例）+ Relation Domains（关系声明），注意：v1 把这两件事混在一节里，v2 拆开 |
-| `facts { ... }` | 对应并入 Relations（#3/#4「都是 relation」），因此 v1 待裁 9 作废 |
+| `facts { ... }` | 对应并入 Relations（#3/#4“都是 relation”），因此 v1 待裁 9 作废 |
 | `rules { ... }` | 删除（#6） |
 | `constraints { ... }` | 删除（#7） |
 | `theories { ... }` | 降级（#8），是否仍占一节未定（因此第 10 节待裁 新-3 的邻项） |
@@ -900,7 +900,7 @@ Relation Metadata
 |---|---|---|
 | 1 | 写一个此前不存在的域：`RelationDomain { id = "weird.future.domain", version = 1, arity = 3, argument_shape = …, value_shape = … }` | 语法接受（该语法本身是 `[提案]`） |
 | 2 | 用该域写任意 relation 实例（含可选 value） | 接受 |
-| 3 | 给该域可选 refinement（先不声明，再声明 `⪯`，再声明 `⊔`） | 三种都能接受；不声明时查 `⪯` 返回「未声明」 |
+| 3 | 给该域可选 refinement（先不声明，再声明 `⪯`，再声明 `⊔`） | 三种都能接受；不声明时查 `⪯` 返回“未声明” |
 | 4 | 加载该 `.ccr` | rc 正常 |
 | 5 | 与入场前对比 | 文件版本 / 分节集合 / HDFG 字节全不变 |
 
@@ -908,11 +908,11 @@ Relation Metadata
 
 | v1 第 21 节 21.1 的步 | v2 | 依据 |
 |---|---|---|
-| 「定义 symbol」 | 对应实体引用（EntityRef 是引用，不是「定义」，v2 的 Core 不规定实体有哪些种类） | 第 3 节 3.1 |
-| 「定义 relation」 | 保留 | #3 |
-| 「给规则」 | 删除该步 | #6（Rule 出 Core） |
-| 「给 constraint」 | 删除该步 | #7 |
-| 「可选自己的 algebra」 | 保留但改名：可选 refinement（`⪯` 必选、`⊔` 可选） | #9 + 第 3 节 3.4 |
+| “定义 symbol” | 对应实体引用（EntityRef 是引用，不是“定义”，v2 的 Core 不规定实体有哪些种类） | 第 3 节 3.1 |
+| “定义 relation” | 保留 | #3 |
+| “给规则” | 删除该步 | #6（Rule 出 Core） |
+| “给 constraint” | 删除该步 | #7 |
+| “可选自己的 algebra” | 保留但改名：可选 refinement（`⪯` 必选、`⊔` 可选） | #9 + 第 3 节 3.4 |
 | （v1 无） | 新增：RelationDomain 声明本身（v1 把它藏在 theory 里） | #5 |
 
 ### 7.2 v1 三个反例的处置，裁-3：停用两条 · 继承一条（记录节）
@@ -925,8 +925,8 @@ Relation Metadata
 
 | v1 反例 | 处置 | 为什么失去测试力（记录） |
 |---|---|---|
-| 1 无限递归关系 | 已停用 | 不再是 CCR 必须内部表达的对象（裁-3 原文）。v1 该例测的是「规则闭包能否在 Core 内表达无界推导」；v2 已无 Rule（第 2 节 2.1 #6），因此 CCR 里不再有「递归关系」这个对象，因此该例没有可失败的对象了。它所测的整体搬到了 analyzer（v2 给了替代路径：收结果 `reachable(A,B); reachable(A,C); …`，或收句柄 `reachabilitySource = analyzer/result handle`） |
-| 2 非格关系 | 已停用 | 本来就已经合法，不再构成压力测试（裁-3 原文）。v1 该例测的是「Core 会不会在未声明的情况下给 relation 注入格结构」（v1 的 CCR-5 检查项）；v2 连 Core 级格承诺都没有了（第 2 节 #19 + S-4 + 第 3 节 3.4），因此该性质已成默认，测试总是通过，没有要反的东西。注意：但它的检查范围没消失，「未声明即『未声明』」这条检查项仍在（第 3 节 3.4 检查 1/2），只是不再以「反例」身份存在 |
+| 1 无限递归关系 | 已停用 | 不再是 CCR 必须内部表达的对象（裁-3 原文）。v1 该例测的是“规则闭包能否在 Core 内表达无界推导”；v2 已无 Rule（第 2 节 2.1 #6），因此 CCR 里不再有“递归关系”这个对象，因此该例没有可失败的对象了。它所测的整体搬到了 analyzer（v2 给了替代路径：收结果 `reachable(A,B); reachable(A,C); …`，或收句柄 `reachabilitySource = analyzer/result handle`） |
+| 2 非格关系 | 已停用 | 本来就已经合法，不再构成压力测试（裁-3 原文）。v1 该例测的是“Core 会不会在未声明的情况下给 relation 注入格结构”（v1 的 CCR-5 检查项）；v2 连 Core 级格承诺都没有了（第 2 节 #19 + S-4 + 第 3 节 3.4），因此该性质已成默认，测试总是通过，没有要反的东西。注意：但它的检查范围没消失，“未声明即『未声明』”这条检查项仍在（第 3 节 3.4 检查 1/2），只是不再以“反例”身份存在 |
 | 3 相互矛盾的分析事实 | 继承（性质已变，见下） | 无 |
 
 继承的那一条（裁-3 原文逐字）：
@@ -1010,7 +1010,7 @@ Relation Metadata
 | 11 | 三档 CI 接入点 | `src/ci/run.sh:136`（已核对） · `:137`（已核对） · `:199`（已核对） |
 | 12 | 两个测试档行数 | `test_ccr_v7.py` = 2204 行（已核对） · `test_ccr_types.py` = 2362 行（已核对） |
 | 13 | `existence-structure.md` D1/D2/D3 与 v6-only / 格层-编码层 | `:13` `:14` `:15` `:16` `:17`（已核对） |
-| 14 | 同上档「共存 = 对称、无传递性（最弱理论，最多模型）」 | `:109`（已核对） |
+| 14 | 同上档“共存 = 对称、无传递性（最弱理论，最多模型）” | `:109`（已核对） |
 | 15 | `materialization-space.md` 第 7.4 节：单独立项 / `CCR_VERSION 现 = 9` / 第 9 节 F 待裁 | `:784`（已核对） · `:786`（已核对） · `:846`（已核对） |
 | 16 | 术语零命中：`\btheory\b`（`src/compiler/` + `grammar/`）· `EntityRef`/`RelationDomain`（`src/`） | 均 0 行（已核对）（`\brelation` 在 `src/compiler/` 仅 2 处注释，无关） |
 
@@ -1033,7 +1033,7 @@ Relation Metadata
  | 检查 | 结果 |
  |---|---|
  | `develop@origin` 现值 | `90d8a5cd`（PR #163）；原基线 `0eb1efd3` 仍是其祖先（已核对） |
- | 两修订间的规模 | 130 文件 / +5750 −1948（所以「换基线复核」不是形式动作） |
+ | 两修订间的规模 | 130 文件 / +5750 −1948（所以“换基线复核”不是形式动作） |
  | 本文引用的 14 个代码/CI/检查文件 | 逐字节相同（已核对）（`ccr_io.cr` · `main.cr` · `corearch.cr` · `ccr_types.cr` · `globals.cr` · `ast.cr` · `canary_values.tsv` · `run.sh` · `test_ccr_v7.py` · `test_ccr_types.py` · `test_region_cfg.py` · `targets/x86_64-linux/main.cr` · `regalloc.cr` · `existence-structure.md` 等），因此第 8 节 A/B/C 与 C-6/C-7/C-9/C-10 的每条 `file:line` 在今日 tip 上原样成立 |
  | 2 个已变动的设计文档引用 | `materialization-space.md`（`:784`/`:786`/`:846`）· `execution-mapping-design.md`（`执行域` ×14 · `:640` · `:1613`），逐行按新 tip 重读，四处对应位置全部不变（已核对） |
 
@@ -1054,7 +1054,7 @@ Relation Metadata
 | A-7 | load 版本检查：`ver := buf_read_u32(...)`，`if ver != CCR_VERSION { return -1; }`（严格等值，整类拒收） | `src/compiler/ccr_io.cr:978-979` |
 | A-8 | load magic 检查：`if magic != CCR_MAGIC { return -1; }` | `src/compiler/ccr_io.cr:974-975` |
 | A-9 | 段表三检查：tag 域 `tg<1\|\|tg>CCR_SEG_COUNT` · 规范序 `tg != ri+1` · 连续 `soff != cursor` · 越界 `ssz > fsize-cursor` | `src/compiler/ccr_io.cr:1006-1009` |
-| A-10 | 段必备集：`have1..have3,5,6`（STR/SYM/NOD/REG/EDG）必备；`have7,8`（TYPE/IFACE）必备；ENT（have4） 可缺（「旧段缺失 = 空」） | `src/compiler/ccr_io.cr:1030-1031` + `:1025`（注释） |
+| A-10 | 段必备集：`have1..have3,5,6`（STR/SYM/NOD/REG/EDG）必备；`have7,8`（TYPE/IFACE）必备；ENT（have4） 可缺（“旧段缺失 = 空”） | `src/compiler/ccr_io.cr:1030-1031` + `:1025`（注释） |
 | A-11 | 记录尺寸常量：`ESZ_NOD_DISK = 40` · `ESZ_EDGE_DISK = 8` · `ESZ_SG_DISK = 24` · `ESZ_ENTRY_DISK = 28` · `ESZ_GLOBAL_DISK = 16` · `ESZ_FUNC_HEAD_DISK = 24` · `ESZ_VARDECL_DISK = 8` | `:150` · `:155` · `:162` · `:177` · `:169-171` |
 
 ### B. 谁读写 `.ccr`（段级消费者）
@@ -1085,7 +1085,7 @@ Relation Metadata
 | NOD | `ccr_io.cr:1356` | 语义对象缓冲（28B 语义字段）+ 邻接域（不写线性流） |
 | ENT | `ccr_io.cr:1413` | 内存 24B 表（去 version、live_end 半开转回闭区间） |
 | EDG | `ccr_io.cr:1484` | 邻接连续段 + 拓扑不变量校验（`to_nod > 所属节点`，规则 1） |
-| TYPE | `ccr_io.cr:1534` | `g_types` / `g_type_terms` / `g_tt_index`；失败 = 整体拒绝（「不得留空表」） |
+| TYPE | `ccr_io.cr:1534` | `g_types` / `g_type_terms` / `g_tt_index`；失败 = 整体拒绝（“不得留空表”） |
 | IFACE | `ccr_io.cr:1592` | `g_iface_entries` / `g_iface_shape_*` / `g_ifaces` / `g_impl_for` / `g_methods` |
 | 无 | `ccr_io.cr:1758` | NOD 项索引一致性硬校验（P6 T3 β；域外 / `atom_of(项) ≠ 盘上码`，因此拒绝） |
 
@@ -1095,7 +1095,7 @@ Relation Metadata
 |---|---|---|
 | `corearch`（concat 清单入口） | `src/compiler/corearch.cr:376`（`r := load_ccr(buf, fsize);`） | 后端主入口；load 成功后 `build_linear_schedule()`（`corearch.cr:410-413` 注 + `src/arch/x86_64/regalloc.cr:867`） |
 | 组合根（project-mode 入口） | `src/targets/x86_64-linux/main.cr:64`（`load_ccr`），`:71`（`build_linear_schedule()`） | 自举 stage 链入口（该文件 `:5-19` 的双入口注记） |
-| `ccr_types.cr` | `src/compiler/ccr_types.cr:1-8`（头注：corec-only，D18 解耦）· `:7`（读侧重建「在 `ccr_io.cr` 的 `load_ccr` 内」） | 只做内容构造，按段表搬运缓冲 |
+| `ccr_types.cr` | `src/compiler/ccr_types.cr:1-8`（头注：corec-only，D18 解耦）· `:7`（读侧重建“在 `ccr_io.cr` 的 `load_ccr` 内”） | 只做内容构造，按段表搬运缓冲 |
 | `main.cr` | `src/compiler/main.cr:682`（`ccr` 分支 `ccr_seg_prepare_save`）· `:691`（`save_ccr(out)`）· `:717` · `:721`（`build` 分支 `save_ccr(ccr_path)`） | 写侧唯一调用点（两处） |
 
 ### C. 检查范围现状
@@ -1125,9 +1125,9 @@ Relation Metadata
 
 | # | 原文逐字 | 行 |
 |---|---|---|
-| D1 图节点坐标 | 「图节点坐标（D1）：存在区间端点、region 边界、条目定值点全部以 NOD id（图节点序）为坐标，与 .cir（图形态）同坐标系，实现“图 = 唯一权威来源”。」 | `existence-structure.md:13` |
-| D2 执行序重建 | 「执行序重建（D2）：corearch 从 NOD + REG 重建线性投影，图节点文件序即合法拓扑序，重建 = 文件序直出 + region 边界标注，无排序成本。」 | `existence-structure.md:14` |
-| D3 共存不写入文件 | 「共存不写入文件（D3）：判定消费时从存在区间推导，sweep O(n log n），不超线性、不冗余存储。」 | `existence-structure.md:15` |
+| D1 图节点坐标 | “图节点坐标（D1）：存在区间端点、region 边界、条目定值点全部以 NOD id（图节点序）为坐标，与 .cir（图形态）同坐标系，实现“图 = 唯一权威来源”。” | `existence-structure.md:13` |
+| D2 执行序重建 | “执行序重建（D2）：corearch 从 NOD + REG 重建线性投影，图节点文件序即合法拓扑序，重建 = 文件序直出 + region 边界标注，无排序成本。” | `existence-structure.md:14` |
+| D3 共存不写入文件 | “共存不写入文件（D3）：判定消费时从存在区间推导，sweep O(n log n），不超线性、不冗余存储。” | `existence-structure.md:15` |
 
 同节另两条（原文逐字，与 V8 直接冲突）：
 
@@ -1141,9 +1141,9 @@ Relation Metadata
 
 | 原则 | 现行角色 | V8 下的地位（v2 规则） |
 |---|---|---|
-| D1 图节点坐标 | `.ccr` 全文件以 NOD id 为坐标；「图 = 唯一权威来源」 | 保留其核心含义、不再是唯一来源：坐标仍是 HDFG 侧的，但 `.ccr` 的语义面不再由坐标表示，EntityRef / Relation / RelationDomain 才是语义面；NOD id 退化为某个 relation domain 内的命名（该域自行解释） |
-| D2 执行序重建 | corearch 从 NOD+REG 重建线性投影；「文件序即合法拓扑序」 | 降为一种消费者行为：调度合法性 = 一组 relation + 该域的 checker，不再由段布局保障；且重建是查询而非「按段直读」（见第 9 节 C-2） |
-| D3 共存不写入文件 | 共存从存在区间 sweep 推导（对称、无传递性，「最弱理论，最多模型」） | 被吸收为一条「无声明即最弱」的关系：D3 的「不写入文件 + 最弱理论」与 v2 的「Core 不要求代数性质」（CCR-5 / #9）同构，D3 是 v2「refinement 默认缺席」的一个特例。V8 的增益 = 该原则可被扩展（域可声明 `⪯`/`⊔`），而 D3 是固定的 |
+| D1 图节点坐标 | `.ccr` 全文件以 NOD id 为坐标；“图 = 唯一权威来源” | 保留其核心含义、不再是唯一来源：坐标仍是 HDFG 侧的，但 `.ccr` 的语义面不再由坐标表示，EntityRef / Relation / RelationDomain 才是语义面；NOD id 退化为某个 relation domain 内的命名（该域自行解释） |
+| D2 执行序重建 | corearch 从 NOD+REG 重建线性投影；“文件序即合法拓扑序” | 降为一种消费者行为：调度合法性 = 一组 relation + 该域的 checker，不再由段布局保障；且重建是查询而非“按段直读”（见第 9 节 C-2） |
+| D3 共存不写入文件 | 共存从存在区间 sweep 推导（对称、无传递性，“最弱理论，最多模型”） | 被吸收为一条“无声明即最弱”的关系：D3 的“不写入文件 + 最弱理论”与 v2 的“Core 不要求代数性质”（CCR-5 / #9）同构，D3 是 v2“refinement 默认缺席”的一个特例。V8 的增益 = 该原则可被扩展（域可声明 `⪯`/`⊔`），而 D3 是固定的 |
 
 > 注意：替换的性质：V8 不否定 D1/D2/D3 的技术内容（它们描述的机制仍可作为某个域的规则/消费者行为存在），
 > 它否定的是它们作为 `.ccr` 本体论的资格，即“`.ccr` 是什么”不再由“图坐标 / 执行序投影 / 共存推导”定义。
@@ -1266,15 +1266,15 @@ Relation Metadata
 
  | 类别 | 行 | 现写 | 应为 |
  |---|---|---|---|
- | 版本过期标注 | `:5` | 「v8 format（…v8-only，load 校验 version==8…」 | v9 / `== 9` |
- | 版本过期标注 | `:33` | 「`version u32 = 8`」 | `9` |
- | 版本过期标注 | `:947` | 「Load（v8-only：…`version ≠ 8`」 | v9 / `≠ 9` |
- | 尺寸过期标注 | `:12` | 「NOD 36B 邻接」 | 40B |
- | 尺寸过期标注 | `:60` | 「`[×36B {op i32, dest i32, src1 i64,`」 | 40B（语义区 32B + 邻接 8B） |
- | 尺寸过期标注 | `:501` | 「布局 = 盘 36B」 | 40B |
- | 尺寸过期标注 | `:768` | 「NOD: instructions（36B each；…」 | 40B |
- | 尺寸过期标注 | `:956` | 「NOD（36B，28B 语义字段…」 | 40B（32B 语义区） |
- | 尺寸过期标注 | `:1356` | 「NOD: instructions（36B each）===」 | 40B |
+ | 版本过期标注 | `:5` | “v8 format（…v8-only，load 校验 version==8…” | v9 / `== 9` |
+ | 版本过期标注 | `:33` | “`version u32 = 8`” | `9` |
+ | 版本过期标注 | `:947` | “Load（v8-only：…`version ≠ 8`” | v9 / `≠ 9` |
+ | 尺寸过期标注 | `:12` | “NOD 36B 邻接” | 40B |
+ | 尺寸过期标注 | `:60` | “`[×36B {op i32, dest i32, src1 i64,`” | 40B（语义区 32B + 邻接 8B） |
+ | 尺寸过期标注 | `:501` | “布局 = 盘 36B” | 40B |
+ | 尺寸过期标注 | `:768` | “NOD: instructions（36B each；…” | 40B |
+ | 尺寸过期标注 | `:956` | “NOD（36B，28B 语义字段…” | 40B（32B 语义区） |
+ | 尺寸过期标注 | `:1356` | “NOD: instructions（36B each）===” | 40B |
 
 - 本次核实结论：
  1. 真源 = 常量与写侧，不是注释（`CCR_VERSION` `:135` 与写侧 `:570-573` 一致；`ESZ_NOD_DISK = 40` `:150` 与 `:143` 的 32B 语义区注一致）。注释是过时记录。
@@ -1361,32 +1361,32 @@ Relation Metadata
 
 | v1 # | 待裁项 | v2 处置 | 为什么（对作废项：为什么消失） | 影响面 |
 |---|---|---|---|---|
-| 1 | 「改进版后缀」的编码形态 | 注意：收窄保留（裁-4 确定了一半） | 已定的那一半：命名形态 = `V8` / `V8.x` / `V8-<suffix>`（三式），且「身份必须显式进 magic/version」由裁决原文固定（不许靠解析失败自证）。仍未定的那一半：三式如何映射到文件中的字节（u32 版本字段装不下字符串） | 决定 `CCR_MAGIC`/`CCR_VERSION` 的类型，触发 `canary_values.tsv` 更新基准值 |
-| 2 | 后端查询的范围界 | 注意：收窄保留 | 消失的那部分 = 「发射路径要不要消费规则/约束/理论」，三者已不在 Core（#6/#7/#8），因此无对象。剩下的核心问题 = 「发射所需的 NOD/REG/SYM/ENT 表示面」与「V8 的 Entity/Relation 语义面」的边界 | 决定 corearch 改造的最小面（全改 vs 分层改） |
+| 1 | “改进版后缀”的编码形态 | 注意：收窄保留（裁-4 确定了一半） | 已定的那一半：命名形态 = `V8` / `V8.x` / `V8-<suffix>`（三式），且“身份必须显式进 magic/version”由裁决原文固定（不许靠解析失败自证）。仍未定的那一半：三式如何映射到文件中的字节（u32 版本字段装不下字符串） | 决定 `CCR_MAGIC`/`CCR_VERSION` 的类型，触发 `canary_values.tsv` 更新基准值 |
+| 2 | 后端查询的范围界 | 注意：收窄保留 | 消失的那部分 = “发射路径要不要消费规则/约束/理论”，三者已不在 Core（#6/#7/#8），因此无对象。剩下的核心问题 = “发射所需的 NOD/REG/SYM/ENT 表示面”与“V8 的 Entity/Relation 语义面”的边界 | 决定 corearch 改造的最小面（全改 vs 分层改） |
 | 3 | ENT/NOD/REG 在 V8 下的层归属 | 保留 | v2 未触及；且 v2 删掉 Core 级格承诺后（#19/S-4），此争只剩层归属、数学侧压力下降（第 9 节 C-3） | 决定 `existence-structure.md` / ADR-0002 / ADR-0021 的地位变化（第 11 节） |
 | 4 | Mapping 的层归属（C-4） | 保留 | v2 的非核心清单含 Mapping，与 v1 第 29 节同结论，因此冲突未变（第 9 节 C-4） | 决定 `execution-mapping-design.md` 与 V8 的共存方式 |
 | 5 | 新格式的读回/检查通道 | 保留（要求更硬） | 见 C-8 结论 2：v2 的验收依赖 4 条负向检查项，全部需要读回通道 | 决定第 7 节验收能否机械化 |
 | 6 | 多结论规则（多头） | 作废 | Rule 整体移出 Core（#6），因此无对象 | 无 |
 | 7 | Constraint 结论值域 | 作废 | Constraint 整体移出 Core（#7），因此无对象 | 无 |
 | 8 | `.ccr` 是文本还是二进制 | 保留（任务点名：v1 就未定，仍然未定） | v2 只给四面清单，未说磁盘形态；现行 `.ccr` 是二进制、现行 STR/SYM 池化编码与之无关 | 决定 V8 实现的编码层全盘（含是否保留段表） |
-| 9 | 第 25 节的 `facts` 节 vs 原语清单 | 作废（有后继项） | v1 该规则差的两个对象（`facts` 节 / 原语清单）双双消失：`facts` 并入 Relations（#3/#4），原语清单被「四件事」取代。后继项见 新-5（metadata 是独立节还是挂在 relation 上） | 无 |
-| 10 | V8 与现行 v9 的切换方式 | 保留 | v2 未触及；「全改」（v1 澄清）× 「零转换工具」（`existence-structure.md:16`）的矛盾原样存在 | 决定切换阶段规模与回退面 |
+| 9 | 第 25 节的 `facts` 节 vs 原语清单 | 作废（有后继项） | v1 该规则差的两个对象（`facts` 节 / 原语清单）双双消失：`facts` 并入 Relations（#3/#4），原语清单被“四件事”取代。后继项见 新-5（metadata 是独立节还是挂在 relation 上） | 无 |
+| 10 | V8 与现行 v9 的切换方式 | 保留 | v2 未触及；“全改”（v1 澄清）× “零转换工具”（`existence-structure.md:16`）的矛盾原样存在 | 决定切换阶段规模与回退面 |
 
 ### 10.2 新增待裁项（任务点名 7 项 + 本文派生 4 项）
 
 | # | 待裁项 | 来源 | 为什么未定 | 影响面 |
 |---|---|---|---|---|
 | 新-1 | `R(…) = v` 的 value 语法与类型 | 任务点名（v2 #3） | v2 只给形态 `R(a₁,…,aₙ) = v` 与两个例子（`latency(A,B) = [2,7]`、`permission(x) = Writable`），未给 value 的语法类（字面量？标识符？区间？）与类型系统；且明说可由域定义 opaque/symbolic value，因此开放面更大 | 决定 value_shape 的编码；决定 consumer 如何反序列化（#5 的动机之一） |
-| 新-2 | relation ID / reification 的具体形态 | 任务点名（v2 #14） | v2 只给 `%r42 = depends(A,B)` 一例，未说：ID 是局部还是全局、是否入 STR 池、`%` 是否为新语法位、与 v1 的 `@relation(R)` 是什么关系（替代？并存？） | 决定「relation 引用 relation」的编码；决定是否新占语法位（承 v1 U-6） |
-| 新-3 | 域外 relation（无域可归）是否允许 | 本文派生 | v2 说 RelationDomain 是为防 typo 与索引（#5），但未明说 `domain_ref` 是否必填、`arity = 0` 的域是否要显式声明 | 决定「第 7.3 节反例 4」的检查方向（拒载 vs 诊断）；决定 `arity` 的语义严格度 |
-| 新-4 | EntityRef 的开放 tag 编码 | 任务点名（v2 #1） | v2 给例不给形式：`@hdfg.node.17`（带 `@`）vs `hdfg.value`（不带），因此 tag 是派生前缀还是携带字段未定；且同一份原文出现 `target.reg` / `target.register` 两种拼写（第 3 节 3.1） | 决定 EntityRef 的编码面；拼写不统一会直接造出「两种 tag」（= #5 要防的形态） |
+| 新-2 | relation ID / reification 的具体形态 | 任务点名（v2 #14） | v2 只给 `%r42 = depends(A,B)` 一例，未说：ID 是局部还是全局、是否入 STR 池、`%` 是否为新语法位、与 v1 的 `@relation(R)` 是什么关系（替代？并存？） | 决定“relation 引用 relation”的编码；决定是否新占语法位（承 v1 U-6） |
+| 新-3 | 域外 relation（无域可归）是否允许 | 本文派生 | v2 说 RelationDomain 是为防 typo 与索引（#5），但未明说 `domain_ref` 是否必填、`arity = 0` 的域是否要显式声明 | 决定“第 7.3 节反例 4”的检查方向（拒载 vs 诊断）；决定 `arity` 的语义严格度 |
+| 新-4 | EntityRef 的开放 tag 编码 | 任务点名（v2 #1） | v2 给例不给形式：`@hdfg.node.17`（带 `@`）vs `hdfg.value`（不带），因此 tag 是派生前缀还是携带字段未定；且同一份原文出现 `target.reg` / `target.register` 两种拼写（第 3 节 3.1） | 决定 EntityRef 的编码面；拼写不统一会直接造出“两种 tag”（= #5 要防的形态） |
 | 新-5 | `metadata` 字段集 + 是否独立节 | 任务点名（v2 #11）+ 承 v1 待裁 9 | v2 给了 `producer`/`epoch`/`evidence_ref` 三个名字，未说：是否恰三条、是否可扩展、是否每条 relation 各带还是独立一节（v2 的四面清单把它单列一行，倾向于独立面） | 决定文件分节；决定第 3 节 3.5 检查 1 的对拍规则 |
-| 新-6 | `argument_shape` / `value_shape` 的形式 | 本文派生 | v2 只给字段名（#5 的动机是「consumer 不知道怎么索引、怎么反序列化、value 是什么类型」），未给这两个 shape 的语言：是引用 Entity 的 tag？是闭集？可否为空（= 任意）？ | 决定 RelationDomain 的磁盘形状（新-7）与校验强度 |
+| 新-6 | `argument_shape` / `value_shape` 的形式 | 本文派生 | v2 只给字段名（#5 的动机是“consumer 不知道怎么索引、怎么反序列化、value 是什么类型”），未给这两个 shape 的语言：是引用 Entity 的 tag？是闭集？可否为空（= 任意）？ | 决定 RelationDomain 的磁盘形状（新-7）与校验强度 |
 | 新-7 | RelationDomain 的磁盘形状 | 任务点名（v2 #5） | v2 只给字段清单，未说：各字段如何编码、是否沿用段表、`version` 与 `.ccr` 的文件版本如何共存（第 3 节 3.3 的表已标二者不是一回事） | 决定编码层全盘（与待裁 8 强耦合） |
 | 新-8 | refinement 的声明面：谁声明、写在哪 | 任务点名（v2 #9） | v2 说 `optional refinement/merge semantics` 是 RelationDomain 的一个字段，但未说声明的实现方式：域声明处内联？独立节？还是工具侧提供（域只给 id 引用）？ | 决定 `⪯`/`⊔` 的归属与实现位置（Core vs 工具） |
-| 新-9 | 「无界指称」在 v2 下是否仍成立/是否仍需要 | 已裁决（裁-2 选「（2）」） | 裁定内容：删掉 v1 那条旧承诺（不再宣称「有限文件表示无限结构」）；保留的是「`.ccr` 本身有限，但 relation universe 是开放的」= open-ended（外延开放），不是 internally infinite | 对应位置：第 2 节 S-1d · 第 5 节标题+5.1 · 第 6 节 6.3 · 第 0.7 节（清点） |
+| 新-9 | “无界指称”在 v2 下是否仍成立/是否仍需要 | 已裁决（裁-2 选“（2）”） | 裁定内容：删掉 v1 那条旧承诺（不再宣称“有限文件表示无限结构”）；保留的是“`.ccr` 本身有限，但 relation universe 是开放的”= open-ended（外延开放），不是 internally infinite | 对应位置：第 2 节 S-1d · 第 5 节标题+5.1 · 第 6 节 6.3 · 第 0.7 节（清点） |
 | 新-10 | `checker = ...` 是工具钩子还是语义声明 | 已裁决（裁-1，确定） | 裁定内容：`checker` = 外部工具钩子，不是可求值声明；语义 = `checker = <external checker identity>`；名字以后可考虑叫 `checkerRef` / `validatorRef`（防误读）；理由 = 一旦 Core 需要理解/执行 checker 的内部逻辑，Constraint、Rule、推理语义就会重新进入 Core | 对应位置：第 5 节 5.2 · 第 7.3 节 v2-反例 3（Core 不得求值 checker，本条因此有了机械检查） |
-| 新-11 | v1 的三个反例测试是否仍保留为验收项 | 已裁决（裁-3） | 裁定内容：停用两条（无限递归 · 非格）· 继承一条（矛盾不爆炸，改述为「CCR stores relations, not truth closure」）· 另设 v2 反例；注意：不是「只剩一个反例」；停用两条必须记录 | 对应位置：第 7.2 节（记录节）· 第 7.3 节（另设 3 条，本文导出） |
+| 新-11 | v1 的三个反例测试是否仍保留为验收项 | 已裁决（裁-3） | 裁定内容：停用两条（无限递归 · 非格）· 继承一条（矛盾不爆炸，改述为“CCR stores relations, not truth closure”）· 另设 v2 反例；注意：不是“只剩一个反例”；停用两条必须记录 | 对应位置：第 7.2 节（记录节）· 第 7.3 节（另设 3 条，本文导出） |
 
 > 注意：五项“随 Rule/Constraint/Query 消失”的登记完整性核查（本版必做，逐项给对应位置）：
 > 其中三项在 v1 里不是待裁项、而是设计内容（故不在上表，而在第 2 节的删除登记里），逐项指路，防漏：
@@ -1419,9 +1419,9 @@ Relation Metadata
 
 | 文件 | 现行地位（实核） | V8 下的地位变化 | 处置建议（不执行） |
 |---|---|---|---|
-| `docs/superpowers/specs/2026-09-09-lattice-ir-v7-format.md` | 现行字节权威（其第 1 节表把 v9 列为现行版本 `:24`；第 4 节规则 5 写「`version == 9`，`version ≠ 9` 整类拒收」`:184`）`[已实现]` | 语义面被取代；表示面去留未定（第 10 节待裁 8/10）。V8 未实现前它仍是字节真源，本文不改写它 | V8 实现阶段同阶段新起字节 spec（文件名建议 `2026-09-22-lattice-ir-v8-<...>.md`），该 spec 头部追加「已由 … 取代」标注，正文保留（本仓先例：ADR supersede 保留原文） |
-| `docs/maintainer/design/existence-structure.md` | ENT/NOD/REG 的语义表示文档（`:17` 明写这三者的语义属格层，范式无关）`[已设计未实现]` | 语义表示地位被取代（若采第 10 节待裁 3 的该侧读法）；字段/字节描述仍有效（它们描述的是现行 v9 盘面） | 不删。待 ADR 裁决后：或（1）降为「历史表示描述 + 指向 V8」，或（2）保留为某个域实现的字段参考。两案都要求先裁 C-3 |
-| `docs/maintainer/adr/adr-0002-ccr-v6-segment-table.md` | `accepted`（2026-09-05，决策者 DslsDZC）`[已实现]` | 被取代（若第 10 节待裁 8/10 裁为「弃用段表」）；若表示面保留段表，则本 ADR 不动 | 按 `docs/maintainer/adr/README.md` 的规则（逐字：「从 0001 起递增；新决策实现时追加，不修改已 accepted 的历史记录」「状态：accepted / superseded by ADR-000N（被取代），被取代的保留原文，新决策另起新号」），因此保留 ADR-0002 原文，新起一号记录 V8 |
+| `docs/superpowers/specs/2026-09-09-lattice-ir-v7-format.md` | 现行字节权威（其第 1 节表把 v9 列为现行版本 `:24`；第 4 节规则 5 写“`version == 9`，`version ≠ 9` 整类拒收”`:184`）`[已实现]` | 语义面被取代；表示面去留未定（第 10 节待裁 8/10）。V8 未实现前它仍是字节真源，本文不改写它 | V8 实现阶段同阶段新起字节 spec（文件名建议 `2026-09-22-lattice-ir-v8-<...>.md`），该 spec 头部追加“已由 … 取代”标注，正文保留（本仓先例：ADR supersede 保留原文） |
+| `docs/maintainer/design/existence-structure.md` | ENT/NOD/REG 的语义表示文档（`:17` 明写这三者的语义属格层，范式无关）`[已设计未实现]` | 语义表示地位被取代（若采第 10 节待裁 3 的该侧读法）；字段/字节描述仍有效（它们描述的是现行 v9 盘面） | 不删。待 ADR 裁决后：或（1）降为“历史表示描述 + 指向 V8”，或（2）保留为某个域实现的字段参考。两案都要求先裁 C-3 |
+| `docs/maintainer/adr/adr-0002-ccr-v6-segment-table.md` | `accepted`（2026-09-05，决策者 DslsDZC）`[已实现]` | 被取代（若第 10 节待裁 8/10 裁为“弃用段表”）；若表示面保留段表，则本 ADR 不动 | 按 `docs/maintainer/adr/README.md` 的规则（逐字：“从 0001 起递增；新决策实现时追加，不修改已 accepted 的历史记录”“状态：accepted / superseded by ADR-000N（被取代），被取代的保留原文，新决策另起新号”），因此保留 ADR-0002 原文，新起一号记录 V8 |
 
 ### 11.2 是否需要新 ADR，建议：需要，且不止一份可考虑
 
@@ -1438,12 +1438,12 @@ Relation Metadata
 
 | 文档 | 联动点 | 性质 |
 |---|---|---|
-| `docs/maintainer/design/coi-optimization-knowledge-sidecar.md`（本修订新增；`develop@origin` 上已存在） | 注意：裁-4 的第二半直接指向它：`.ccr` = relation storage · `.coi` = optimization knowledge。两处实质交互：1 C-2（读 relations ≠ 执行 inference，`.coi` 的拆出加强了这条边界）2 C-10（`opt_meta` 搬出 `.ccr`，因此「同名不同物」条件性解除，该档第 0.1 节自己就这么判定，并直接引用了本档 C-10） | 互补且已对齐。注意：实现程度：`[已设计未实现]`，`develop@origin` 上无任何 `.coi` 文件（该档 K-3 自述「零对应物」）；另有同日计划档 `docs/superpowers/plans/2026-09-23-coi-implementation.md`。注意：本文只读了该档的节标题、第 0.1 节与 K-1/K-3 若干行（全文 1515+ 行），未逐条对账，因此第 14 节 U-18 |
+| `docs/maintainer/design/coi-optimization-knowledge-sidecar.md`（本修订新增；`develop@origin` 上已存在） | 注意：裁-4 的第二半直接指向它：`.ccr` = relation storage · `.coi` = optimization knowledge。两处实质交互：1 C-2（读 relations ≠ 执行 inference，`.coi` 的拆出加强了这条边界）2 C-10（`opt_meta` 搬出 `.ccr`，因此“同名不同物”条件性解除，该档第 0.1 节自己就这么判定，并直接引用了本档 C-10） | 互补且已对齐。注意：实现程度：`[已设计未实现]`，`develop@origin` 上无任何 `.coi` 文件（该档 K-3 自述“零对应物”）；另有同日计划档 `docs/superpowers/plans/2026-09-23-coi-implementation.md`。注意：本文只读了该档的节标题、第 0.1 节与 K-1/K-3 若干行（全文 1515+ 行），未逐条对账，因此第 14 节 U-18 |
 | `docs/superpowers/specs/2026-09-22-ccr-v8-blast-radius.md`（另一位撰写者；`develop@origin` 上尚无，按名引用） | 分工：它管表示面（谁产谁读谁搬运 · 段级消费者矩阵 · 后端函数级清单 · 检查范围作废清单 · 假定段表的间接依赖），本文管语义面（四组件 + 删除登记 + 冲突/待裁/未核实） | 互补，不重复。注意：两处必须对齐的接缝：1 版本/身份标识（本文 C-1 = 它的第 5 节对象之一）2 段表去留（本文第 10 节待裁 8/10 = 它的第 5 节主题）3 检查范围作废范围（本文 C-8 = 它的第 4 节）。注意：它的标题仍用 v1 名（第 0.0 节已登记）；注意：它引了本文 CCR-4 的旧措辞，因此须同步（第 0.6 节文修-1）；注意：本文只读了它的标题/节标题与若干行，未逐条对账，因此第 14 节 U-16 |
-| `docs/maintainer/design/materialization-space.md` | 第 7.4 节已立「表示方案与 `CCR_VERSION` 一并单独立项」，且实核 `CCR_VERSION 现 = 9`（`:786`）；`:846` 记「tag 9+ 两个具名主张者」。本修订按新 tip 复读，四处引用对应位置不变（第 8.0 节第 5 条） | 必须对齐：V8 的版本策略（C-1）与表示面决策（第 10 节 8/10）不得与该立项各自为政 |
-| `docs/maintainer/design/execution-mapping-design.md` | 其「Mapping 一等层」 vs V8「Mapping 非本体」 | 直接对立（C-4），待裁 4。本修订按新 tip 复读，其「执行域」14 处 / `:640` / `:1613` 对应位置不变 |
-| `docs/academic/cache-semantics.md`（规则 1–7） | `existence-structure.md` 的规则来源；v1 第 16 节 16.1 曾把 Cache 降为普通 theory，该节本版已删（第 2 节 S-8） | 注意：本版变更：v1 说「规则 1–7 的适用范围收窄为 `theory cache`（不废除）」；v2 没有 `theory cache` 这个 Core 对象了，因此该收窄表述失去对象。建议改为：规则 1–7 的适用范围 = 「某个 cache 相关的 relation domain + 其 checker」（注意：该 checker 现在有确定语义了，外部工具，裁-1）。登记，不改；注意：这条属本文展开，须维护者确认 |
-| `src/compiler/ccr_io.cr` 头注释 | C-6 的 9 处过期标注（含 2 处直指版本检查）+ C-10 的 metadata 名称冲突 | V8 实现阶段的必做前置（否则读侧真源被过期标注掩盖）；两条应同阶段处置。注意：C-10 侧更新：处置方向改为「等 `.coi` 搬走 `opt_meta`」，不再走「V8 侧改名」（见 C-10 第 5 点） |
+| `docs/maintainer/design/materialization-space.md` | 第 7.4 节已立“表示方案与 `CCR_VERSION` 一并单独立项”，且实核 `CCR_VERSION 现 = 9`（`:786`）；`:846` 记“tag 9+ 两个具名主张者”。本修订按新 tip 复读，四处引用对应位置不变（第 8.0 节第 5 条） | 必须对齐：V8 的版本策略（C-1）与表示面决策（第 10 节 8/10）不得与该立项各自为政 |
+| `docs/maintainer/design/execution-mapping-design.md` | 其“Mapping 一等层” vs V8“Mapping 非本体” | 直接对立（C-4），待裁 4。本修订按新 tip 复读，其“执行域”14 处 / `:640` / `:1613` 对应位置不变 |
+| `docs/academic/cache-semantics.md`（规则 1–7） | `existence-structure.md` 的规则来源；v1 第 16 节 16.1 曾把 Cache 降为普通 theory，该节本版已删（第 2 节 S-8） | 注意：本版变更：v1 说“规则 1–7 的适用范围收窄为 `theory cache`（不废除）”；v2 没有 `theory cache` 这个 Core 对象了，因此该收窄表述失去对象。建议改为：规则 1–7 的适用范围 = “某个 cache 相关的 relation domain + 其 checker”（注意：该 checker 现在有确定语义了，外部工具，裁-1）。登记，不改；注意：这条属本文展开，须维护者确认 |
+| `src/compiler/ccr_io.cr` 头注释 | C-6 的 9 处过期标注（含 2 处直指版本检查）+ C-10 的 metadata 名称冲突 | V8 实现阶段的必做前置（否则读侧真源被过期标注掩盖）；两条应同阶段处置。注意：C-10 侧更新：处置方向改为“等 `.coi` 搬走 `opt_meta`”，不再走“V8 侧改名”（见 C-10 第 5 点） |
 
 ### 11.4 `.coi` 档 ↔ 本档 对账（2026-09-23 新增；检查 = 两档之间不能有第二份权威）
 
@@ -1461,24 +1461,24 @@ Relation Metadata
 |---|---|
 | 已读（逐字） | 该档第 0 节（术语约束全节） · 第 1 节（目的与中心律） · 第 4 节 #1 / #2 / #4 · 第 5 节（5.1 / 5.2 / 5.3 全节） · 第 9.1 节 · 第 15.3 节；另读各节标题 |
 | 未读 | 该档第 6 节–第 8 节 · 第 10 节–第 14 节 · 第 16 节–第 廿六 |
-| 注意：声明 | ，因此本表不声称全档穷尽。 未读节内可能存在本表未覆盖的权威重叠；引用本表时不得据「12 项已对齐/命中」推断「两档已全面对齐」 |
+| 注意：声明 | ，因此本表不声称全档穷尽。 未读节内可能存在本表未覆盖的权威重叠；引用本表时不得据“12 项已对齐/命中”推断“两档已全面对齐” |
 
 对账表（12 项）：
 
 | # | 问题 | `.coi` 档的说法（行） | 本档的说法 | 判定 |
 |---|---|---|---|---|
-| 1 | `.ccr` 是否只装 target-independent | `:144`「stores target-independent program relations」· `:145`「must remain applicable to any hardware」（该档原文逐字） | 第 1.1 节「表达 HDFG 及其分析/映射产生的关系」（v2 原文逐字）；第 3 节 3.1 实体例含 `@deploy.gpu0`、tag `target.register`；第 5 节 5.1 域 `id` 全开放 | 第一类命中 |
-| 2 | 类型面 / 接口面 归谁 | `:553` 表头标「语义面」；`:558` 类型面 · `:559` 接口面 均列「属于 `.ccr`」 | 第 3 节 3.3：TYPE/IFACE 是某一实现的封闭表，不得读成 RelationDomain 雏形；第 14 节 U-17：未定 | 第一类命中 |
-| 3 | C-10 的处置方向 | `:95` 引本档 C-10 原文；`:96` 引其「核实结论 3」为建议；`:102` 给出「`.coi` 搬迁 = 根因级处置」 | 本档已于 `dc19982b` 更新：处置建议改为「等 `opt_meta` 搬出」，并明确不再走「V8 侧改名」 | 第一类命中（引用陈旧，非引错，见 11.4.1 末） |
-| 4 | 字符串 / 符号面 归谁 | `:561` 列「属于 `.ccr`」（`STR`/`SYM` 段） | 第 3 节 3.1：不得把 `SYM` 段读成本档的 EntityRef；四面清单里无「字符串/符号面」 | 接缝（粒度不同） |
+| 1 | `.ccr` 是否只装 target-independent | `:144`“stores target-independent program relations”· `:145`“must remain applicable to any hardware”（该档原文逐字） | 第 1.1 节“表达 HDFG 及其分析/映射产生的关系”（v2 原文逐字）；第 3 节 3.1 实体例含 `@deploy.gpu0`、tag `target.register`；第 5 节 5.1 域 `id` 全开放 | 第一类命中 |
+| 2 | 类型面 / 接口面 归谁 | `:553` 表头标“语义面”；`:558` 类型面 · `:559` 接口面 均列“属于 `.ccr`” | 第 3 节 3.3：TYPE/IFACE 是某一实现的封闭表，不得读成 RelationDomain 雏形；第 14 节 U-17：未定 | 第一类命中 |
+| 3 | C-10 的处置方向 | `:95` 引本档 C-10 原文；`:96` 引其“核实结论 3”为建议；`:102` 给出“`.coi` 搬迁 = 根因级处置” | 本档已于 `dc19982b` 更新：处置建议改为“等 `opt_meta` 搬出”，并明确不再走“V8 侧改名” | 第一类命中（引用陈旧，非引错，见 11.4.1 末） |
+| 4 | 字符串 / 符号面 归谁 | `:561` 列“属于 `.ccr`”（`STR`/`SYM` 段） | 第 3 节 3.1：不得把 `SYM` 段读成本档的 EntityRef；四面清单里无“字符串/符号面” | 接缝（粒度不同） |
 | 5 | `.ccr` 有几个面 | 第 5.1 节 = 6 行（按段列） | 第 6.1 节 = 4 面（按语义列） | 规则差（与 #4 同根：按段 vs 按语义面） |
 | 6 | 溯源机制 | 第 9.1 节记录含 `source_ref` / `source_fingerprint` / `validity`；第 9.2 节双检查 | 第 3 节 3.5 relation metadata 含 `producer` / `epoch` / `evidence_ref` | 接缝（两套溯源分居两档；未发现直接冲突，#11 的单向依赖未被违反） |
-| 7 | `cache-semantics.md` 规则 1–7 | 第 0.3 节：「本文不引用也不修改它们」 | 第 11.3 节：提议收窄为「cache 相关 relation domain + 其 checker」（已标「须维护者确认」） | 接缝（一档提议改、一档明确不动） |
-| 8 | relation metadata（V8） | `:562` 依据 = 「V8 规格第 3 节 3.5」 | 第 3 节 3.5 | 对齐（该档明确让渡权威） |
-| 9 | `RelationDomain` vs 执行域 | `:110`「`RelationDomain` = V8 的关系域」；`ExecutionDomain` 归执行映射档 | 第 0.4 节术语约束同款区分 | 对齐（两档独立同构，互为佐证） |
-| 10 | 「格」 | `:125`「`.coi` 不含格承诺（V8 第 3 节 3.4 已把「格」移出 Core 要求）」 | 第 3 节 3.4 | 对齐（该档引本档为权威） |
+| 7 | `cache-semantics.md` 规则 1–7 | 第 0.3 节：“本文不引用也不修改它们” | 第 11.3 节：提议收窄为“cache 相关 relation domain + 其 checker”（已标“须维护者确认”） | 接缝（一档提议改、一档明确不动） |
+| 8 | relation metadata（V8） | `:562` 依据 = “V8 规格第 3 节 3.5” | 第 3 节 3.5 | 对齐（该档明确让渡权威） |
+| 9 | `RelationDomain` vs 执行域 | `:110`“`RelationDomain` = V8 的关系域”；`ExecutionDomain` 归执行映射档 | 第 0.4 节术语约束同款区分 | 对齐（两档独立同构，互为佐证） |
+| 10 | “格” | `:125`“`.coi` 不含格承诺（V8 第 3 节 3.4 已把“格”移出 Core 要求）” | 第 3 节 3.4 | 对齐（该档引本档为权威） |
 | 11 | `.ccr`，`.coi` 的依赖方向 | 第 4 节 #1：`.ccr` 不得含对 `.coi` 的引用；#2 依赖单向 | 本档未覆盖（四面清单无 `.coi` 引用） | 对齐（本档缺项，因此见 11.4.2 接收） |
-| 12 | 串表 | 第 15.3 节：`.coi` 私有串表，绝不与 `.ccr` 的 intern 池共享；检查 = 「`.coi` 串表增删不改变 `.ccr` 的任何字节」 | 第 3 节 3.1 提案的 `name_ni` = STR 段串索引（在 `.ccr` 池内） | 对齐（且对本档构成约束，因此见 11.4.2） |
+| 12 | 串表 | 第 15.3 节：`.coi` 私有串表，绝不与 `.ccr` 的 intern 池共享；检查 = “`.coi` 串表增删不改变 `.ccr` 的任何字节” | 第 3 节 3.1 提案的 `name_ni` = STR 段串索引（在 `.ccr` 池内） | 对齐（且对本档构成约束，因此见 11.4.2） |
 
 计数：第一类命中 3 ·接缝 / 规则差 4 ·对齐 5 = 12。
 
@@ -1529,8 +1529,8 @@ Relation Metadata
 
 | # | 约束（来源） | 对 V8 实现阶段的含义 |
 |---|---|---|
-| C-11a | `.ccr` 不得含对 `.coi` 的引用，禁止 sidecar 指针 / 期望哈希 / 「需配套 `.coi`」标记位；且 `.ccr` 的 `load` 不得因 `.coi` 缺失或损坏而失败（`.coi` 档第 4 节 #1） | V8 的四面清单不得新增「`.coi` 引用面」；V8 的版本/身份判别式（第 9 节 C-1）不得把 `.coi` 的存在性纳入输入 |
-| C-11b | `.coi` 的串表绝不与 `.ccr` 的 intern 池共享；检查 = 「`.coi` 串表增删不改变 `.ccr` 的任何字节」（`.coi` 档第 15.3 节） | 本档第 3 节 3.1 的 `name_ni`（STR 段索引）提案不受影响（它本就在 `.ccr` 池内）；但 V8 实现阶段不得为省事把两档的串池合并，那会同时违反本条与第 9 节 C-1 的逐字节检查范围 |
+| C-11a | `.ccr` 不得含对 `.coi` 的引用，禁止 sidecar 指针 / 期望哈希 / “需配套 `.coi`”标记位；且 `.ccr` 的 `load` 不得因 `.coi` 缺失或损坏而失败（`.coi` 档第 4 节 #1） | V8 的四面清单不得新增“`.coi` 引用面”；V8 的版本/身份判别式（第 9 节 C-1）不得把 `.coi` 的存在性纳入输入 |
+| C-11b | `.coi` 的串表绝不与 `.ccr` 的 intern 池共享；检查 = “`.coi` 串表增删不改变 `.ccr` 的任何字节”（`.coi` 档第 15.3 节） | 本档第 3 节 3.1 的 `name_ni`（STR 段索引）提案不受影响（它本就在 `.ccr` 池内）；但 V8 实现阶段不得为省事把两档的串池合并，那会同时违反本条与第 9 节 C-1 的逐字节检查范围 |
 
 > 注意：本节与第 14 节 U-18 的关系：U-18 原为“该档未逐条对账”的未核实项，本节的产出即其核实结果
 > 因此 U-18 已改为“已核 + 3 条命中待裁”。本节不含对那 3 条的裁决。
@@ -1586,12 +1586,12 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 | # | 要求 | 对应位置 | 状态 |
 |---|---|---|---|
 | 1 | v2 原文 14 个标题全覆盖 | 第 13 节覆盖表 | 逐节可查 |
-| 2 | 「删除了什么、为什么」逐条（对照表 19 条） | 第 2 节 2.1 | 19/19，四栏齐备（v1 里是什么 / 结论 / 理由 / 去处） |
+| 2 | “删除了什么、为什么”逐条（对照表 19 条） | 第 2 节 2.1 | 19/19，四栏齐备（v1 里是什么 / 结论 / 理由 / 去处） |
 | 3 | v2 未点名的 v1 内容亦会报错丢弃 | 第 2 节 2.2 | 12 条（含八公理 8 子行） |
 | 4 | v2 未改变的 v1 结论有对照（防误读为全删） | 第 2 节 2.3 | 8 条 |
 | 5 | `Unknown ≠ 数学 ⊥` 写在显眼处 | 第 0.3 节后的提示块 + 第 4 节专节 | 两处 |
 | 6 | 四组件字段级（EntityRef / Relation / RelationDomain / Refinement） | 第 3 节 3.1–3.4 | 四组件各带字段表 + 未定处指针 |
-| 7 | RelationDomain 的「不要塞什么」+ 理由 | 第 3 节 3.3 | 禁令逐字 + 两条工程理由 + 本文对禁令形状的展开 |
+| 7 | RelationDomain 的“不要塞什么”+ 理由 | 第 3 节 3.3 | 禁令逐字 + 两条工程理由 + 本文对禁令形状的展开 |
 | 8 | Refinement：`⪯` 必需 / `⊔` 可选 / `core` vs `domain optional` | 第 3 节 3.4 | 分层块逐字转写 + 无界域例证 + 4 条检查 |
 | 9 | 待裁重算（v1 十项处置 + 新增 ≥7） | 第 10 节 | v1 10 项（保留 5 / 收窄保留 2 / 作废 3（其中 1 项有后继））+ 新增 11 项（任务点名 7 + 本文派生 4），因此合计 21 项；其中 3 项已由 2026-09-23 裁定处理（新-9/新-10/新-11，行内划掉 + 给裁定内容），因此当前仍待裁 15 项。逐行机械重数（已核对） |
 | 10 | 现状依据全部保留 | 第 8 节 A/B/C/D | 逐行沿用 + 基线同一性论证 + 16 组抽样复核 |
@@ -1603,12 +1603,12 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 | 16 | 不动其他文件 | 全文 | 只改了本档一个文件（`jj diff` 两段式核过） |
 | 17 | 裁-1：`checker` 确定为外部工具钩子（+ `checkerRef`/`validatorRef` 防误读句 + 理由） | 第 0.6 节裁-1 · 第 5 节 5.2 · 第 7.3 节 v2-反例 3 · 第 10 节新-10（已裁） | 逐条实现 |
 | 18 | 裁-2：CCR-4 选 （2），删旧承诺；open-ended ≠ internally infinite | 第 0.6 节裁-2 · 第 2 节 S-1d · 第 5 节标题+5.1 · 第 6 节 6.3 · 第 10 节新-9（已裁） | 已完成 |
-| 19 | 裁-3：反例「停用两条 + 继承一条 + 另设 v2 测试」；停用者记录 | 第 0.6 节裁-3 · 第 7.2 节（记录节） · 第 7.3 节（另设 3 条）· 第 10 节新-11（已裁） | 两条各带「为什么失去测试力」栏；继承条改述为 `CCR stores relations, not truth closure` |
-| 20 | 裁-4：版本标识形态确定 + 显式身份；后端「读 relations ≠ 执行 inference」 | 第 0.6 节裁-4 · 第 9 节 C-1 · 第 9 节 C-2（+ `.coi`）· 第 10 节待裁 1（收窄）· 第 11.3 节 · 第 14 节 U-12（已裁） | 已完成 |
-| 21 | 文修-1：全文禁「`.ccr` 表示无限结构」；给出唯一合法英文表述 | 第 0.6 节文修-1 · 第 0.7 节（11 处清点：改写 4 / 保留 7） · 第 15 节自身约束 5 | 清点表逐处给判定与理由 |
+| 19 | 裁-3：反例“停用两条 + 继承一条 + 另设 v2 测试”；停用者记录 | 第 0.6 节裁-3 · 第 7.2 节（记录节） · 第 7.3 节（另设 3 条）· 第 10 节新-11（已裁） | 两条各带“为什么失去测试力”栏；继承条改述为 `CCR stores relations, not truth closure` |
+| 20 | 裁-4：版本标识形态确定 + 显式身份；后端“读 relations ≠ 执行 inference” | 第 0.6 节裁-4 · 第 9 节 C-1 · 第 9 节 C-2（+ `.coi`）· 第 10 节待裁 1（收窄）· 第 11.3 节 · 第 14 节 U-12（已裁） | 已完成 |
+| 21 | 文修-1：全文禁“`.ccr` 表示无限结构”；给出唯一合法英文表述 | 第 0.6 节文修-1 · 第 0.7 节（11 处清点：改写 4 / 保留 7） · 第 15 节自身约束 5 | 清点表逐处给判定与理由 |
 | 22 | 基线换成当前 tip 重核（复核任何清单的第一步） | 第 8.0 节第 5 条 · 第 8 节标题 · 头部基线块 | `90d8a5cd`；14 个代码文件逐字节相同 · 2 处文档引用重读对应位置不变 |
-| 23 | `.coi` 档 ↔ 本档对账（检查 = 两档之间不得有第二份权威） | 第 11.4 节（+ 11.4.1 命中 · 11.4.2 反向约束）· 第 14 节 U-18 已核 | 12 项：命中 3 · 接缝 4 · 对齐 5；含读数范围 + 「不声称全档穷尽」声明；命中只登记不裁决；命中 3 单列（引文准确 + 引用陈旧，不与「引错」同档） |
-| 24 | 裁-5 实现：命中 1 / 命中 2 已处理 | 第 0.6 节裁-5（裁定原文四条 + 对应位置表）· 第 5 节 5.1（target-independence 约束 + 三分流表）· 第 3 节 3.3（TYPE/IFACE 性质）· 第 11.4.1 节两条「已裁」块 · 第 14 节 U-17 结项 / U-18 更新 | 裁定原文逐字转写；命中 1/2 以外内容未动；注意：对应位置内新登记两条待确认项（Target Model 档名对齐 · `locatedAt(x,r12)` 的 （1）/（2） 读法），均未自行裁决 |
+| 23 | `.coi` 档 ↔ 本档对账（检查 = 两档之间不得有第二份权威） | 第 11.4 节（+ 11.4.1 命中 · 11.4.2 反向约束）· 第 14 节 U-18 已核 | 12 项：命中 3 · 接缝 4 · 对齐 5；含读数范围 + “不声称全档穷尽”声明；命中只登记不裁决；命中 3 单列（引文准确 + 引用陈旧，不与“引错”同档） |
+| 24 | 裁-5 实现：命中 1 / 命中 2 已处理 | 第 0.6 节裁-5（裁定原文四条 + 对应位置表）· 第 5 节 5.1（target-independence 约束 + 三分流表）· 第 3 节 3.3（TYPE/IFACE 性质）· 第 11.4.1 节两条“已裁”块 · 第 14 节 U-17 结项 / U-18 更新 | 裁定原文逐字转写；命中 1/2 以外内容未动；注意：对应位置内新登记两条待确认项（Target Model 档名对齐 · `locatedAt(x,r12)` 的 （1）/（2） 读法），均未自行裁决 |
 
 ### 12.3 实测读数回填
 
@@ -1618,9 +1618,9 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 
 | 档 | A（实测） | 构成 |
 |---|---|---|
-| 〔已实现〕 | 10 | 4 处方法论自述（前言「全文除显式标注…」句 · 第 0.3 节三态表的表头行 · 第 0.3 节后「本设计的特殊性」说明 · 第 8 节节首「本节全部…」说明）+ 6 处真主张（第 0.4 节术语约束的 `metadata` 行 · 第 3 节 3.1 现状对照 · 第 3 节 3.3 现状对照 ×2〔本修订 +1：裁-5 实现时把「TYPE/IFACE 的内容是类型判定引擎内部表」写成了显式现状断言，已补 `file:line`〕 · 第 11.1 节表 `2026-09-09-lattice-ir-v7-format.md` 行 · 第 11.1 节表 `adr-0002` 行） |
+| 〔已实现〕 | 10 | 4 处方法论自述（前言“全文除显式标注…”句 · 第 0.3 节三态表的表头行 · 第 0.3 节后“本设计的特殊性”说明 · 第 8 节节首“本节全部…”说明）+ 6 处真主张（第 0.4 节术语约束的 `metadata` 行 · 第 3 节 3.1 现状对照 · 第 3 节 3.3 现状对照 ×2〔本修订 +1：裁-5 实现时把“TYPE/IFACE 的内容是类型判定引擎内部表”写成了显式现状断言，已补 `file:line`〕 · 第 11.1 节表 `2026-09-09-lattice-ir-v7-format.md` 行 · 第 11.1 节表 `adr-0002` 行） |
 | 〔已设计未实现〕 | 7 | 1 处方法论自述（第 0.3 节表头行）+ 6 处真主张（第 0.4 节术语约束的 `格/Lattice` 行 · 第 关联列表的 `.coi` 行〔新〕 · 第 9 节 C-2 的 `.coi` 实现程度〔新〕 · 第 9 节 C-4 · 第 11.1 节表 `existence-structure.md` 行 · 第 11.3 节表的 `.coi` 行〔新〕） |
-| 〔提案〕 | 21 | 3 处规则自述（第 0.3 节表头行 · 「默认必须是…」句 · 「本设计的特殊性」说明）+ 18 处正文/来源声明/自查/自身约束标记 |
+| 〔提案〕 | 21 | 3 处规则自述（第 0.3 节表头行 · “默认必须是…”句 · “本设计的特殊性”说明）+ 18 处正文/来源声明/自查/自身约束标记 |
 
 #### B 规则（权威）实测 = 46，本会话机械重数，不引用 v1 的既有读数
 
@@ -1665,13 +1665,13 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 | 通用 Term 本文判定应该删 | 第 2 节 2.1 #2 + 第 3 节 3.2（替代表达式） |
 | Rule 现在也明确建议从 CCR 中删除 | 第 2 节 2.1 #6 + 第 2 节 2.4（去处） |
 | Constraint 也应该删 | 第 2 节 2.1 #7 |
-| Theory 还值得留，但只是「包」 | 第 5 节 5.2 + 第 2 节 2.1 #8 |
+| Theory 还值得留，但只是“包” | 第 5 节 5.2 + 第 2 节 2.1 #8 |
 | Evidence：不要删文件字段，但删语义地位 | 第 3 节 3.5 + 第 2 节 2.1 #11 |
 | Relation 引用 Relation：值得保留 | 第 3 节 3.2（relation ID）+ 第 2 节 2.1 #14 |
 | Conflict system 也不需要专门设计 | 第 4 节 4.4 + 第 2 节 2.1 #16 |
 | Query 也不要混进格式 | 第 2 节 2.1 #13 + 第 5 节 5.1 |
 | 所以删完以后 V8 可以非常小（四面清单） | 第 6 节 6.1 + 第 3 节 3.0（`CCR = (E, D, R)` 规则） |
-| 那「格」还剩多少？ | 第 3 节 3.4 + 第 5 节 5.4（无格承诺的实现） |
+| 那“格”还剩多少？ | 第 3 节 3.4 + 第 5 节 5.4（无格承诺的实现） |
 | 本文判定 V8 最应该避免的一个错误 | 第 1.4 节（反目标：第四门语言） |
 | 所以现在如果要真正确定 V8，会定（四件事） | 第 0.0 节（标题）+ 第 1.1 节 + 第 2 节 2.4 |
 
@@ -1725,12 +1725,12 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 
 | v1 # | 未核实项 | v2 处置 |
 |---|---|---|
-| U-1 | 「版本整数 = 8」是否意为从现行 9 回退 | 注意：已由裁-4 澄清（2026-09-23），裁定给的标识形态是 `V8` / `V8.x` / `V8-<suffix>`，即版本号就是 8 系，因此「退回（回退版本号）」读法成立。注意：但裁定原文只给标识形态、未逐字说「从 9 退回」，因此该推论仍标为本文展开（第 9 节 C-1 第 1 点） |
-| U-2 | 「改进版加后缀」的后缀具体形态 | 注意：收窄（裁-4 确定了一半）：命名形态已定 = `V8` / `V8.x` / `V8-<suffix>`（三式）+「身份必须显式进 magic/version」；仍未定 = 三式如何映射到文件中的字节（= 第 10 节待裁 1 的剩余半） |
+| U-1 | “版本整数 = 8”是否意为从现行 9 回退 | 注意：已由裁-4 澄清（2026-09-23），裁定给的标识形态是 `V8` / `V8.x` / `V8-<suffix>`，即版本号就是 8 系，因此“退回（回退版本号）”读法成立。注意：但裁定原文只给标识形态、未逐字说“从 9 退回”，因此该推论仍标为本文展开（第 9 节 C-1 第 1 点） |
+| U-2 | “改进版加后缀”的后缀具体形态 | 注意：收窄（裁-4 确定了一半）：命名形态已定 = `V8` / `V8.x` / `V8-<suffix>`（三式）+“身份必须显式进 magic/version”；仍未定 = 三式如何映射到文件中的字节（= 第 10 节待裁 1 的剩余半） |
 | U-3 | V8 是文本还是二进制格式 | 保留（= 第 10 节待裁 8；任务点名：v1 就未定，仍然未定） |
 | U-4 | `theory`/`relation`/`rule`/`constraint`/`inductive`/`coinductive` 是否入 Core 语言语法 | 注意：部分作废：`rule`/`constraint`/`inductive`/`coinductive` 不再是 V8 概念（#6/#7/#10），因此其语法面问题无对象。仍有效部分 = `relation`（v2 仍用）与 `theory`（降为模块/包后是否入语法未定）。新增部分见 U-12 |
 | U-5 | `query` 的消费接口形态 | 注意：降级并移出本档范围：v2 明说 Query 不属于格式语义、是工具/API（#13），因此该问题不再由格式设计回答。登记去处 = 工具侧，本档不再作为未核实项维护 |
-| U-6 | `@relation(R)` 的 `@` 前缀是否复用现行 `@` 内建位 | 转化保留：v2 改用 `%r42` 记法，因此问题变成「`%` 是否为新语法位」，转为第 10 节待裁 新-2 |
+| U-6 | `@relation(R)` 的 `@` 前缀是否复用现行 `@` 内建位 | 转化保留：v2 改用 `%r42` 记法，因此问题变成“`%` 是否为新语法位”，转为第 10 节待裁 新-2 |
 | U-7 | Rule Dependency Graph 是否需要独立写入通道 | 作废：Rule 移出核心（#6），因此 RDG 无对象（第 2 节 S-7） |
 | U-8 | 四个反例测试的期望值 | 保留且更未定：v2 未给验收标准，三例对象已变（第 7.2 节），因此期望值须重算 |
 | U-9 | `canary_values.tsv` 在 V8 下的更新基准值策略 | 保留（取决于第 10 节待裁 1 与 8；本文不给预测） |
@@ -1741,13 +1741,13 @@ grep -o '\[提案\]'          $f | wc -l    # -> 21
 
 | # | 未核实项 | 为什么没核 | 谁需要它 |
 |---|---|---|---|
-| U-12 | v2 是否撤销 v1 的两条裁决（版本整数 = 8 + 后缀 / corearch 改为查询消费者） | 已裁决（裁-4，2026-09-23）：两条均`沿用`，未被撤销，且内容被加厚：版本侧追加了标识形态（`V8`/`V8.x`/`V8-<suffix>`）+「身份必须显式」；后端侧追加了边界（读 relations ≠ 执行 inference）。原「本文按未撤销处理、非原话」的悬置已由裁定解除 | 裁决人（已处理）；V8 实现阶段 |
-| U-13 | v2 是否有意保留 v1 的「语义非权威」（CCR-8）与四条检查 N-1…N-4 | v2 未逐字重述该原则；本文按「原则沿用」处理（第 2 节 S-1h 给了依据），但那是本文的推理 | 裁决人 |
-| U-14 | `@deploy.gpu0` 的 `deploy` 是否属 Core 承认的东西 | v2 例中出现该前缀，但 v2 同时说 tag「只是工具提示，而不是 Core ontology」，因此「Core 的例子用了它」与「它不是 Core 的」之间的关系未定 | 语法/编码设计 |
+| U-12 | v2 是否撤销 v1 的两条裁决（版本整数 = 8 + 后缀 / corearch 改为查询消费者） | 已裁决（裁-4，2026-09-23）：两条均`沿用`，未被撤销，且内容被加厚：版本侧追加了标识形态（`V8`/`V8.x`/`V8-<suffix>`）+“身份必须显式”；后端侧追加了边界（读 relations ≠ 执行 inference）。原“本文按未撤销处理、非原话”的悬置已由裁定解除 | 裁决人（已处理）；V8 实现阶段 |
+| U-13 | v2 是否有意保留 v1 的“语义非权威”（CCR-8）与四条检查 N-1…N-4 | v2 未逐字重述该原则；本文按“原则沿用”处理（第 2 节 S-1h 给了依据），但那是本文的推理 | 裁决人 |
+| U-14 | `@deploy.gpu0` 的 `deploy` 是否属 Core 承认的东西 | v2 例中出现该前缀，但 v2 同时说 tag“只是工具提示，而不是 Core ontology”，因此“Core 的例子用了它”与“它不是 Core 的”之间的关系未定 | 语法/编码设计 |
 | U-15 | `existence-structure.md` / `materialization-space.md` 与 v2 有无新冲突 | v2 删了 Core 级格承诺与 theory，可能使既有文档里的一些句子失去对象（本文只改了第 11.3 节的 cache 一行，其余未逐句对账） | 裁决人；文档阶段 |
-| U-16 | 影响范围文档（另一位撰写者）与 v2 的相容性 | 该档不在 `develop@origin`，且本文只读了它的标题、节标题与若干行（共 272 行），未逐条对账；其侦查语境是 v1 的「取代段表」框架 | 两档作者；V8 实现阶段 |
-| U-18 | `.coi` 设计档与本文的相容性 | 已核（2026-09-23），已做逐项对账，见第 11.4 节（该节含读数范围与「不声称全档穷尽」声明，是这张表能被信的前提）。结果 = 12 项：第一类命中 3 ·接缝 4 ·对齐 5。三条命中均已处理完成：命中 1 / 2 由裁-5 裁定（对应位置 = 第 5 节 5.1 · 第 3 节 3.3）· 命中 3 由本次第二半的 `.coi` C-10 引用同步处置。另：第 11.4.2 节已接收两条反向约束（C-11a / C-11b）。注意：余下 1 条待确认项见第 11.4 节计数块末（`locatedAt(x,r12)` 的 （1）/（2） 读法，维护者裁定中；Target Model 档名一条已由 lead 裁定） | 维护者（该条）；两档作者 |
-| U-17 | v2 的「四件事」是否与 v1 的 `type_engine` / `type_terms` 现状构成第三个「域」问题 | 已裁决（2026-09-23，裁-5 第 4 条）并结项：原文逐字 = 「TYPE/IFACE 属于 Core 的通用语义 relation domain；关系进 CCR，合法性由 checker 负责」，因此不是「另一套独立机制」。对应位置 = 第 3 节 3.3（补性质，含「现行实现方式 vs V8 归属」两分）+ 本行结项。注意：连带：「合法性由 checker 负责」与 裁-1（`checker` = 外部工具钩子、Core 不求值）同构、互相印证 | （已处理） |
+| U-16 | 影响范围文档（另一位撰写者）与 v2 的相容性 | 该档不在 `develop@origin`，且本文只读了它的标题、节标题与若干行（共 272 行），未逐条对账；其侦查语境是 v1 的“取代段表”框架 | 两档作者；V8 实现阶段 |
+| U-18 | `.coi` 设计档与本文的相容性 | 已核（2026-09-23），已做逐项对账，见第 11.4 节（该节含读数范围与“不声称全档穷尽”声明，是这张表能被信的前提）。结果 = 12 项：第一类命中 3 ·接缝 4 ·对齐 5。三条命中均已处理完成：命中 1 / 2 由裁-5 裁定（对应位置 = 第 5 节 5.1 · 第 3 节 3.3）· 命中 3 由本次第二半的 `.coi` C-10 引用同步处置。另：第 11.4.2 节已接收两条反向约束（C-11a / C-11b）。注意：余下 1 条待确认项见第 11.4 节计数块末（`locatedAt(x,r12)` 的 （1）/（2） 读法，维护者裁定中；Target Model 档名一条已由 lead 裁定） | 维护者（该条）；两档作者 |
+| U-17 | v2 的“四件事”是否与 v1 的 `type_engine` / `type_terms` 现状构成第三个“域”问题 | 已裁决（2026-09-23，裁-5 第 4 条）并结项：原文逐字 = “TYPE/IFACE 属于 Core 的通用语义 relation domain；关系进 CCR，合法性由 checker 负责”，因此不是“另一套独立机制”。对应位置 = 第 3 节 3.3（补性质，含“现行实现方式 vs V8 归属”两分）+ 本行结项。注意：连带：“合法性由 checker 负责”与 裁-1（`checker` = 外部工具钩子、Core 不求值）同构、互相印证 | （已处理） |
 
 ---
 

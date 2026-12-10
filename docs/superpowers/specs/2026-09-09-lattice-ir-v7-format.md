@@ -10,7 +10,7 @@
 
 ## 概述
 
-`.ccr` 是格形态的字节表示。v9 时代的版本号是 9，使用段表架构（历史；当前 v10 见上方指针）。语义定义以 carrier 设计为准，本文件定义字节布局。
+`.ccr` 是格形态（存在格的表示，记录条目、方法和共存关系）的字节表示。v9 时代的版本号是 9，使用段表架构（历史；当前 v10 见上方指针）。语义定义以 carrier 设计为准，本文件定义字节布局。
 
 文件由头部、段表和段体组成：
 
@@ -77,12 +77,12 @@ nod_count × 40B
 
 文件序等于节点 id 序，等于生产者选择的合法拓扑调度。
 
-`item` 是 TYPE 段文件空间项索引。写侧在保存期由盘上派生码重新派生，不能沿用 emit 期的进程内表索引。读侧在 TYPE 段解析后做一致性校验：`item` 越界，或 `atom_of(item)` 不等于盘上 `tk`，拒绝加载。缓存命中跳过 `ir_gen` 时可以写入 -1，`tk` 仍保真。
+`item` 是 TYPE 段文件空间项索引。写侧在保存期由文件中的派生码重新派生，不能沿用 emit 期的进程内表索引。读侧在 TYPE 段解析后做一致性校验：`item` 越界，或 `atom_of(item)` 不等于文件中的 `tk`，拒绝加载。缓存命中跳过 `ir_gen` 时可以写入 -1，`tk` 仍保真。
 
 `tk` 是派生码，由类型项和辅码共同计算。分类规则：
 
-- 类型面 op：`IR_CONST`、`IR_BINARY`，以及 `IR_ALLOC`、`IR_CALL`、`IR_LOAD`、`IR_I2F`、`IR_F2I`。
-- 辅码面 op：`IR_BOUNDS_CHECK`、`IR_DEREF`、`IR_STORE_PTR`、`IR_SPAWN`、`IR_HOTPATCH_ROUTE`。
+- 类型部分 op：`IR_CONST`、`IR_BINARY`，以及 `IR_ALLOC`、`IR_CALL`、`IR_LOAD`、`IR_I2F`、`IR_F2I`。
+- 辅码部分 op：`IR_BOUNDS_CHECK`、`IR_DEREF`、`IR_STORE_PTR`、`IR_SPAWN`、`IR_HOTPATCH_ROUTE`。
 - 其余得到 0。
 
 进程内类型项索引不能跨进程或跨复位边界使用。跨边界只允许 TYPE 段文件内项索引。
@@ -131,7 +131,7 @@ ent_count × 28B
 
 坐标使用 NOD id。
 
-### TYPE：类型面
+### TYPE：类型部分
 
 两小节：
 
@@ -143,7 +143,7 @@ term_count u32
 term_count × 40B {tag i64, a i64, b i64, c i64, d i64}
 ```
 
-行表与内存类型表槽位同源。项表是类型项 DAG，哈希不落盘，加载时由五个字段重算。
+行表与内存类型表槽位同源。项表是类型项 DAG，哈希不写入文件，加载时由五个字段重算。
 
 段内容确定：段体是类型表和接口表的纯函数，与判定历史无关。写侧在保存前重建项层，按行序装填并序列化，因此项 DAG 行号是行序遍历的构造序。
 
@@ -159,15 +159,15 @@ loader 校验：
 
 读回通道是 `--dump-types`。
 
-### IFACE：接口面
+### IFACE：接口部分
 
 五小节：
 
 1. `native_count u32`，当前为 16，后接 `× 24B {ak i32, ti_row i32, name_ni i32, lit_code i32, ops i64}`。这是原生接口条目。
 2. `shape_count u32`，后接 `× 8B {name_ni i32, term i32}`。形状名包括 `sequence`、`sequence_ro`、`sequence_rw`、`indexable`、`iterable` 和 `product`。
-3. `iface_count u32`，后接条目头 `{name_ni, method_count, generic_count, pad}`，再后接方法数组。每个方法是 `80B {name_ni, param_count, self_mode, ret_term, param_terms[8], param_codes[8]}`。`ret_term` 和 `param_terms` 是类型项索引，-1 表示不可建。写侧遇到不可建时拒绝落盘。
+3. `iface_count u32`，后接条目头 `{name_ni, method_count, generic_count, pad}`，再后接方法数组。每个方法是 `80B {name_ni, param_count, self_mode, ret_term, param_terms[8], param_codes[8]}`。`ret_term` 和 `param_terms` 是类型项索引，-1 表示不可建。写侧遇到不可建时拒绝写入文件。
 4. `impl_count u32`，后接 `× 8B {trait_ni, type_ni}`。这是声明元数据，不进入判定。
-5. `method_count u32`，后接 `× 12B {type_ni, method_ni, mangled_ni}`。这是方法查找的数据面。
+5. `method_count u32`，后接 `× 12B {type_ni, method_ni, mangled_ni}`。这是方法查找的数据部分。
 
 loader 校验：
 

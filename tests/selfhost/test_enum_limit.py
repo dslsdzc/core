@@ -196,7 +196,7 @@ def main():
                  enum_src(40, "v := V7()\nreturn 0\n") + "enum G3:\n    P, Q, R\nfn gm(x: G3) -> int:\n    return match x:\n        P => 41\n        Q => 42\n        R => 43\nfn main2() -> int:\n    return 0\n", 0),
         case_run("struct40_plus_pair_ok",
                  struct_src(40, "a := S40 { " + ", ".join(f"f{i} = {i}" for i in range(40)) + " }\nreturn a.f39\n")
-                 + "struct P2:\n    x: int, y: int\nfn h() -> int:\n    p : ., mut = P2 { x = 7, y = 8 }\n    return p.y\n", 39),
+                 + "struct P2:\n    x: int, y: int\nfn h() -> int:\n    p: mut = P2 { x = 7, y = 8 }\n    return p.y\n", 39),
         # ── 覆盖位无界（≥63 变体）：穷尽性判定仍正确 ──
         case_run("enum64_exhaustive_ok", enum_exhaustive_src(64, 63), 63 % 256),
         case_run("enum70_exhaustive_ok", enum_exhaustive_src(70, 69), 69),

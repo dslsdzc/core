@@ -71,7 +71,7 @@ def write_probe(text):
 
 A_DYN = """import fmt
 fn takes(s: string) -> int:
-    return str_len(s)
+    return strlen(s)
 fn main() -> int:
     x : dyn, mut = 42
     x = "hello"
@@ -83,7 +83,7 @@ B_GENERIC = """import fmt
 fn pair(a, b) -> int:
     if a != 1:
         return 1
-    if str_len(b) < 1:
+    if strlen(b) < 1:
         return 1
     return 0
 fn main() -> int:
@@ -93,7 +93,7 @@ fn main() -> int:
 # ③ 非真空锚：**已定义的 int 变量**（绝不用未定义名——见模块注释末的警告）
 C_REAL = """import fmt
 fn takes(s: string) -> int:
-    return str_len(s)
+    return strlen(s)
 fn main() -> int:
     n : int = 7
     takes(n)
@@ -103,9 +103,9 @@ fn main() -> int:
 # ④ TI_NEVER：未定义名作实参（pre 记 1 行、post 应 0 行）
 D_UNDEF = """import fmt
 fn takes(s: string) -> int:
-    return str_len(s)
+    return strlen(s)
 fn main() -> int:
-    n : ., mut = undef_fn()
+    n: mut = undef_fn()
     takes(n)
     return 0
 """

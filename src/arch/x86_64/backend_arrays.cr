@@ -1,258 +1,172 @@
 // === backend_arrays.cr ===
-// Growth functions for x86-64 backend arrays. Loaded only by corearch.
+// Capacity growth for the backend's index-addressed tables.
+//
+// Every table is a byte image with one row per index. Growth has one rule:
+// double the capacity, raise it to the table's minimum, and keep at least
+// `minimum` spare rows beyond the requested index. The grown image is zeroed
+// before the old rows are copied, so an index that was never written reads as 0
+// rather than depending on the allocator's fill.
 
-fn grow_x86_vars(needed: int):
-    if needed < g_x86_var_cap:
-        return
-    nc : ., mut = g_x86_var_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_vars, g_x86_var_cap * 8, nb)
-    g_x86_vars = nb
-    g_x86_var_cap = nc
+// Checked size arithmetic. Table sizes are products/sums of counts that come
+// from the input program; these helpers make the non-overflow precondition
+// explicit instead of relying on the caller not to exceed the range.
+MAX_SIZE : int = 9223372036854775807
 
-fn grow_is_enum(needed: int):
-    if needed < g_x86_is_enum_cap:
-        return
-    nc : ., mut = g_x86_is_enum_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_is_enum, g_x86_is_enum_cap * 8, nb)
-    g_x86_is_enum = nb
-    g_x86_is_enum_cap = nc
+fn checkedAdd(a: int, b: int) -> int:
+    #check(a >= 0)
+    #check(b >= 0)
+    #check(a <= MAX_SIZE - b)
+    return a + b
 
-fn grow_is_global(needed: int):
-    if needed < g_x86_global_cap:
-        return
-    nc : ., mut = g_x86_global_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_is_global, g_x86_global_cap * 8, nb)
-    g_x86_is_global = nb
-    g_x86_global_cap = nc
+fn checkedMul(a: int, b: int) -> int:
+    #check(a >= 0)
+    #check(b > 0)
+    #check(a <= MAX_SIZE / b)
+    return a * b
 
-fn grow_global_off(needed: int):
-    if needed < g_x86_global_off_cap:
-        return
-    nc : ., mut = g_x86_global_off_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_global_off, g_x86_global_off_cap * 8, nb)
-    g_x86_global_off = nb
-    g_x86_global_off_cap = nc
+type GrownTable = <
+    bytes: string
+    capacity: int
+>
 
-fn grow_str_offs(needed: int):
-    if needed < g_x86_str_cap:
-        return
-    nc : ., mut = g_x86_str_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_str_offs, g_x86_str_cap * 8, nb)
-    g_x86_str_offs = nb
-    g_x86_str_cap = nc
+// Capacity rule for growth: double, raise to the table minimum, then raise again
+// when the requested index plus the spare margin does not fit.
+fn grownCapacity(capacity: int, needed: int, minimum: int) -> int:
+    #check(capacity >= 0)
+    #check(needed >= 0)
+    #check(minimum > 0)
+    doubled := checkedMul(capacity, 2)
+    floor := if doubled > minimum => doubled else => minimum
+    margin := checkedAdd(needed, minimum)
+    return if margin > floor => margin else => floor
 
-fn grow_rip_patch(needed: int):
-    if needed < g_x86_rip_patch_cap:
-        return
-    nc : ., mut = g_x86_rip_patch_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb1 := alloc(nc * 8)
-    _dyncpy(g_x86_rip_patch_pos, g_x86_rip_patch_cap * 8, nb1)
-    g_x86_rip_patch_pos = nb1
-    nb2 := alloc(nc * 8)
-    _dyncpy(g_x86_rip_patch_globals, g_x86_rip_patch_cap * 8, nb2)
-    g_x86_rip_patch_globals = nb2
-    g_x86_rip_patch_cap = nc
+// Allocate a larger image, zero it, then copy the old rows.
+fn grownTable(bytes: string, capacity: int, needed: int, rowBytes: int, minimum: int) -> GrownTable:
+    #check(rowBytes > 0)
+    chosen := grownCapacity(capacity, needed, minimum)
+    bytesTotal := checkedMul(chosen, rowBytes)
+    grown: string = alloc(bytesTotal)
+    byteFill(grown, 0, bytesTotal, 0)
+    byteCopy(bytes, 0, grown, 0, checkedMul(capacity, rowBytes))
+    return <bytes: grown, capacity: chosen>
 
-// .so extension index side tables. They grow dynamically, following the rule that
-// all arrays are dynamic byte buffers with no fixed limits.
+// Grow `bytes` so index `needed` is addressable. `rowBytes` is one row's size;
+// `minimum` is both the initial capacity floor and the spare-row margin.
+fn growTable(bytes: string, capacity: int, needed: int, rowBytes: int, minimum: int) -> GrownTable:
+    #check(capacity >= 0)
+    #check(needed >= 0)
+    #check(rowBytes > 0)
+    #check(minimum > 0)
+    #ensure(match result: | Ok(table) => table.capacity > needed)
+    return match needed < capacity:
+        | true => <bytes: bytes, capacity: capacity>
+        | false => grownTable(bytes, capacity, needed, rowBytes, minimum)
 
-fn grow_ext_rel(needed: int):
-    if needed < g_x86_ext_rel_cap:
-        return
-    nc : ., mut = g_x86_ext_rel_cap * 2
-    if nc < 32:
-        nc = 32
-    if nc < needed:
-        nc = needed + 32
-    sz := nc * 8
-    n1 := alloc(sz)
-    _dyncpy(g_x86_ext_rel_pos, g_x86_ext_rel_cap*8, n1)
-    g_x86_ext_rel_pos = n1
-    n2 := alloc(sz)
-    _dyncpy(g_x86_ext_rel_name, g_x86_ext_rel_cap*8, n2)
-    g_x86_ext_rel_name = n2
-    g_x86_ext_rel_cap = nc
+fn growIsGlobal(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.isGlobal, backend.isGlobalCap, needed, 8, 128)
+    backend.isGlobal = grown.bytes
+    backend.isGlobalCap = grown.capacity
 
-fn grow_func_offsets(needed: int):
-    if needed < g_x86_func_offsets_cap:
-        return
-    nc : ., mut = g_x86_func_offsets_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 16)
-    _dyncpy(g_x86_func_offsets, g_x86_func_offsets_cap * 16, nb)
-    g_x86_func_offsets = nb
-    g_x86_func_offsets_cap = nc
+// The is-global table is indexed by IR variable id. Reserve one row per variable
+// first, then mark the rows listed in the global table.
+fn x86MarkGlobals(backend: &mut X86Backend):
+    growIsGlobal(backend, backendVarCount())
+    for globalIndex in 0..backendGlobalCount():
+        globalVariable := backendGlobalVarAt(globalIndex)
+        if globalVariable >= 0:
+            // Defensive: a global id outside the variable count must not write
+            // past the table even though the invariant says it cannot happen.
+            growIsGlobal(backend, checkedAdd(globalVariable, 1))
+            encodeField(backend.isGlobal, globalVariable * 8, 1, littleEndianField(8))
 
-fn grow_emit_vars(needed: int):
-    if needed < g_x86_emit_vars_cap:
-        return
-    nc : ., mut = g_x86_emit_vars_cap * 2
-    if nc < 128:
-        nc = 128
-    if nc < needed:
-        nc = needed + 128
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_emit_vars, g_x86_emit_vars_cap * 8, nb)
-    g_x86_emit_vars = nb
-    g_x86_emit_vars_cap = nc
+fn growGlobalOff(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.globalOffsets, backend.globalOffsetsCap, needed, 8, 128)
+    backend.globalOffsets = grown.bytes
+    backend.globalOffsetsCap = grown.capacity
 
-fn grow_ret_patch(needed: int):
-    if needed < g_x86_ret_patch_cap:
-        return
-    nc : ., mut = g_x86_ret_patch_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_ret_patch_pos, g_x86_ret_patch_cap * 8, nb)
-    g_x86_ret_patch_pos = nb
-    g_x86_ret_patch_cap = nc
+// OPT_KEY_REG_ASSIGN block layout: key@0, data length@4, count@8, pairs@12.
+// A pair holds var@+12 and reg@+16, eight bytes apart. The data length counts
+// the count word plus the pairs, and the block ends at OPT_META_STRIDE.
+OPT_META_HEADER_SIZE : int = 8
+OPT_META_DATA_LIMIT : int = OPT_META_STRIDE - OPT_META_HEADER_SIZE
+OPT_META_LENGTH_OFF : int = 4
+OPT_META_COUNT_OFF : int = 8
+OPT_META_PAIRS_OFF : int = 12
+OPT_META_PAIR_STRIDE : int = 8
 
-fn grow_call_patch(needed: int):
-    if needed < g_x86_call_patch_cap:
-        return
-    nc : ., mut = g_x86_call_patch_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    n1 := alloc(nc * 8)
-    _dyncpy(g_x86_call_patch_pos, g_x86_call_patch_cap * 8, n1)
-    g_x86_call_patch_pos = n1
-    n2 := alloc(nc * 8)
-    _dyncpy(g_x86_call_patch_name, g_x86_call_patch_cap * 8, n2)
-    g_x86_call_patch_name = n2
-    g_x86_call_patch_cap = nc
+fn optMetaBlockOffset(block: int) -> int:
+    return block * OPT_META_STRIDE
 
-fn grow_fnaddr_patch(needed: int):
-    if needed < g_x86_fnaddr_patch_cap:
-        return
-    nc : ., mut = g_x86_fnaddr_patch_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    n1 := alloc(nc * 8)
-    _dyncpy(g_x86_fnaddr_patch_pos, g_x86_fnaddr_patch_cap * 8, n1)
-    g_x86_fnaddr_patch_pos = n1
-    n2 := alloc(nc * 8)
-    _dyncpy(g_x86_fnaddr_patch_name, g_x86_fnaddr_patch_cap * 8, n2)
-    g_x86_fnaddr_patch_name = n2
-    g_x86_fnaddr_patch_cap = nc
+fn optMetaKey(block: int) -> int:
+    return decodeField(g_opt_meta, optMetaBlockOffset(block), littleEndianField(4))
 
-fn grow_func_cp(needed: int):
-    if needed < g_x86_func_cp_cap:
-        return
-    nc : ., mut = g_x86_func_cp_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_func_cp, g_x86_func_cp_cap * 8, nb)
-    g_x86_func_cp = nb
-    g_x86_func_cp_cap = nc
+fn optMetaDataLength(block: int) -> int:
+    return decodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, littleEndianField(4))
 
-fn grow_func_code_sz(needed: int):
-    if needed < g_x86_func_code_sz_cap:
-        return
-    nc : ., mut = g_x86_func_code_sz_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_func_code_sz, g_x86_func_code_sz_cap * 8, nb)
-    g_x86_func_code_sz = nb
-    g_x86_func_code_sz_cap = nc
+fn optMetaCount(block: int) -> int:
+    return decodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, littleEndianField(4))
 
-fn grow_rodataref(needed: int):
-    if needed < g_x86_rodataref_cap:
-        return
-    nc : ., mut = g_x86_rodataref_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    n1 := alloc(nc * 8)
-    _dyncpy(g_x86_rodataref_pos, g_x86_rodataref_cap * 8, n1)
-    g_x86_rodataref_pos = n1
-    n2 := alloc(nc * 8)
-    _dyncpy(g_x86_rodataref_ro, g_x86_rodataref_cap * 8, n2)
-    g_x86_rodataref_ro = n2
-    g_x86_rodataref_cap = nc
+fn optMetaPairVarOffset(block: int, pair: int) -> int:
+    return optMetaBlockOffset(block) + OPT_META_PAIRS_OFF + pair * OPT_META_PAIR_STRIDE
 
-fn grow_match_table_ref(needed: int):
-    if needed < g_match_table_ref_cap:
-        return
-    nc : ., mut = g_match_table_ref_cap * 2
-    if nc < 32:
-        nc = 32
-    if nc < needed:
-        nc = needed + 32
-    n1 := alloc(nc * 8)
-    _dyncpy(g_match_table_ref_pos, g_match_table_ref_cap * 8, n1)
-    g_match_table_ref_pos = n1
-    n2 := alloc(nc * 8)
-    _dyncpy(g_match_table_ref_id, g_match_table_ref_cap * 8, n2)
-    g_match_table_ref_id = n2
-    g_match_table_ref_cap = nc
+fn optMetaPairRegOffset(block: int, pair: int) -> int:
+    return optMetaPairVarOffset(block, pair) + 4
 
-fn grow_label_abs(needed: int):
-    if needed < g_label_abs_cap:
-        return
-    nc : ., mut = g_label_abs_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_label_abs, g_label_abs_cap * 8, nb)
-    g_label_abs = nb
-    g_label_abs_cap = nc
+fn optMetaPairVar(block: int, pair: int) -> int:
+    return decodeField(g_opt_meta, optMetaPairVarOffset(block, pair), littleEndianField(4))
 
-fn grow_alloc_patch(needed: int):
-    if needed < g_x86_alloc_patch_cap:
-        return
-    nc : ., mut = g_x86_alloc_patch_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    _dyncpy(g_x86_alloc_patch_pos, g_x86_alloc_patch_cap * 8, nb)
-    g_x86_alloc_patch_pos = nb
-    g_x86_alloc_patch_cap = nc
+fn optMetaPairReg(block: int, pair: int) -> int:
+    return decodeField(g_opt_meta, optMetaPairRegOffset(block, pair), littleEndianField(4))
+
+fn optMetaSetDataLength(block: int, length: int):
+    encodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, length, littleEndianField(4))
+
+fn optMetaSetCount(block: int, count: int):
+    encodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, count, littleEndianField(4))
+
+fn optMetaSetPairVar(block: int, pair: int, variable: int):
+    encodeField(g_opt_meta, optMetaPairVarOffset(block, pair), variable, littleEndianField(4))
+
+fn optMetaSetPairReg(block: int, pair: int, register: int):
+    encodeField(g_opt_meta, optMetaPairRegOffset(block, pair), register, littleEndianField(4))
+
+fn optMetaCopyBlock(dest: int, source: int):
+    for word in 0..OPT_META_STRIDE / 8:
+        encodeField(g_opt_meta, optMetaBlockOffset(dest) + word * 8, decodeField(g_opt_meta, optMetaBlockOffset(source) + word * 8, signedLittleEndianField(8)), littleEndianField(8))
+
+// Function-offset row layout: node id, code offset.
+FUNC_OFFSET_STRIDE : int = 16
+FUNC_OFFSET_NODE : int = 0
+FUNC_OFFSET_PC : int = 8
+
+fn funcOffNodeAt(backend: &X86Backend, index: int) -> int:
+    return decodeField(backend.funcOffsets, index * FUNC_OFFSET_STRIDE + FUNC_OFFSET_NODE, signedLittleEndianField(8))
+
+fn funcOffPcAt(backend: &X86Backend, index: int) -> int:
+    return decodeField(backend.funcOffsets, index * FUNC_OFFSET_STRIDE + FUNC_OFFSET_PC, signedLittleEndianField(8))
+
+fn funcOffSetNode(backend: &mut X86Backend, index: int, node: int):
+    encodeField(backend.funcOffsets, index * FUNC_OFFSET_STRIDE + FUNC_OFFSET_NODE, node, littleEndianField(8))
+
+fn funcOffSetPc(backend: &mut X86Backend, index: int, offset: int):
+    encodeField(backend.funcOffsets, index * FUNC_OFFSET_STRIDE + FUNC_OFFSET_PC, offset, littleEndianField(8))
+
+fn growFuncOffsets(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.funcOffsets, backend.funcOffsetsCap, needed, 16, 64)
+    backend.funcOffsets = grown.bytes
+    backend.funcOffsetsCap = grown.capacity
+
+fn growFuncCp(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.funcCodePositions, backend.funcCodePositionsCap, needed, 8, 64)
+    backend.funcCodePositions = grown.bytes
+    backend.funcCodePositionsCap = grown.capacity
+
+fn growFuncCodeSz(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.funcCodeSizes, backend.funcCodeSizesCap, needed, 8, 64)
+    backend.funcCodeSizes = grown.bytes
+    backend.funcCodeSizesCap = grown.capacity
+
+fn growLabelAbs(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.labelAbs, backend.labelAbsCap, needed, 8, 64)
+    backend.labelAbs = grown.bytes
+    backend.labelAbsCap = grown.capacity

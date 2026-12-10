@@ -80,7 +80,7 @@
 | ir_gen.cr:291 `str_eq(name, "float")` | 类型名解析（EXPR_IDENT） | `dex` | 用户可见类型名；改为 "dex" |
 | ir_gen.cr:312 / 363 `type_size` TY_FLOAT = 8 | 类型大小 | `dex` | 大小随 dex（默认缩放整数 8 字节，尺寸语义不变）；常量更名 |
 | ir_gen.cr:482-483 EXPR_FLOAT 改为 IR_CONST（TI_FLOAT + 位模式） | 字面量常量发射 | `dex,apx` | 现有发射 = binary64 位模式（apx 快路径表示，保留）；dex 默认精确路径需新增缩放整数常量发射；变量名 "float" 改为 "dex" |
-| ir_gen.cr:685-696 float 二元运算生成（含隐式 I2F 插入） | 浮点运算 IR 生成 | `dex,apx` | 保留 binary64 运算路径（SSE2 分派 + cvtsi2sd 隐式转换）为 apx 快路径；dex 默认精确运算改走缩放整数序列（新增路径）；「int 操作数隐式转换」仅在 apx 路径成立（设计第 6 节显式转换原则下，默认精确路径不插入） |
+| ir_gen.cr:685-696 float 二元运算生成（含隐式 I2F 插入） | 浮点运算 IR 生成 | `dex,apx` | 保留 binary64 运算路径（SSE2 分派 + cvtsi2sd 隐式转换）为 apx 快路径；dex 默认精确运算改走缩放整数序列（新增路径）；“int 操作数隐式转换”仅在 apx 路径成立（设计第 6 节显式转换原则下，默认精确路径不插入） |
 | ir_gen.cr:974 `type_str = "float"`（IR dump 类型串） | 类型名输出 | `dex` | 名字改为 "dex" |
 | ir_gen.cr:1093 `type_args + "float"`（monomorph 签名串） | 类型名输出 | `dex` | 名字改为 "dex" |
 
@@ -149,7 +149,7 @@
 | analysis.cr:312 `analysis_type_of_expr` EXPR_FLOAT 返回 "float" | 字面量类型显示 | `dex` | 字面量语义改为 dex，显示 "dex" |
 | analysis.cr:848 注释（"运算符与 int/float 字面量令牌的 lexeme = -1"） | 注释 | `保留` | 注释（令牌跨度扫描说明） |
 | analysis.cr:864-881 注释块（tokenType 映射表：864 含 T_FLOAT_F64、865 内置类型名 int/float/…、881 "number (7): T_INT T_FLOAT"） | 注释 | `保留` | 映射表注释；legend 结构本身不改（number 类保留） |
-| analysis.cr:895 `(k >= T_INT_I8 && k <= T_FLOAT_F64)` 区间 | semanticTokens legend 分派 | 原分类 `保留`；2026-09-10 R1 实测修正为不适用（该行不存在） | 2026-09-10 R1 实测修正：`src/lsp/analysis.cr` 中 `T_INT_I8` / `T_FLOAT_F32` / `T_FLOAT_F64` 零出现（grep 实证），原表所引区间不存在。该处实际只有 `(k >= T_INT_TYPE && k <= T_AUTO_TYPE)`（analysis.cr:981，90..95 类型关键字区间），与宽度令牌无关；且 analysis.cr:864 处原称含 T_FLOAT_F64 的注释块同样已不存在。宽度令牌删除对 LSP 零影响（本行可按「不适用」结案）。 |
+| analysis.cr:895 `(k >= T_INT_I8 && k <= T_FLOAT_F64)` 区间 | semanticTokens legend 分派 | 原分类 `保留`；2026-09-10 R1 实测修正为不适用（该行不存在） | 2026-09-10 R1 实测修正：`src/lsp/analysis.cr` 中 `T_INT_I8` / `T_FLOAT_F32` / `T_FLOAT_F64` 零出现（grep 实证），原表所引区间不存在。该处实际只有 `(k >= T_INT_TYPE && k <= T_AUTO_TYPE)`（analysis.cr:981，90..95 类型关键字区间），与宽度令牌无关；且 analysis.cr:864 处原称含 T_FLOAT_F64 的注释块同样已不存在。宽度令牌删除对 LSP 零影响（本行可按“不适用”结案）。 |
 | analysis.cr:900 `k == T_FLOAT` 对应 number legend(7) | 令牌到 legend 分派 | `dex` | T_FLOAT 令牌更名 T_DEX 后同步（仍映射 number） |
 | analysis.cr:908 `str_eq(s, "float")` 内置类型名判定 | 内置类型名清单 | `dex` | 名字改为 "dex"（与 parser.cr:84 同源清单） |
 | analysis.cr:955 `k == T_FLOAT` 令牌跨度扫描 | 令牌长度计算（镜像 lexer） | `dex` | 随令牌更名同步；后缀令牌分支（956 起小数扫描）保留 |
@@ -167,7 +167,7 @@
 
 | 站点 | 角色 | 分类 | 理由 |
 |---|---|---|---|
-| core.ebnf:29-31 注释（"'float' 类型名已移除（2026-08-16 数值类型设计）；旧 float 语义 = 'dex' + 'apx'"） | 注释 | `保留` | 设计决策注释；BaseType 已含 'dex'。修正原断言：文法并非「无残留语法」，FLOAT_LIT 终结符仍在（见下行），文法同步归 Task 7 |
+| core.ebnf:29-31 注释（"'float' 类型名已移除（2026-08-16 数值类型设计）；旧 float 语义 = 'dex' + 'apx'"） | 注释 | `保留` | 设计决策注释；BaseType 已含 'dex'。修正原断言：文法并非“无残留语法”，FLOAT_LIT 终结符仍在（见下行），文法同步归 Task 7 |
 | core.ebnf:57-58 注释（"FLOAT_LIT（`3.14` 十进制小数）默认产生 dex（精确小数）；f32/f64 后缀暂作 apx 的 CPU 位宽标注"） | 注释 | `保留` | FLOAT_LIT 设计注释：字面量在 dex 世界继续存在（默认精确），非残留 |
 | core.ebnf:59 `Literal = INT_LIT \| FLOAT_LIT \| STRING_LIT \| ...` | 文法产物 | `保留` | FLOAT_LIT 终结符仍在文法产物中：3.14 字面量在 dex 世界继续存在（默认精确语义），文法同步归 Task 7，非残留，不删 |
 
@@ -181,7 +181,7 @@
 
 | 站点 | 角色 | 分类 | 理由 |
 |---|---|---|---|
-| docs/ 21 个文件 89 处 "float"（按词边界 `\bfloat\b` 统计，2026-08-16 复查；compcert-reference 8、error-codes 2、pseudocode 10 文件 21、superpowers specs 5 文件 13、superpowers plans 4 文件 45；不含本清单自身 74 处）；另有 3 个 pseudocode 文件（checker-4/checker-5/parser-2）仅含 TY_FLOAT/TI_FLOAT/EXPR_FLOAT 变体 | 文档引用 | `保留` | 文档/历史引用（含本设计 spec 本身与 Task 计划），按规则保留为历史；后续文档刷新属独立任务。原「84 处」的统计值不可复现（plans 文档演化增补、pseudocode 复核为 21），以词边界复查值为准；按子串统计（含 float_str_bits 等复合词）为 98 |
+| docs/ 21 个文件 89 处 "float"（按词边界 `\bfloat\b` 统计，2026-08-16 复查；compcert-reference 8、error-codes 2、pseudocode 10 文件 21、superpowers specs 5 文件 13、superpowers plans 4 文件 45；不含本清单自身 74 处）；另有 3 个 pseudocode 文件（checker-4/checker-5/parser-2）仅含 TY_FLOAT/TI_FLOAT/EXPR_FLOAT 变体 | 文档引用 | `保留` | 文档/历史引用（含本设计 spec 本身与 Task 计划），按规则保留为历史；后续文档刷新属独立任务。原“84 处”的统计值不可复现（plans 文档演化增补、pseudocode 复核为 21），以词边界复查值为准；按子串统计（含 float_str_bits 等复合词）为 98 |
 
 零站点文件（预扫范围内确认无 float）：`tests/suite/`（30 个 .cr 全部无 float 字面量/类型）、`src/compiler/{dataflow,opt,pass,diag,interp,globals,entry,main,corearch,project,dyn_arr,_import}.cr`、`src/arch/linux/ld/{ld,resolve,sizes}.cr`、`src/runtime/`、`src/lsp/`（除 analysis.cr 外的 rpc.cr 等）、`examples/`、`vscode-core/`、`spec/`、`grammar/corespec.ebnf`（tokens.ebnf:24 的 FLOAT_LIT 定义已补入表）、`legacy_asm_backend/`。
 注：interp.cr 值存储为裸 64 位（无 float 分支），TI_FLOAT 更名 TI_DEX 不触及；dex 精确运算的解释执行属 Task 5 新增。

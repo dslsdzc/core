@@ -42,7 +42,7 @@ build1（开工基线，rc=0）：
 build2（最终树，rc=0）：同上逐行一致（BUILD SUCCESS + 三处 manifest OK + 三处 build log clean）。
 
 日志：`/tmp/r1t5/build.log`（build1）、`/tmp/r1t5/build2.log`（build2）。
-说明：brief 写「两处 [GUARD] OK」，实际为三对（corec / corearch+target / corelsp），manifest 三处 + 日志守卫三处，全部 OK。
+说明：brief 写“两处 [GUARD] OK”，实际为三对（corec / corearch+target / corelsp），manifest 三处 + 日志守卫三处，全部 OK。
 
 ## 2. 判据前清缓存
 
@@ -76,7 +76,7 @@ rc=0
 
 ## 4. 自举全链 + 冒烟（Task 5 亲跑，补齐计划口径缺口）
 
-口径修正（诚实披露）：计划 Step 2 写「corec2/corec3 链与 cmp/N06 保护由 test_backend_bootstrap.py（Step 1 已跑）覆盖」，不准确：`test_backend_bootstrap.py` 覆盖的是 corearch stage 链（stage1/2/3 产物 byte-identical），corec 前端的 corec2/corec3 链不在其中（该链在 `src/ci/run.sh` 的 `full-bootstrap` job）。故本任务按 run.sh 同款亲跑补上，不留判据空档。
+口径修正（诚实披露）：计划 Step 2 写“corec2/corec3 链与 cmp/N06 保护由 test_backend_bootstrap.py（Step 1 已跑）覆盖”，不准确：`test_backend_bootstrap.py` 覆盖的是 corearch stage 链（stage1/2/3 产物 byte-identical），corec 前端的 corec2/corec3 链不在其中（该链在 `src/ci/run.sh` 的 `full-bootstrap` job）。故本任务按 run.sh 同款亲跑补上，不留判据空档。
 
 ```
 $ nice -n 19 ./build/corec build src/compiler/main.cr -o /tmp/corec2 --static -O 0     # rc=0
@@ -141,7 +141,7 @@ Compiler source errors: [...]      ，有 68 个唯一未定义符号，全部�
 - 负对照（守卫有效证明）：临时副本注入伪条目 `src/compiler/backend/NOSUCH.cr`，得到 rc=1 且精确报出该条目名（探针文件已删，原件未被污染）
 - 复跑 `test_compile.py` rc=0 `All selfhost compile tests passed.`
 
-偏差说明（对 brief 字面）：fallback 原文提到「保 `exists` 语义」，本实现选择全清单严格断言（宁可更强）。理由：条目现已全部现存，无任何合法跳过场景；保留通配式不报错地跳过正是本条缺陷的成因。已登记 TODO.md 备查。
+偏差说明（对 brief 字面）：fallback 原文提到“保 `exists` 语义”，本实现选择全清单严格断言（宁可更强）。理由：条目现已全部现存，无任何合法跳过场景；保留通配式不报错地跳过正是本条缺陷的成因。已登记 TODO.md 备查。
 
 ## 7. Task 2 评审遗留清账（M1 / M3）
 
@@ -150,15 +150,15 @@ Compiler source errors: [...]      ，有 68 个唯一未定义符号，全部�
   - `docs/pseudocode/compiler/ast.md`：40 行逐条标注（`T_INT_I8..T_FLOAT_F64` ×10 + `W_I8..W_F64` ×10，标识符表与数值表各一组）+ 2 处表头注（后缀类别不再发射 / `W_*` 已删、`data` 槽恒 0）。
   - `docs/pseudocode/compiler/parser-2.md`：`parse_primary`（原 167-206）与 `parse_pattern`（原 729-741）两处宽度分支按现源删除 + 作用段更新 + 变更注记。
   - `docs/numeric-migration-inventory.md`：行首追记（R1 改判覆盖原 `保留` 结论）+ 7 处逐点标注（29/32/51/148/190/230-231/244，含争议点 7 结案）。
-    - `:148` 实测修正：原称 `src/lsp/analysis.cr:895` 有 `(k >= T_INT_I8 && k <= T_FLOAT_F64)` 区间，实测不存在：`src/lsp/analysis.cr` 中 `T_INT_I8`/`T_FLOAT_F32`/`T_FLOAT_F64` 零出现（grep 实证），该处实际只有 `(k >= T_INT_TYPE && k <= T_AUTO_TYPE)`（analysis.cr:981）；原称的 864 行注释块亦不存在。按实测改写为「不适用/结案」。
+    - `:148` 实测修正：原称 `src/lsp/analysis.cr:895` 有 `(k >= T_INT_I8 && k <= T_FLOAT_F64)` 区间，实测不存在：`src/lsp/analysis.cr` 中 `T_INT_I8`/`T_FLOAT_F32`/`T_FLOAT_F64` 零出现（grep 实证），该处实际只有 `(k >= T_INT_TYPE && k <= T_AUTO_TYPE)`（analysis.cr:981）；原称的 864 行注释块亦不存在。按实测改写为“不适用/结案”。
   - Info（不处理，仅记录）：`build/all.cr`、`build/bootstrap_self.cr`、`build/selfhost_compiler.cr` = 陈旧拼接产物（忽略项，不入树）。
 
 ## 8. 文档改动清单（提交 31471d26 的 8 文件）
 
 | 文件 | 改动 |
 |---|---|
-| `docs/superpowers/specs/2026-09-10-language-surface-narrowing-design.md` | 状态行改为已实施（R1）；第 1.3 节两项已完成（全局路径按表示语义修 / 注记三项已做）；第 2 节表加「结果」列（三项落点）；第 3 节波 R1 三项已完成 + 三处行为变化；第 4 节挂账结清 |
-| `TODO.md` | 宽度三项划销 + 落点；定长裁决条目（挂 R2）；新增「全局初始化机制」（含非 main 入口/库形态约束）；新登记 #11/#12/#13；文档区新增「测试清单陈旧 + exists 不报错地跳过」条 |
+| `docs/superpowers/specs/2026-09-10-language-surface-narrowing-design.md` | 状态行改为已实施（R1）；第 1.3 节两项已完成（全局路径按表示语义修 / 注记三项已做）；第 2 节表加“结果”列（三项落点）；第 3 节波 R1 三项已完成 + 三处行为变化；第 4 节挂账结清 |
+| `TODO.md` | 宽度三项划销 + 落点；定长裁决条目（挂 R2）；新增“全局初始化机制”（含非 main 入口/库形态约束）；新登记 #11/#12/#13；文档区新增“测试清单陈旧 + exists 不报错地跳过”条 |
 | `docs/numeric-migration-inventory.md` | 追记 + 7 处标注（含 :148 实测修正） |
 | `docs/pseudocode/compiler/ast.md` | 40 行逐条标注 + 2 处表头注 |
 | `docs/pseudocode/compiler/parser-2.md` | 两处宽度分支按现源删除 + 作用段更新 |

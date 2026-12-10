@@ -37,19 +37,19 @@ fn sched_init_n(n: int):
     // Main thread is G0, permanently pinned to M0. Its stack_ptr is filled
     // by fiber_switch on the first yield.
     main_g := alloc(104)
-    cell_store(main_g, 0, 0)      // id
-    cell_store(main_g, 8, 1)      // _Grunning
-    cell_store(main_g, 16, 0)     // stack_ptr
-    cell_store(main_g, 24, 0)     // stack_lo (OS thread stack)
-    cell_store(main_g, 32, -1)    // arena_id
-    cell_store(main_g, 40, -1)    // result_ch
-    cell_store(main_g, 48, -1)    // next
-    cell_store(main_g, 56, 0)     // saved_fn
-    cell_store(main_g, 64, 0)     // saved_arg
-    cell_store(main_g, 72, 0)     // temp_val
-    cell_store(main_g, 80, -1)    // saved_current_arena
-    cell_store(main_g, 88, 0)     // home_m
-    cell_store(main_g, 96, -1)    // dead_next
+    encodeField(main_g, 0, 0, littleEndianField(8))      // id
+    encodeField(main_g, 8, 1, littleEndianField(8))      // _Grunning
+    encodeField(main_g, 16, 0, littleEndianField(8))     // stack_ptr
+    encodeField(main_g, 24, 0, littleEndianField(8))     // stack_lo (OS thread stack)
+    encodeField(main_g, 32, -1, littleEndianField(8))    // arena_id
+    encodeField(main_g, 40, -1, littleEndianField(8))    // result_ch
+    encodeField(main_g, 48, -1, littleEndianField(8))    // next
+    encodeField(main_g, 56, 0, littleEndianField(8))     // saved_fn
+    encodeField(main_g, 64, 0, littleEndianField(8))     // saved_arg
+    encodeField(main_g, 72, 0, littleEndianField(8))     // temp_val
+    encodeField(main_g, 80, -1, littleEndianField(8))    // saved_current_arena
+    encodeField(main_g, 88, 0, littleEndianField(8))     // home_m
+    encodeField(main_g, 96, -1, littleEndianField(8))    // dead_next
 
     g_num_workers = n - 1
     g_set_curg(main_g)

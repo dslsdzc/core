@@ -86,8 +86,8 @@ def assert_value(src, expected):
 
 
 BASIC = """fn main() -> int:
-    x : ., mut = 1
-    total : ., mut = 0
+    x: mut = 1
+    total: mut = 0
     if x < 2:
         arr := [7, 8]
         total = arr[0]
@@ -96,8 +96,8 @@ BASIC = """fn main() -> int:
 
 ESCAPE = """fn main() -> int:
     seed := 0
-    p : ., mut = &seed
-    x : ., mut = 1
+    p: mut = &seed
+    x: mut = 1
     if x < 2:
         arr := [7, 8]
         p = &arr[0]
@@ -105,7 +105,7 @@ ESCAPE = """fn main() -> int:
 """
 
 RETURN = """fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     if x < 2:
         arr := [7, 8]
         return arr[0] - 7
@@ -115,7 +115,7 @@ RETURN = """fn main() -> int:
 CALL = """fn sink(p: &int) -> int:
     return *p
 fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     if x < 2:
         arr := [7, 8]
         sink(&arr[0])
@@ -123,7 +123,7 @@ fn main() -> int:
 """
 
 UNSAFE = """fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     if x < 2:
         unsafe:
             arr := [7, 8]
@@ -132,9 +132,9 @@ UNSAFE = """fn main() -> int:
 """
 
 NESTED_LOOP = """fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     if x < 2:
-        i : ., mut = 0
+        i: mut = 0
         while i < 1:
             arr := [7, 8]
             x = arr[0]
@@ -143,10 +143,10 @@ NESTED_LOOP = """fn main() -> int:
 """
 
 NESTED_ESCAPE = """fn main() -> int:
-    x : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    x: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         tmp := [1, 2]
         total = tmp[0]
@@ -156,8 +156,8 @@ NESTED_ESCAPE = """fn main() -> int:
 """
 
 TWO_IFS = """fn main() -> int:
-    x : ., mut = 1
-    total : ., mut = 0
+    x: mut = 1
+    total: mut = 0
     if x < 2:
         a := [7, 8]
         total = total + a[0]

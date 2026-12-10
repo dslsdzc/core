@@ -69,15 +69,15 @@ Step 2 全套命令（brief）：`test_pipeline` 24/24 通过，`test_compile` �
 
 ## 3. 对 brief 的偏差和原因
 
-1. 一并修改 tokens.ebnf（brief Step 4 的提交命令只列了 core.ebnf）：brief Step 1 明确包含「tokens.ebnf：FLOAT_LIT 定义按实现更新」。同一提交包含两个文法文件，提交命令的路径参数补上 tokens.ebnf，没有实质偏差。
-2. 顺带修正 INT_LIT（`{ DIGIT | '_' }` 改为 `{ DIGIT }`）：这不是 float 迁移站点，但同属数字字面量，与 DEX_LIT 共享同一个 lexer 扫描循环。实测 `1_000` 被消费为后缀，产生无效 T_INT(-1)（编译报 TF01），原 EBNF 与 self-hosted 实现不符。按「EBNF 以实现为准」修正并加注释说明（bootstrap 支持 `_`，分歧已注明）。如果需要保守，可以还原这一行，注释和 DEX_LIT 不受影响。
+1. 一并修改 tokens.ebnf（brief Step 4 的提交命令只列了 core.ebnf）：brief Step 1 明确包含“tokens.ebnf：FLOAT_LIT 定义按实现更新”。同一提交包含两个文法文件，提交命令的路径参数补上 tokens.ebnf，没有实质偏差。
+2. 顺带修正 INT_LIT（`{ DIGIT | '_' }` 改为 `{ DIGIT }`）：这不是 float 迁移站点，但同属数字字面量，与 DEX_LIT 共享同一个 lexer 扫描循环。实测 `1_000` 被消费为后缀，产生无效 T_INT(-1)（编译报 TF01），原 EBNF 与 self-hosted 实现不符。按“EBNF 以实现为准”修正并加注释说明（bootstrap 支持 `_`，分歧已注明）。如果需要保守，可以还原这一行，注释和 DEX_LIT 不受影响。
 3. `.5` 前导点形式和 `1f32` 无点后缀形式写入文法：lexer 实际接受（lexer.cr:350/387），原 FLOAT_LIT 定义没有覆盖，按实现补齐。
-4. 未改动：bootstrap/corec 的 FLOAT_LIT 保留点（tokens.py:7、lexer.py:108、parser.py:542），inventory 附录明确分类为「保留」（bootstrap 内部令牌名，范围外）；`float_str_bits` 函数名未改（保留机制名，inventory 主表为 dex,apx）。
+4. 未改动：bootstrap/corec 的 FLOAT_LIT 保留点（tokens.py:7、lexer.py:108、parser.py:542），inventory 附录明确分类为“保留”（bootstrap 内部令牌名，范围外）；`float_str_bits` 函数名未改（保留机制名，inventory 主表为 dex,apx）。
 
 ## 4. 自审发现
 
 1. EBNF 终态与实现一致：`DEX_LIT` 的产生式逐一对照 lexer.cr:350-389 的各分支（前导点、小数点加数字、f32/f64 后缀、`..` 区间保护不写入文法）；Tag/BaseType 对照 parser.cr:706/84。
-2. 已知缺口如实注释：f32/f64 后缀的宽度透传缺失（lexer 消费后缀后只发 T_DEX；parser.cr:406-411 的 T_FLOAT_F32/F64 分支是死代码，w 恒为 0），这是 inventory 争议点 7 的既有缺口，EBNF 注释按实际情况描述（「宽度透传为已知缺口」），没有虚称标注生效。
+2. 已知缺口如实注释：f32/f64 后缀的宽度透传缺失（lexer 消费后缀后只发 T_DEX；parser.cr:406-411 的 T_FLOAT_F32/F64 分支是死代码，w 恒为 0），这是 inventory 争议点 7 的既有缺口，EBNF 注释按实际情况描述（“宽度透传为已知缺口”），没有虚称标注生效。
 3. lexer 宽容性和文法规范：lexer 接受 `1.`（点后没有数字也构成 T_DEX）；bootstrap 要求点后必须有数字。EBNF 取规范形式 `'.' DIGIT { DIGIT }`（点后必须有数字），注释没有展开这个宽容分支，属于可接受的口径选择。
 4. inventory 文档自身有过时点：inventory 完整性自检的 `grep FLOAT_LIT grammar/` 期望 3 命中，而 Task 7 迁移后 grammar/ 为 0（预期结果）。inventory 是历史记录，未回改；如需可以补记说明。
 5. 文档级改动零回归：本次改动只涉及 grammar/ 两个文件（纯文档），编译器源码未动；全链路测试通过，证明没有回归面。
@@ -100,7 +100,7 @@ Step 2 全套命令（brief）：`test_pipeline` 24/24 通过，`test_compile` �
 
 - 修复：ir_gen.cr 调用点的 dex 边界转换循环（1266-1310）扩展，`EXPR_EXTERN` 分支对 `TI_DEX_S` 实参补 `dex_scaled_to_bits` 转换（字面量重发射 binary64 位模式常量；计算值走 I2F/S 序列），与 Core 函数分支（bits 到 scaled）方向相反，落实 module.cr:361 的 ABI 契约（dex 编码 3 等于 binary64 跨 C 边界）。并行走 EXPR_ARG 链取实参节点，以命中字面量重发射快路径。
 - 验证（IR 层，确定性）：`extern fn dex_ffi_bits_check(d: dex) -> int;` 加 `f(3.14)`，cir dump 的调用点序列为 `const dex = 3140000`（缩放字面量），然后 `const dex = 4614253070214989086`（3.14 的 binary64 位模式），最后 `call_extern`。新增 `tests/selfhost/test_dex_arith.py::test_extern_dex_arg_cir`（10/10 全部通过）。`tests/suite/ffi_test.cr` 补了 dex extern 声明面（仅声明，编译运行 ALL PASS）。
-- BLOCKED（如实报告，写入 TODO）：运行时 C 侧实测被既有的 corearch `--link <so> --static` 路径崩溃阻塞。corearch 在 `ctx_emit_static`/`so_parse_text`（src/arch/linux/ld/ld.cr）内触发 SIGILL/SIGSEGV，堆栈已经被破坏（自举编译器自身的代码生成不稳定，疑似 IR_LAZY_THUNK 等指令在 sizes.cr 中的尺寸与实际发射字节数不一致，导致错位）。判定为既有缺陷：崩溃位于本分支零触碰的后端源码编译产物；`--link` 路径自始至终没有任何测试覆盖（仓库没有 core_rt.so 产物，也没有 .so 链接测试）；对照实验：int 型 extern 参数、apx 变量（TI_DEX）实参的 `--link` 链接都正常，只有「字面量经 M2 转换后直传」触发。C shim（用 union 位模式判等 3.14）已备好，待 `--link` 路径修复后启用（TODO 条目见下）。
+- BLOCKED（如实报告，写入 TODO）：运行时 C 侧实测被既有的 corearch `--link <so> --static` 路径崩溃阻塞。corearch 在 `ctx_emit_static`/`so_parse_text`（src/arch/linux/ld/ld.cr）内触发 SIGILL/SIGSEGV，堆栈已经被破坏（自举编译器自身的代码生成不稳定，疑似 IR_LAZY_THUNK 等指令在 sizes.cr 中的尺寸与实际发射字节数不一致，导致错位）。判定为既有缺陷：崩溃位于本分支零触碰的后端源码编译产物；`--link` 路径自始至终没有任何测试覆盖（仓库没有 core_rt.so 产物，也没有 .so 链接测试）；对照实验：int 型 extern 参数、apx 变量（TI_DEX）实参的 `--link` 链接都正常，只有“字面量经 M2 转换后直传”触发。C shim（用 union 位模式判等 3.14）已备好，待 `--link` 路径修复后启用（TODO 条目见下）。
 - TODO：修复 corearch 的 `--link` 静态嵌入路径（so_parse_text 崩溃，以及只拷贝 .text、不拷贝 rodata/PLT 的脆弱性），补 C 侧位模式实测。
 
 ### Minors（随本分支）

@@ -123,8 +123,8 @@ fn main() -> int:
 ''', 20),
     ('loop / break', '''
 fn main() -> int:
-    i : ., mut = 0
-    s : ., mut = 0
+    i: mut = 0
+    s: mut = 0
     loop:
         if i >= 5:
             break
@@ -134,14 +134,14 @@ fn main() -> int:
 ''', 10),
     ('while', '''
 fn main() -> int:
-    i : ., mut = 0
+    i: mut = 0
     while i < 4:
         i = i + 1
     return i
 ''', 4),
     ('for + range', '''
 fn main() -> int:
-    s : ., mut = 0
+    s: mut = 0
     for x in 0..5:
         s = s + x
     return s
@@ -349,7 +349,7 @@ fn main() -> int:
 '''),
     ('可变借用后又用原变量 ⇒ 必报错（test_borrow 同款，v4 形）', '''
 fn main() -> int:
-    x : ., mut = 10
+    x: mut = 10
     rm := &mut x
     return x
 '''),
@@ -823,10 +823,10 @@ fn f() -> int:
         'f.body.expr.block | BreakStmt | -',
     ]),
     ('语句位尾随 `for` ⇒ 保尾值', '''
-fn f() -> int { x : ., mut = 0; for i in 0..3 { x = x + 1; } }
+fn f() -> int { x: mut = 0; for i in 0..3 { x = x + 1; } }
 ''', '''
 fn f() -> int:
-    x : ., mut = 0
+    x: mut = 0
     for i in 0..3:
         x = x + 1
 ''', [
@@ -897,10 +897,10 @@ fn f() -> int:
         'f.body | ExprStmt | -',
     ]),
     ('语句位尾随二元 ⇒ 包 `ExprStmt`', '''
-fn f() -> int { x : ., mut = 0; x + 1; }
+fn f() -> int { x: mut = 0; x + 1; }
 ''', '''
 fn f() -> int:
-    x : ., mut = 0
+    x: mut = 0
     x + 1
 ''', [
         'f.body | LetStmt,ExprStmt | -',
@@ -942,10 +942,10 @@ fn f() -> int:
         'f.body | ExprStmt,ReturnStmt | -',
     ]),
     ('规则 ③ 递归：语句位 `if` 的体内再嵌语句位 `if`', '''
-fn f() -> int { x : ., mut = 0; if true { x = 1; if false { x = 2; } } return x; }
+fn f() -> int { x: mut = 0; if true { x = 1; if false { x = 2; } } return x; }
 ''', '''
 fn f() -> int:
-    x : ., mut = 0
+    x: mut = 0
     if true:
         x = 1
         if false:

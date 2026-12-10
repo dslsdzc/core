@@ -1,8 +1,15 @@
 # CoreGraphRice
 
+## 当前可信范围：G2 路线三
+
+- `TMDecider.v` 只把能执行到停机且返回正确答案的有限图灵机当作判定器。`tm_self_halting_undecidable` 证明自输入停机对角结果；`tm_halting_undecidable` 对包含显式自输入查询的停机接口给出结论。两条都由 `audit.sh` 单独要求无公理。
+- 全局公理 `RiceExternal.H10C_SAT_undec` 和依赖它的旧图 Rice/图停机结论已撤下。原前提仅作为命题 `StrongH10C` 留存，供条件归约和独立反驳使用。`graph_halting_synthetic_undec` 仍是已证明的合成结果，不等同于路线三。
+- 尚未验证：把路线三连接到原生图程序/输入编码所需的可计算归约、显式机器版图 Rice、固定通用图解释器的端到端构造、实际 Core HDFG 的完整双向精化。下面的旧路线记录保留作历史背景，不能当作当前通过项。
+
+
 Core 图计算表达完备性与 Rice 不可判定性的 Rocq/Coq 形式化。
 
-本目录是独立 Coq 工程。T1–T3、示例与阶段 1（SBTM → `tm`）只依赖
+本目录是独立 Coq 工程。T1–T3、示例与阶段 1（从 SBTM 到 `tm`）只依赖
 Rocq 标准库（`ZArith`、`List`、`Lia`、`Bool`、`PeanoNat`、`Vectors`）。
 阶段 2（固定通用机）复用 `coq-library-undecidability`（MPL-2.0）的
 `UTM` 与 `HaltTM_1_to_SBTM_HALT`，因此构建需要该库的 `theories`
@@ -39,9 +46,9 @@ Rice 形式化 `RiceExternal.v`，其 `H10C_SAT_undec` 是本地显式强假设
    改为弱形式定理、补 `~ enumerable (complement SBTM_HALT)` 的证明或导入、
    或把 T4 标为条件结果。当前不把 T4 宣称为已闭环。
 2. T5 marking 不变量不足：`fragment_marking_wellformed` 只检查端点属于
-   cell 集合，没有要求唯一前驱/后继、连续路径与 `valid_graph`。
+   cell 集合，没有要求唯一前驱、唯一后继、连续路径与 `valid_graph`。
    `CoreHDFGRefinement.v` 的接口需要加强后才能承载精化证明。
-3. Coq 未进入 CI：本工程不在 `src/ci/run.sh` 与 GitHub Actions 判定面内；
+3. Coq 未进入 CI：本工程不在 `src/ci/run.sh` 与 GitHub Actions 判定范围内；
    `audit.sh` 提供本地公理审计，CI 接入待定。
 4. 通用解释器范围：k 轮归纳与段循环是固定通用图解释器的子问题；
    `universal_interpreter_exists` 仍未构造出满足规格的 `u`，规则表读取与
@@ -58,17 +65,17 @@ Rice 形式化 `RiceExternal.v`，其 `H10C_SAT_undec` 是本地显式强假设
 | T4 图停机不可判定 | **条件完成**：Rice 的推论，同上依赖 |
 | T4 程序编码 `encode_program` | 完成，无公理 |
 | T4 通用图解释器 / `wait_then` 构造路线 | **未构造**；当前 Rice 证明不需要它们 |
-| 构造路线阶段 1：SBTM → `tm` 编译与停机等价 | **完成**：规则表编译、单步模拟、多步/停机双向等价，无公理 |
+| 构造路线阶段 1：从 SBTM 到 `tm` 的编译与停机等价 | **完成**：规则表编译、单步模拟、多步/停机双向等价，无公理 |
 | 构造路线阶段 2：固定通用 SBTM/`tm` | **完成**：`universal_sbtm`、`universal_start`、`universal_tm`，对库中 `HaltUTM` 停机等价，无公理 |
 | 构造路线阶段 2b：固定通用 `tm` 的合成停机不可判定 | **完成**：`universal_tm_halt_synthetic_undec`，无公理 |
-| 构造路线阶段 3a：图程序 → `tm` 编译 | **完成**：`graph_computes_iff_tm_computes`，无公理 |
+| 构造路线阶段 3a：从图程序到 `tm` 的编译 | **完成**：`graph_computes_iff_tm_computes`，无公理 |
 | 构造路线阶段 3b：图停机合成不可判定 | **完成**：`graph_halting_synthetic_undec`，无公理 |
 | 构造路线阶段 3c-a：`Program` 模型中的通用解释器与 `wait_then` | **完成**：`univ_program_correct`、`wait_then_program_correct`，无公理 |
-| 构造路线阶段 3c-a2：`graph_program` 类型 `wait_then` | **完成**：`wait_then_graph_correct`，经典语义组合器（依赖 `classic`/`constructive_definite_description`） |
-| 构造路线阶段 3c-b1：`tm → SBTM` 二进制编译 | **完成**：编译、单步正向/反向、多步对应、停机双向等价；无公理 |
-| 构造路线输出层：SBTM → BSM → MM → MMA2 → L → UTM 输出保持 | **完成**：`SBTM_to_UTM_output`、`BSM_to_UTM_output`、`MM_to_UTM_output`、`MMA_to_UTM_output`，闭审计 |
-| 输出层字面解码 | **完成**：二进制末带→计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
-| 输出层端到端：二进制 `tm` → SBTM → … → UTM → `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
+| 构造路线阶段 3c-a2：`graph_program` 类型 `wait_then` | **完成**：`wait_then_graph_correct`，经典语义组合器（依赖 `classic` 与 `constructive_definite_description`） |
+| 构造路线阶段 3c-b1：`tm` 到 SBTM 的二进制编译 | **完成**：编译、单步正向/反向、多步对应、停机双向等价；无公理 |
+| 构造路线输出层：从 SBTM 经 BSM、MM、MMA2、L 到 UTM 的输出保持 | **完成**：`SBTM_to_UTM_output`、`BSM_to_UTM_output`、`MM_to_UTM_output`、`MMA_to_UTM_output`，闭审计 |
+| 输出层字面解码 | **完成**：二进制末带解到计数器、`cbv_cbn` 左逆、`enc_regs` 寄存器、SBTM 末带；磁带级解码依赖标准经典选择 |
+| 输出层端到端：从二进制 `tm` 经 SBTM、…、UTM 到 `y` | **完成**：`binary_tm_to_UTM_output_decodes`，输出解码依赖标准经典选择 |
 | 固定图程序（UTM 输入层） | **完成**：`universal_graph_program_prefix_output` 用一步前缀把 `graph_initial` 接到 UTM 输入 snapshot，输出 `sbtm_tape_output`；尚未接到 `encode_binary_input` |
 | 图级解释器构造（方案 2）：段移动器与段循环 | **进行中**：`mover_all_steps`、`cycle_all_segments_initial`、`cycle_segments_halts` 完成；规则表读取与 UTM 模拟尚未接入 |
 | 构造路线阶段 3c-b：固定 `universal_graph_interpreter`、去 H10C 强 Rice | **原义务不可满足**：`binary_compiler_obligation_unsatisfiable` 证明不存在同时满足 `implements` 和原始 `reflects` 的固定图程序；`binary_universal_of_implementation` 仍成立但前提为空 |
@@ -184,7 +191,7 @@ exists ctrl cells head,
 - `graph_step_canonical`：旧的规范坐标实现（`find_cell (cur ± 2)`），
   已被 `PathCounterexample.v` 证明**不满足**任意编号图的函数级保持义务；
 - `graph_step`：新的正确实现，右移用 `find_next`，左移用 `find_prev`，
-  越界时用 `fresh_right` / `fresh_left` 选择未占用的节点编号。
+  越界时用 `fresh_right` 与 `fresh_left` 选择未占用的节点编号。
 
 在规范编码上二者一致：
 
@@ -214,14 +221,14 @@ graph_step_preserves_valid :
     valid_graph g'.
 ```
 
-证明使用 `fresh_right` / `fresh_left` 的新鲜性、`find_next` / `find_prev`
-沿 `NextEdge` 查找的性质，以及 `move_head` / `extend_right` /
+证明使用 `fresh_right` 与 `fresh_left` 的新鲜性、`find_next` 与 `find_prev`
+沿 `NextEdge` 查找的性质，以及 `move_head`、`extend_right`、
 `extend_left` 的分支保持引理。审计为 `Closed under the global context`。
 规范图版本 `graph_step_preserves_valid_of_canonical` 仍然保留。
 
 ### 输入约定
 
-`tm_initial` / `graph_initial` 把输入串放在当前单元的右侧，当前单元初始为
+`tm_initial` 与 `graph_initial` 把输入串放在当前单元的右侧，当前单元初始为
 空白 0。因此停机示例的输出会包含这个前导空白。这个约定让 `diverge` 对
 任意输入都从符号 0 开始循环。若需要“输入首符号在读写头下”的约定，只需改
 初始函数并相应改示例，不影响模拟定理的结构。
@@ -248,7 +255,7 @@ decode_nats_encode : forall xs, decode_nats (encode_nats xs) = Some xs
 ```
 
 一元码是有效的（可计算、单射、可解码），但不是最优长度；换成二进制码
-只需替换 `encode_nat` / `decode_nat_rest`，往返接口不变。
+只需替换 `encode_nat` 与 `decode_nat_rest`，往返接口不变。
 
 ## 结论的准确表述
 
@@ -292,11 +299,11 @@ T4 采用**复用**路线，而不是从零构造通用图解释器和 `wait_the
 - `ProgramEncoding.v` 完成 `encode_program : graph_program -> list nat`
   及其解码往返、单射、有限字母表编码往返。
 
-**实现状态（不得混淆）**：`wait_then_graph` 已按任务书类型构造并证明
+**实现状态（注意区分）**：`wait_then_graph` 已按任务书类型构造并证明
 `wait_then_graph_correct`；`universal_graph_interpreter` 的语义实现
 `univ_program` 与 `universal_interpreter_correct` 也已完成，但载体是
 `Program`，不是 `graph_program`。把 `Program` 解释器编译成 `graph_program`
-仍需一个 Program→TM/graph 编译器；当前强 Rice 的结论仍来自外部 Rice 定理
+仍需一个从 Program 到 TM 或 graph 的编译器；当前强 Rice 的结论仍来自外部 Rice 定理
 加图语义嵌入，而不是这条通用解释器的对角线。
 `Print Assumptions rice_no_total_decider` 会列出：
 
@@ -393,7 +400,7 @@ Rice 路线给出。两者都已保留，不能混为一谈。
 
 `wait_then` 的类型级缺口已经关闭。`universal_graph_interpreter` 的语义
 实现与正确性也已给出，但载体是 `Program`，不是 `graph_program`；把它编译成
-`graph_program` 仍需 Program→TM/graph 编译器，这是 3c-b 的表示级工程。
+`graph_program` 仍需从 Program 到 TM 或 graph 的编译器，这是 3c-b 的表示级工程。
 
 **阶段 3c-b 待做（类型级与强 Rice）**：
 
@@ -423,7 +430,7 @@ Rice 路线给出。两者都已保留，不能混为一谈。
   归约之上，构造 `Program`/通用解释器到 `graph_program` 的编译器；
 - 用构造性/经典 Rice 重做图程序 Rice，逐步去掉 `H10C_SAT_undec`
   依赖；库的 `HaltMTM_to_HaltL` 与 L 的 Rice 是可选路线，但仍需
-  TM→L 的完整语义编译，而不只是停机归约。
+  从 TM 到 L 的完整语义编译，而不只是停机归约。
 
 如果要在任务书原义的构造路线上补齐，剩余工作是：
 
@@ -438,7 +445,7 @@ Rice 路线给出。两者都已保留，不能混为一谈。
 
 `CoreHDFGRefinement.v` 现在区分：
 
-- 实际 HDFG 数据面：`core_node` 保留 opcode、dest/src1..3、`cn_region`、
+- 实际 HDFG 数据部分：`core_node` 保留 opcode、dest/src1..3、`cn_region`、
   type/aux；`core_edge` 保留 Data/State/Error 三种 kind；`core_region`
   保留 parent/enter/exit。
 - `fragment_marking`：由经过验证的 pass 给出的 tape 片段标记，明确哪些
@@ -449,7 +456,7 @@ Rice 路线给出。两者都已保留，不能混为一谈。
   marked 节点的 `cn_region`。
 - `core_to_formal_graph` 只在 marked 节点不存在时返回 `None`；opaque
   节点、未标记边和 region 不会被丢弃。
-- `core_to_formal_graph_preserves_data` / `_regions` / `_annotations`
+- `core_to_formal_graph_preserves_data`、`_regions`、`_annotations`
   证明投影保留全部原始节点、边和 region。
 
 模拟义务已改成关系形式：
@@ -469,7 +476,7 @@ forward_simulation core_step :=
 ```
 
 另给出反向模拟 `backward_simulation`。`RefinementObligations` 没有
-inhabitant；`core_step` 仍需从 `dataflow.cr` / `ccr_lower.cr` 的实际
+inhabitant；`core_step` 仍需从 `dataflow.cr` 与 `ccr_lower.cr` 的实际
 执行语义形式化。
 
 待完成义务：
@@ -584,7 +591,7 @@ RiceExternal.H10C_SAT_undec
 | `Base.v` | 方向、节点/边标号、输入输出、列表/Z 辅助引理 |
 | `RiceExternal.v` | 外部 Rice 定理（Brossard, CC BY 4.0），唯一公理 `H10C_SAT_undec` |
 | `SBTMExternal.v` | coq-library-undecidability 的单带二进制机定义（MPL-2.0） |
-| `SBTMToTM.v` | SBTM → 本项目 `tm` 的规则表编译与查找正确性（构造路线阶段 1） |
+| `SBTMToTM.v` | SBTM 到本项目 `tm` 的规则表编译与查找正确性（构造路线阶段 1） |
 | `SBTMToTMSim.v` | SBTM 单步/多步/停机与 `tm` 的双向模拟（构造路线阶段 1b） |
 | `UniversalSBTM.v` | 固定通用 SBTM/`tm`，对库中 `HaltUTM` 的停机等价（阶段 2） |
 | `UniversalUndecidable.v` | 固定通用 `tm` 的合成停机不可判定（阶段 2b） |
@@ -597,13 +604,13 @@ RiceExternal.H10C_SAT_undec
 | `MMAToLLOutput.v` | MMA 末态到 L 正规形 `enc_regs w` |
 | `KrivineMMAExact.v` | Krivine 到 MMA 的精确末计数器模拟 |
 | `LToUTMOutput.v` | L 正规形到固定 UTM 末带的输出保持 |
-| `ChainToUTM.v` | SBTM→…→UTM 全链组合与输出解码定理 |
+| `ChainToUTM.v` | SBTM 经 … 到 UTM 的全链组合与输出解码定理 |
 | `TMToBinaryDecode.v` | `Arbitrary_to_Binary.encode_tape'` 的二进制末带解码 |
 | `MMADecode.v` / `UTMDecode.v` | 5 带与 MMA 计数器的解码 |
 | `CPSDecode.v` | `cbv_cbn` 左逆与 `lam (cbv_cbn body)` 解码 |
-| `RegsDecode.v` | `enc_regs w` 的 `body → w` 解码 |
-| `TapeDecode.v` / `UTMTapeDecode.v` | `encode_state`/`stack_enc`/`encode_tape` 逆向与 UTM→SBTM 末带解码 |
-| `TMToUTMDecode.v` | 二进制 `tm` → SBTM → … → UTM 的端到端输出解码到 `y` |
+| `RegsDecode.v` | `enc_regs w` 的 `body` 到 `w` 解码 |
+| `TapeDecode.v` 与 `UTMTapeDecode.v` | `encode_state`、`stack_enc`、`encode_tape` 逆向与从 UTM 到 SBTM 的末带解码 |
+| `TMToUTMDecode.v` | 从二进制 `tm` 经 SBTM、…、UTM 的端到端输出解码到 `y` |
 | `GraphProgramOfTMOutput.v` | `graph_program_of_tm` 从任意合法 snapshot 的输出保持 |
 | `UniversalGraphProgramOutput.v` | 固定图程序 `universal_graph_program_utm` 的 UTM 输入层输出保持 |
 | `FiniteAlphabet.v` | nat/list nat 到有限字母表 bool 的编码、解码与往返 |
@@ -623,21 +630,21 @@ RiceExternal.H10C_SAT_undec
 | `Diverge.v` | 有限发散图程序及不返回证明 |
 | `GraphHalting.v` | 图停机与可观察输出等价、`halting_undecidable` |
 | `Examples.v` | 具体机器与 `vm_compute` 检查 |
-| `CoreHDFGRefinement.v` | 实际 HDFG 数据面、marking、完整投影、R/GraphSteps 义务 |
+| `CoreHDFGRefinement.v` | 实际 HDFG 数据部分、marking、完整投影、R/GraphSteps 义务 |
 
 ## 机器级通用解释器：`UniversalRA.v`
 
 项目现在有一个真正由固定通用算法编译出的项目 `tm`：
 
-```text
-ra_univ                （库中的固定通用 µ-递归算法，半判定 H10C）
-  -> ra_mm_simulator   （MM 程序）
-  -> mm_mma2           （2 寄存器 MMA 程序）
-  -> MMA_HALTING_n_to_HaltTM_n
-  -> mTM_to_TM         （多带 -> 单带）
-  -> Arbitrary_to_Binary（任意字母表 -> 二进制）
-  -> SBTM_simulation   （二进制 TM -> SBTM）
-  -> compile_sbtm      （SBTM -> 本项目 tm）
+```mermaid
+flowchart TD
+    A["ra_univ（库中的固定通用 µ-递归算法，半判定 H10C）"] --> B["ra_mm_simulator（MM 程序）"]
+    B --> C["mm_mma2（2 寄存器 MMA 程序）"]
+    C --> D["MMA_HALTING_n_to_HaltTM_n"]
+    D --> E["mTM_to_TM（多带转单带）"]
+    E --> F["Arbitrary_to_Binary（任意字母表转二进制）"]
+    F --> G["SBTM_simulation（二进制 TM 转 SBTM）"]
+    G --> H["compile_sbtm（SBTM 转本项目 tm）"]
 ```
 
 得到：
@@ -731,13 +738,13 @@ graph_encoded_universal_statement (u : graph_program) :=
 
 输出层不复用“只保停机”的归约，而是把末态编码一路传下去：
 
-```text
-SBTM 末带 t'
-  -> BSM 栈向量 encode_tape t'
-  -> MM 寄存器 bsm_state_enc (encode_tape t')
-  -> MMA2 寄存器 [encode_state (j', 0##w'); 0]
-  -> L 正规形 enc_regs w
-  -> 固定 UTM 末带 utm_final_spec
+```mermaid
+flowchart TD
+    A["SBTM 末带 t'"] --> B["BSM 栈向量 encode_tape t'"]
+    B --> C["MM 寄存器 bsm_state_enc (encode_tape t')"]
+    C --> D["MMA2 寄存器 [encode_state (j', 0##w'); 0]"]
+    D --> E["L 正规形 enc_regs w"]
+    E --> F["固定 UTM 末带 utm_final_spec"]
 ```
 
 对应定理为 `sbtm_to_bsm_output`、`bsm_to_mm_output`、`mm_to_mma2_output`、
@@ -755,17 +762,17 @@ SBTM_to_UTM_output : ... exists w' j' p t_final ctx' t'0 body,
 `SBTM_to_UTM_output` 及其闭审计的组合定理为 `Closed under the global context`。
 字面解码分三层：
 
-1. `TMToBinaryDecode.v` / `MMADecode.v` / `UTMDecode.v` 把 UTM 二进制末带解回
+1. `TMToBinaryDecode.v`、`MMADecode.v`、`UTMDecode.v` 把 UTM 二进制末带解回
    MMA 计数器，`utm_final_spec_decode_counters` 给出
    `decode_utm_counters t_final = Some (to_list w)`。
 2. `CPSDecode.v` 给出 `cbv_cbn` 的左逆 `cps_decode`，把
    `lam (cbv_cbn body)` 解回 `body`；`RegsDecode.v` 再把 `body` 解回
    `enc_regs w` 的寄存器向量。对应
    `SBTM_to_UTM_output_decodes`，仍为 `Closed under the global context`。
-3. `TapeDecode.v` / `UTMTapeDecode.v` 逆向 `encode_state`、`stack_enc`、
+3. `TapeDecode.v` 与 `UTMTapeDecode.v` 逆向 `encode_state`、`stack_enc`、
    `encode_tape`，把寄存器解回 SBTM 末带。对应
    `SBTM_to_UTM_output_decodes_tape`；这一步用标准经典选择
-   （`constructive_indefinite_description` / `classic`）从存在性中取逆，
+   （`constructive_indefinite_description` 与 `classic`）从存在性中取逆，
    不是自定义公理，也不影响上面闭审计的定理。
 
 4. `TMToUTMDecode.v` 把二进制 `tm` 编译成 SBTM，套用整条链，最后
@@ -794,8 +801,8 @@ universal_graph_program_utm_output :
 
 `graph_computes_snapshot_graph_program_of_tm` 和
 `universal_graph_program_utm_output` 都是 `Closed under the global context`。
-它仍是“UTM 输入 snapshot → 输出”的固定图程序，不是
-`encode_binary_input p x → encode_binary_output y ++ pad` 的 `u`；
+它仍是“UTM 输入 snapshot 到输出”的固定图程序，不是
+从 `encode_binary_input p x` 到 `encode_binary_output y ++ pad` 的 `u`；
 缺口正是把 `(p, x)` 编码到该 snapshot、并把 `sbtm_tape_output` 编码成
 `encode_binary_output y` 的固定图程序层。
 
@@ -821,9 +828,9 @@ universal_tm_ra_halts_iff_HaltTM_1 :
 因此审计会显示这一个经典选择公理；固定机器 `universal_tm_ra` 本身和
 `ra_univ_halt_iff_universal_tm` 仍是无额外公理的。
 
-剩余桥仍然是：固定图程序 `u` 的构造（`Program`/`tm` → `graph_program` 编译器），
-以及 H10C 见证 → 原输出 `y` 的解码。输出保持链和字面解码已经完成，但它们解的是
-SBTM→UTM 这一层的编码，不等同于构造 `binary_universal_statement` 所需的固定 `u`。
+剩余桥仍然是：固定图程序 `u` 的构造（从 `Program` 或 `tm` 到 `graph_program` 的编译器），
+以及从 H10C 见证到原输出 `y` 的解码。输出保持链和字面解码已经完成，但它们解的是
+SBTM 到 UTM 这一层的编码，不等同于构造 `binary_universal_statement` 所需的固定 `u`。
 
 ### 图级解释器构造：方案 2 段移动器与段循环
 

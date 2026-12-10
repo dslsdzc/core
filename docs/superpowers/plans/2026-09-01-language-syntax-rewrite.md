@@ -103,7 +103,7 @@ Run: `sed -n '60,102p' grammar/core.ebnf && sed -n '71,115p' src/compiler/lexer.
 
 Run:
 ```bash
-grep -n "类型系统" docs/language-syntax.md   # 除「无独立类型系统」表述外不得出现
+grep -n "类型系统" docs/language-syntax.md   # 除“无独立类型系统”表述外不得出现
 grep -cE "^(#|##) " docs/language-syntax.md  # 检查标题结构
 ```
 预期：“类型系统”只出现在“无独立类型系统”相关句。标题层级结构完整，有 13 个二级章标题，从 `## 一、` 到 `## 十三、`。
@@ -252,7 +252,7 @@ Run:
 ```bash
 echo "=== 1. 宽度/标准库残留 ===" && grep -nE "u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|vec!|HashMap|HashSet|chan" docs/language-syntax.md
 echo "=== 2. 实现状态标注 ===" && grep -nE "已实现|未实现|待实现" docs/language-syntax.md
-echo "=== 3. 类型系统概念（仅允许「无独立类型系统」句）===" && grep -n "类型系统" docs/language-syntax.md
+echo "=== 3. 类型系统概念（仅允许“无独立类型系统”句）===" && grep -n "类型系统" docs/language-syntax.md
 echo "=== 4. 章结构 ===" && grep -nE "^## " docs/language-syntax.md
 echo "=== 5. 关键字表 ===" && grep -n "37" docs/language-syntax.md
 echo "=== 6. 表格断裂检查 ===" && grep -n "| unit" docs/language-syntax.md

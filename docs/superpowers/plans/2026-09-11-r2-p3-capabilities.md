@@ -132,7 +132,7 @@ fn sh_iface_shape_term(iface_ni: int) -> int   // 接口 到 形状项（方法�
 接口：
 ```
 fn ty_variance_of(ak: int, slot: int) -> int  // 0 = 不变 / 1 = 协变（P3 首版落引擎；条目字段后挂引用）
-fn sh_seq_term(elem: int, fixed_len: int) -> int  // fixed_len = N（数组）或 -1（视图/切片）；N 仍不入等价身份，仅入「固定性」位
+fn sh_seq_term(elem: int, fixed_len: int) -> int  // fixed_len = N（数组）或 -1（视图/切片）；N 仍不入等价身份，仅入“固定性”位
 fn array_len_constraint_ok(a: int, b: int) -> int // 签名不变；补方向：视图 到 固定 且无法证 len==N因此0
 ```
 语义（spec 第 5.1 节）：`[T;N] <: [T]`（更强长度约束 = 子类型）；`[T] ⊄ [T;N]`（除非证 len==N）；只读序列视图协变、可写视图不变；`&T`/`&mut T` 进参数链（mut 标记成为判定维度，替代 ty_shadow.cr:224-227 的“不入链”）。

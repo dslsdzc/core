@@ -117,8 +117,8 @@ T5 的改动是 docs/TODO-only，但“文档改动”不足以说明检查仍�
 | `cir_cache.cr:51` | `CIR_CACHE_VER` 17 改为 18 | 改常量 + 注释（旧快照读槽型 `TI_INT` 与新语义不等价，因此命中旧条目会重新生效坏 IR；与 TODO #2026-09-10-4 同族；cache miss = 无害重建）|
 | `tests/selfhost/test_ccr_types.py` ㉛㊲ + 模块头注 | 断言 `== 17` 到 18 | 断言 + 三处注释（旧/新/归因/出处）；㉛ 的结构面（节点小节 64B stride、项槽不写入磁盘）不变 |
 | `tests/selfhost/test_cache_identity.py` | `VER_EXPECTED` 17 改为 18 | 同上；布局未变（v18 与 v17 对应），因此 `layout()` 的 v17 分支按 `VER_EXPECTED` 复用 |
-| `src/compiler/dyn_arr.cr:112` · `src/compiler/ccr_io.cr:137` | 陈旧注释「`CIR_CACHE_VER=17` 不 bump」 | 注释更新 + 指向本次（注释-only，零行为）|
-| `.ccr`（`CCR_VERSION=9`） | 不 bump | 交付格式、无快照复用语义；注意：但报告显式写明：dex 程序的 `.ccr` 内容会变（格式不变、内容变），防「版本没 bump」被读成「内容没变」|
+| `src/compiler/dyn_arr.cr:112` · `src/compiler/ccr_io.cr:137` | 陈旧注释“`CIR_CACHE_VER=17` 不 bump” | 注释更新 + 指向本次（注释-only，零行为）|
+| `.ccr`（`CCR_VERSION=9`） | 不 bump | 交付格式、无快照复用语义；注意：但报告显式写明：dex 程序的 `.ccr` 内容会变（格式不变、内容变），防“版本没 bump”被读成“内容没变”|
 
 更新基准值过程留痕：首轮 `selfhost-tests` rc=1（两例版本位断言） 到更新基准值后复跑再次变为失败，经隔离（干净缓存 49/49；
 改前二进制对照 47/49 恰为该两例）判定为环境 flake，非本次引入到 第三次变为失败 = `VER_EXPECTED` 未同步，因此一并更新基准值后 rc=0。

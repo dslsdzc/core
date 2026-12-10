@@ -187,7 +187,10 @@ class _LoweringContext:
         self.field_types = {}
         self.synthesized = set()
         self.variant_records = {}
+        self.variant_payload_fields = {}
         self.enum_by_variant = {}
+        self.known_returns = {}
+        self.method_returns = {}
         self.temp_counter = 0
 
     def next_temp(self, prefix):
@@ -307,7 +310,8 @@ def _lower_enum_payloads(decl, context):
         for typ in types:
             if isinstance(typ, NamedRelationType):
                 record_name = f'{decl.name}_{variant_name}'
-                context.variant_records[variant_name] = record_name
+                context.variant_records[(decl.name, variant_name)] = record_name
+                context.variant_payload_fields[(decl.name, variant_name)] = [fname for fname, _ in typ.fields]
                 synthesized.append(
                     StructDecl(False, record_name, [], list(typ.fields)))
                 new_types.append(PathType([record_name]))
@@ -357,6 +361,10 @@ def _type_of_simple_expr(expr, param_types, known_returns=None, method_returns=N
             if left_name in ('int', 'dex') and right_name in ('int', 'dex'):
                 return BaseType('dex' if 'dex' in (left_name, right_name) else 'int')
         return None
+    if isinstance(expr, EnumConstructor):
+        if len(expr.path) >= 2:
+            return PathType([expr.path[-2]])
+        return None
     if isinstance(expr, Literal):
         if expr.kind == 'none':
             return OptionalType(None)
@@ -387,6 +395,29 @@ def _find_param_call(expr, name):
     return None
 
 
+def _genericize_inferred_type(type_, generics):
+    """Replace `.` holes in a declared signature with implicit type variables.
+
+    `[.]` and a bare `.` return are the V6 spelling of an inferred element/result
+    type. The v4 shape uses None for the same idea, but a None inside a parameter
+    or return type must become a named type variable so call-site unification can
+    solve it. Each hole gets the next Tn variable.
+    """
+    if type_ is None:
+        if not generics:
+            generics.append('T0')
+        return PathType([generics[0]])
+    if isinstance(type_, SliceType) and type_.inner is None:
+        if not generics:
+            generics.append('T0')
+        return SliceType(PathType([generics[0]]))
+    if isinstance(type_, OptionalType) and type_.inner is None:
+        if not generics:
+            generics.append('T0')
+        return OptionalType(PathType([generics[0]]))
+    return type_
+
+
 def _infer_implicit_signature(decl, known_returns=None, method_returns=None):
     """V6 隐式泛型：未标注参数/返回类型由函数体推导。
 
@@ -394,6 +425,9 @@ def _infer_implicit_signature(decl, known_returns=None, method_returns=None):
     返回类型取函数体的简单表达式类型；推导不出来时用一个返回类型变量。
     """
     generics = list(getattr(decl, 'generics', []) or [])
+    for param in decl.params:
+        if getattr(param, 'type_', None) is not None:
+            param.type_ = _genericize_inferred_type(param.type_, generics)
     param_types = {}
     for param in decl.params:
         if getattr(param, 'type_', None) is None:
@@ -421,11 +455,12 @@ def _infer_implicit_signature(decl, known_returns=None, method_returns=None):
         if isinstance(pattern, IdentPattern):
             param_types[pattern.name] = param.type_
     return_type = getattr(decl, 'return_type', None)
-    implicit_return = (isinstance(return_type, BaseType)
-                       and (return_type.name == 'infer'
-                            or (return_type.name == 'unit'
-                                and any(isinstance(getattr(p, 'type_', None), PathType)
-                                        for p in decl.params))))
+    implicit_return = (return_type is None
+                       or (isinstance(return_type, BaseType)
+                           and (return_type.name == 'infer'
+                                or (return_type.name == 'unit'
+                                    and any(isinstance(getattr(p, 'type_', None), PathType)
+                                            for p in decl.params)))))
     if implicit_return:
         body = decl.body
         if isinstance(body, ReturnStmt):
@@ -468,9 +503,12 @@ def _infer_implicit_signature(decl, known_returns=None, method_returns=None):
                 if isinstance(return_type, BaseType) and return_type.name == 'infer':
                     inferred = BaseType('unit')
                 else:
-                    name = f'T{len(generics)}'
-                    generics.append(name)
-                    inferred = PathType([name])
+                    if generics:
+                        inferred = PathType([generics[0]])
+                    else:
+                        name = f'T{len(generics)}'
+                        generics.append(name)
+                        inferred = PathType([name])
         if isinstance(return_type, BaseType) and return_type.name == 'infer' and inferred is None:
             inferred = BaseType('unit')
         decl.return_type = inferred
@@ -633,11 +671,21 @@ def _transform(node, context):
         lowered_args = []
         for arg in node.args:
             if isinstance(arg, NamedRelationLit):
-                payload_record = context.variant_records.get(variant)
+                qualifier = node.path[-2] if len(node.path) >= 2 else context.enum_by_variant.get(variant)
+                payload_record = context.variant_records.get((qualifier, variant))
                 if payload_record is not None:
                     lowered_fields = [(name, _transform(value, context)) for name, value in arg.fields]
                     lowered_args.append(StructLit([payload_record], lowered_fields))
                     continue
+            qualifier = node.path[-2] if len(node.path) >= 2 else context.enum_by_variant.get(variant)
+            payload_record = context.variant_records.get((qualifier, variant))
+            payload_fields = context.variant_payload_fields.get((qualifier, variant), [])
+            if payload_record is not None and len(payload_fields) == 1:
+                # `Variant(value)` is the single-field shorthand for the named
+                # payload `Variant(<field: value>)`.
+                lowered = _transform(arg, context)
+                lowered_args.append(StructLit([payload_record], [(payload_fields[0], lowered)]))
+                continue
             lowered_args.append(_transform(arg, context))
         node.args = lowered_args
         return node
@@ -669,6 +717,13 @@ def _transform(node, context):
         for name, value in node.fields:
             if isinstance(value, Literal):
                 value_types[name] = 'string' if value.kind == 'string' else value.kind
+            else:
+                inferred = _type_of_simple_expr(value, {}, context.known_returns,
+                                                context.method_returns)
+                if inferred is not None:
+                    inferred_name = _type_name(inferred)
+                    if inferred_name is not None:
+                        value_types[name] = inferred_name
         record = _record_name_for(names, context.records, context.field_types,
                                   value_types=value_types)
         if record is None:
@@ -714,8 +769,18 @@ def lower_compilation_unit(ast):
         if isinstance(decl, ImplDecl):
             for method in decl.methods:
                 method_counts.setdefault(method.name, []).append(method.return_type)
-    method_returns = {name: types[0] for name, types in method_counts.items()
-                      if len(types) == 1}
+    def _same_return(types):
+        if not types:
+            return None
+        first = types[0]
+        for other in types[1:]:
+            if repr(first) != repr(other):
+                return None
+        return first
+    method_returns = {name: _same_return(types) for name, types in method_counts.items()
+                      if _same_return(types) is not None}
+    context.known_returns = known_returns
+    context.method_returns = method_returns
     transformed = _transform(ast, context)
     for decl in transformed.declarations:
         if hasattr(decl, 'params'):

@@ -66,7 +66,7 @@ fn type_equal(t1: int, t2: int) -> bool {
 ```
 
 **与 brief 的唯一结构偏差（如实登记）**：brief 的 `type_equal` 代码块（含 `return` 早退）被落在 `type_equal_engine`，
-外层 `type_equal` 保留 P1 的「入口 + 影子包装」两段式。理由：影子挂点必须**唯一**（P1 契约：8 站点经包装层采样一次/次调用），
+外层 `type_equal` 保留 P1 的“入口 + 影子包装”两段式。理由：影子挂点必须**唯一**（P1 契约：8 站点经包装层采样一次/次调用），
 若把影子塞进 brief 块的三个早退出口会重复三份；且 8 站点调用点零改动（`type_compat_strict` 不变）。
 **语义与 brief 逐字一致**：快路径 / 桥接回落 + 计数 / `e==1→true` / `e==0→false` / `e==-1→回落 legacy + 计数`。
 
@@ -87,7 +87,7 @@ fn type_equal(t1: int, t2: int) -> bool {
 
 ## 3. 红态对照实验（unknown 政策是**承重**的）
 
-**实验**：本地副本 `/tmp/redctl`（不在仓库内）把 `e == -1` 分支改为 `return true`（「未知当接受」= 违反 unknown 政策），重建后跑同一组探针：
+**实验**：本地副本 `/tmp/redctl`（不在仓库内）把 `e == -1` 分支改为 `return true`（“未知当接受”= 违反 unknown 政策），重建后跑同一组探针：
 
 | 探针 | pre（F2 态） | 本任务（正确） | red（unknown→accept） |
 |---|---|---|---|
@@ -111,9 +111,9 @@ fn type_equal(t1: int, t2: int) -> bool {
 | 回落 | `type_equal_legacy` 数组分支（`checker.cr:433`） | **否**——Task 2 起只比元素 |
 | 长度面 | `array_len_constraint_ok`（`checker.cr:342`，判定点 `type_compat_strict`） | **是（唯一入口）** |
 
-**唯一调用方结构性论证**：`type_equal` 全仓仅 `type_compat_strict`（`checker.cr:391`）调用；`type_compat_strict` 恒「先 `type_equal` 再 `array_len_constraint_ok`」。故「N 面拒绝完整性」依赖的条件（所有判定点都经 `type_compat_strict`）由 grep 实证成立——**8 站点全部经 `type_compat_strict`**（:1071/:1309/:1322/:1337/:1577/:1772/:2165/:2499），无裸 `type_equal` 调用点。
+**唯一调用方结构性论证**：`type_equal` 全仓仅 `type_compat_strict`（`checker.cr:391`）调用；`type_compat_strict` 恒“先 `type_equal` 再 `array_len_constraint_ok`”。故“N 面拒绝完整性”依赖的条件（所有判定点都经 `type_compat_strict`）由 grep 实证成立——**8 站点全部经 `type_compat_strict`**（:1071/:1309/:1322/:1337/:1577/:1772/:2165/:2499），无裸 `type_equal` 调用点。
 
-**行为级钉死**：`t3.engine_len_not_identity`（§7.1）双断「`type_equal([int;3],[int;4]) == true` ∧ `array_len_constraint_ok(...) == 0`」——引擎不放宽成身份、且拒绝不丢。
+**行为级钉死**：`t3.engine_len_not_identity`（§7.1）双断“`type_equal([int;3],[int;4]) == true` ∧ `array_len_constraint_ok(...) == 0`”——引擎不放宽成身份、且拒绝不丢。
 
 ---
 
@@ -135,12 +135,12 @@ fn type_equal(t1: int, t2: int) -> bool {
 （数字 = Task 4 收官对 final 产物 `/tmp/r2p2t3/all_tiers2_final.txt` 的独立重算值；初稿的 26962/7980/14046 为中间产物值，已按上文注记修正。站点直方图见 §5.3。）
 
 **差异清单归零** ✓（agree = 全部；bounded：见 §5.3 站点覆盖警示）。
-**逐文件一致性**：71 文件 rc 与 P1 基线**逐文件相同**（含既有非类型面：`ptr_arith`/`chan_test` rc=1、`at_test_mini4/6` rc=139 = TODO #16 嵌套 fn，均 pre/post 同）；无 summary 的 4 文件（2 个 rc=139 段错误 + **2 个 0 字节空文件** `test_control_flow.cr` / `test_generics.cr` → `error: cannot read` rc=1，**非**「解析失败」）pre/post rc 亦同。**t1 有效语料 = 29**（31 − 2 空文件；措辞更正见 TODO #22）。
+**逐文件一致性**：71 文件 rc 与 P1 基线**逐文件相同**（含既有非类型面：`ptr_arith`/`chan_test` rc=1、`at_test_mini4/6` rc=139 = TODO #16 嵌套 fn，均 pre/post 同）；无 summary 的 4 文件（2 个 rc=139 段错误 + **2 个 0 字节空文件** `test_control_flow.cr` / `test_generics.cr` → `error: cannot read` rc=1，**非**“解析失败”）pre/post rc 亦同。**t1 有效语料 = 29**（31 − 2 空文件；措辞更正见 TODO #22）。
 **P1 遗留 unknown（9 条）已清零**（F1 去重的收官实证；P1 时代 `generics_test` unknown=2、`hotpatch_test` unknown=1 等）。
 
 ### 5.2 收紧清单（Task 4 挂账面）
 
-`old_looser = 0` 全语料 ⇒ **「旧接受 → 新拒绝」为空**。`old_stricter = 0` 亦空（引擎未比 legacy 更宽）。即：替换在语料面**零语义变化**。
+`old_looser = 0` 全语料 ⇒ **“旧接受 → 新拒绝”为空**。`old_stricter = 0` 亦空（引擎未比 legacy 更宽）。即：替换在语料面**零语义变化**。
 
 ### 5.3 站点覆盖（与差异数同报——**0 差异 ≠ 全面覆盖**）
 
@@ -153,9 +153,9 @@ fn-body-ret=4949  assign-binary=0  if-branch=1919  assign-node=20119      sum=26
 
 - 覆盖 = 站点 **5（返回位）/ 7（if 分支）/ 8（赋值）**；站点 **3** 仅 2 次（`generics_test`）。
 - **零命中 = 站点 1（hotpatch 返回）/ 2（泛型实参已绑定）/ 4（unify 后备）/ 6（`EXPR_BINARY+OP_ASSIGN`，parser 已无生产点）**——与 P1 实测一致（P1 交接即要求本项同报）。
-- 故「差异归零」的效力范围 = **赋值/返回/if 面**；站点 1/2/4/6 面由**定向探针**承担（P1 探针 A/C/D/G 同款 + 本任务 C-1 探针经站点 8 覆盖泛型应用类；见 §7.2）。
+- 故“差异归零”的效力范围 = **赋值/返回/if 面**；站点 1/2/4/6 面由**定向探针**承担（P1 探针 A/C/D/G 同款 + 本任务 C-1 探针经站点 8 覆盖泛型应用类；见 §7.2）。
 - 每文件恒 `sum(site) == decisions`（**67 条摘要行全部成立**）→ 直方图与主行互为校验。
-  ⚠ **校验来源更正（Task 4 收口）**：`/tmp/r2p2t3_run.sh` **不进行**该项校验——脚本只 `grep` 主行/站点行并 `printf`（`:11-13`），无任何求和或断言。该性质由 Task 3 评审、Task 4 收官各自**独立重算**复核（71 行逐行解析，0 违例）。引用时勿把「脚本通过」当作校验证据。
+  注意： **校验来源更正（Task 4 收口）**：`/tmp/r2p2t3_run.sh` **不进行**该项校验——脚本只 `grep` 主行/站点行并 `printf`（`:11-13`），无任何求和或断言。该性质由 Task 3 评审、Task 4 收官各自**独立重算**复核（71 行逐行解析，0 违例）。引用时勿把“脚本通过”当作校验证据。
 - 直方图的**逐档**分布（final 重算，列序 = fn-body-ret / if-branch / assign-node，另注 `generic-apply-base`）：T1 = 760/215/1766（+2）· T2 = 1425/655/5918 · T3 = 2229/868/10958 · T4 = 501/166/1375 · T5 = 34/15/102；五档合计 **4949/1919/20119** ✓（2743+7998+14055+2042+151 = 26989 ✓）。
 
 ### 5.4 unknown / 回落计数与处置
@@ -164,16 +164,16 @@ fn-body-ret=4949  assign-binary=0  if-branch=1919  assign-node=20119      sum=26
 |---|---|---|
 | 语料 `replace_unknown` | 0 | 语料未触发引擎未知面 |
 | 语料 `replace_bridge` | 0 | 桥接全成功 |
-| 探针面 `replace_unknown` | **5 个文件** =1（n5/n6 `G<[int;N]>` + c1 三例 `c1_genapply_same/diff/diff2`；评审更正：原文「3 处」漏计 c1 三例的展开） | **逐条登记**：`TYP_GENERIC_APPLY` 桥接为 `AK_NAMED`（不展开）→ 引擎 -1 → 回落 legacy；语义与替换前一致（agree/结果均无差） |
+| 探针面 `replace_unknown` | **5 个文件** =1（n5/n6 `G<[int;N]>` + c1 三例 `c1_genapply_same/diff/diff2`；评审更正：原文“3 处”漏计 c1 三例的展开） | **逐条登记**：`TYP_GENERIC_APPLY` 桥接为 `AK_NAMED`（不展开）→ 引擎 -1 → 回落 legacy；语义与替换前一致（agree/结果均无差） |
 | 单测覆盖 | `t3.unknown_fallback_legacy` / `t3.bridge_fallback_legacy` | 把两条回落路径钉进 `selftest-types`（计数与判定双断） |
 
-**归因**：`AK_NAMED` 不展开（P0 已登记未覆盖面②）⇒ 命名类型/泛型应用面的等价判定**仍由 legacy 承担**。这不是本次替换的缺陷，而是 P5「删 legacy」的**前置**：引擎命名类型展开实施前，unknown 清零不可达。建议 Task 4 在收紧清单/交 P5 项中明确登记「P5 前必须清零 `replace_unknown`」。
+**归因**：`AK_NAMED` 不展开（P0 已登记未覆盖面②）⇒ 命名类型/泛型应用面的等价判定**仍由 legacy 承担**。这不是本次替换的缺陷，而是 P5“删 legacy”的**前置**：引擎命名类型展开实施前，unknown 清零不可达。建议 Task 4 在收紧清单/交 P5 项中明确登记“P5 前必须清零 `replace_unknown`”。
 
 ---
 
 ## 6. N 面行为探针（原始输出；Task 2 评审 Important，硬性）
 
-**方法**：`--type-shadow` 同时跑，**证明「拒绝来自约束、不是来自身份」**——影子 agree 表示引擎与 legacy 都判「等价」（N-free），而 rc=1 表示约束独立拒绝。这正是「对拍归零不得充当 N 面证据」的正向用法。
+**方法**：`--type-shadow` 同时跑，**证明“拒绝来自约束、不是来自身份”**——影子 agree 表示引擎与 legacy 都判“等价”（N-free），而 rc=1 表示约束独立拒绝。这正是“对拍归零不得充当 N 面证据”的正向用法。
 
 | 探针 | 形态 | rc | 结果 | 影子 | 回落 |
 |---|---|---|---|---|---|
@@ -191,7 +191,7 @@ fn-body-ret=4949  assign-binary=0  if-branch=1919  assign-node=20119      sum=26
 | `n10_tuple_same` | 同上对照 | 0 | `ok` | agree=74 | 0 |
 
 **pre/post 逐探针对照**：19 条探针（含 §7.2 的 C-1 三条与 x5/x7/x8/x9/x11/x13 等诊断探针）在 `pre` 二进制（Task 2 收口态）与终态二进制上**逐条同结果**（19/19 SAME，脚本逐条打印）→ 替换未改任何探针行为。
-**每条探针的 `agree` 值 = 引擎与 legacy 都判等价**，与「N 不入身份」一致；**拒绝只来自 `array_len_constraint_ok`** ✓ 这是 N 面验收的正确证据形态（对拍归零在此**不**充当证据）。
+**每条探针的 `agree` 值 = 引擎与 legacy 都判等价**，与“N 不入身份”一致；**拒绝只来自 `array_len_constraint_ok`** ✓ 这是 N 面验收的正确证据形态（对拍归零在此**不**充当证据）。
 
 ### 6.1 探针发现（F5，pre-existing，交裁决）
 
@@ -199,7 +199,7 @@ fn-body-ret=4949  assign-binary=0  if-branch=1919  assign-node=20119      sum=26
 - `([1,2,3], 1)`（数组在**首位**）→ 正确拒绝（首位 = `parse_expr` 返回值，位置天然正确）；
 - `(1, a)`（元素为单节点 ident/字面量）→ 正确拒绝 ✓；
 - 三个字段、数组在末位 → 同样漏检。
-pre/post 同结果 + 记录在 `checker.cr` F2 头注的「边界」面 → **非本任务引入**。
+pre/post 同结果 + 记录在 `checker.cr` F2 头注的“边界”面 → **非本任务引入**。
 
 ---
 
@@ -229,7 +229,7 @@ a : ., mut = Box { val: x };   c := Box { val: y };    a = c;        // 负控�
 | `c1_genapply_diff`（负控①） | 1 | `error[TA01]: Assignment type mismatch` ← **不同实参不得判等** | 同上 |
 | `c1_genapply_diff2`（负控②，N 面负控） | 1 | `error[TA01]: Array length constraint not satisfied` ← 实参同族异长不判等 | 同上 |
 
-三条均走「引擎 unknown（APPLY→AK_NAMED 不展开）→ 回落 legacy」→ 该面由 legacy 提供判等，**两侧结果与替换前一致**。
+三条均走“引擎 unknown（APPLY→AK_NAMED 不展开）→ 回落 legacy”→ 该面由 legacy 提供判等，**两侧结果与替换前一致**。
 
 ### 7.3 C-4：侧表 ↔ `res_type_node` 管线内断言（替换弱断言 `f1.row_count`）
 
@@ -250,7 +250,7 @@ rc=0
 rc=1                      ← 6 条不一致：该名字的行使侧表缺失/读取面 res_type_node 落不回侧表
 ```
 
-⇒ 该断言**能**捕获「生产分配点绕过侧表」，不是同义反复；`ident_checks=5 > 0` 排除断言③空转。
+⇒ 该断言**能**捕获“生产分配点绕过侧表”，不是同义反复；`ident_checks=5 > 0` 排除断言③空转。
 
 ---
 
@@ -264,7 +264,7 @@ $ nice -n 19 ./build/corec build tests/suite/ptr_arith.cr --static -o /tmp/p2a_t
 $ cmp /tmp/r1t4_base_bin /tmp/p2a_t3_bin_f2 && echo ELF-IDENTICAL
 ELF-IDENTICAL
 $ sha256sum /tmp/p2a_t3_bin_f2
-95084e7bc68d6550d21d3d96fa3afd89c67a5d89edce5656a3d2e74fc923d475   ← 与基线逐字节同（未走「停下上报」分支）
+95084e7bc68d6550d21d3d96fa3afd89c67a5d89edce5656a3d2e74fc923d475   ← 与基线逐字节同（未走“停下上报”分支）
 
 $ nice -n 19 ./build/corec build tests/suite/ptr_arith.cr --static --type-shadow -o /tmp/p2a_t3_on_final
 [type-shadow] decisions=74 agree=74 old_stricter=0 old_looser=0 unknown=0 unknown_bridge=0 unknown_engine=0 unknown_engine_uncovered=0 unknown_engine_budget=0 replace_bridge=0 replace_unknown=0
@@ -287,8 +287,8 @@ $ 过滤 shadow 行后 cmp → CHECK-STDOUT-IDENTICAL
 | `tests/suite/generics_test.cr` | `2132d565778c…` | 同 | **IDENTICAL** |
 | **`src/compiler/main.cr`（自指语料，C-5 收口）** | `e94e488f10c4…` | 同 | **IDENTICAL** |
 
-**自指语料归因隔离**：`pre` 与 `post` 均以**同一份（终态）源码**为输入 ⇒ 上述「未变」可归因到**编译器改动**本身（而非源码变化）。
-（对照：以「首建二进制 + 旧源码」产出的 `1a90975f…` 与终态不同——成因 = `type_selftest.cr` 新增用例属**源码内容变化**（该文件在 `main.cr` 编译单元内），本任务实测：换用 pre 二进制编译**同一份**终态源码产物与终态二进制**逐字节同** `e94e488f10c4` ⇒ 二进制改动零影响。）
+**自指语料归因隔离**：`pre` 与 `post` 均以**同一份（终态）源码**为输入 ⇒ 上述“未变”可归因到**编译器改动**本身（而非源码变化）。
+（对照：以“首建二进制 + 旧源码”产出的 `1a90975f…` 与终态不同——成因 = `type_selftest.cr` 新增用例属**源码内容变化**（该文件在 `main.cr` 编译单元内），本任务实测：换用 pre 二进制编译**同一份**终态源码产物与终态二进制**逐字节同** `e94e488f10c4` ⇒ 二进制改动零影响。）
 
 ### 8.3 自举链（终态）
 
@@ -329,7 +329,7 @@ test_named_dedup        PASS test_named_dedup_pipeline_assertion（新增，C-4�
 
 **F5（pre-existing 缺陷，本任务发现并定位 root cause；不在 Task 3 范围）**
 `EXPR_TUPLE` 的**元素连续槽位假设**在元素为**复合表达式**时不成立 → 元组字面量字段类型被记错（`(1,[1,2,3])` 的字段 1 记为 `int`）。
-- **root cause（实读）**：`parser.cr:487` 的元组分支只记 `ef = parse_expr()` 的首元素节点 + `ec` 元素**个数**，注释「stored in consecutive g_ast slots」对**复合元素**不成立（复合表达式自身占多个 AST 槽：`[1,2,3]` 的数组节点在其 3 个子节点之后）；而 `checker.cr:2639`（`infer_expr`）、`ir_gen.cr:2207`、`monomorph.cr:296`（注释原文「elements are consecutive」）、`opt.cr:177` 全按 `a+0..a+ec-1` 读取。
+- **root cause（实读）**：`parser.cr:487` 的元组分支只记 `ef = parse_expr()` 的首元素节点 + `ec` 元素**个数**，注释“stored in consecutive g_ast slots”对**复合元素**不成立（复合表达式自身占多个 AST 槽：`[1,2,3]` 的数组节点在其 3 个子节点之后）；而 `checker.cr:2639`（`infer_expr`）、`ir_gen.cr:2207`、`monomorph.cr:296`（注释原文“elements are consecutive”）、`opt.cr:177` 全按 `a+0..a+ec-1` 读取。
 - **对照物**：**结构体字面量有 wrapper 机制**（`parser.cr:459` 每字段值后 `ast_alloc(0, fv, …)` 建转发节点 → 字段恒连续），元组分支缺同款。
 - **影响（Task 3 评审加码，全谱）**：① **假拒绝**（类型面）：`(1,a)` vs `(1,[1,2,3])`（**语义同型**）→ 误报 `error[TA01]`；② **soundness 漏放**：`(1,[1,2,3])` vs `(1,h())`（`h()->int`，**异型互赋**）→ **不报错地接受**；③ 该位 N 面无检查（`(int,[int;3])` 的复合元素形态不报错地通过——本报告 §6 的 `n9_tuple_diff` / `n10_tuple_same` 即该位实测）；④ 潜在 IR 生成面（`ir_gen` 同假设）——**本任务未展开验证**。
 - **实证**：`/tmp/dbgctl`（本地副本，含打印）实测 `[dbg-tuple-field] i=1 fa=0 kA=0`（应为 `kA=2 exA=3` 的数组行）；`([1,2,3],1)` 首位数组正确（`fa=10 kA=2 exA=3`）；①② 探针见评审复核件（本报告未收录；同源机制见 §6 的 `n9_tuple_diff`——元组字段类型错录的两种表现：假拒与漏放）。
@@ -338,7 +338,7 @@ test_named_dedup        PASS test_named_dedup_pipeline_assertion（新增，C-4�
 - **边界**：pre/post 行为逐条同（§6）⇒ 与 Task 3 无因果。
 
 **C-1（覆盖）**：站点 1/2/4/6 语料零命中（同 P1）→ 差异归零的效力范围限于赋值/返回/if 面；站点 1/2/4 面由 P1 定向探针 + 本任务 C-1（经站点 8）覆盖，站点 6 无生产点（TODO #17）。
-**C-2（性能/开销）**：判定路径由「一次结构比较」变为「桥接缓存查 + 两次 `ty_budget_reset` + `ty_equiv`」（未知时再叠一次 legacy）。实测：`check src/compiler/ccr_io.cr`（4200+ 判定）关/开两态均 ~1.7s（P1 前同量级）；`corec2/corec3` 自举全链通过。**残留风险**：引擎 `ty_budget_reset` 每次判定重建 memo（24KB 分配/次）——语料规模无感，若 P2b/P5 后语料放大需复测。
+**C-2（性能/开销）**：判定路径由“一次结构比较”变为“桥接缓存查 + 两次 `ty_budget_reset` + `ty_equiv`”（未知时再叠一次 legacy）。实测：`check src/compiler/ccr_io.cr`（4200+ 判定）关/开两态均 ~1.7s（P1 前同量级）；`corec2/corec3` 自举全链通过。**残留风险**：引擎 `ty_budget_reset` 每次判定重建 memo（24KB 分配/次）——语料规模无感，若 P2b/P5 后语料放大需复测。
 **C-3（计数器可见性）**：`replace_*` 只在 `--type-shadow` 下打印（关态输出逐字节不变是硬判据）；判定路径两态同码（§2.2），并以 `unknown_engine ↔ replace_unknown` 逐文件相等作交叉证据。
 **C-4（新增隐藏通道）**：`--verify-named-dedup` 为调试通道（先例 `--inject-var-shift`），默认关、零产物影响；`test_named_dedup.py` 使其成为常驻判据。
 **C-5（未实测面，如实登记）**：① 负控（注入故障）在**仓库外副本**完成（避免污染仓库/需重建两个编译器）；树内只保留正控断言；② `array_len_constraint_ok` 的 REF/SLICE 下钻位用例仍归 Task 4（Task 2 评审 M2 收口项）——**Task 4 已补**（`f2.ref_elem_reject` / `f2.slice_elem_reject` + 站点三态分派 `t3.strict_dispatch_{ok,identity,len}`，见 Task 4 收官报告）；③ 全语料**诊断文本**逐条 diff 未做（以逐文件 rc + 自举守卫 `error[=2/2` 既有误报逐字同替代）。
@@ -352,10 +352,10 @@ test_named_dedup        PASS test_named_dedup_pipeline_assertion（新增，C-4�
 | 函数划分 | `type_equal`（含早退）+ `type_equal_legacy` | 增 `type_equal_engine`（判定主体），`type_equal` = 入口 + 影子包装 | 影子挂点唯一（P1 契约）；8 站点零改动；语义逐字同 brief（§2.1） |
 | 计数器 | `g_replace_unknown` | `g_replace_unknown` + `g_replace_bridge` | 两因分列（P1 Task 3 Step 0 同因：混记则归因不可恢复） |
 | 用例数 | —（brief 未列） | `selftest-types` 85 → **88** | N 不回身份 / unknown 回落 / 桥接回落 三条不变量落常驻判据 |
-| 新文件 | brief Files 未列 | `tests/selfhost/test_named_dedup.py` | C-4 断言的常驻判据（评审可复跑；Task 2 亦有「用例数偏离」先例） |
+| 新文件 | brief Files 未列 | `tests/selfhost/test_named_dedup.py` | C-4 断言的常驻判据（评审可复跑；Task 2 亦有“用例数偏离”先例） |
 | `init_types` 归零 | brief 未提 | 加两行归零 | 计数与行号空间同生命周期（LSP 每请求隔离） |
 
-**占位符扫描**：无 TBD / 无「稍后填」。**命名一致性**：`type_equal_engine` / `type_equal_legacy` / `g_replace_unknown` / `g_replace_bridge` / `named_dedup_verify` 全仓一致。
+**占位符扫描**：无 TBD / 无“稍后填”。**命名一致性**：`type_equal_engine` / `type_equal_legacy` / `g_replace_unknown` / `g_replace_bridge` / `named_dedup_verify` 全仓一致。
 
 ---
 
@@ -453,14 +453,14 @@ fn sh_map_reset() {
     named_dedup_reset();
     sh_map_reset();            // 桥接缓存（ti→term）同理必须作废（本批起判定路径无条件调 sh_term_of_ti）
 ```
-**同时更正 `ty_shadow.cr` 头注失真**：原文「`--type-shadow` 关时**除 `g_shadow_on` 自身外**连读都不发生」在 Task 3 后**不成立**——判定路径无条件读写桥接缓存与 `g_shadow_hits/entries`。改写为：① 桥接缓存必须随类型表失效（本修复）；② 本层「只观察」的准确含义 = 「不写 checker 判定状态、不改判定结果、不写产物」，**不是**零写入；③ 仅剩的影子专属读数 = `g_shadow_on` 早退的 `sh_compare`/`sh_site_begin`/`sh_report`/`sh_dump_write`。
+**同时更正 `ty_shadow.cr` 头注失真**：原文“`--type-shadow` 关时**除 `g_shadow_on` 自身外**连读都不发生”在 Task 3 后**不成立**——判定路径无条件读写桥接缓存与 `g_shadow_hits/entries`。改写为：① 桥接缓存必须随类型表失效（本修复）；② 本层“只观察”的准确含义 = “不写 checker 判定状态、不改判定结果、不写产物”，**不是**零写入；③ 仅剩的影子专属读数 = `g_shadow_on` 早退的 `sh_compare`/`sh_site_begin`/`sh_report`/`sh_dump_write`。
 
 ## 13.4 回归用例（新增 2 + 1）
 
 | 用例 | 位置 | 断言 |
 |---|---|---|
 | `t3c.map_reset_clears_bridge` | `type_selftest.cr` | 建项后 `sh_map_entries() >= 1`；`init_types()` 后 `entries == 0 ∧ cap == 0`（惰性重建） |
-| `t3c.no_stale_term_after_reset` | 同上 | 行号复用场景（重置前后同一 ti 号）：新项**不得**等于陈旧项，且元素 AK 由 `AK_INT` 变 `AK_BOOL`（行为级对偶——只查计数的断言在「清了计数但表还活着」的错法下会假绿） |
+| `t3c.no_stale_term_after_reset` | 同上 | 行号复用场景（重置前后同一 ti 号）：新项**不得**等于陈旧项，且元素 AK 由 `AK_INT` 变 `AK_BOOL`（行为级对偶——只查计数的断言在“清了计数但表还活着”的错法下会假绿） |
 | `test_double_open_bridge_cache_reset` | `tests/selfhost/test_lsp.py`（TESTS 第 10 项） | 同 URI 两次 didOpen（只换 `a` 元素型 int→bool）：V1 诊断 0 条、**V2 恰 1 条且措辞含 `Assignment type mismatch`** |
 
 ## 13.5 全量复验（终态；cwd = 仓库根）
@@ -480,16 +480,16 @@ fn sh_map_reset() {
 
 | 项 | 落点 |
 |---|---|
-| 「3 处」→ **5 个文件**（n5/n6 + c1×3） | 本报告 §5.4（已改）+ TODO.md §24 未覆盖面②（已改） |
-| 悬空「§6.1」引用 | 本报告 §9 F5 条目两处（③ 改指 §6 的 `n9_tuple_diff`/`n10_tuple_same`；①② 改指评审复核件 + 同源机制定位点点） |
-| `ty_shadow.cr` 头注失真（「关时连读都不发生」） | `ty_shadow.cr` 头注改写（§13.3 末段） |
-| 「23 套件」→「已跑集（17 selfhost + 5 bootstrap + selftest-types）」 | 本报告 §8.4 / 判据一行 / 总表 #13（已改；终态 38 套件见 §13.5 #6）+ TODO.md §24「行为面兑现」（已改） |
-| TODO 登记①：桥接缓存 + `type_equal_legacy` = 「调试结构进生产路径」族，P5 前清偿 | TODO.md §24「同族清偿（P5 前必办）」 |
-| TODO 登记②：F2 的 4/6 下钻位缺**突变控制** | TODO.md §24「覆盖清单（Task 4 挂账 → 由终审转入本条）」 |
+| “3 处”→ **5 个文件**（n5/n6 + c1×3） | 本报告 §5.4（已改）+ TODO.md §24 未覆盖面②（已改） |
+| 悬空“§6.1”引用 | 本报告 §9 F5 条目两处（③ 改指 §6 的 `n9_tuple_diff`/`n10_tuple_same`；①② 改指评审复核件 + 同源机制定位点点） |
+| `ty_shadow.cr` 头注失真（“关时连读都不发生”） | `ty_shadow.cr` 头注改写（§13.3 末段） |
+| “23 套件”→“已跑集（17 selfhost + 5 bootstrap + selftest-types）” | 本报告 §8.4 / 判据一行 / 总表 #13（已改；终态 38 套件见 §13.5 #6）+ TODO.md §24“行为面兑现”（已改） |
+| TODO 登记①：桥接缓存 + `type_equal_legacy` = “调试结构进生产路径”族，P5 前清偿 | TODO.md §24“同族清偿（P5 前必办）” |
+| TODO 登记②：F2 的 4/6 下钻位缺**突变控制** | TODO.md §24“覆盖清单（Task 4 挂账 → 由终审转入本条）” |
 
 ## 13.7 提交
 
 两个提交：① `10718ba82b673b99ae772ff1d77982d6a8825af2`（Task 3 本体，见 §12）；
 ② `6806a5ebd7a3aa739c91f7795d133b6cae9ba23a`（jj change `kruqpnky`）＝ **本修复**，路径限定 5 文件 `+112 / -5`：`src/compiler/checker.cr`（+4）· `src/compiler/ty_shadow.cr`（+23/-3）· `src/compiler/type_selftest.cr`（+27）· `tests/selfhost/test_lsp.py`（+53）· `TODO.md`（+5/-2）。提交后 `jj status` 仅余他人在飞的 spec 草稿（未纳入）。本报告不在 VCS。
 
-**边界（如实登记）**：本修复只补**缓存失效钩子**；「桥接结构进生产路径」的**结构性**清偿（引擎命名展开、桥接层退化为纯调试通道、隐藏通道清理）仍归 P5，已登记 TODO.md §24。缓存键若将来引入「编译器身份/环境身份」分量（TODO #5 家族），本钩子仍应按「类型行号空间失效」语义保留——两者不冲突（本钩子管**同进程跨请求**，缓存键管**跨二进制/跨环境**）。
+**边界（如实登记）**：本修复只补**缓存失效钩子**；“桥接结构进生产路径”的**结构性**清偿（引擎命名展开、桥接层退化为纯调试通道、隐藏通道清理）仍归 P5，已登记 TODO.md §24。缓存键若将来引入“编译器身份/环境身份”分量（TODO #5 家族），本钩子仍应按“类型行号空间失效”语义保留——两者不冲突（本钩子管**同进程跨请求**，缓存键管**跨二进制/跨环境**）。

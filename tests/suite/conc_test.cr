@@ -70,31 +70,31 @@ fn main() -> int:
     r1 := test_chan_send_recv()
     if r1 != 0:
         print("FAIL chan_send_recv: ")
-        println(int_str(r1))
+        println(intStr(r1))
         return r1
 
     r2 := test_chan_fifo()
     if r2 != 0:
         print("FAIL chan_fifo: ")
-        println(int_str(r2))
+        println(intStr(r2))
         return r2
 
     r3 := test_sched_get_curg()
     if r3 != 0:
         print("FAIL sched_get_curg: ")
-        println(int_str(r3))
+        println(intStr(r3))
         return r3
 
     r4 := test_chan_close()
     if r4 != 0:
         print("FAIL chan_close: ")
-        println(int_str(r4))
+        println(intStr(r4))
         return r4
 
     r5 := test_chan_close_wakeup()
     if r5 != 0:
         print("FAIL chan_close_wakeup: ")
-        println(int_str(r5))
+        println(intStr(r5))
         return r5
 
     println("ALL PASS")

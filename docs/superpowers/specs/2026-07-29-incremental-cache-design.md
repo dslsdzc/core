@@ -28,7 +28,7 @@ Core 编译器的函数级增量缓存。默认开启，编译器使用者不需
 
 ### 缓存文件格式（`.cir` 二进制快照）
 
-复用现有的 `w64`/`r64` 序列化原语（与 `.ccr` 风格一致）：
+复用现有的 `w64` 和 `r64` 序列化原语（与 `.ccr` 风格一致）：
 
 ```
 [CIR cache entry]
@@ -138,9 +138,9 @@ fn sig_fingerprint(func_node: int) -> int:
 - `corec` 启动时尝试创建 `.core/cache/cir/`
 - `.gitignore` 建议添加 `.core/`
 
-## 序列化/反序列化
+## 序列化和反序列化
 
-参考现有 `save_ccr`/`load_ccr` 模式（`src/compiler/ccr_io.cr`），新增 `src/compiler/cir_cache.cr`：
+参考现有的 `save_ccr` 和 `load_ccr` 模式（`src/compiler/ccr_io.cr`），新增 `src/compiler/cir_cache.cr`：
 
 ### save_cir_cache(path, func_idx)
 
@@ -212,4 +212,4 @@ fn load_cir_cache(path: string) -> int:
 // 后续可通过注册表覆盖为远端存储（HTTP/S3 等）。
 ```
 
-当前 `save_cir_cache`/`load_cir_cache` 使用 `read_file`/`syscall3(2,...)` 操作本地文件。后续实现远程缓存时，只需将文件 I/O 替换为网络调用，不改变调用方签名。
+当前 `save_cir_cache` 和 `load_cir_cache` 使用 `read_file` 和 `syscall3(2,...)` 操作本地文件。后续实现远程缓存时，只需将文件 I/O 替换为网络调用，不改变调用方签名。

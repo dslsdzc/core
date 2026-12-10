@@ -80,7 +80,7 @@ CASES_DIAG = [
     ("ta02_never_exempt_still",
      "fn main() -> int:\n    x : int = nosuchname\n    return 0\n", ["N01"]),
     ("tb01_negative_ptr_add",
-     "fn main() -> int:\n    x : ., mut = 1\n    p := &x\n    q := &x\n    return p + q\n", ["TB01"]),
+     "fn main() -> int:\n    x: mut = 1\n    p := &x\n    q := &x\n    return p + q\n", ["TB01"]),
     ("tb01_negative_str_sub",
      "fn main() -> int:\n    return \"a\" - \"b\"\n", ["TB01"]),
 ]

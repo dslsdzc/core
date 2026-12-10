@@ -1,12 +1,12 @@
 # Core 语言 V6 编译器架构
 
-> 定位：受众 = 维护者（前端、图分析、执行映射、编码、验证内核实现者）；状态 = 设计态（架构口径定稿，实现按 [T0 计划](../../superpowers/plans/2026-11-29-core-v6-t0-implementation.md) 推进）；出处 = 维护者 2026-11-29 的六项决策与补充设计约束、《Core 语言语法（v6）》（2026-11-29 稿），以及仓库既有设计文档（逐节引用）。
+> 定位：受众 = 维护者（前端、图分析、执行映射、编码、验证内核实现者）；状态 = 设计态（架构定义定稿，实现按 [T0 计划](../../superpowers/plans/2026-11-29-core-v6-t0-implementation.md) 推进）；出处 = 维护者 2026-11-29 的六项决策与补充设计约束、《Core 语言语法（v6）》（2026-11-29 稿），以及仓库既有设计文档（逐节引用）。
 
 ## 概述
 
-Core V6 的编译器按阶段分成前端、图推导、性质分析、执行映射、编码、验证；按架构层分成 HDFG、解空间、存在格、Encoding、验证内核。两组划分不是同一个分类：阶段是处理顺序，层是语义职责。源语言语义在执行映射之后不变。各层分别回答不同问题，不能互相替代。实现按里程碑推进，任何阶段都不得删减语言语义。
+Core V6 的编译器按阶段分成前端、图推导、性质分析、执行映射、编码；架构层沿用既有的三层映射：图（HDFG）、格（存在格）、编码（Encoding）。两组划分不是同一个分类：阶段是处理顺序，层是语义职责。验证内核不在这两组里：它是可信验证边界，接收规约、映射证书与编码正确性义务并独立检查，既不是层，也不是编码之后的下一阶段。源语言语义在执行映射之后不变。各层分别回答不同问题，不能互相替代。实现按里程碑推进，任何阶段都不得删减语言语义。
 
-本文只固定架构口径与语义状态。语法与语义以 V6 语言规范为准，实现状态以 T0 计划的追踪表为准。本文不新增语法，不改变语义。
+本文只固定架构定义与语义状态。语法与语义以 V6 语言规范为准，实现状态以 T0 计划的追踪表为准。本文不新增语法，不改变语义。
 
 ## 版本与命名
 
@@ -16,20 +16,19 @@ Core V6 的编译器按阶段分成前端、图推导、性质分析、执行映
 |---|---|---|---|
 | 语言规范版本 | Core 语言语法与语义的版本 | V6（2026-11-29 稿） | 维护者 2026-11-29 提供的《Core 语言语法（v6）》；T0 前尚未入库 |
 | 编译器语言版本 | 仓库当前实现的语言版本 | v4 | [docs/developer/syntax.md](../../developer/syntax.md)、[grammar/core.ebnf](../../../grammar/core.ebnf) |
-| .ccr 文件版本 | 格形态 IR 的二进制格式版本 | 当前 v12；v11 整类拒收 | `src/compiler/ccr_schema.cr` 的 `CCR_V12_VERSION`、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
+| .ccr 文件版本 | 格形态（.ccr，格层的文件形态）IR 的二进制格式版本 | 当前 v12；v11 整类拒收 | `src/compiler/ccr_schema.cr` 的 `CCR_V12_VERSION`、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
 | ADR-0002 的 v6 | 段表架构代号，不是文件版本号 | 代号 | [ADR-0002](../adr/adr-0002-ccr-v6-segment-table.md)、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
 
 决定：文档与提交信息中，语言规范版本写作 V6（大写 V），格形态 IR 当前实现写作 .ccr v12（2026-11-30 起；v11 文件整类拒收），V6 目标写作 .ccr v12；指语言规范版本时不写裸 v6。ADR-0002 的“v6 段表架构”是历史架构代号，引用时保留该限定写法。本文与 T0 计划执行这一约定。
 
-既有设计文档使用三层映射（图、格、编码）。V6 的五层视图在此基础上增加解空间层与验证内核，含义对应如下。
+架构层沿用既有设计文档的三层映射（图、格、编码）。V6 不新增架构层：解空间是图层的数学描述（性质分析面对的候选解集），验证内核是三层之外的可信边界。对应关系如下。
 
-| V6 五层 | 既有术语或出处 | 关系 |
+| 架构层 | 既有术语或出处 | 关系 |
 |---|---|---|
-| HDFG 图层 | 三层映射的图；[execution-model.md](execution-model.md) | 同一个对象 |
-| 解空间层 | 无同名文档；语义来源 [execution-annotation-space.md](execution-annotation-space.md) 的 FIXPT 一致解与 V6 规范 §17.7 | 图层的数学描述，不是新的存储层 |
-| 存在格层 | 三层映射的格；[materialization-space.md](materialization-space.md) | 同一个对象 |
-| Encoding 层 | 三层映射的编码 | 同一个对象 |
-| 验证内核 | 独立信任根；[kernel-spec.md](../../verifier/kernel-spec.md) | 不属于三层映射，是可信边界 |
+| 图 | HDFG；[execution-model.md](execution-model.md) | 同一个对象；解空间是其数学描述（[execution-annotation-space.md](execution-annotation-space.md) 的 FIXPT 一致解与 V6 规范 §17.7） |
+| 格 | 存在格；[materialization-space.md](materialization-space.md) | 同一个对象 |
+| 编码 | Encoding | 同一个对象；唯一允许出现机器名词的层 |
+| （边界）验证内核 | 独立信任根；[kernel-spec.md](../../verifier/kernel-spec.md) | 不属于三层；不是架构层，也不是流水线阶段 |
 
 ## 非因果语义的理论边界
 
@@ -61,7 +60,7 @@ Core V6 的编译器按阶段分成前端、图推导、性质分析、执行映
 | Worklist、Abstract Interpretation、Scott Domain Theory | 增量求解与不动点计算 | 研究候选，未裁决是否采用 |
 | LoCI、AADT、HORS 不可判定性、Fixpoint Games、Relation Categories、MCA | 比较研究 | 仅作比较，不作实现依据 |
 
-2026-11-14 的语义决定：不新增 relation、constraint、solve 语法；关系由图本体表达；关系性质由编译器推导；非因果语义不等同于固定点；表示、语义、执行映射分离；只有存在歧义时才考虑补充显式物化信息。
+2026-11-14 的语义决定：不新增 relation、constraint、solve 语法；关系由图本体表达；关系性质由编译器推导；非因果语义不等同于固定点；表示、语义、执行映射分离；只有存在歧义时才考虑补充显式物化（materialization，让条目成为有位置的存在）信息。
 
 原则：现有信息不足以推导确定的因果方向时，保留原始约束与解空间，不强行决定执行顺序。该原则在结果分类中体现为保留 UNKNOWN 或未完成状态。
 
@@ -76,22 +75,25 @@ flowchart TD
     S["Core 源码"] --> F["前端（bootstrap 与自举两套）"]
     F --> IR["语义 IR（.cir）与验证义务（.csr，V6 sidecar）"]
     F --> TD["类型推导"]
-    IR --> G["HDFG 图层"]
+    IR --> G["图：HDFG"]
     TD -. "类型事实交换" .-> G
     G --> C["图推导：关系、依赖、分类"]
-    C --> P["性质分析"]
+    C --> P["性质分析：解空间（图层的数学描述）"]
     P --> M["执行映射"]
-    EX["存在格：Entry 与物化"] -. "存在事实" .-> P
+    EX["格：存在格（Entry 与物化）"] -. "存在事实" .-> P
     P -. "存在事实" .-> EX
     EX -. "字段写入" .-> M
     M -. "字段回写" .-> EX
-    M --> ENC["Encoding：.ccr（v12 目标）与 ELF"]
+    M --> ENC["编码：Encoding（.ccr v12 目标与 ELF）"]
     ENC --> ART["可执行产物"]
     IR --> SPEC["规约与验证义务"]
     M --> CERT["映射证书与语义保持义务"]
-    SPEC --> K["验证内核（McTT）"]
+    subgraph B["可信边界：不属于三层，也不是流水线阶段"]
+        K["验证内核（McTT）"]
+    end
+    SPEC --> K
     CERT --> K
-    ENC -. "Translation Validation / 信任声明" .-> K
+    ENC -. "编码正确性义务" .-> K
     K --> V["验证结果：成立 / 反驳 / 未证明"]
 ```
 
@@ -99,17 +101,17 @@ flowchart TD
 
 | 层 | 回答的问题 | 允许出现的机器名词 | 权威文档 | 当前实现 | 状态 |
 |---|---|---|---|---|---|
-| HDFG 图层 | 程序由哪些节点、边、区域和状态约束构成 | 不允许 CPU、GPU、寄存器、字节地址 | [execution-model.md](execution-model.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/dataflow.cr`、`src/compiler/interp.cr` | 现有执行语义完成；非因果事实未表示 |
-| 解空间层 | 满足图关系的候选解有哪些数学性质 | 不允许运行时容器、枚举结果、机器表示 | V6 规范 §17.7.3；[execution-annotation-space.md](execution-annotation-space.md) | `src/compiler/classify.cr`（M4 分类 dump 骨架） | M4 骨架：S24 对象/七类映射/UNKNOWN 优先已实现；性质仍为 UNKNOWN，真实 FIXPT/MUTUAL 输入未产出 |
-| 存在格层 | 条目的物化、共存、版本与可恢复性 | 位置域只作为实例字段，层不定义位置代数 | [materialization-space.md](materialization-space.md)、[existence-structure.md](existence-structure.md)、[cache-semantics.md](../../academic/cache-semantics.md) | `src/lattice/ent_kernel.cr`、`src/compiler/ccr_io.cr`、`src/compiler/existence_fields.cr` | v12 七字段已落盘并接生产者；驱逐不变量检查/分布式 authority 未实现 |
-| Encoding 层 | 可执行部分如何映射为目标机器表示 | 唯一允许出现机器名词的层 | [coreir-schema.md](../../ir-schema/coreir-schema.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/ccr_io.cr`、`src/arch/x86_64/`、`src/format/elf/` | x86-64 ELF 完成；`.ccr v12` 已实现；placement/CSR1 已接入；非 cpu 执行/迁移未实现 |
-| 验证内核 | 候选证书是否满足内核规则 | 仅内核构造子范围内的项 | [kernel-spec.md](../../verifier/kernel-spec.md)、[spec-design.md](spec-design.md) | `src/kernel/`、`coq/CoreGraphRice/` | 内核可构建，CSR1 VC/CERT 已接线；A/B/C claim=none，开放义务未证 |
+| 图（HDFG） | 程序由哪些节点、边、区域和状态约束构成；满足这些关系的候选解有哪些数学性质（解空间） | 不允许 CPU、GPU、寄存器、字节地址 | [execution-model.md](execution-model.md)、[execution-mapping-design.md](execution-mapping-design.md)、[execution-annotation-space.md](execution-annotation-space.md) | `src/compiler/dataflow.cr`、`src/compiler/interp.cr`、`src/compiler/classify.cr` | 执行语义完成；非因果事实未表示；解空间只有 M4 分类 dump 骨架（S24 对象/七类映射/UNKNOWN 优先已实现，性质仍为 UNKNOWN，真实 FIXPT/MUTUAL 输入未产出） |
+| 格（存在格） | 条目的物化、共存、版本与可恢复性 | 位置域只作为实例字段，层不定义位置代数 | [materialization-space.md](materialization-space.md)、[existence-structure.md](existence-structure.md)、[cache-semantics.md](../../academic/cache-semantics.md) | `src/lattice/ent_kernel.cr`、`src/compiler/ccr_io.cr`、`src/compiler/existence_fields.cr` | v12 七字段已落盘并接生产者；驱逐不变量检查/分布式 authority 未实现 |
+| 编码（Encoding） | 可执行部分如何映射为目标机器表示 | 唯一允许出现机器名词的层 | [coreir-schema.md](../../ir-schema/coreir-schema.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/ccr_io.cr`、`src/arch/x86_64/`、`src/format/elf/` | x86-64 ELF 完成；`.ccr v12` 已实现；placement/CSR1 已接入；非 cpu 执行/迁移未实现 |
+
+验证内核不在层表里。它回答“候选证书是否满足内核规则”，只处理内核构造子范围内的项；职责见“验证内核”一节。把内核列成一层会让人以为编码之后还有一段流水线，实际是三处各自产生的义务送内核独立检查。
 
 ### HDFG 图层
 
 HDFG 是 Core 唯一的执行语义。节点是操作，边是值流与 state 依赖，区域以嵌套方式表达控制流与终止条件。实现位于 `src/compiler/dataflow.cr`：`sg_push`、`sg_pop` 维护区域表，`df_create_node`、`df_connect_srcs` 建立节点与边，state edge 由副作用序列和循环终止依赖产生。
 
-V6 要求 HDFG 完整表达普通函数、函数值、表达式与关系值、控制流、闭包捕获、调用与组合、数据依赖、state edge、Region 和相互约束。非因果分类的输入是这张图，不能只凭环或递归判定语义。现有实现只覆盖普通函数与既有语法；函数值、捕获、动态调用和约束节点属于 M1、M2 的新增表达面，非因果分类属于 M1 起的分析面。
+V6 要求 HDFG 完整表达普通函数、函数值、表达式与关系值、控制流、闭包捕获、调用与组合、数据依赖、state edge、Region 和相互约束。非因果分类的输入是这张图，不能只凭环或递归判定语义。现有实现只覆盖普通函数与既有语法；函数值、捕获、动态调用和约束节点属于 M1、M2 新增的表达范围，非因果分类属于 M1 起的分析范围。
 
 M1 与 M2 的图事实覆盖范围不同，分类结论必须按覆盖范围解释。
 
@@ -122,9 +124,9 @@ M1 与 M2 的图事实覆盖范围不同，分类结论必须按覆盖范围解�
 | 动态调用、运行期函数选择、函数组合 | 否 | 是 |
 | 与函数值相关的 Region、state edge 与调用关系 | 否 | 是 |
 
-规则：M1 的图推导与分类只对 M1 已支持的图事实给出结论；未支持构造的对应维度保留 UNKNOWN，不按 DAG 或 ITER 猜测。M1 出口不得声称覆盖完整 V6 图，M2 补齐后才允许对完整 V6 图做分类。T0 计划的 M1 验收按此口径。
+规则：M1 的图推导与分类只对 M1 已支持的图事实给出结论；未支持构造的对应维度保留 UNKNOWN，不按 DAG 或 ITER 猜测。M1 出口不得声称覆盖完整 V6 图，M2 补齐后才允许对完整 V6 图做分类。T0 计划的 M1 验收按此定义。
 
-### 解空间层
+### 解空间（图层的数学描述）
 
 解空间是图关系的数学描述：
 
@@ -132,7 +134,7 @@ M1 与 M2 的图事实覆盖范围不同，分类结论必须按覆盖范围解�
 S = { x | C(x) }
 ```
 
-其中 C 由 HDFG 表达。解空间层描述解的空、唯一、多解、连续、不可计算、不可枚举与可物化性质。它不是运行时容器，不承诺枚举，也不等于存在格。反射入口只读取已经建立的事实，不把解空间物化为序列值。
+其中 C 由 HDFG 表达。解空间描述解的空、唯一、多解、连续、不可计算、不可枚举与可物化性质，是图层的数学描述，不是独立的架构层。它不是运行时容器，不承诺枚举，也不等于存在格。反射入口只读取已经建立的事实，不把解空间物化为序列值。
 
 上述写法只是抽象描述。按 2026-11-29 决策（S24），解空间采用有类型赋值模型：
 
@@ -147,7 +149,7 @@ S = { x | C(x) }
 
 性质仍分四组：存在与基数、序与拓扑、可计算性、可物化性；四组不是同一个枚举。
 
-解空间层除本文外没有独立设计文档。M1 建立基础分类对象，M2 建立完整数学对象并接入执行映射；该层不得推迟到元编程阶段再补。
+解空间除本文外没有独立设计文档。M1 建立基础分类对象，M2 建立完整数学对象并接入执行映射；这部分工作不得推迟到元编程阶段再补。
 
 ### 存在格层
 
@@ -176,9 +178,9 @@ S = { x | C(x) }
 现状与缺口（2026-11-30）：M2 已把 `.ccr` 升到 v12，ENT 扩为 56B 并落盘七字段；
 `location` 存逻辑位置描述（物理 `home` 不落盘，载入后由分配器重建）；v11 及更早
 版本 loader 整类拒收，旧缓存由前端从源码重建，不使用侧车。`recipe` 的写侧生产者
-是条目生成规则（`def_nod = -1` ⇒ `unrecomputable`）；`authority`/`location`/
-`recipe`/`persistence`/`authority`/`location`/`replicability` 已由 M2 生产者按
-图事实/平台区域/外部边界写入 `.ccr v12`（见 existence-structure.md）；
+是条目生成规则（`def_nod = -1` 表示 `unrecomputable`）；`authority`、`location`、
+`recipe`、`persistence`、`authority`、`location`、`replicability` 已由 M2 生产者按
+图事实、平台区域和外部边界写入 `.ccr v12`（见 existence-structure.md）；
 分布式 `authority=unresolved` 与 mapper 物理位置仍不在图内。
 
 ### Encoding 层
@@ -187,11 +189,11 @@ Encoding 层把格对象下降为 `.ccr` 段表，再由 `corearch` 输出 ELF�
 
 REG 不落盘后，Region 信息只保留在前端 `g_sgs` 与 `.cir` 缓存中，`.ccr` loader 不再重建 Region。后端如何恢复 Region 语义（是否由 NOD 序、CASE 与边结构承载），以及该缺口是否属于编码正确性义务，需要 T0-12 明确；在明确之前不能假定编码阶段完整保留了 Region 语义。
 
-现状：x86-64 ELF 路径完成，`full-bootstrap` 要求 `corec2` 与 `corec3` 逐字节相同。`.ccr v12` 的 ENT 七字段与生产者已实现（M2）；M4 placement/CSR1、Core.toml execution 与 CPU↔CPU 假异构已接入；多目标、非 cpu 执行/迁移与映射覆盖层仍未实现。
+现状：x86-64 ELF 路径完成，`full-bootstrap` 要求 `corec2` 与 `corec3` 逐字节相同。`.ccr v12` 的 ENT 七字段与生产者已实现（M2）；M4 placement 与 CSR1、Core.toml execution 与 CPU↔CPU 假异构已接入；多目标、非 cpu 执行/迁移与映射覆盖层仍未实现。
 
 ### 验证内核
 
-验证内核是整个系统的可信验证边界，不是求解器。图推导发现关系与候选结构，求解器、外部计算过程与执行后端可以寻找候选结果，内核只检查候选证书是否满足内核规则：候选解是否正确，映射是否保持要求的语义，固定点是否满足定义，近似是否满足误差约束，归纳与共归纳证明是否成立，不可计算性结论是否有有效证明。
+验证内核是整个系统的可信验证边界，不是求解器，也不构成架构层或流水线阶段。图推导发现关系与候选结构，求解器、外部计算过程与执行后端可以寻找候选结果，内核只检查候选证书是否满足内核规则：候选解是否正确，映射是否保持要求的语义，固定点是否满足定义，近似是否满足误差约束，归纳与共归纳证明是否成立，不可计算性结论是否有有效证明。规约与验证义务、映射证书、编码正确性义务三处各自送交内核，检查顺序与流水线位置无关。
 
 内核输出分两个维度，不能合并成一个三值枚举。
 
@@ -204,7 +206,7 @@ REG 不落盘后，Region 信息只保留在前端 `g_sgs` 与 `.cir` 缓存中�
 
 `.csr` 是 V6 的验证义务 sidecar；`.cir` 保存 HDFG，`.ccr` 保存格形态与执行映射，三者职责分离。VC 含命题、上下文、假设、依赖、来源、图身份与状态；证书含 McTT 项与内核版本。`.csr` 的唯一格式规范是 [`docs/verifier/csr-format.md`](../../verifier/csr-format.md)（CSR1 / 1.0）。
 
-现状（2026-12-01，M3 实核）：`src/kernel/` 的 McTT 移植可构建；`build/kernel` 存在；CSR1 二进制 writer/loader 已接入 `corec`（80B header、section 目录、必需 section、身份/摘要校验），`CERT` 中的闭 Nat 等式证明项由 `build/kernel` 检查；`tests/selfhost/test_spec_grammar.py` 230/230、`tests/kernel/test_vc_translate.py` 40/40；`m3_acceptance.py --require-kernel` 输出 **claim=none**（A/B/C 只有证据，不是完成）。开放/不可译 VC 标 `unsupported`，未冒充已验证。SpecTerm 全集、SMT 候选证明/反例、增量失效与一般重写战术仍待后续。Coq 的 CoreGraphRice 完成 T1 到 T4，T5 精化义务未完成。
+现状（2026-12-01，M3 实核）：`src/kernel/` 的 McTT 移植可构建；`build/kernel` 存在；CSR1 二进制 writer 与 loader 已接入 `corec`（80B header、section 目录、必需 section、身份与摘要校验），`CERT` 中的闭 Nat 等式证明项由 `build/kernel` 检查；`tests/selfhost/test_spec_grammar.py` 230/230、`tests/kernel/test_vc_translate.py` 40/40；`m3_acceptance.py --require-kernel` 输出 **claim=none**（A/B/C 只有证据，不是完成）。开放/不可译 VC 标 `unsupported`，未冒充已验证。SpecTerm 全集、SMT 候选证明/反例、增量失效与一般重写战术仍待后续。Coq 的 CoreGraphRice 完成 T1 到 T4，T5 精化义务未完成。
 
 ## 编译与验证流程
 
@@ -218,12 +220,13 @@ flowchart LR
     E --> F["性质分析"]
     F --> G["执行映射"]
     G --> H["编码"]
+    H --> L["运行"]
+    K["验证内核检查（独立于流水线顺序）"]
     C --> I["规约与义务生成"]
     G --> J["映射证书与语义保持义务"]
-    I --> K["验证内核"]
+    I --> K
     J --> K
-    H --> L["运行"]
-    H -. "Translation Validation（S22）" .-> K
+    H -. "编码正确性义务" .-> K
     K --> V["验证结果与可计算性结论（两个维度）"]
 ```
 
@@ -236,13 +239,13 @@ flowchart LR
 | 图推导 | HDFG | 关系、依赖、分类 profile（见“图分类的维度”） | 无法分类的维度保留 UNKNOWN |
 | 性质分析 | 图推导结果 | 解空间性质、存在格字段、可计算性与不动点事实 | 无解、不可物化等状态 |
 | 执行映射 | 图推导、性质、目标配置 | 七类映射结果与证书义务 | 不可执行或 UNKNOWN 诊断；不伪造成功 |
-| 编码 | 映射方案、格对象 | `.ccr v12`（当前实现）、ELF | 编码诊断 |
-| 验证 | 规约、义务、证书 | 验证结果与可计算性结论 | 未证明保留，不冒充通过 |
-| 编码正确性 | 编码结果与映射证书 | Translation Validation 或已验证后端证书 | 未达到 Verified 或 TrustDeclared 的产物不得签发 |
+| 编码 | 映射方案、格对象 | `.ccr v12`（当前实现）、ELF；编码正确性义务 | 编码诊断 |
 
 流程约束：类型推导与图推导是两个独立分析任务，可以交换事实，不能互相替代。类型事实进入 HDFG 的接口当前只覆盖已有类型标注与推导结果；V6 新增关系类型与函数值的类型事实如何进入图，属于 T0-10 的接口设计。执行映射不能反向改变源语言语义。任何阶段无法确定时必须保留未确定状态，不得补写成确定结论。
 
-非因果部分的最终流程是：Source、HDFG、Graph Derivation、Property Analysis、Execution Mapping、Validation。前端语法与类型工作属于 Source 到 HDFG 的准备；编码是映射结果的具体化；Validation 由验证内核给出验证结果与可计算性结论两个维度。
+阶段表描述处理顺序。验证不在这条流水线的末尾：规约与义务、映射证书、编码正确性义务三处各自送交验证内核，内核检查与流水线位置无关。Translation Validation 是核对编码产物是否保持映射语义的检查方式，不是编码之后的下一段。产物能否签发由“可信链、产物状态与签发”一节的规则决定。
+
+非因果部分的最终流程是：Source、HDFG、Graph Derivation、Property Analysis、Execution Mapping、Validation。前端语法与类型工作属于 Source 到 HDFG 的准备；编码是映射结果的具体化，不是流程中的独立一段；Validation 是对映射证书与语义保持义务的独立检查，由验证内核给出验证结果与可计算性结论两个维度，不跟在编码之后。
 
 ## 可信链、产物状态与签发
 
@@ -294,7 +297,7 @@ flowchart LR
 | 2 图推导 | 分析关系、数据与状态依赖、Region、调用、捕获与约束，按依赖结构、循环语义、关系形态、知识状态记录分类 profile | 图事实与每个图区域的分类 profile | M1 分类框架（只覆盖 M1 图事实），M2 补齐 |
 | 3 性质分析 | 建立解集 S（满足约束 C(x) 的候选集合）；分析存在格六方面、可计算性、可判定性、格结构、单调性、不动点、终止性、资源边界与语义保持的可执行表示 | 解空间性质、Entry 字段与映射前置条件 | M2 框架，M4 完善 |
 | 4 执行映射 | 从七类结果中选择映射，生成证书义务与诊断 | 映射结果与义务 | M2 框架，M4 完整 |
-| 5 验证 | 将映射证书、语义保持义务与性质证明交验证内核检查 | 验证结果与可计算性结论 | M3 起，M4 收口 |
+| 5 验证 | 对映射证书、语义保持义务与性质证明的独立检查；不跟在编码之后 | 验证结果与可计算性结论 | M3 起，M4 完成 |
 
 ### 图分类的维度
 
@@ -330,7 +333,7 @@ y := f(x)
 x + y = 10
 ```
 
-当 x、y 都是未知量时，属于相互约束，即使解不唯一。
+x、y 都是未知量时，属于相互约束，即使解不唯一。
 
 ```text
 x + y = 10
@@ -376,11 +379,11 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 
 | 语义 | 要点 | 权威文档 | 验证方式 | 实现状态 |
 |---|---|---|---|---|
-| Oracle | 节点带任意决策函数，可以不可计算；结果不可重算 | [execution-annotation-space.md](execution-annotation-space.md) | 可表达的性质与映射义务交内核；执行走例外通道 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
-| BSS 精确实数 | 实数语义，无限精度；不是 IEEE 浮点 | 同上 | 精确比较与算术性质、近似误差义务 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
-| FUZZY 格值 | 格值隶属度，t-范数、余范数与蕴涵；不做二值化 | 同上 | 分级蕴涵的定量验证 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
-| ν 与共归纳 | 最大不动点、双相似、保护递归使用 ▷ 算子与 Löb 不动点 | 同上 | 共归纳证明与双相似；保护递归不是例外通道 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
-| 超限循环 | FIXPT 加序数深度，极限阶段 limsup | 同上 | 特殊边界，按例外处理 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| Oracle | 节点带任意决策函数，可以不可计算；结果不可重算 | [execution-annotation-space.md](execution-annotation-space.md) | 可表达的性质与映射义务交内核；执行走例外通道 | 能力登记与义务接口已接入（M4 骨架）；执行与证书未实现 |
+| BSS 精确实数 | 实数语义，无限精度；不是 IEEE 浮点 | 同上 | 精确比较与算术性质、近似误差义务 | 能力登记与义务接口已接入（M4 骨架）；执行与证书未实现 |
+| FUZZY 格值 | 格值隶属度，t-范数、余范数与蕴涵；不做二值化 | 同上 | 分级蕴涵的定量验证 | 能力登记与义务接口已接入（M4 骨架）；执行与证书未实现 |
+| ν 与共归纳 | 最大不动点、双相似、保护递归使用 ▷ 算子与 Löb 不动点 | 同上 | 共归纳证明与双相似；保护递归不是例外通道 | 能力登记与义务接口已接入（M4 骨架）；执行与证书未实现 |
+| 超限循环 | FIXPT 加序数深度，极限阶段 limsup | 同上 | 特殊边界，按例外处理 | 能力登记与义务接口已接入（M4 骨架）；执行与证书未实现 |
 | 不可重算条目 | `recipe = unrecomputable`，必须保留或转移状态 | [cache-semantics.md](../../academic/cache-semantics.md) 规则 4b 与 2′ | 驱逐不变量检查 | 字段生产者已实现（M2/v12）；驱逐不变量检查未实现 |
 
 保护递归属于可验证的正常语义，不归入 Unsafe。BSS 不是普通浮点优化。FUZZY 与 FIXPT 可以发生联系，但不能等同。超限循环不能假装成普通有限循环，也不能悄悄展开成普通迭代。
@@ -411,7 +414,7 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 
 | 内容 | 类别 | 记录位置 |
 |---|---|---|
-| 五层分离与层边界 | 已确定语义 | 本文 |
+| 三层映射与可信边界（2026-12-09 修订：不再称五层） | 已确定语义 | 本文 |
 | 非因果五阶段流程（Source 之后）与七类映射结果 | 已确定语义 | 本文、V6 规范 §17.7.4 与维护者 2026-11-19 澄清 |
 | ITER 与 FIXPT 不得混同；UNKNOWN 保留 | 已确定语义 | V6 规范 §17.7.2；[execution-annotation-space.md](execution-annotation-space.md) |
 | 保护递归可验证、不是 Unsafe | 已确定语义 | 维护者补充约束；[execution-annotation-space.md](execution-annotation-space.md) |
@@ -426,7 +429,7 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 | 存在格六方面与 `Evictable` 回收规则 | 已确定语义 | [materialization-space.md](materialization-space.md)、[cache-semantics.md](../../academic/cache-semantics.md) 规则 2′ |
 | 结构匹配、Pantelides、Pryce、Index Reduction、Worklist、Abstract Interpretation 等分析算法 | 尚需补充实现细节 | T0 计划 I 类 |
 | Delegation 的能力、输入、契约、输出与来源登记 | 已确定语义 | 附录 C S20 |
-| 歧义时显式物化信息只经现有标签/注解/Core.toml | 已确定语义 | 附录 C S21 |
+| 歧义时显式物化信息只经现有标签、注解或 Core.toml | 已确定语义 | 附录 C S21 |
 | 编码正确性的可信边界与产物签发（三条路径、四种产物状态、Attestation） | 已确定语义 | 维护者 2026-11-29 决策；本文“可信链、产物状态与签发” |
 | 四维分类模型与“相互约束”的定义 | 已确定语义 | 维护者 2026-11-29 决策；本文“图分类的维度” |
 | 解空间的有类型赋值模型（论域、类型域、约束与满足关系） | 已确定语义 | 附录 C S24 |
@@ -440,7 +443,7 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 | 非因果首版分类算法与可证明判定条件 | 已确定语义 | 附录 C S16 |
 | 解空间与存在空间的表示结构 | 尚需补充实现细节 | T0 计划工作包 |
 | 验证内核的证书格式与 VC 编码 | 尚需补充实现细节 | T0 计划工作包 |
-| `.csr` 作为 V6 验证义务 sidecar，与 `.cir`/`.ccr` 职责分离 | 已确定语义 | 附录 C S18 |
+| `.csr` 作为 V6 验证义务 sidecar，与 `.cir` 和 `.ccr` 职责分离 | 已确定语义 | 附录 C S18 |
 | `.ccr v12` ENT 扩展七字段、旧 v11 重建 | 已确定语义 | 附录 C S26/E2 |
 | V6 规范唯一位置为 `docs/developer/syntax.md`，v4 移入 archive | 已确定语义 | 附录 C E4 |
 | `<>` 与比较运算符的解析边界 | 已确定语义 | 附录 C S1 |
@@ -450,16 +453,16 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 
 ## 与里程碑的关系
 
-| 架构层 | M0 前端与语法 | M1 类型、关系、控制流 | M2 函数值、闭包、指针、内存 | M3 验证系统 | M4 元编程、语法扩展、非因果映射 |
+| 层与边界 | M0 前端与语法 | M1 类型、关系、控制流 | M2 函数值、闭包、指针、内存 | M3 验证系统 | M4 元编程、语法扩展、非因果映射 |
 |---|---|---|---|---|---|
-| HDFG | 构建普通节点 | 关系、控制流、约束（M1 子集） | 函数值、捕获、动态调用（补齐） | 义务节点与图查询事实 | 非因果分类与解空间事实 |
-| 解空间 | 无 | 分类维度框架与性质占位 | 性质分析与映射前置条件 | 证书边界 | 自动映射 |
-| 存在格 | 无 | 关系类型与条目 | 不可重算条目与七字段 | 驱逐与状态保留义务 | 特殊语义条目 |
-| Encoding | 语法面 | 新类型编码 | 间接调用与指针编码 | 义务与证书编码 | 映射覆盖层 |
-| 验证内核 | 无 | 契约表达式与义务形状 | 内存与并发义务 | VC 管线与证书检查 | 非因果与特殊语义证书 |
+| 图（HDFG） | 构建普通节点 | 关系、控制流、约束（M1 子集） | 函数值、捕获、动态调用（补齐） | 义务节点与图查询事实 | 非因果分类与解空间事实 |
+| 解空间（图层性质） | 无 | 分类维度框架与性质占位 | 性质分析与映射前置条件 | 证书边界 | 自动映射 |
+| 格（存在格） | 无 | 关系类型与条目 | 不可重算条目与七字段 | 驱逐与状态保留义务 | 特殊语义条目 |
+| 编码（Encoding） | 语法部分 | 新类型编码 | 间接调用与指针编码 | 义务与证书编码 | 映射覆盖层 |
+| 验证内核（可信边界） | 无 | 契约表达式与义务形状 | 内存与并发义务 | VC 管线与证书检查 | 非因果与特殊语义证书 |
 
-本文的层划分不改变各里程碑的语义范围。任何里程碑都不得以“后续再补”为理由省去该阶段必须保留的语义信息，例如 M1 的分类结果、M2 的不可重算字段。
+本文的层与边界划分不改变各里程碑的语义范围。任何里程碑都不得以“后续再补”为理由省去该阶段必须保留的语义信息，例如 M1 的分类结果、M2 的不可重算字段。
 
-P0 与 P1 项关闭后进行一次架构冻结审查。冻结前不扩展新的层、组件或语义概念；修正只针对接口精确度、数据表示与验收口径。
+P0 与 P1 项关闭后安排一次架构冻结审查。冻结前不扩展新的层、组件或语义概念；修正只针对接口精确度、数据表示与验收标准。
 
 最终目标是：Core 的源语义保持独立，HDFG 负责表达与推导，执行映射负责寻找可执行实现，验证内核负责建立可信性。实现难度不能成为削弱这些设计的理由。

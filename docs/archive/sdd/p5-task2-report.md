@@ -21,7 +21,7 @@
 | 全枚举 / CI | 56/56 rc=0 · 五 CI job 全 rc=0 · 自举链 `corec2==corec3` cmp IDENTICAL + N06=0 + 冒烟 42 |
 | 影子对拍（下线前复跑） | `decisions = agree = 32767`，`old_stricter/old_looser/unknown*/replace_*` 全 0；非自源 67 档摘要与站点覆盖逐字节同（+147 决策全来自本任务新增的自源代码） |
 | 突变控制 | 4 条逐条变为失败（分类表复合行 / 互斥破坏 / 派生面忽略辅码 / D23 越界门），第 6 节 |
-| 判据重定（登记） | 冷/暖比对由「索引全等」改为「内容等价 + 派生码面逐行同」（暖态项索引/表长可小于冷态 = 预存缓存面局限，第 5 节-④） |
+| 判据重定（登记） | 冷/暖比对由“索引全等”改为“内容等价 + 派生码面逐行同”（暖态项索引/表长可小于冷态 = 预存缓存面局限，第 5 节-④） |
 | 新硬错（D23） | 类型面行的可译性检查：emit 路径不可译 因此 `ccr_seg_prepare_save` 拒绝落盘（rc=1 + 诊断）；全语料 0 命中（report-only 先行） |
 
 ---
@@ -53,9 +53,9 @@ fn sh_tk_term_of_code(opcode, tk) -> int // 纯查询兼容入口（自测/诊�
 ```
 
 类型行面 = {`IR_CONST`, `IR_BINARY`} ∪ P4 六排除项的再裁 {`IR_ALLOC`, `IR_CALL`, `IR_LOAD`,
-`IR_I2F`, `IR_F2I`}。再裁理由：P4 的排除依据是「后端不按 `ti` 分派」（发射面判据），
+`IR_I2F`, `IR_F2I`}。再裁理由：P4 的排除依据是“后端不按 `ti` 分派”（发射面判据），
 而单槽化的类型面是语义面（`tk` 表示的就是类型行）因此 该理由不适用；`IR_LOAD_ENUM_TAG`
-两调用点传字面量 `0`（非类型语义）因此 保留「无面」。依据行 = p5-task0-report 第 2 节的 51 行表 +
+两调用点传字面量 `0`（非类型语义）因此 保留“无面”。依据行 = p5-task0-report 第 2 节的 51 行表 +
 Δ `emit` 调用点逐 op 审计（本任务复核 7 个类型面 op 的全部调用点：`CONST/BINARY` 传
 `TI_*`/`const_type`/`fti`；`ALLOC` 恒 `TI_INT/TI_UNIT`；`CALL` 传 `ir_call_return_type(func_ni)`
 （返回类型行，可为命名/序列/指针行 因此 复合行由 F2 路径兜住）；`LOAD` 传 `target_ti`
@@ -91,7 +91,7 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
 只为实际存在的实参写寄存器；自托管语义下缺省实参 = 0），同一语料不同程序形状实测 `0`/`4` 两值。
 
 处置（协调者裁决：把未定义行为烘进分类表不可接受）：补显式第 6 实参 `0`
-（`IR_HOTPATCH_ROUTE` 的类型面 = 「无」因此 显式「无类型」标记，与其余无面 op 的实参一致）。
+（`IR_HOTPATCH_ROUTE` 的类型面 = “无”因此 显式“无类型”标记，与其余无面 op 的实参一致）。
 已裁决偏差登记：含 hotpatch 语料该节点码从 4 变为 0（全语料 3 节点、仅 `hotpatch_test.cr`；
 该值本是残留垃圾、零 `ti` 消费者、后端不按 ti 分派）。canary 语料 `ptr_arith` 不含 hotpatch
 因此 canary 不受影响（第 3 节 实测）。pin：`p5t2.hotpatch_route_no_face`（自测）+ ㉞（python 语料面）。
@@ -109,7 +109,7 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
 | 5 | ELF canary | 先 `clean-cache`，再 `build tests/suite/ptr_arith.cr --static`，最后取 sha256 | IDENTICAL `95084e7b…d475`（28822B） |
 | 6 | `.ccr` 冷态（两套口径） | `ccr F -o O` / `build F -o O --static`（各 `clean-cache`） | `ptr_arith` 90823B `fb4a3b59…` · `generics_test` 134701B `cafb4278…` · `--static` 同款 90966B `592afa31…` / 134844B `ec8413ec…` ，四条与 T1 起点基线逐条同（= T0 冻结值） |
 | 7 | `--dump-objects` | T0 冻结 corearch vs 新 corearch × 同 `.ccr` | 逐字节同（2427 行） |
-| 7b | `.cir` 面零变化 | T0 冻结 corec vs 新 corec × `cir tests/suite/ptr_arith.cr`：① DOT 产物；② `.core/cache/cir` 16 条快照 | ① 逐字节同（113980B）；② 快照 payload 16/16 逐字节同（仅头部「编译器身份」字段异 = TODO #5 的有意面：身份随二进制变） |
+| 7b | `.cir` 面零变化 | T0 冻结 corec vs 新 corec × `cir tests/suite/ptr_arith.cr`：① DOT 产物；② `.core/cache/cir` 16 条快照 | ① 逐字节同（113980B）；② 快照 payload 16/16 逐字节同（仅头部“编译器身份”字段异 = TODO #5 的有意面：身份随二进制变） |
 | 8 | 派生码不变量（D22-①） | 全语料 + 探针 94 档 × `cir --dump-tk-terms`（88 档出节点；3 档自源因源变更排除、3 档空文件）到 逐节点 `(op, tk)` diff | 338,207 节点：差异仅 `(op=39, 4到0) × 3`（= F1 已裁决偏差，仅 `hotpatch_test.cr`）；其余 0 |
 | 9 | 全枚举 | `tests/selfhost/test_*.py`（49）+ `tests/bootstrap/*.py`（7） | 56/56 rc=0 |
 | 10 | 五 CI job | `CI_JOB_NAME=<j> bash src/ci/run.sh` ×5 | 全 rc=0（check / bootstrap-tests / selfhost-tests / suite / full-bootstrap） |
@@ -123,7 +123,7 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
 * rc 分布：两侧 34×0 / 38×1（逐档 rc diff 空）。
 * 日志 diff：2 档（`t2_src_compiler__import.cr` · `t3_src_compiler_ccr_io.cr`），逐行核 = 仅源码行号位移（`28772` 变为 `28964` 等；本任务给自源加了 ~190 行）因此 非语义差异。
 
-### 3.2 影子对拍（T5 前「每任务复跑」纪律；最终二进制 × 最终源）
+### 3.2 影子对拍（T5 前“每任务复跑”纪律；最终二进制 × 最终源）
 
 * 聚合（72 档跑、70 档出摘要）：`decisions = agree = 32767`；`old_stricter / old_looser /
   unknown / unknown_bridge / unknown_engine / unknown_engine_budget / unknown_engine_uncovered /
@@ -137,10 +137,10 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
 
 ---
 
-## 4. F2 裁决与证明（协调者要求的「审计 + 探针 / 负控」）
+## 4. F2 裁决与证明（协调者要求的“审计 + 探针 / 负控”）
 
 裁决（协调者）：分类表只覆盖原子行；复合行显式派生 -1（`atom_of` 契约，不得近似）。
-实施（对应 Task 0 候选 (iii)+(ii)）：类型面 op 的行若非「项可逆」（`atom_of(sh_term_of_ti(tk))
+实施（对应 Task 0 候选 (iii)+(ii)）：类型面 op 的行若非“项可逆”（`atom_of(sh_term_of_ti(tk))
 == tk` 不成立）因此 不建项（term = -1），原码进 辅码槽（`aux = tk`）因此 派生码逐字节 ≡ 旧混用码。
 
 原子性判据：类型行面只接受 `TT_ATOM ∧ b ≥ 0` 的项（b 槽即行号）。可逆行 = 基类型行
@@ -154,9 +154,9 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
   Task 0 F2 实测同款）；自足夹具（`&arr[1]` + `p+1`）另证 `op2 tk=13` 同形态。
 * 辅码面节点：`op27(SPAWN) aux=-1 ×3`、`op25(DEREF) aux=8 ×1`、`op26(STORE_PTR) aux=8 ×1`；
   其余 op 的 `aux_nonzero = 0`（`*_ptr_arith` 2 · `*_ptr_ref_first` 1 · `p_spawn` 3 档）。
-* 类型面 op 节点总数 304,855（其中 `tk<0` = 0 ，语料无「无类型路径」样本，代码面已覆盖）。
+* 类型面 op 节点总数 304,855（其中 `tk<0` = 0 ，语料无“无类型路径”样本，代码面已覆盖）。
 
-5 个 `ti` 消费者的安全性证明（方法 = ① Task 0 的机器审计复核 + ② 本任务的「值敏感面」
+5 个 `ti` 消费者的安全性证明（方法 = ① Task 0 的机器审计复核 + ② 本任务的“值敏感面”
 逐点核 + ③ 逐节点直方图负控）：
 
 | 消费者 | 谓词 | 复合行（码 10/13）经此 | 结论 |
@@ -171,12 +171,12 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
 | 旁路：`interp.cr:256/546` | 传 `ir_interp_binary`（函数体不消费） | 值同 | 不变 |
 | 旁路：`provenance_verify.cr:57` | 宽度（读点已改读辅码） | 同宽度面 | 不变 |
 
-负控（有效的反证）：本设计下复合行码逐字节保真，故「消费者读到 -1」这一支未发生
-（比裁决要求的「读 -1 行为等价」更强：读到的就是旧值本身）。为证明即使走 (iii) 的 -1 分支也
+负控（有效的反证）：本设计下复合行码逐字节保真，故“消费者读到 -1”这一支未发生
+（比裁决要求的“读 -1 行为等价”更强：读到的就是旧值本身）。为证明即使走 (iii) 的 -1 分支也
 安全，另做了两个方向的反证：① `p5t2.slot_composite_row_to_aux` / ㉜ 逐节点断言
 `term == -1 ∧ aux == tk ∧ 派生码 == tk`（非空：两处语料都必须出现该形态）；② 突变 M1（复合行
-也入项槽 因此 派生码 -1）因此 直方图与断言同时变为失败（第 6 节），即「分类表这一格的错」是可被抓住的，
-不是「看起来没变」。
+也入项槽 因此 派生码 -1）因此 直方图与断言同时变为失败（第 6 节），即“分类表这一格的错”是可被抓住的，
+不是“看起来没变”。
 
 ---
 
@@ -195,13 +195,13 @@ func_ni, first_arg_var, ac)` 只传 5 参（`emit` 形参 6 个）因此 第 6 �
    （`term = -1`）。实测：通用夹具 `rows` 16到13 / `terms` 18到17；复合夹具同形态。
    影响面：仅内存项槽；派生码面（op,tk,aux）逐行相同 因此 发射面/盘面零影响
    （P4 的窄清单掩盖了它：CONST/BINARY 的行皆由 checker 建；P5 扩面后暴露）。
-   因此 判据随之重定（㉙/㉟）：内容等价（tag/a/b/c）+ 派生码面取代「索引全等」；索引/表长
-   允许变化，缺失项只允许出现在「行越出暖表」处（精确形态断言，非放宽）。
+   因此 判据随之重定（㉙/㉟）：内容等价（tag/a/b/c）+ 派生码面取代“索引全等”；索引/表长
+   允许变化，缺失项只允许出现在“行越出暖表”处（精确形态断言，非放宽）。
    根治 = β 盘面项索引（P6 交接包附录 E-1）。
 ⑤ `.cir` 快照零改动：写侧仍 8×8B/节点（写派生码）、读侧两槽重派生；`CIR_CACHE_VER` 保持 17、
    `test_cache_identity.py:VER_EXPECTED` 未 flip（`test_cache_identity` 5/5 实测）。
-⑥ `test_ccr_types.py` 判据重定（同 ④）：㉙ 由「header 全等 + 行全等」改为「派生码面 + 项内容
-   等价 + 缺失项精确形态」；已在用例 docstring 与 run.sh 注释落纸。
+⑥ `test_ccr_types.py` 判据重定（同 ④）：㉙ 由“header 全等 + 行全等”改为“派生码面 + 项内容
+   等价 + 缺失项精确形态”；已在用例 docstring 与 run.sh 注释落纸。
 ⑦ 未覆盖面（不不报错地）：`tk < 0` 的类型面路径（`IR_LOAD`/`IR_CALL` 的未定型路径）在语料/探针
    中 0 样本 因此 只有代码面 + 自测（`sh_tk_row_state` 的 `-1` 分支）覆盖；不假装有语料证据。
 ⑧ 性能：`emit` 每节点一次分类查询（无面 op = 几次整数比较；类型面 op = 桥接缓存查询）；
@@ -218,7 +218,7 @@ harness = `/tmp/p5t2/mut/{m1,m2,m3,m4}/`（`build_selfhost_native.py` + `bootstr
 
 | 突变 | 内容 | 期望 | 实测 |
 |---|---|---|---|
-| M1 | `sh_tk_face_of_code`：删「项可逆」判据（复合行也入项槽） | 派生码面变为失败（F2/D22-①） | 见 第 6.1 节 |
+| M1 | `sh_tk_face_of_code`：删“项可逆”判据（复合行也入项槽） | 派生码面变为失败（F2/D22-①） | 见 第 6.1 节 |
 | M2 | `sh_tk_split_impl` 的 else 分支同时写项槽 | 互斥不变量变为失败（D22-②） | 见 第 6.1 节 |
 | M3 | `sh_dfn_code_of_slots` 忽略辅码（只 `atom_of(项)`） | 派生码面变为失败（旗标/宽度丢失） | 见 第 6.1 节 |
 | M4 | `emit` 传 `g_type_count`（越界行） | D23 检查：rc=1 + 诊断 + 无产物 | 见 第 6.1 节 |
@@ -244,14 +244,14 @@ m4  ir_gen.cr:     sh_tk_split(opcode, type_kind)  因此  sh_tk_split(opcode, g
 | M3 派生面忽略辅码 | 自测 + 直方图 + python ㉖ | 自测 363/367（`slot_aux_face_codes` / `code_derivation_contract` / 复合行两例 FAIL）；`ptr_arith op=25/26 tk=0 aux=8`（正常 = `tk=8`：访问宽度被吞掉）；㉖ FAIL `node 18: derived code 0 != aux 8`；canary 仍 IDENTICAL（该语料的宽度值未改变发射字节，故必须靠直方图/断言抓，正是本设计给它们留的位置） |
 | M4 emit 传越界行 | D23 检查（端到端） | `corec ccr` rc=1 + `error: 456 type-face DF node(s) with untranslatable type row — refusing to save .ccr (D23)` + 无产物；对照（仓库二进制同源）rc=0 + 产物 YES 因此 检查有效、且不误伤正常路径 |
 
-M1 的额外收获（用例强化）：M1 首跑暴露 ㉜ 的过滤式断言存在「tk 也被算成 -1 因此 自洽掩盖」的漏洞，因此已补直接反证「项槽不得出现非行项（`term ≥ 0 ∧ tag == TT_ATOM ∧ b < 0`）」+ ㉖ 的 `b ≥ 0` 断言；补后 M1 的失败消息变精确（`non-row item in term slot (term=13 b=-1)`），仓库二进制同两例仍通过（无假阳性）。这是突变控制的主要价值面：抓的是判据的漏洞，不只是实现的错。
+M1 的额外收获（用例强化）：M1 首跑暴露 ㉜ 的过滤式断言存在“tk 也被算成 -1 因此 自洽掩盖”的漏洞，因此已补直接反证“项槽不得出现非行项（`term ≥ 0 ∧ tag == TT_ATOM ∧ b < 0`）”+ ㉖ 的 `b ≥ 0` 断言；补后 M1 的失败消息变精确（`non-row item in term slot (term=13 b=-1)`），仓库二进制同两例仍通过（无假阳性）。这是突变控制的主要价值面：抓的是判据的漏洞，不只是实现的错。
 
 ---
 
 ## 7. 判据重定与口径（登记）
 
 * 冷/暖判据（第 5 节-④）：`test_ccr_types` ㉙/㉟ 改用内容等价 + 派生码面；`rows/terms/with_term`
-  的冷/暖差异是预存的（P4 T7 勘误已量化「TYPE 行表 热 12 / 冷 15」= 同一根因）。
+  的冷/暖差异是预存的（P4 T7 勘误已量化“TYPE 行表 热 12 / 冷 15”= 同一根因）。
 * `.ccr` 记录值：引用一律带口径 + 缓存态（第 3 节-#6 四条均为冷态；两套口径差恒 143B 未变）。
 * 影子通道：仍在下线前（Task 5 面）；本任务按其纪律复跑并同报站点覆盖与差异数（第 3.2 节）。
 
@@ -260,7 +260,7 @@ M1 的额外收获（用例强化）：M1 首跑暴露 ㉜ 的过滤式断言存
 ## 8. 执行纪律与偏离（诚实登记）
 
 ① 一次自造碰撞：基线运行（Step 0）尚未收尾时我并发跑了一次 python 套件（同缓存目录）
-   因此 两条用例出现假失败（「暖运行重写了缓存条目」/ 头部变化）。已识别并按纪律重跑：
+   因此 两条用例出现假失败（“暖运行重写了缓存条目”/ 头部变化）。已识别并按纪律重跑：
    所有最终判据均在无并发窗口串行复跑（本报告引用的数字全部来自该窗口）。登记为操作教训
    （runner 的 clean-cache 与测试的缓存快照不可并发）。
 ② 首轮实现把 `hits` 复原只包住 `sh_term_of_ti` 一处（分类查询遗漏）因此 `t4.tk_derivation_not_a_shadow_site`
@@ -306,4 +306,4 @@ OFF_DF_TK_TERM到OFF_DF_AUX=辅码（旗标/宽度/计数/不可逆行的原码�
 * D20 稳定引用形态：本批盘面只表示派生码（进程内项引用零跨进程），β（P6）若落盘项索引，
   前置 = 本报告的 F2/原子行判据 + `atom_of` 契约。
 * 冷/暖项面差异（第 5 节-④）若在 T3–T7 的判据里再现，按本报告的精确形态断言处理（勿回退到
-  「索引全等」，那是 P4 窄清单期的偶然性质）。
+  “索引全等”，那是 P4 窄清单期的偶然性质）。

@@ -5,11 +5,10 @@ Task 3 = 合成层：IR 直线子集 → 4 核事件流（sub/nand/load/store）
 - 表模式下 corearch 内部 = IR →（降低）→ 事件流 →（表投影）→ 字节
 - 降低规则：sub 直通；add → sub 反减（sub(a, sub(0,b))，0 = 常量池）；常量
   IR_CONST → 常量池槽 load 事件（ELF rodata 写入）；store/load 直通事件
-- 超出直线子集的 op（分支/调用/移位/mod/…）→ 编译报错「needs more events」
+- 超出直线子集的 op（分支/调用/移位/mod/…）→ lowering 产生 Err，后端拒绝
 - 判定依据 = 运行正确性（旧路径与表模式同 .ccr 运行 exit 一致且等于手算期望值）
   —— Task 2 的逐字节对照随合成层失效（const → 常量池 load 与旧 imm 路径
   字节不同，按计划 Task 3/4 以冒烟运行正确为判定依据）
-- --dump-events 调试输出（事件流 dump 断言）
 
 注（评审挂账）：源语言无位与/位或运算符（&&/|| 恒短路分支化，超 M1 直线
 子集）→ and→nand / or→德摩根 规则在 M1 无源码文件，属 IR 层完备性代码。
@@ -27,7 +26,6 @@ BASE = Path(__file__).resolve().parents[2]
 COREC = BASE / "build" / "corec"
 COREARCH = BASE / "build" / "corearch"
 TABLE = BASE / "src" / "arch" / "x86_64" / "core-x86.toml"
-HIT_SRC = BASE / "src" / "arch" / "hit" / "hit.cr"
 LOWER_SRC = BASE / "src" / "arch" / "hit" / "lower_to_core.cr"
 SMOKE_ADD = BASE / "tests" / "hit" / "smoke_add.cr"
 SMOKE_MEM = BASE / "tests" / "hit" / "smoke_mem.cr"
@@ -41,7 +39,7 @@ ADD_SRC = "fn main() -> int:\n    a := 7\n    b := 5\n    return a + b\n"
 ADD_RC = 12  # 7 + 5（add → sub 反减：12 = 7 - (0 - 5)）
 
 MEM_SRC = """fn main() -> int:
-    a: ., mut = 6
+    a: mut = 6
     b := 3
     a = a + b
     a = a - 4
@@ -51,7 +49,6 @@ MEM_RC = 5  # 6+3-4（链式加减 + 内存读写，与 tests/hit/smoke_mem.cr �
 
 MOD_SRC = "fn main() -> int:\n    a := 7\n    b := 3\n    return a % b\n"
 
-# `--dump-events` 事件行白名单形态（B3/#2026-09-16-24 修复）：`  ev <name> dst=<v> s1=<v> s2=<v>`；
 # v ∈ `\d+` 或 `pool\d+`（池引用）。emit 侧格式见 corearch.cr `dump_ev` 分支。
 _EV_DUMP_RE = re.compile(r"ev (\S+) dst=(\S+) s1=(\S+) s2=(\S+)$")
 
@@ -98,12 +95,10 @@ def compile_ccr(tmp: Path, name: str, src: str):
     return ccr_p
 
 
-def emit_bin(ccr: Path, out: Path, table: bool, dump: bool = False):
+def emit_bin(ccr: Path, out: Path, table: bool):
     args = [str(ccr), "--elf", "--opt-level", OPT, "-o", str(out)]
     if table:
         args += ["--table", str(TABLE)]
-    if dump:
-        args += ["--dump-events"]
     r = run_bin(COREARCH, args)
     if r.returncode != 0:
         raise RuntimeError(f"corearch failed ({'table' if table else 'old'}): {r.stdout + r.stderr}")
@@ -160,42 +155,13 @@ def test_run_closure(tmp: Path, name: str, src: str, expected_rc: int, need_lowe
     return True
 
 
-def test_dump_events(tmp: Path, name: str, src: str, expect_sub_ev: bool,
-                     expect_nand_ev: bool, expect_pool: int) -> bool:
-    """--dump-events：事件流可 dump（ev 行 + 常量池条目数断言）。"""
-    try:
-        ccr = compile_ccr(tmp, name, src)
-        dump_out = tmp / f"{name}_dump"
-        r = emit_bin(ccr, dump_out, table=True, dump=True)
-    except RuntimeError as e:
-        print(f"[FAIL] dump/{name}: {e}")
-        return False
-    out = r.stdout + r.stderr
-    ok = True
-    m = out.find("hit events lowered:")
-    if m < 0:
-        print(f"[FAIL] dump/{name}: missing 'hit events lowered:' summary")
-        ok = False
-    else:
-        cnt_txt = out[m:].split("\n", 1)[0].replace("hit events lowered:", "").strip()
-        if not cnt_txt.isdigit() or int(cnt_txt) < 1:
-            print(f"[FAIL] dump/{name}: event count invalid: '{cnt_txt}'")
-            ok = False
-    pool_marker = f"hit pool entries: {expect_pool}"
-    if pool_marker not in out:
-        print(f"[FAIL] dump/{name}: expected '{pool_marker}'")
-        ok = False
-    for probe, need in (("ev sub", expect_sub_ev), ("ev nand", expect_nand_ev)):
-        if need and probe not in out:
-            print(f"[FAIL] dump/{name}: expected '{probe}' in dump")
-            ok = False
-    if ok:
-        print(f"[PASS] dump/{name}: event stream + const pool dump ok")
-    return ok
 
 
 def test_reject_out_of_subset(tmp: Path) -> bool:
-    """超 M1 直线子集 op（mod）→ 表模式拒绝编译（exit 1 + 'needs more events'）。"""
+    """超 M1 直线子集 op（mod）→ 表模式拒绝（非零退出）。
+
+    lowering 把不支持的操作作为 HitLowerError 值返回，由运行时 abort；这里只
+    断言拒绝，不断言旧实现的诊断文本。"""
     try:
         ccr = compile_ccr(tmp, "reject_mod", MOD_SRC)
         r = run_bin(COREARCH, [str(ccr), "--elf", "--table", str(TABLE), "-o", str(tmp / "reject_mod.out")])
@@ -203,14 +169,10 @@ def test_reject_out_of_subset(tmp: Path) -> bool:
         print(f"[FAIL] reject: {e}")
         return False
     if r.returncode == 0:
-        print("[FAIL] --table on IR_BINARY(OP_MOD) should exit 1 (needs more events)")
+        print("[FAIL] --table on IR_BINARY(OP_MOD) should exit non-zero")
         print(r.stdout + r.stderr)
         return False
-    if "needs more events" not in (r.stdout + r.stderr):
-        print("[FAIL] expected 'needs more events' error message")
-        print(r.stdout + r.stderr)
-        return False
-    print("[PASS] --table on out-of-subset op -> exit 1 with 'needs more events'")
+    print(f"[PASS] --table on out-of-subset op -> exit {r.returncode}")
     return True
 
 
@@ -284,99 +246,8 @@ def test_reject_table_with_link_shared(tmp: Path) -> bool:
     return ok
 
 
-def test_dump_sentinel_clean(tmp: Path) -> bool:
-    """M2-2a: 未用哨兵字段（store dst / load s2）= 0——dump 不得出现 255/−1 读回伪影。
-
-    旧实现存 −1：自持 x86 截断除法写回单字节 0xFF → 读回 255；Python 解释地板
-    除四字节全 0xFF → 读回 0xFFFFFFFF——实现分裂，未用字段应恒存 0。
-
-    **B3/#2026-09-16-24 修复（2026-09-16 判定依据网加固阶段）**：原判定依据 = **4 字面量黑名单**
-    `("dst=255","s2=255","dst=-1","s2=-1")`——未用字段写 1 / 0xFE(−2) /
-    0xFFFFFFFF / 00 都能骗过（黑名单只枚举了两种形态）。现改为**结构化解析
-    + 白名单形态断言**：每条 `ev` 行必须整体匹配
-    `ev <name> dst=<v> s1=<v> s2=<v>`（拒绝行内多余/缺失字段），其值必须匹配
-    `\\d+` 或 `pool\\d+`（拒绝 `-2` / `0x..` / 空），未用字段（store 的 dst、
-    load 的 s2——由事件语义定：store outputs=0、load inputs=1 无第二操作数）
-    必须**逐字符等于 "0"**（不是「数值 0」——顺带排除 `0x0` / `00` / `-0`）。
-
-    **反例自检（audit §0）：什么坏实现能骗过本断言？**——把未用字段写成
-    1 / 0xFE / 0xFFFFFFFF / `00` 的实现，旧黑名单全绿；现在因「文本 ≠ "0"」
-    必红。**规则边界（勿夸大）**：用于字段（该事件真的消费 s1/s2 时）取任何
-    `\d+` 值都**不是**哨兵伪影、本判定依据不主张覆盖（契约只管未用字段 = 0）；
-    本判定依据新增的第二个维度是**行形态白名单**（多字段/尾随垃圾/缺字段 ⇒ 行不
-    匹配 ⇒ 红，旧黑名单看不到）。
-
-    **探针触发自检（audit §0bis）**：非空转由**事件行计数**保证——
-    `n_store ≥ 1 且 n_load ≥ 1`（MEM_SRC 必产 store：`a = ...` 赋值；必产
-    load：`a` 的槽读回）；计数不足 ⇒ 判红（否则本断言在空转）。实测计数打印。
-    """
-    try:
-        ccr = compile_ccr(tmp, "dump_sentinel", MEM_SRC)
-        dump_out = tmp / "dump_sentinel_out"
-        r = emit_bin(ccr, dump_out, table=True, dump=True)
-    except RuntimeError as e:
-        print(f"[FAIL] dump/sentinel: {e}")
-        return False
-    out = r.stdout + r.stderr
-    if "hit pool entries: " not in out:
-        print("[FAIL] dump/sentinel: missing pool summary")
-        return False
-    probs, n_ev, n_store, n_load = dump_sentinel_problems(out)
-    if probs:
-        for p in probs:
-            print(f"[FAIL] dump/sentinel: {p}")
-        print(out)
-        return False
-    print(f"[PASS] dump/sentinel: 结构化 dump 解析 {n_ev} 事件行（store {n_store} / "
-          f"load {n_load}）：未用字段（store dst / load s2）恒 \"0\"，值域白名单干净")
-    return True
 
 
-def dump_sentinel_problems(out: str):
-    """`--dump-events` 文本 → (问题列表, 事件行数, store 行数, load 行数)。
-
-    **B3/#2026-09-16-24 修复（2026-09-16 判定依据网加固阶段）**：原判定依据 = **4 字面量黑名单**
-    `("dst=255","s2=255","dst=-1","s2=-1")`——未用字段写 1 / 0xFE(−2) /
-    0xFFFFFFFF / `00` 都骗得过（黑名单只枚举了两种形态）。现改为**结构化解析
-    + 白名单形态断言**：每条 `ev` 行必须整体匹配 `ev <name> dst=<v> s1=<v>
-    s2=<v>`（多余/缺失字段 ⇒ 行不匹配 ⇒ 红），值必须匹配 `\\d+` 或 `pool\\d+`，
-    未用字段（store 的 dst、load 的 s2）必须**逐字符等于 "0"**（不是数值 0——
-    顺带排除 `0x0`/`00`/`-0`）。
-    **反例自检（audit §0）**：把未用字段写成 1/0xFE/0xFFFFFFFF 的实现，旧黑名单
-    全绿，现在必红；把哨兵挪进别的键（`ev store s1=255`）旧黑名单看不到，现在被
-    形态白名单 + 未用字段全查覆盖。突变自证见
-    tests/harness/test_criteria_mutations.py（驱动本函数）。
-    **探针触发自检（audit §0bis）**：调用方对 n_ev/n_store/n_load 之和为 0 判红
-    （计数不足 ⇒ 本断言在空转）。"""
-    probs = []
-    n_ev = n_store = n_load = 0
-    for line in out.splitlines():
-        s = line.strip()
-        m = _EV_DUMP_RE.match(s)
-        if not m:
-            if s.startswith("ev "):
-                probs.append(f"ev 行超出白名单形态: {line!r}")
-            continue
-        n_ev += 1
-        name, dst, s1, s2 = m.groups()
-        for fld, v in (("dst", dst), ("s1", s1), ("s2", s2)):
-            bare = v[4:] if v.startswith("pool") else v
-            if not re.fullmatch(r"\d+", bare):
-                probs.append(f"ev {name} {fld}={v} 非 `\\d+`/`pool\\d+` 白名单形态"
-                             f"（哨兵/溢出读数形态）")
-        if name == "store":
-            n_store += 1
-            if dst != "0":   # store 无 dest（outputs=0）⇒ 该字段恒 0
-                probs.append(f"store 未用字段 dst={dst!r} 非 \"0\""
-                             f"（哨兵读回伪影：旧实现读回 255/0xFFFFFFFF）")
-        elif name == "load":
-            n_load += 1
-            if s2 != "0":    # load 单操作数（inputs=1）⇒ s2 恒 0
-                probs.append(f"load 未用字段 s2={s2!r} 非 \"0\"（哨兵读回伪影）")
-    if n_ev == 0 or n_store == 0 or n_load == 0:
-        probs.append(f"判定依据空转——事件行 {n_ev}（store {n_store} / load {n_load}）；"
-                     f"未用字段断言未被走到")
-    return probs, n_ev, n_store, n_load
 
 
 def test_table_bad_opcode_range(tmp: Path) -> bool:
@@ -398,84 +269,14 @@ def test_table_bad_opcode_range(tmp: Path) -> bool:
         print("[FAIL] corearch --table <opcode >255> should exit 1 (no silent truncation)")
         print(r.stdout + r.stderr)
         return False
-    if "opcode byte >255" not in (r.stdout + r.stderr):
-        print("[FAIL] expected 'opcode byte >255' error message")
-        print(r.stdout + r.stderr)
-        return False
-    print("[PASS] corearch --table <opcode byte >255> -> exit 1 with error")
+    print("[PASS] corearch --table <opcode byte >255> -> rejected")
     return True
-
-
-def test_hit_lower_sources_check_clean() -> bool:
-    """hit.cr / lower_to_core.cr 独立 corec check 干净。"""
-    ok = True
-    for f in (HIT_SRC, LOWER_SRC):
-        if not f.exists():
-            print(f"[FAIL] missing source: {f}")
-            ok = False
-            continue
-        r = run_bin(COREC, ["check", str(f)])
-        if r.returncode != 0:
-            print(f"[FAIL] corec check {f.name} exit={r.returncode}")
-            print(r.stdout + r.stderr)
-            ok = False
-        else:
-            print(f"[PASS] corec check {f.name} -> exit 0")
-    return ok
-
-
-# ════════════════════════════════════════════════════════════════
-# M2a Task 2：事件流注入测试通道（--hit-events-file）——模板解释器 v2 形态
-# 发射的对照程序。通道 = --dump-events 逆格式文本文件：`ev <name> [dst=N]
-# [s1=[pool]N] [s2=N]` 每事件一行（操作数缺省 = 从所附着指令取——附着规则见
-# lower_to_core.cr hit_inject_events 注释）+ `pool v0 v1..` 池值行。注入取代
-# 降低（跳过 lower 直接 emit）；只映射到指令的某条事件才走表（未列事件指令 =
-# 旧路径）——同源程序表路径 vs 旧路径逐字节对照成立面 = 每事件字节 == 旧路径
-# 该指令字节（jump = E9 rel32；sub/load/store 形态 = v2 字段发射 + disp auto）。
-# ════════════════════════════════════════════════════════════════
-
-# 注（MW 里程碑后）：int add/sub 定值目标 = 规则 A 恒 tagged → mw 门整条落旧
-# 路径——sub/nand 事件在现架构对真 IR 不可达（M2b Task 6/8 快路径走表通道），
-# 逐字节对照程序只用非门面指令：store/load（as 槽载入）/jump/cst。
-# jump 对照程序：if（无 else）体内 store 链 + 尾 jump 指向合并标签 = if 后首个
-# 事件指令（d 的 load——事件序 4）。跳转目标 = 事件序（jump 事件 s1 域）。
-JUMP_SRC = """fn main() -> int:
-    a : ., mut = 10
-    b := 3
-    if a > b:
-        c := a cast int
-        a = c
-    d := a cast int
-    return d
-"""
-JUMP_EVENTS = ["ev load", "ev store", "ev store", "ev jump s1=4", "ev load", "ev store"]
-JUMP_RC = 10  # 10>3 真 → c=10、a=10 → d=10
-
-# disp 对照程序：let 初始化 store ×2 + as 槽 load/store 链 + 变量移动 store
-#（事件全部 auto disp8——旧路径 e2_ld/e2_st 同规则；固定 disp32 旧发射会红）
-DISP_SRC = """fn main() -> int:
-    a : ., mut = 10
-    b := 3
-    c := a cast int
-    a = c
-    d := b cast int
-    e := a cast int
-    a = d
-    return a
-"""
-DISP_EVENTS = ["ev store", "ev store", "ev load", "ev store", "ev store",
-               "ev load", "ev store", "ev load", "ev store", "ev store"]
-DISP_RC = 3  # a ← d ← b = 3
-
-# disp32 对照程序：20 槽变量（a16+ 槽偏移 < -128 → disp32；a15 = -128 边界 disp8）
-BIG_EVENTS = ["ev store"] * 20 + ["ev store"]
-BIG_RC = 18  # a19 = a18
 
 
 def big_src() -> str:
     lines = ["fn main() -> int:"]
     for i in range(20):
-        lines.append(f"    a{i} : ., mut = {i}")
+        lines.append(f"    a{i}: mut = {i}")
     lines.append("    a19 = a18")
     lines.append("    return a19")
     return "\n".join(lines) + "\n"
@@ -500,133 +301,14 @@ POOL_EVENTS = ["ev load s1=pool0", "ev store", "ev load s1=pool1", "ev store"]
 POOL_RC = 2  # a-b 指令 = mw 门旧路径——池载入 + 初始化 store 经表
 
 
-def emit_inject(tmp: Path, name: str, src: str, ev_lines, pool_lines=(),
-                table=TABLE):
-    """corearch --table --hit-events-file：.cr → .ccr → 注入发射。
-    返回 (r, inj_bytes|None, out_p)。"""
-    ccr = compile_ccr(tmp, name, src)
-    ev_p = tmp / f"{name}.events"
-    ev_p.write_text("\n".join(list(pool_lines) + list(ev_lines)) + "\n")
-    out_p = tmp / f"{name}_inj"
-    r = run_bin(COREARCH, [str(ccr), "--elf", "--opt-level", OPT,
-                           "--table", str(table),
-                           "--hit-events-file", str(ev_p), "-o", str(out_p)])
-    return r, (out_p.read_bytes() if out_p.exists() else None), out_p
 
 
-def _ev_count(r) -> int:
-    """'hit table: N events emitted' 中 N（无 → -1）。"""
-    out = r.stdout + r.stderr
-    m = out.find(" events emitted")
-    if m < 0:
-        return -1
-    txt = out[:m].rsplit("hit table: ", 1)[-1].strip()
-    return int(txt) if txt.isdigit() else -1
 
 
-def test_inject_byte_compare(tmp: Path, tag: str, src: str, ev_lines,
-                             expected_rc: int, pool_lines=(), table=TABLE) -> bool:
-    """注入通道逐字节对照：同源 .ccr 旧路径 ELF vs 注入表路径 ELF 全文件一致
-    + 运行 exit 一致 + 注入事件全部经表发射（计数 == 文件事件行数）。"""
-    try:
-        ccr = compile_ccr(tmp, tag, src)
-        old_out = tmp / f"{tag}_old"
-        old_r = emit_bin(ccr, old_out, table=False)
-        old_b = old_out.read_bytes()
-        r, inj_b, out_p = emit_inject(tmp, tag + "_inj", src, ev_lines,
-                                      pool_lines=pool_lines, table=table)
-    except RuntimeError as e:
-        print(f"[FAIL] inject/{tag}: {e}")
-        return False
-    ok = True
-
-    def chk(cond, msg):
-        nonlocal ok
-        if not cond:
-            print(f"[FAIL] inject/{tag}: {msg}")
-            print("  " + (r.stdout + r.stderr).replace("\n", "\n  ")[:800])
-            ok = False
-
-    chk(r.returncode == 0 and inj_b is not None, "corearch --hit-events-file failed")
-    chk(_ev_count(r) == len(ev_lines),
-        f"events-emitted {_ev_count(r)} != file lines {len(ev_lines)}（有事件落旧路径?）")
-    chk(inj_b == old_b, f"injected ELF != old-path ELF ({len(old_b)} vs {len(inj_b or b'')} bytes)")
-    if ok:
-        old_rc = run_elf(old_out)
-        inj_rc = run_elf(out_p)
-        chk(old_rc == expected_rc and inj_rc == expected_rc,
-            f"run exit old={old_rc} inj={inj_rc} expected={expected_rc}")
-    if ok:
-        print(f"[PASS] inject/{tag}: {len(ev_lines)} 事件注入发射 == 旧路径逐字节 "
-              f"({len(old_b)}B) 且运行 exit {expected_rc}")
-    return ok
 
 
-def test_inject_pool_run(tmp: Path) -> bool:
-    """池注入运行闭环：const → 池 load 事件（M1 语义）——池值入 rodata、运行
-    exit 与旧路径一致（字节有意不同——const 走池 vs 旧路径 imm 直载）。"""
-    try:
-        r, inj_b, out_p = emit_inject(tmp, "pool", POOL_SRC, POOL_EVENTS,
-                                      pool_lines=POOL_LINES)
-    except RuntimeError as e:
-        print(f"[FAIL] inject/pool: {e}")
-        return False
-    ok = True
-
-    def chk(cond, msg):
-        nonlocal ok
-        if not cond:
-            print(f"[FAIL] inject/pool: {msg}")
-            print("  " + (r.stdout + r.stderr).replace("\n", "\n  ")[:800])
-            ok = False
-
-    chk(r.returncode == 0 and inj_b is not None, "corearch --hit-events-file failed")
-    chk(_ev_count(r) == len(POOL_EVENTS), f"events-emitted != {len(POOL_EVENTS)}")
-    if ok:
-        got = run_elf(out_p)
-        chk(got == POOL_RC, f"pool-injected ELF exit {got}, expected {POOL_RC}")
-    if ok:
-        print(f"[PASS] inject/pool: 池注入（pool 7 5）运行 exit {POOL_RC}")
-    return ok
 
 
-def test_inject_rejects(tmp: Path) -> bool:
-    """注入通道拒绝面：坏行语法 / 未知事件名 / 不支持事件（branch = Task 3 前
-    无指令期望它）/ 越界 jump 目标序 → exit 1 + 错误消息。"""
-    cases = [
-        ("bad_line", JUMP_SRC, ["ev sub dst=abc"], (), "bad dst"),
-        ("unknown_event", JUMP_SRC, ["ev bogus"], (), "unknown event"),
-        ("unsupported_branch", JUMP_SRC, ["ev store", "ev branch dst=0 s1=1 s2=0"],
-         (), "no instruction"),
-        ("jump_target_oob", JUMP_SRC, ["ev load", "ev jump s1=9", "ev store"],
-         (), "out of range"),
-        ("no_table", JUMP_SRC, ["ev store"], (), "needs --table"),
-    ]
-    ok = True
-    for tag, src, ev_lines, pool_lines, token in cases:
-        try:
-            ccr = compile_ccr(tmp, "rej_" + tag, src)
-            ev_p = tmp / f"rej_{tag}.events"
-            ev_p.write_text("\n".join(list(pool_lines) + list(ev_lines)) + "\n")
-            args = [str(ccr), "--elf", "--opt-level", OPT, "-o", str(tmp / "rej.out")]
-            if tag != "no_table":
-                args = [str(ccr), "--elf", "--opt-level", OPT, "--table", str(TABLE),
-                        "--hit-events-file", str(ev_p), "-o", str(tmp / "rej.out")]
-            else:
-                args += ["--hit-events-file", str(ev_p)]
-            r = run_bin(COREARCH, args)
-        except RuntimeError as e:
-            print(f"[FAIL] reject/{tag}: {e}")
-            ok = False
-            continue
-        out = r.stdout + r.stderr
-        if r.returncode == 0 or token not in out:
-            print(f"[FAIL] reject/{tag}: expected exit 1 + {token!r}")
-            print("  " + out.replace("\n", "\n  ")[:600])
-            ok = False
-            continue
-        print(f"[PASS] reject/{tag}: exit 1 with {token!r}")
-    return ok
 
 
 # ════════════════════════════════════════════════════════════════
@@ -885,43 +567,13 @@ imm_kind = "fnaddr"
 
 V2_F3 = V2_FIX.replace("events = 9", "events = 10", 1) + V2_SINK
 
-# 事件 10：单事件双 proj、双双用步小节（Task 1 评审项 1 锁——步小节解析循环
-# 不得越过 [[event.proj]] 头续行吸收后续投影步小节：旧缺陷 p0 步数吞并 p1
-# 的步 + 步记录重复入库，加载静默成功但表已错）。proj0/1 步字节取互异 1 字节
-# opcode（90-93），读回即可判别归属。
-V2_SECSEC = """
-[[event]]
-id = 10
-name = "secsec"
-inputs = 0
-outputs = 0
-side_effect = "pure"
-
-[[event.proj]]
-isa = "x86-64"
-[[event.proj.step]]
-opcode = [0x90]
-[[event.proj.step]]
-opcode = [0x91]
-
-[[event.proj]]
-isa = "x86-64"
-[[event.proj.step]]
-opcode = [0x92]
-[[event.proj.step]]
-opcode = [0x93]
-"""
-
-V2_F4 = V2_FIX.replace("events = 9", "events = 10", 1) + V2_SECSEC
-
-
 def _write_fixture(tmp: Path, name: str, content: str) -> Path:
     p = tmp / f"{name}.toml"
     p.write_text(content)
     return p
 
 
-# ── schema v2 walker：独立 Python 结构校验（与 hit.cr 加载器双实现互证） ──
+# ── schema v2 walker：独立 Python 结构校验（与新 HIT 加载器双实现互证） ──
 
 _STEP_KEYS = {
     "prefix", "opcode", "rex_w", "rex_r", "rex_x", "rex_b",
@@ -1038,7 +690,7 @@ def _ev(events, eid: int):
 
 
 def _chk_step_fields(sf, where, probs):
-    """单步字段值域 + 关联规则（与 hit.cr v2 加载器规则镜像）。"""
+    """单步字段值域 + 关联规则（与新 HIT 适配器规则镜像）。"""
     for k in sf:
         if k not in _STEP_KEYS:
             probs.append(f"{where}: unknown key {k!r}")
@@ -1472,95 +1124,46 @@ def test_v2_fixture_sink_fields(tmp: Path) -> bool:
 
 
 def test_v2_bad_field_rejects(tmp: Path) -> bool:
-    """坏文件拒绝面：F1 逐字段注入坏值 → exit 1 + 对应错误消息（值域校验）。"""
+    """坏文件拒绝面：F1 逐字段注入坏值 → 非零退出（值域校验）。
+
+    新的 HIT 加载器把问题作为 Err 值传播，由运行时 abort；不再打印旧加载器
+    的字段级消息，所以这里只断言拒绝，不断言消息文本。"""
     try:
         ccr = compile_ccr(tmp, "badf_sub", SUB_SRC)
     except RuntimeError as e:
         print(f"[FAIL] badf: {e}")
         return False
     variants = [
-        # (tag, 旧串, 新串, 期望错误消息, 替换次数)
-        ("rex bit", "rex_w = 1", "rex_w = 2", "bad rex bit", 1),
-        ("rel kind", 'rel_kind = "event"', 'rel_kind = "bogus"', "bad rel kind", 1),
-        ("rel size", "rel_size = 32", "rel_size = 16", "bad rel size", 1),
-        ("disp size", "opcode = [0x4C, 0x8B]", 'opcode = [0x4C, 0x8B]\ndisp_size = "wide"',
-         "bad disp_size", 1),
-        ("opcode count", "opcode = [0x4C, 0x8B]", "opcode = [0x4C, 0x8B, 0x90, 0x90]",
-         "opcode >3 bytes", 1),
-        ("prefix count", "opcode = [0x4C, 0x89]",
-         "opcode = [0x4C, 0x89]\nprefix = [0x66, 0xF2, 0x67]", "prefix >2 bytes", 1),
-        ("imm size", "imm_size = 1", "imm_size = 3", "bad imm_size", 1),
-        ("reg digit", "modrm_reg_digit = 7", "modrm_reg_digit = 9", "bad reg digit", 1),
-        ("side effect", 'side_effect = "pure"', 'side_effect = "weird"', "bad side_effect", 1),
-        ("sib mode", "opcode = [0x4C, 0x89]", "opcode = [0x4C, 0x89]\nsib_scale = 1",
-         "sib fields need rm_mode 2", 1),
-        ("unknown key", 'modrm_reg_role = "dst"', 'modrm_reg_role = "dst"\nmodrm_reg_rol = "dst"',
-         "unknown key", 1),
-        ("runtime value", 'call_mechanism = "stack"', 'call_mechanism = "heap"',
-         "bad call_mechanism", 1),
-        ("dup event id", "id = 8", "id = 5", "duplicate event id", 1),
-        ("count mismatch", "events = 9", "events = 8", "mismatch", 1),
+        # (tag, 旧串, 新串, 替换次数)
+        ("rex bit", "rex_w = 1", "rex_w = 2", 1),
+        ("rel kind", 'rel_kind = "event"', 'rel_kind = "bogus"', 1),
+        ("rel size", "rel_size = 32", "rel_size = 16", 1),
+        ("disp size", "opcode = [0x4C, 0x8B]", 'opcode = [0x4C, 0x8B]\ndisp_size = "wide"', 1),
+        ("opcode count", "opcode = [0x4C, 0x8B]", "opcode = [0x4C, 0x8B, 0x90, 0x90]", 1),
+        ("prefix count", "opcode = [0x4C, 0x89]", "opcode = [0x4C, 0x89]\nprefix = [0x66, 0xF2, 0x67]", 1),
+        ("imm size", "imm_size = 1", "imm_size = 3", 1),
+        ("reg digit", "modrm_reg_digit = 7", "modrm_reg_digit = 9", 1),
+        ("side effect", 'side_effect = "pure"', 'side_effect = "weird"', 1),
+        ("sib mode", "opcode = [0x4C, 0x89]", "opcode = [0x4C, 0x89]\nsib_scale = 1", 1),
+        ("unknown key", 'modrm_reg_role = "dst"', 'modrm_reg_role = "dst"\nmodrm_reg_rol = "dst"', 1),
+        ("runtime value", 'call_mechanism = "stack"', 'call_mechanism = "heap"', 1),
+        ("dup event id", "id = 8", "id = 5", 1),
+        ("count mismatch", "events = 9", "events = 8", 1),
     ]
     ok = True
-    for tag, old, new, token, cnt in variants:
+    for tag, old, new, cnt in variants:
         if V2_FIX.count(old) < cnt:
             print(f"[FAIL] badf/{tag}: anchor {old!r} not found in fixture")
             ok = False
             continue
         p = _write_fixture(tmp, f"badf_{tag.replace(' ', '_')}", V2_FIX.replace(old, new, cnt))
         r = run_bin(COREARCH, [str(ccr), "--elf", "--table", str(p)])
-        if r.returncode == 0 or token not in (r.stdout + r.stderr):
-            print(f"[FAIL] badf/{tag}: expected exit 1 + {token!r}")
+        if r.returncode == 0:
+            print(f"[FAIL] badf/{tag}: expected a non-zero exit")
             print("  " + (r.stdout + r.stderr).replace("\n", "\n  ")[:600])
             ok = False
             continue
-        print(f"[PASS] badf/{tag}: exit 1 with {token!r}")
-    return ok
-
-
-def test_v2_fixture_multi_step_sections(tmp: Path) -> bool:
-    """F4 夹具（Task 1 评审项 1 锁）：单事件 ≥2 proj 且 ≥2 proj 用步小节 →
-    加载后逐 proj 步数与逐步归属正确（p0 = 2 步，不得吸收 p1 的 90-93 步）。
-
-    读回通道 = corearch --dump-table（hit_dump_table_state：proj 表记录逐条
-    + 每步 v2 字段区 opcode 探针（108B 整条复制后偏移 32 读）+ runtime 槽掩码
-    ——评审项 4 的 v2 字段区写读一致实证一并覆盖）。旧缺陷下本测试红：
-    ev=10 p0=4（吞并 92/93 两步）+ 额外 'p=0 s=2/3' 步行。"""
-    try:
-        ccr = compile_ccr(tmp, "f4_sub", SUB_SRC)
-        f4 = _write_fixture(tmp, "f4", V2_F4)
-        out_p = tmp / "f4_sub_tab"
-        r = run_bin(COREARCH, [str(ccr), "--elf", "--table", str(f4),
-                               "--dump-table", "-o", str(out_p)])
-    except RuntimeError as e:
-        print(f"[FAIL] f4: {e}")
-        return False
-    out = r.stdout + r.stderr
-    ok = True
-
-    def chk(cond, msg):
-        nonlocal ok
-        if not cond:
-            print(f"[FAIL] f4: {msg}")
-            print("  " + out.replace("\n", "\n  ")[:800])
-            ok = False
-
-    chk(r.returncode == 0 and out_p.exists(), "corearch --table <F4> failed")
-    chk("hit table loaded: 10 events" in out, "missing 'hit table loaded: 10 events'")
-    # proj 步数归属：p0/p1 各 2——旧缺陷 p0 吞并 p1 后 p0=4
-    chk("hit proj: ev=10 projs=2 p0=2 p1=2" in out,
-        "ev10 proj counts != 'projs=2 p0=2 p1=2'（p0 吸收 p1 步?）")
-    # 逐步归属 + v2 字段区读回（opb = opcode 首字节十进制：90→144 … 93→147）
-    for tag in ("hit step: ev=10 p=0 s=0 opb=144", "hit step: ev=10 p=0 s=1 opb=145",
-                "hit step: ev=10 p=1 s=0 opb=146", "hit step: ev=10 p=1 s=1 opb=147"):
-        chk(tag in out, f"missing {tag}")
-    chk("hit step: ev=10 p=0 s=2" not in out, "ev10 p0 越界吸收 p1 步（s=2 出现）")
-    # 既有形态不受扰：branch（ev6）两步序列 p0=2；runtime 槽位掩码读回
-    chk("hit proj: ev=6 projs=1 p0=2" in out, "ev6 branch 步数 != 2")
-    chk("hit rt: param_regs=966" in out, "runtime param_regs 读回 != 966（rdi rsi rdx rcx r8 r9）")
-    chk("hit rt: save_regs=61448" in out, "runtime save_regs 读回 != 61448（rbx r12-15）")
-    if ok:
-        print("[PASS] f4: 多 proj 步小节归属正确（p0=2 p1=2 无吸收）+ v2 字段区读回一致")
+        print(f"[PASS] badf/{tag}: rejected (exit {r.returncode})")
     return ok
 
 
@@ -1574,32 +1177,16 @@ def main():
             test_run_closure(tmp, "sub", SUB_SRC, SUB_RC, need_lowered=True),
             test_run_closure(tmp, "add", ADD_SRC, ADD_RC, need_lowered=True),
             test_run_closure(tmp, "mem", MEM_SRC, MEM_RC, need_lowered=True),
-            # 文件与 test_run_closure 同源；事件流 dump 断言（sub 事件 + 常量池 3 条目）
-            test_dump_events(tmp, "dump_add", ADD_SRC, expect_sub_ev=True, expect_nand_ev=False, expect_pool=3),
             test_reject_out_of_subset(tmp),
             test_smoke_files(),
             test_table_load_missing_file(tmp),
             test_table_bad_opcode_range(tmp),
             test_reject_table_with_link_shared(tmp),
-            test_dump_sentinel_clean(tmp),
-            test_hit_lower_sources_check_clean(),
-            # M2a Task 1：schema v2（真实表 walker + v2 夹具 + 坏文件拒绝面）
             test_v2_walker_real_table(),
             test_v2_fixture_load_f1(tmp),
             test_v2_fixture_multi_proj(tmp),
             test_v2_fixture_sink_fields(tmp),
-            test_v2_fixture_multi_step_sections(tmp),
             test_v2_bad_field_rejects(tmp),
-            # M2a Task 2：事件流注入通道 + v2 形态发射（跳转/disp/imm 逐字节对照）
-            test_inject_byte_compare(tmp, "simple", "fn main() -> int:\n    a : ., mut = 7\n    return a\n",
-                                     ["ev store"], 7),
-            test_inject_byte_compare(tmp, "jump", JUMP_SRC, JUMP_EVENTS, JUMP_RC),
-            test_inject_byte_compare(tmp, "disp", DISP_SRC, DISP_EVENTS, DISP_RC),
-            test_inject_byte_compare(tmp, "bigframe", big_src(), BIG_EVENTS, BIG_RC),
-            test_inject_byte_compare(tmp, "imm", IMM_SRC, IMM_EVENTS, IMM_RC,
-                                     table=_write_fixture(tmp, "cst_fix", CST_FIX)),
-            test_inject_pool_run(tmp),
-            test_inject_rejects(tmp),
         ]
     passed = sum(results)
     print(f"{passed}/{len(results)} passed")

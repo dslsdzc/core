@@ -64,13 +64,13 @@ type CagAllocator = <
 >
 
 fn cag_new(count: int, reg_count: int) -> CagAllocator:
-    cap : ., mut = count
+    cap: mut = count
     if cap < 1:
         cap = 1
-    rcap : ., mut = reg_count
+    rcap: mut = reg_count
     if rcap < 1:
         rcap = 1
-    lcap : ., mut = cap * 2
+    lcap: mut = cap * 2
     a := <
         count: count
         reg_count: reg_count
@@ -102,36 +102,36 @@ fn cag_new(count: int, reg_count: int) -> CagAllocator:
         pin_bad: 0
         retry_mode: 0
     >
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(a.start, i * 8, -1)
-        cell_store(a.end, i * 8, -1)
-        cell_store(a.pin, i * 8, -1)
+        encodeField(a.start, i * 8, -1, littleEndianField(8))
+        encodeField(a.end, i * 8, -1, littleEndianField(8))
+        encodeField(a.pin, i * 8, -1, littleEndianField(8))
         // Default context: one use, depth 0, no rematerialisation, unit
         // store/load costs. Depth 0 makes the spill cost 0, so an entry is
         // evicted only when the caller supplies a positive depth.
-        cell_store(a.uses, i * 8, 1)
-        cell_store(a.depth, i * 8, 0)
-        cell_store(a.remat, i * 8, -1)
-        cell_store(a.store, i * 8, 1)
-        cell_store(a.load, i * 8, 1)
-        cell_store(a.assign, i * 8, -1)
-        cell_store(a.spill, i * 8, -1)
-        cell_store(a.remat_flag, i * 8, 0)
-        cell_store(a.call_evicted, i * 8, 0)
-        cell_store(a.order, i * 8, i)
-        cell_store(a.calls, i * 8, -1)
+        encodeField(a.uses, i * 8, 1, littleEndianField(8))
+        encodeField(a.depth, i * 8, 0, littleEndianField(8))
+        encodeField(a.remat, i * 8, -1, littleEndianField(8))
+        encodeField(a.store, i * 8, 1, littleEndianField(8))
+        encodeField(a.load, i * 8, 1, littleEndianField(8))
+        encodeField(a.assign, i * 8, -1, littleEndianField(8))
+        encodeField(a.spill, i * 8, -1, littleEndianField(8))
+        encodeField(a.remat_flag, i * 8, 0, littleEndianField(8))
+        encodeField(a.call_evicted, i * 8, 0, littleEndianField(8))
+        encodeField(a.order, i * 8, i, littleEndianField(8))
+        encodeField(a.calls, i * 8, -1, littleEndianField(8))
         i = i + 1
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= rcap:
             break
-        cell_store(a.regs, k * 8, -1)
-        cell_store(a.reg_class, k * 8, CAG_REG_CALLEE)
-        cell_store(a.live_count, k * 8, 0)
-        cell_store(a.pin_count, k * 8, 0)
+        encodeField(a.regs, k * 8, -1, littleEndianField(8))
+        encodeField(a.reg_class, k * 8, CAG_REG_CALLEE, littleEndianField(8))
+        encodeField(a.live_count, k * 8, 0, littleEndianField(8))
+        encodeField(a.pin_count, k * 8, 0, littleEndianField(8))
         k = k + 1
     return a
 
@@ -139,36 +139,36 @@ impl CagAllocator:
     fn cand(&mut this, id: int, start: int, end: int):
         if id < 0 || id >= this.count:
             return
-        cell_store(this.start, id * 8, start)
-        cell_store(this.end, id * 8, end)
+        encodeField(this.start, id * 8, start, littleEndianField(8))
+        encodeField(this.end, id * 8, end, littleEndianField(8))
 
     fn reg(&mut this, k: int, phys: int, cls: int):
         if k < 0 || k >= this.reg_count:
             return
-        cell_store(this.regs, k * 8, phys)
-        cell_store(this.reg_class, k * 8, cls)
+        encodeField(this.regs, k * 8, phys, littleEndianField(8))
+        encodeField(this.reg_class, k * 8, cls, littleEndianField(8))
 
     fn context(&mut this, id: int, uses: int, depth: int, remat_cost: int, store_cost: int, load_cost: int):
         if id < 0 || id >= this.count:
             return
-        cell_store(this.uses, id * 8, uses)
-        cell_store(this.depth, id * 8, depth)
-        cell_store(this.remat, id * 8, remat_cost)
-        cell_store(this.store, id * 8, store_cost)
-        cell_store(this.load, id * 8, load_cost)
+        encodeField(this.uses, id * 8, uses, littleEndianField(8))
+        encodeField(this.depth, id * 8, depth, littleEndianField(8))
+        encodeField(this.remat, id * 8, remat_cost, littleEndianField(8))
+        encodeField(this.store, id * 8, store_cost, littleEndianField(8))
+        encodeField(this.load, id * 8, load_cost, littleEndianField(8))
 
     fn pin_entry(&mut this, id: int, phys: int):
         if id < 0 || id >= this.count:
             return
-        old := cell_load(this.pin, id * 8)
+        old := decodeField(this.pin, id * 8, signedLittleEndianField(8))
         if old >= 0 && old != phys:
             this.pin_bad = 1
-        cell_store(this.pin, id * 8, phys)
+        encodeField(this.pin, id * 8, phys, littleEndianField(8))
 
     fn call_at(&mut this, at: int):
         if this.call_count >= this.count:
             return
-        cell_store(this.calls, this.call_count * 8, at)
+        encodeField(this.calls, this.call_count * 8, at, littleEndianField(8))
         this.call_count = this.call_count + 1
 
     fn allow_eviction(&mut this, on: int):
@@ -177,17 +177,17 @@ impl CagAllocator:
     fn assigned(&this, id: int) -> int:
         if id < 0 || id >= this.count:
             return -1
-        return cell_load(this.assign, id * 8)
+        return decodeField(this.assign, id * 8, signedLittleEndianField(8))
 
     fn spilled(&this, id: int) -> int:
         if id < 0 || id >= this.count:
             return -1
-        return cell_load(this.spill, id * 8)
+        return decodeField(this.spill, id * 8, signedLittleEndianField(8))
 
     fn rematted(&this, id: int) -> int:
         if id < 0 || id >= this.count:
             return 0
-        return cell_load(this.remat_flag, id * 8)
+        return decodeField(this.remat_flag, id * 8, signedLittleEndianField(8))
 
     fn spills(&this) -> int:
         return this.spill_count
@@ -196,61 +196,61 @@ impl CagAllocator:
         return this.error
 
     fn reg_index(&this, ph: int) -> int:
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= this.reg_count:
                 break
-            if cell_load(this.regs, k * 8) == ph:
+            if decodeField(this.regs, k * 8, signedLittleEndianField(8)) == ph:
                 return k
             k = k + 1
         return -1
 
     fn list_reset(&mut this):
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= this.reg_count:
                 break
-            cell_store(this.live_count, k * 8, 0)
-            cell_store(this.pin_count, k * 8, 0)
+            encodeField(this.live_count, k * 8, 0, littleEndianField(8))
+            encodeField(this.pin_count, k * 8, 0, littleEndianField(8))
             k = k + 1
 
     fn live_add(&mut this, k: int, id: int):
         if k < 0 || k >= this.reg_count || id < 0:
             return
-        n := cell_load(this.live_count, k * 8)
+        n := decodeField(this.live_count, k * 8, signedLittleEndianField(8))
         if n >= this.cap * 2:
             return
-        cell_store(this.live_ids, (k * this.cap * 2 + n) * 8, id)
-        cell_store(this.live_count, k * 8, n + 1)
+        encodeField(this.live_ids, (k * this.cap * 2 + n) * 8, id, littleEndianField(8))
+        encodeField(this.live_count, k * 8, n + 1, littleEndianField(8))
 
     fn pin_rebuild(&mut this):
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= this.reg_count:
                 break
-            cell_store(this.pin_count, k * 8, 0)
+            encodeField(this.pin_count, k * 8, 0, littleEndianField(8))
             k = k + 1
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= this.count:
                 break
-            ph := cell_load(this.pin, i * 8)
+            ph := decodeField(this.pin, i * 8, signedLittleEndianField(8))
             if ph >= 0:
                 k = this.reg_index(ph)
                 if k >= 0:
-                    n := cell_load(this.pin_count, k * 8)
+                    n := decodeField(this.pin_count, k * 8, signedLittleEndianField(8))
                     if n < this.cap:
-                        cell_store(this.pin_ids, (k * this.cap + n) * 8, i)
-                        cell_store(this.pin_count, k * 8, n + 1)
+                        encodeField(this.pin_ids, (k * this.cap + n) * 8, i, littleEndianField(8))
+                        encodeField(this.pin_count, k * 8, n + 1, littleEndianField(8))
             i = i + 1
 
     // Inclusive interval overlap. An entry with no start (start < 0) never
     // overlaps; callers treat those as not yet live.
     fn overlap(&this, a: int, b: int) -> int:
-        sa := cell_load(this.start, a * 8)
-        ea := cell_load(this.end, a * 8)
-        sb := cell_load(this.start, b * 8)
-        eb := cell_load(this.end, b * 8)
+        sa := decodeField(this.start, a * 8, signedLittleEndianField(8))
+        ea := decodeField(this.end, a * 8, signedLittleEndianField(8))
+        sb := decodeField(this.start, b * 8, signedLittleEndianField(8))
+        eb := decodeField(this.end, b * 8, signedLittleEndianField(8))
         if sa < 0 || sb < 0:
             return 0
         if sa <= eb && sb <= ea:
@@ -258,14 +258,14 @@ impl CagAllocator:
         return 0
 
     fn location_taken_full(&this, id: int, ph: int) -> int:
-        w : ., mut = 0
+        w: mut = 0
         loop:
             if w >= this.count:
                 break
             if w != id && this.overlap(id, w) != 0:
-                if cell_load(this.pin, w * 8) == ph:
+                if decodeField(this.pin, w * 8, signedLittleEndianField(8)) == ph:
                     return 1
-                if cell_load(this.assign, w * 8) == ph:
+                if decodeField(this.assign, w * 8, signedLittleEndianField(8)) == ph:
                     return 1
             w = w + 1
         return 0
@@ -280,71 +280,71 @@ impl CagAllocator:
         k := this.reg_index(ph)
         if k < 0:
             return 0
-        s := cell_load(this.start, id * 8)
+        s := decodeField(this.start, id * 8, signedLittleEndianField(8))
         if s < 0:
             return 0
 
         // Pinned entries are candidates before their own start. Keep them in a
         // per-register list; entries whose interval already ended can never
         // collide with this or a later id, so compaction drops them.
-        n : ., mut = cell_load(this.pin_count, k * 8)
-        j : ., mut = 0
-        p : ., mut = 0
+        n: mut = decodeField(this.pin_count, k * 8, signedLittleEndianField(8))
+        j: mut = 0
+        p: mut = 0
         loop:
             if p >= n:
                 break
-            w := cell_load(this.pin_ids, (k * this.cap + p) * 8)
-            if cell_load(this.pin, w * 8) == ph:
+            w := decodeField(this.pin_ids, (k * this.cap + p) * 8, signedLittleEndianField(8))
+            if decodeField(this.pin, w * 8, signedLittleEndianField(8)) == ph:
                 if w != id && this.overlap(id, w) != 0:
                     return 1
-                if cell_load(this.end, w * 8) >= s:
-                    cell_store(this.pin_ids, (k * this.cap + j) * 8, w)
+                if decodeField(this.end, w * 8, signedLittleEndianField(8)) >= s:
+                    encodeField(this.pin_ids, (k * this.cap + j) * 8, w, littleEndianField(8))
                     j = j + 1
             p = p + 1
-        cell_store(this.pin_count, k * 8, j)
+        encodeField(this.pin_count, k * 8, j, littleEndianField(8))
 
-        n = cell_load(this.live_count, k * 8)
+        n = decodeField(this.live_count, k * 8, signedLittleEndianField(8))
         j = 0
         p = 0
         loop:
             if p >= n:
                 break
-            w := cell_load(this.live_ids, (k * this.cap * 2 + p) * 8)
-            if cell_load(this.assign, w * 8) == ph:
+            w := decodeField(this.live_ids, (k * this.cap * 2 + p) * 8, signedLittleEndianField(8))
+            if decodeField(this.assign, w * 8, signedLittleEndianField(8)) == ph:
                 if w != id && this.overlap(id, w) != 0:
                     return 1
-                if cell_load(this.end, w * 8) >= s:
-                    cell_store(this.live_ids, (k * this.cap * 2 + j) * 8, w)
+                if decodeField(this.end, w * 8, signedLittleEndianField(8)) >= s:
+                    encodeField(this.live_ids, (k * this.cap * 2 + j) * 8, w, littleEndianField(8))
                     j = j + 1
             p = p + 1
-        cell_store(this.live_count, k * 8, j)
+        encodeField(this.live_count, k * 8, j, littleEndianField(8))
         return 0
 
     // First-fit register choice: return the first physical register whose live and
     // pinned entries do not overlap id, or -1 when none is free.
     fn pick(&mut this, id: int) -> int:
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= this.reg_count:
                 break
-            ph := cell_load(this.regs, k * 8)
+            ph := decodeField(this.regs, k * 8, signedLittleEndianField(8))
             if this.location_taken(id, ph) == 0:
                 return ph
             k = k + 1
         return -1
 
     fn spill_cost(&this, id: int) -> int:
-        uses := cell_load(this.uses, id * 8)
-        d := cell_load(this.depth, id * 8)
-        s := cell_load(this.store, id * 8)
-        l := cell_load(this.load, id * 8)
+        uses := decodeField(this.uses, id * 8, signedLittleEndianField(8))
+        d := decodeField(this.depth, id * 8, signedLittleEndianField(8))
+        s := decodeField(this.store, id * 8, signedLittleEndianField(8))
+        l := decodeField(this.load, id * 8, signedLittleEndianField(8))
         return d * uses * (s + l)
 
     // Eviction cost. A negative remat cost means the entry has no generation
     // method, so only the spill cost is available.
     fn cost(&this, id: int) -> int:
         sp := this.spill_cost(id)
-        rc := cell_load(this.remat, id * 8)
+        rc := decodeField(this.remat, id * 8, signedLittleEndianField(8))
         if rc >= 0 && rc < sp:
             return rc
         return sp
@@ -352,33 +352,33 @@ impl CagAllocator:
     // Remove id from its register. A generation method cheaper than the spill is
     // recorded as remat; otherwise the entry gets a home slot.
     fn evict(&mut this, id: int):
-        cell_store(this.assign, id * 8, -1)
+        encodeField(this.assign, id * 8, -1, littleEndianField(8))
         sp := this.spill_cost(id)
-        rc := cell_load(this.remat, id * 8)
+        rc := decodeField(this.remat, id * 8, signedLittleEndianField(8))
         if rc >= 0 && rc < sp:
-            cell_store(this.remat_flag, id * 8, 1)
+            encodeField(this.remat_flag, id * 8, 1, littleEndianField(8))
             return
-        cell_store(this.spill, id * 8, this.spill_count)
+        encodeField(this.spill, id * 8, this.spill_count, littleEndianField(8))
         this.spill_count = this.spill_count + 1
 
     // Invalidate every live entry in a caller-saved register at a call. A pinned
     // entry cannot be evicted, so the constraint set is unsatisfiable.
     fn expire_calls(&mut this, at: int) -> int:
-        w : ., mut = 0
+        w: mut = 0
         loop:
             if w >= this.count:
                 break
-            ph := cell_load(this.assign, w * 8)
+            ph := decodeField(this.assign, w * 8, signedLittleEndianField(8))
             if ph >= 0:
-                s := cell_load(this.start, w * 8)
-                e := cell_load(this.end, w * 8)
+                s := decodeField(this.start, w * 8, signedLittleEndianField(8))
+                e := decodeField(this.end, w * 8, signedLittleEndianField(8))
                 if s <= at && at <= e:
                     k := this.reg_index(ph)
-                    if k >= 0 && cell_load(this.reg_class, k * 8) == CAG_REG_CALLER:
-                        if cell_load(this.pin, w * 8) >= 0:
+                    if k >= 0 && decodeField(this.reg_class, k * 8, signedLittleEndianField(8)) == CAG_REG_CALLER:
+                        if decodeField(this.pin, w * 8, signedLittleEndianField(8)) >= 0:
                             this.error = CAG_ERR_CALL_CLOBBER
                             return this.error
-                        cell_store(this.call_evicted, w * 8, 1)
+                        encodeField(this.call_evicted, w * 8, 1, littleEndianField(8))
                         this.evict(w)
             w = w + 1
         return CAG_OK
@@ -386,8 +386,8 @@ impl CagAllocator:
     // Scan order: by start position, then by id. An entry without a start sorts
     // after entries that have one.
     fn order_before(&this, a: int, b: int) -> int:
-        sa := cell_load(this.start, a * 8)
-        sb := cell_load(this.start, b * 8)
+        sa := decodeField(this.start, a * 8, signedLittleEndianField(8))
+        sb := decodeField(this.start, b * 8, signedLittleEndianField(8))
         if sa < 0:
             return 0
         if sb < 0:
@@ -401,39 +401,39 @@ impl CagAllocator:
         return 0
 
     fn sort_order(&mut this):
-        i : ., mut = 1
+        i: mut = 1
         loop:
             if i >= this.count:
                 break
-            key := cell_load(this.order, i * 8)
-            j : ., mut = i - 1
+            key := decodeField(this.order, i * 8, signedLittleEndianField(8))
+            j: mut = i - 1
             loop:
                 if j < 0:
                     break
-                cur := cell_load(this.order, j * 8)
+                cur := decodeField(this.order, j * 8, signedLittleEndianField(8))
                 if this.order_before(key, cur) == 0:
                     break
-                cell_store(this.order, (j + 1) * 8, cur)
+                encodeField(this.order, (j + 1) * 8, cur, littleEndianField(8))
                 j = j - 1
-            cell_store(this.order, (j + 1) * 8, key)
+            encodeField(this.order, (j + 1) * 8, key, littleEndianField(8))
             i = i + 1
 
     fn sort_calls(&mut this):
-        i : ., mut = 1
+        i: mut = 1
         loop:
             if i >= this.call_count:
                 break
-            key := cell_load(this.calls, i * 8)
-            j : ., mut = i - 1
+            key := decodeField(this.calls, i * 8, signedLittleEndianField(8))
+            j: mut = i - 1
             loop:
                 if j < 0:
                     break
-                cur := cell_load(this.calls, j * 8)
+                cur := decodeField(this.calls, j * 8, signedLittleEndianField(8))
                 if cur <= key:
                     break
-                cell_store(this.calls, (j + 1) * 8, cur)
+                encodeField(this.calls, (j + 1) * 8, cur, littleEndianField(8))
                 j = j - 1
-            cell_store(this.calls, (j + 1) * 8, key)
+            encodeField(this.calls, (j + 1) * 8, key, littleEndianField(8))
             i = i + 1
 
     // Run the allocation. Resets prior results, validates pins, sorts intervals and
@@ -448,22 +448,22 @@ impl CagAllocator:
             this.error = CAG_ERR_PIN_DISAGREE
             return this.error
 
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= this.count:
                 break
-            cell_store(this.assign, vi * 8, -1)
-            cell_store(this.spill, vi * 8, -1)
-            cell_store(this.remat_flag, vi * 8, 0)
-            cell_store(this.call_evicted, vi * 8, 0)
-            cell_store(this.order, vi * 8, vi)
+            encodeField(this.assign, vi * 8, -1, littleEndianField(8))
+            encodeField(this.spill, vi * 8, -1, littleEndianField(8))
+            encodeField(this.remat_flag, vi * 8, 0, littleEndianField(8))
+            encodeField(this.call_evicted, vi * 8, 0, littleEndianField(8))
+            encodeField(this.order, vi * 8, vi, littleEndianField(8))
             vi = vi + 1
 
         vi = 0
         loop:
             if vi >= this.count:
                 break
-            ph := cell_load(this.pin, vi * 8)
+            ph := decodeField(this.pin, vi * 8, signedLittleEndianField(8))
             if ph >= 0 && this.reg_index(ph) < 0:
                 this.error = CAG_ERR_PIN_NOT_IN_FILE
                 return this.error
@@ -474,46 +474,46 @@ impl CagAllocator:
         this.sort_order()
         this.sort_calls()
 
-        call_i : ., mut = 0
-        oi : ., mut = 0
+        call_i: mut = 0
+        oi: mut = 0
         loop:
             if oi >= this.count:
                 break
-            id := cell_load(this.order, oi * 8)
-            s := cell_load(this.start, id * 8)
+            id := decodeField(this.order, oi * 8, signedLittleEndianField(8))
+            s := decodeField(this.start, id * 8, signedLittleEndianField(8))
             if s >= 0:
                 // Calls at or before this start invalidate caller-saved entries
                 // that were live at the call.
                 loop:
                     if call_i >= this.call_count:
                         break
-                    at := cell_load(this.calls, call_i * 8)
+                    at := decodeField(this.calls, call_i * 8, signedLittleEndianField(8))
                     if at > s:
                         break
                     if this.expire_calls(at) != CAG_OK:
                         return this.error
                     call_i = call_i + 1
 
-                pin := cell_load(this.pin, id * 8)
+                pin := decodeField(this.pin, id * 8, signedLittleEndianField(8))
                 if pin >= 0:
                     if this.location_taken(id, pin) != 0:
                         this.error = CAG_ERR_PIN_CONFLICT
                         return this.error
-                    cell_store(this.assign, id * 8, pin)
+                    encodeField(this.assign, id * 8, pin, littleEndianField(8))
                 else:
-                    got : ., mut = this.pick(id)
+                    got: mut = this.pick(id)
                     if got >= 0:
-                        cell_store(this.assign, id * 8, got)
+                        encodeField(this.assign, id * 8, got, littleEndianField(8))
                         this.live_add(this.reg_index(got), id)
                     else:
-                        target : ., mut = id
+                        target: mut = id
                         if this.allow_evict != 0:
-                            best : ., mut = this.cost(id)
-                            w : ., mut = 0
+                            best: mut = this.cost(id)
+                            w: mut = 0
                             loop:
                                 if w >= this.count:
                                     break
-                                if w != id && cell_load(this.assign, w * 8) >= 0 && this.overlap(id, w) != 0:
+                                if w != id && decodeField(this.assign, w * 8, signedLittleEndianField(8)) >= 0 && this.overlap(id, w) != 0:
                                     c := this.cost(w)
                                     if c < best:
                                         best = c
@@ -525,7 +525,7 @@ impl CagAllocator:
                             this.evict(target)
                             got = this.pick(id)
                             if got >= 0:
-                                cell_store(this.assign, id * 8, got)
+                                encodeField(this.assign, id * 8, got, littleEndianField(8))
                                 this.live_add(this.reg_index(got), id)
                             else:
                                 this.evict(id)
@@ -535,7 +535,7 @@ impl CagAllocator:
         loop:
             if call_i >= this.call_count:
                 break
-            at := cell_load(this.calls, call_i * 8)
+            at := decodeField(this.calls, call_i * 8, signedLittleEndianField(8))
             if this.expire_calls(at) != CAG_OK:
                 return this.error
             call_i = call_i + 1
@@ -546,15 +546,15 @@ impl CagAllocator:
         // holder's interval does not intersect it. Retry ids are visited in id
         // order, not start order, so this phase uses the full scan.
         this.retry_mode = 1
-        w : ., mut = 0
+        w: mut = 0
         loop:
             if w >= this.count:
                 break
-            if cell_load(this.assign, w * 8) < 0 && cell_load(this.spill, w * 8) >= 0 && cell_load(this.call_evicted, w * 8) == 0:
+            if decodeField(this.assign, w * 8, signedLittleEndianField(8)) < 0 && decodeField(this.spill, w * 8, signedLittleEndianField(8)) >= 0 && decodeField(this.call_evicted, w * 8, signedLittleEndianField(8)) == 0:
                 got := this.pick(w)
                 if got >= 0:
-                    cell_store(this.assign, w * 8, got)
-                    cell_store(this.spill, w * 8, -1)
+                    encodeField(this.assign, w * 8, got, littleEndianField(8))
+                    encodeField(this.spill, w * 8, -1, littleEndianField(8))
                     this.live_add(this.reg_index(got), w)
             w = w + 1
         this.retry_mode = 0

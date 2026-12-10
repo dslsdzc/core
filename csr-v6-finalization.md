@@ -28,7 +28,7 @@
 | 产物   | 权威内容                                                         | 不负责                           |
 |--------|------------------------------------------------------------------|----------------------------------|
 | `.cir` | HDFG：程序语义、数据依赖、state edge、Region 与图身份            | 保存 VC 证明状态或证明证书       |
-| `.ccr` | 格形态表示及执行映射所需的编码输入                               | 保存规约、VC、证明状态或证明证书 |
+| `.ccr` | 格形态（存在结构的表示）及执行映射所需的编码输入                 | 保存规约、VC、证明状态或证明证书 |
 | `.csr` | 规约表达式、VC、上下文、假设、依赖、来源、图身份、证书与验证结果 | 取代程序语义或决定机器布局       |
 
 `.csr` 可以引用 `.cir` 所代表的 HDFG，但不得仅凭一个裸 DFNode 数字建立跨文件身份。所有图引用必须绑定图身份。`.csr` 不要求 `.cir` 必须作为分发文件存在；验证器可以从匹配的语义快照读取 HDFG，也可以重新编译源码重建 HDFG，但必须核对图身份。
@@ -138,7 +138,7 @@ CSR1 的 `obligation_kind`：
 
 `failed` 表示命题被反驳；`noncomputable` 表示某个明确讨论对象被证明不可计算。两者绝不能混为一谈。
 
-当可计算性结论适用时，必须明确讨论对象，并有对应证明义务与证据。不得由一般问题不可判定，直接推断某个具体实例不可计算。
+可计算性结论适用时，必须明确讨论对象，并有对应证明义务与证据。不得由一般问题不可判定，直接推断某个具体实例不可计算。
 
 ### 3.4 执行策略
 
@@ -209,18 +209,17 @@ CSR1 的 `TYPE` 和 `TERM` 保存带类型的规约表达式 DAG。翻译桥将�
 
 SMT 只负责搜索候选证明或反例：
 
-``` text
-VC
-  -> SMT / 外部搜索器
-  -> 候选证明、候选模型或 unknown
-  -> 证明候选转换为 McTT 项
-  -> McTT 检查
-  -> proved / unproven
+```mermaid
+flowchart TD
+    VC["VC"] --> SMT["SMT 或外部搜索器"]
+    SMT --> CAND["候选证明、候选模型或 unknown"]
+    CAND --> CONV["证明候选转换为 McTT 项"]
+    CONV --> CHECK["McTT 检查"]
+    CHECK --> RESULT["proved 或 unproven"]
 
-候选反例
-  -> 构造 ¬P 的 McTT 证明项
-  -> McTT 检查
-  -> failed / unproven
+    CE["候选反例"] --> NEG["构造 ¬P 的 McTT 证明项"]
+    NEG --> CHECK2["McTT 检查"]
+    CHECK2 --> RESULT2["failed 或 unproven"]
 ```
 
 规则：
@@ -294,7 +293,7 @@ VC
 | `STRS`  | 是   | UTF-8 字符串表                              |
 | `SYMB`  | 是   | 稳定符号引用                                |
 | `TERM`  | 是   | 带类型的规约表达式 DAG                      |
-| `TRST`  | 是   | 显式 Axiom / External / Delegation 信任记录 |
+| `TRST`  | 是   | 显式 Axiom、External 与 Delegation 信任记录 |
 | `TYPE`  | 是   | 规约类型 DAG                                |
 
 每个 section 的 `record_count` 是该 section 中记录数量。除 `STRS` 外，每条记录以 `record_size:u32` 开始；`record_size` 包含长度字段自身。section 内容必须恰好被 `record_count` 条记录消费完毕。
@@ -584,7 +583,7 @@ SHA256(
 |   5 | `mapping_to_encoding`   |
 |   6 | `refinement`            |
 
-VC 之间的证明依赖必须无环。`DEPS` 按 `(source_obligation_index, target_kind, target_index, edge_kind)` 升序排列；每条 OBLG 的 `dependency_start/count` 必须指向其连续边区间，区间不得重叠或遗漏。信任记录边不参与 VC DAG 的拓扑排序。循环证明必须由内核可检查的归纳/递归构造表达，不允许通过循环依赖边互相假设结论。
+VC 之间的证明依赖必须无环。`DEPS` 按 `(source_obligation_index, target_kind, target_index, edge_kind)` 升序排列；每条 OBLG 的 `dependency_start/count` 必须指向其连续边区间，区间不得重叠或遗漏。信任记录边不参与 VC DAG 的拓扑排序。循环证明必须由内核可检查的归纳或递归构造表达，不允许通过循环依赖边互相假设结论。
 
 ### 7.13 `PROV`（变长记录）
 
@@ -635,7 +634,7 @@ VC 之间的证明依赖必须无环。`DEPS` 按 `(source_obligation_index, tar
 
 源码路径必须是项目根相对路径，使用 `/` 分隔，不得写入机器绝对路径。行列号只用于诊断；来源身份由源码摘要和字节区间确定。
 
-`graph_digest` 是相关 HDFG 子图的规范化语义摘要，不是 `.cir` 文件偏移或临时数组地址。局部 Region/NOD 坐标只有与图摘要组合后才有效。
+`graph_digest` 是相关 HDFG 子图的规范化语义摘要，不是 `.cir` 文件偏移或临时数组地址。局部 Region 与 NOD 坐标只有与图摘要组合后才有效。
 
 ### 7.14 `TRST`（每条 72 字节）
 
@@ -807,30 +806,29 @@ SHA256(
 
 ### 9.1 编译流程
 
-``` text
-corec build file.cr
-  -> 前端、类型检查、HDFG
-  -> .cir + .ccr
+```mermaid
+flowchart TD
+    BUILD["corec build file.cr"] --> FE1["前端、类型检查、HDFG"]
+    FE1 --> OUT1[".cir 和 .ccr"]
 
-corec build file.cr -s
-  -> 前端、类型检查、HDFG
-  -> 规约解析与 VC 生成
-  -> .cir + .ccr + file.csr
+    BUILD_S["corec build file.cr -s"] --> FE2["前端、类型检查、HDFG"]
+    FE2 --> SPEC["规约解析与 VC 生成"]
+    SPEC --> OUT2[".cir、.ccr 和 file.csr"]
 ```
 
 `-s` 只控制验证记录生成，不改变 `.ccr`。没有规约源码义务时仍允许输出空 VC 表；编译器自动推导出的性质若存在，也进入同一 VC 模型。
 
 ### 9.2 验证流程
 
-``` text
-verify file.csr
-  -> 校验 CSR 容器、源码闭包和 HDFG 身份
-  -> 重建/加载 SpecTerm、上下文、假设和依赖
-  -> 搜索候选证明或反例
-  -> 翻译为 McTT 项
-  -> McTT 独立检查
-  -> 更新 VC result、CERT 与 DIAG
-  -> 原子写回验证结果
+```mermaid
+flowchart TD
+    V["verify file.csr"] --> C1["校验 CSR 容器、源码闭包和 HDFG 身份"]
+    C1 --> C2["重建或加载 SpecTerm、上下文、假设和依赖"]
+    C2 --> C3["搜索候选证明或反例"]
+    C3 --> C4["翻译为 McTT 项"]
+    C4 --> C5["McTT 独立检查"]
+    C5 --> C6["更新 VC result、CERT 与 DIAG"]
+    C6 --> C7["原子写回验证结果"]
 ```
 
 验证器写回必须采用临时文件加原子替换，不能留下半写入 CSR。重新打开 CSR 时必须重新核对摘要和证书，不得只读取 `result` 字段。
@@ -839,9 +837,9 @@ verify file.csr
 
 三段证明互不替代：
 
-1.  **Source → HDFG**：前端翻译保持源语言语义；
-2.  **HDFG → Execution Mapping**：映射保持要求的观测语义；
-3.  **Execution Mapping → Target Encoding**：目标编码保持映射语义。
+1.  **Source 到 HDFG**：前端翻译保持源语言语义；
+2.  **HDFG 到 Execution Mapping**：映射保持要求的观测语义；
+3.  **Execution Mapping 到 Target Encoding**：目标编码保持映射语义。
 
 `.csr` 可保存三段各自的 VC、依赖和证书。前一段通过不推出后一段通过。
 
@@ -869,7 +867,7 @@ verify file.csr
 3.  `Unverified` 仅允许显式开发或测试流程。
 4.  `Rejected` 一律禁止签发。
 5.  所有签发产物必须附带 Artifact Attestation。
-6.  Attestation 绑定源码闭包、`.cir` 图身份、`.ccr` 摘要、`.csr` 摘要、目标产物摘要、验证器/内核身份、必要义务和产物状态。
+6.  Attestation 绑定源码闭包、`.cir` 图身份、`.ccr` 摘要、`.csr` 摘要、目标产物摘要、验证器与内核身份、必要义务和产物状态。
 7.  签名只证明来源与完整性，不证明语义正确性；签名不能替代验证状态判定。
 
 Artifact Attestation 属于签发清单，不嵌入 `.csr` 的 `CERT` section，以避免产物摘要循环依赖。`.csr` 提供生成 Attestation 所需的义务和证据。
@@ -902,7 +900,7 @@ Artifact Attestation 属于签发清单，不嵌入 `.csr` 的 `CERT` section，
 - 证明项未完整消费、超出预算或不符合 McTT 线格式；
 - `CERT` 绑定的 VC、上下文、假设、翻译器或内核身份不匹配。
 
-未知非必需 section 可以跳过；未知 `TYPE`/`TERM` 节点若能按长度安全跳过，则只允许将依赖它的 VC 标为 `unsupported`。不能在丢失未知语义后继续宣称证明成立。
+未知非必需 section 可以跳过；未知 `TYPE` 或 `TERM` 节点若能按长度安全跳过，则只允许将依赖它的 VC 标为 `unsupported`。不能在丢失未知语义后继续宣称证明成立。
 
 任何文件解析失败都不得回退为“空 VC 表”。文件损坏与没有规约是两个不同状态。
 
@@ -955,15 +953,15 @@ M3 按以下顺序实施：
 
 ## 15. 必须同步的仓库文档
 
-完成本规范定稿后，相关文档必须采用以下统一口径：
+完成本规范定稿后，相关文档必须采用以下统一约定：
 
 | 文档                                                             | 同步内容                                                                                      |
 |------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
-| `docs/maintainer/design/spec-design.md`                          | 删除旧 TagNode/CIC/`spec fn` 描述；采用 CSR1、McTT、四种 VC 状态、独立可计算性维度与显式 TRST |
+| `docs/maintainer/design/spec-design.md`                          | 删除旧 TagNode、CIC 与 `spec fn` 描述；采用 CSR1、McTT、四种 VC 状态、独立可计算性维度与显式 TRST |
 | `docs/maintainer/design/core-v6-architecture.md`                 | 将本文件列为 `.csr` 唯一格式规范；保留 `.cir`、`.ccr`、`.csr` 职责分离及三段可信链            |
-| `docs/superpowers/plans/2026-11-29-core-v6-t0-implementation.md` | S18 引用本规范；T0-12 设计面定稿，M3 实施仍未完成                                             |
+| `docs/superpowers/plans/2026-11-29-core-v6-t0-implementation.md` | S18 引用本规范；T0-12 设计已定稿，M3 实施仍未完成                                             |
 | `docs/ir-schema/coreir-schema.md`                                | 移除 `.csr` TagNode 和规约节点；`.cir` 只描述 HDFG，`.ccr` 只描述格形态载体                   |
-| `docs/project-book.md`                                           | 将规约描述更新为 `.cr` 内联规约 → `.csr` VC/证据 → McTT 检查                                  |
+| `docs/project-book.md`                                           | 将规约描述更新为：`.cr` 内联规约生成 `.csr` VC 与证据，再由 McTT 检查                          |
 | `docs/glossary.md`                                               | `.csr` 定义为验证义务与证据 sidecar；`.corespec` 退役不等于 `.csr` 退役                       |
 | `docs/z-vision.md`                                               | 将 CIC 信任根表述更新为 McTT                                                                  |
 | `docs/maintainer/adr/adr-0009-spec-system-v2.md`                 | 标记为历史决策，注明 CIC 路线已被 McTT 决策取代                                               |

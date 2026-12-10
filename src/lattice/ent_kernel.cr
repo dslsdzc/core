@@ -30,7 +30,7 @@
 // Instance side:
 //   regalloc.cr owns CAG allocation, g_opt_meta writes, and the injection hooks.
 //   It calls the registry API at the same points where it writes metadata.
-//   The instance declaration table in corearch.cr describes capabilities such as
+//   The instance declaration table in the target composition root describes capabilities such as
 //   eviction and call-site handling; the kernel does not implement those checks.
 //
 // Live-range layout:
@@ -42,13 +42,13 @@
 fn grow_live_ranges(needed: int):
     if needed < g_live_range_cap:
         return
-    nc : ., mut = g_live_range_cap * 2
+    nc: mut = g_live_range_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 16)
-    _dyncpy(g_ir_live_ranges, g_live_range_cap * 16, nb)
+    byteCopy(g_ir_live_ranges, 0, nb, 0, g_live_range_cap * 16)
     g_ir_live_ranges = nb
     g_live_range_cap = nc
 
@@ -64,7 +64,7 @@ g_live_seg_cap : int, mut
 fn grow_live_seg_start(needed: int):
     if needed <= g_live_seg_cap:
         return
-    nc : ., mut = g_live_seg_cap * 2
+    nc: mut = g_live_seg_cap * 2
     if nc < 64:
         nc = 64
     loop:
@@ -73,7 +73,7 @@ fn grow_live_seg_start(needed: int):
         nc = nc * 2
     nb := alloc(nc * 8)
     if g_live_seg_cap > 0:
-        cell_copy(g_live_seg_start, g_live_seg_cap * 8, nb)
+        byteCopy(g_live_seg_start, 0, nb, 0, g_live_seg_cap * 8)
     g_live_seg_start = nb
     g_live_seg_cap = nc
 
@@ -81,17 +81,17 @@ fn live_range_slot(func_i: int, var_i: int) -> int:
     // 函数内 var 索引 = var_i − var_start[func_i]；段起始来自前缀表。
     if func_i < 0 || func_i >= g_ir_func_count:
         return -1
-    off : ., mut = 0
+    off: mut = 0
     if func_i < g_live_seg_count:
-        off = cell_load(g_live_seg_start, func_i * 8)
+        off = decodeField(g_live_seg_start, func_i * 8, signedLittleEndianField(8))
     else:
-        fi : ., mut = 0
+        fi: mut = 0
         loop:
             if fi >= func_i:
                 break
-            off = off + cell_load(g_ir_func_var_count, fi * 8)
+            off = off + decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
             fi = fi + 1
-    return (off + (var_i - cell_load(g_ir_func_var_start, func_i * 8))) * 16
+    return (off + (var_i - decodeField(g_ir_func_var_start, func_i * 8, signedLittleEndianField(8)))) * 16
 
 fn live_first(func_i: int, var_i: int) -> int:
     if func_i < 0 || var_i < 0:
@@ -99,7 +99,7 @@ fn live_first(func_i: int, var_i: int) -> int:
     slot := live_range_slot(func_i, var_i)
     if slot < 0:
         return -1
-    return cell_load(g_ir_live_ranges, slot)
+    return decodeField(g_ir_live_ranges, slot, signedLittleEndianField(8))
 
 fn live_last(func_i: int, var_i: int) -> int:
     if func_i < 0 || var_i < 0:
@@ -107,7 +107,7 @@ fn live_last(func_i: int, var_i: int) -> int:
     slot := live_range_slot(func_i, var_i)
     if slot < 0:
         return -1
-    return cell_load(g_ir_live_ranges, slot + 8)
+    return decodeField(g_ir_live_ranges, slot + 8, signedLittleEndianField(8))
 
 // Build g_ir_live_ranges. Scan each function's nodes through nod_*. If dest, s1,
 // or s2 falls in [vs, vs+vc), extend [first_ref, last_ref]: first sight sets
@@ -117,22 +117,22 @@ fn compute_live_ranges():
     // previous entry generation (the corec producer sets the flag after it has
     // filled the v12 fields; save_ccr then skips the rebuild).
     g_entries_prepared = 0
-    total : ., mut = 0
-    fi : ., mut = 0
+    total: mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        total = total + cell_load(g_ir_func_var_count, fi * 8)
+        total = total + decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         fi = fi + 1
     grow_live_ranges(total)
     g_live_range_count = total
     // Initialize every range to -1 (unknown or unused).
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= total:
             break
-        cell_store(g_ir_live_ranges, zi * 16, -1)
-        cell_store(g_ir_live_ranges, zi * 16 + 8, -1)
+        encodeField(g_ir_live_ranges, zi * 16, -1, littleEndianField(8))
+        encodeField(g_ir_live_ranges, zi * 16 + 8, -1, littleEndianField(8))
         zi = zi + 1
     // Scan each function's node window. The segment offset is the running prefix,
     // matching live_range_slot. g_ir_func_instr_start/count hold NOD node
@@ -140,18 +140,18 @@ fn compute_live_ranges():
     // through the nod_* object accessors.
     grow_live_seg_start(g_ir_func_count)
     g_live_seg_count = g_ir_func_count
-    seg : ., mut = 0
+    seg: mut = 0
     fi = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        ic := cell_load(g_ir_func_instr_count, fi * 8)
-        ist := cell_load(g_ir_func_instr_start, fi * 8)
-        vc := cell_load(g_ir_func_var_count, fi * 8)
-        vs := cell_load(g_ir_func_var_start, fi * 8)
-        cell_store(g_live_seg_start, fi * 8, seg)
+        ic := decodeField(g_ir_func_instr_count, fi * 8, signedLittleEndianField(8))
+        ist := decodeField(g_ir_func_instr_start, fi * 8, signedLittleEndianField(8))
+        vc := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
+        vs := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+        encodeField(g_live_seg_start, fi * 8, seg, littleEndianField(8))
         if vc > 0:
-            ii : ., mut = 0
+            ii: mut = 0
             loop:
                 if ii >= ic:
                     break
@@ -162,40 +162,40 @@ fn compute_live_ranges():
                 s2 := nod_s2(inst)
                 // STORE_INDEX / STORE_FIELD use dest for the baked element stride
                 // or field width, not for a variable definition.
-                use_d : ., mut = 1
+                use_d: mut = 1
                 if op == IR_STORE_INDEX || op == IR_STORE_FIELD:
                     use_d = 0
                 if use_d != 0 && d >= vs && d < vs + vc:
                     lv := d - vs
                     st := (seg + lv) * 16
-                    if cell_load(g_ir_live_ranges, st) < 0:
-                        cell_store(g_ir_live_ranges, st, ii)
-                    cell_store(g_ir_live_ranges, st + 8, ii)
+                    if decodeField(g_ir_live_ranges, st, signedLittleEndianField(8)) < 0:
+                        encodeField(g_ir_live_ranges, st, ii, littleEndianField(8))
+                    encodeField(g_ir_live_ranges, st + 8, ii, littleEndianField(8))
                 if s1 >= vs && s1 < vs + vc:
                     lv := s1 - vs
                     st := (seg + lv) * 16
-                    if cell_load(g_ir_live_ranges, st) < 0:
-                        cell_store(g_ir_live_ranges, st, ii)
-                    cell_store(g_ir_live_ranges, st + 8, ii)
+                    if decodeField(g_ir_live_ranges, st, signedLittleEndianField(8)) < 0:
+                        encodeField(g_ir_live_ranges, st, ii, littleEndianField(8))
+                    encodeField(g_ir_live_ranges, st + 8, ii, littleEndianField(8))
                 if op != IR_MATCH && s2 >= vs && s2 < vs + vc:
                     lv := s2 - vs
                     st := (seg + lv) * 16
-                    if cell_load(g_ir_live_ranges, st) < 0:
-                        cell_store(g_ir_live_ranges, st, ii)
-                    cell_store(g_ir_live_ranges, st + 8, ii)
+                    if decodeField(g_ir_live_ranges, st, signedLittleEndianField(8)) < 0:
+                        encodeField(g_ir_live_ranges, st, ii, littleEndianField(8))
+                    encodeField(g_ir_live_ranges, st + 8, ii, littleEndianField(8))
                 ii = ii + 1
         seg = seg + vc
         fi = fi + 1
     // Build version entries for every function in ascending order.
     // compute_entries with func_i == 0 resets the table, so this is idempotent.
-    // It runs for --dump-entries and for O2 allocation, independent of the
+    // It runs for --debug entries and for O2 allocation, independent of the
     // optimization gate.
     // When the v10 loader consumed a valid ENT segment, that table is the
     // authority. Rebuilding would replace the file's existence/version facts with
     // a mirror and make the loader's ENT validation vacuous, so keep it.
     if g_ent_loaded != 0:
         return
-    ef : ., mut = 0
+    ef: mut = 0
     loop:
         if ef >= g_ir_func_count:
             break
@@ -228,30 +228,30 @@ fn compute_live_ranges():
 fn grow_entries(needed: int):
     if needed < g_entry_cap:
         return
-    nc : ., mut = g_entry_cap * 2
+    nc: mut = g_entry_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * ESZ_ENTRY)
-    _dyncpy(g_ir_entries, g_entry_cap * ESZ_ENTRY, nb)
+    byteCopy(g_ir_entries, 0, nb, 0, g_entry_cap * ESZ_ENTRY)
     g_ir_entries = nb
     g_entry_cap = nc
 
 fn grow_func_entry_meta(needed: int):
     if needed < g_ir_func_entry_cap:
         return
-    nc : ., mut = g_ir_func_entry_cap * 2
+    nc: mut = g_ir_func_entry_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     sz := nc * 8
     n1 := alloc(sz)
-    _dyncpy(g_ir_func_entry_start, g_ir_func_entry_cap * 8, n1)
+    byteCopy(g_ir_func_entry_start, 0, n1, 0, g_ir_func_entry_cap * 8)
     g_ir_func_entry_start = n1
     n2 := alloc(sz)
-    _dyncpy(g_ir_func_entry_count, g_ir_func_entry_cap * 8, n2)
+    byteCopy(g_ir_func_entry_count, 0, n2, 0, g_ir_func_entry_cap * 8)
     g_ir_func_entry_count = n2
     g_ir_func_entry_cap = nc
 
@@ -305,24 +305,24 @@ fn ent_replicability(e: int) -> int:
 // unknown ownership must not permit extra materializations).
 fn ent_write_existence_defaults(e: int, ev: int, ed: int):
     eo := ent_off(e)
-    ek : ., mut = EXIST_IDENTITY_VAR
-    eid : ., mut = ev
+    ek: mut = EXIST_IDENTITY_VAR
+    eid: mut = ev
     if ev < 0:
         ek = EXIST_IDENTITY_NODE
         eid = ed
-    er : ., mut = EXIST_RECIPE_RECOMPUTABLE
-    ep : ., mut = EXIST_PERSISTENCE_FREE
+    er: mut = EXIST_RECIPE_RECOMPUTABLE
+    ep: mut = EXIST_PERSISTENCE_FREE
     if ed < 0:
         er = EXIST_RECIPE_UNRECOMPUTABLE
         ep = EXIST_PERSISTENCE_TRANSFER_REQUIRED
-    w32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_KIND, ek)
-    w32(g_ir_entries, eo + OFF_ENTRY_IDENTITY_ID, eid)
-    w32(g_ir_entries, eo + OFF_ENTRY_RECIPE, er)
-    w32(g_ir_entries, eo + OFF_ENTRY_AUTHORITY, EXIST_AUTHORITY_SINGLE)
-    w32(g_ir_entries, eo + OFF_ENTRY_LOCATION_KIND, EXIST_LOCATION_UNASSIGNED)
-    w32(g_ir_entries, eo + OFF_ENTRY_LOCATION_REF, -1)
-    w32(g_ir_entries, eo + OFF_ENTRY_PERSISTENCE, ep)
-    w32(g_ir_entries, eo + OFF_ENTRY_REPLICABILITY, EXIST_REPLICABILITY_FORBIDDEN)
+    encodeField(g_ir_entries, eo + OFF_ENTRY_IDENTITY_KIND, ek, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_IDENTITY_ID, eid, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_RECIPE, er, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_AUTHORITY, EXIST_AUTHORITY_SINGLE, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LOCATION_KIND, EXIST_LOCATION_UNASSIGNED, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_LOCATION_REF, -1, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_PERSISTENCE, ep, littleEndianField(4))
+    encodeField(g_ir_entries, eo + OFF_ENTRY_REPLICABILITY, EXIST_REPLICABILITY_FORBIDDEN, littleEndianField(4))
 
 // Load-side relation check for one ENT row. Returns 1 when the existence tuple
 // is in domain and satisfies both field relations; 0 means the file is rejected.
@@ -373,12 +373,12 @@ fn ent_existence_ok(ev: int, ed: int, ek: int, eid: int, er: int, ea: int, lk: i
 fn entry_start(func_i: int) -> int:
     if func_i < 0 || func_i >= g_ir_func_count:
         return 0
-    return cell_load(g_ir_func_entry_start, func_i * 8)
+    return decodeField(g_ir_func_entry_start, func_i * 8, signedLittleEndianField(8))
 
 fn entry_count(func_i: int) -> int:
     if func_i < 0 || func_i >= g_ir_func_count:
         return 0
-    return cell_load(g_ir_func_entry_count, func_i * 8)
+    return decodeField(g_ir_func_entry_count, func_i * 8, signedLittleEndianField(8))
 
 // Global existence rows. Every global var is one entry with def_nod = -1,
 // live_start = 0 and live_end = g_df_node_count - 1 (the whole program). Globals
@@ -387,18 +387,18 @@ fn entry_count(func_i: int) -> int:
 fn compute_global_entries():
     if g_df_node_count <= 0:
         return
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             break
         grow_entries(g_entry_count + 1)
         eo := g_entry_count * ESZ_ENTRY
-        w32(g_ir_entries, eo + OFF_ENTRY_VAR, gi)
-        w32(g_ir_entries, eo + OFF_ENTRY_DEF, -1)
-        w32(g_ir_entries, eo + OFF_ENTRY_LS, 0)
-        w32(g_ir_entries, eo + OFF_ENTRY_LE, g_df_node_count - 1)
-        w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-        w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, ENTRY_FLAG_GLOBAL)
+        encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, gi, littleEndianField(4))
+        encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, -1, littleEndianField(4))
+        encodeField(g_ir_entries, eo + OFF_ENTRY_LS, 0, littleEndianField(4))
+        encodeField(g_ir_entries, eo + OFF_ENTRY_LE, g_df_node_count - 1, littleEndianField(4))
+        encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+        encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, ENTRY_FLAG_GLOBAL, littleEndianField(4))
         ent_write_existence_defaults(g_entry_count, gi, -1)
         g_entry_count = g_entry_count + 1
         gi = gi + 1
@@ -413,32 +413,32 @@ fn compute_entries(func_i: int) -> int:
         compute_global_entries()
     // The function window uses the same g_ir_func_instr_start/count values as
     // compute_live_ranges: NOD node coordinates, read through nod_*.
-    ic := cell_load(g_ir_func_instr_count, func_i * 8)
-    ist := cell_load(g_ir_func_instr_start, func_i * 8)
-    vc := cell_load(g_ir_func_var_count, func_i * 8)
-    vs := cell_load(g_ir_func_var_start, func_i * 8)
-    pc := cell_load(g_ir_func_param_count, func_i * 8)
-    cnt : ., mut = 0
+    ic := decodeField(g_ir_func_instr_count, func_i * 8, signedLittleEndianField(8))
+    ist := decodeField(g_ir_func_instr_start, func_i * 8, signedLittleEndianField(8))
+    vc := decodeField(g_ir_func_var_count, func_i * 8, signedLittleEndianField(8))
+    vs := decodeField(g_ir_func_var_start, func_i * 8, signedLittleEndianField(8))
+    pc := decodeField(g_ir_func_param_count, func_i * 8, signedLittleEndianField(8))
+    cnt: mut = 0
     if ic > 0 && vc > 0:
         // One open-entry slot per function-local variable, initialized to -1.
         // This makes definition splitting O(1) per definition.
         prev : string, mut = alloc(vc * 8)
-        pz : ., mut = 0
+        pz: mut = 0
         loop:
             if pz >= vc:
                 break
-            cell_store(prev, pz * 8, -1)
+            encodeField(prev, pz * 8, -1, littleEndianField(8))
             pz = pz + 1
         // Single scan for definitions: IR_STORE uses s1 as the target; every other
         // definition uses dest >= 0. STORE_INDEX_VAR, STORE_PTR, and DYN_DISPATCH
         // are excluded because their dest is not a variable definition.
-        ii : ., mut = 0
+        ii: mut = 0
         loop:
             if ii >= ic:
                 break
             inst := ist + ii
             op := nod_op(inst)
-            dv : ., mut = -1
+            dv: mut = -1
             if op == IR_STORE:
                 s1 := nod_s1(inst)
                 if s1 >= vs && s1 < vs + vc:
@@ -449,55 +449,55 @@ fn compute_entries(func_i: int) -> int:
                     dv = d
             if dv >= 0:
                 lv := dv - vs
-                last_global : ., mut = -1
+                last_global: mut = -1
                 ll := live_last(func_i, dv)
                 if ll >= 0:
                     last_global = ist + ll
                 // Close the previous version at min(def-1, last_ref).
-                pe := cell_load(prev, lv * 8)
+                pe := decodeField(prev, lv * 8, signedLittleEndianField(8))
                 if pe >= 0:
-                    pend : ., mut = inst - 1
+                    pend: mut = inst - 1
                     if last_global >= 0 && last_global < pend:
                         pend = last_global
-                    w32(g_ir_entries, pe * ESZ_ENTRY + OFF_ENTRY_LE, pend)
+                    encodeField(g_ir_entries, pe * ESZ_ENTRY + OFF_ENTRY_LE, pend, littleEndianField(4))
                 // Open a new version. The initial range is [def, last_ref].
                 grow_entries(g_entry_count + 1)
                 eo := g_entry_count * ESZ_ENTRY
-                w32(g_ir_entries, eo + OFF_ENTRY_VAR, dv)
-                w32(g_ir_entries, eo + OFF_ENTRY_DEF, inst)
-                w32(g_ir_entries, eo + OFF_ENTRY_LS, inst)
-                w32(g_ir_entries, eo + OFF_ENTRY_LE, last_global)
-                w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-                efl0 : ., mut = 0
+                encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, dv, littleEndianField(4))
+                encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, inst, littleEndianField(4))
+                encodeField(g_ir_entries, eo + OFF_ENTRY_LS, inst, littleEndianField(4))
+                encodeField(g_ir_entries, eo + OFF_ENTRY_LE, last_global, littleEndianField(4))
+                encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+                efl0: mut = 0
                 if lv < pc:
                     efl0 = ENTRY_FLAG_PARAM
-                w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl0)
+                encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl0, littleEndianField(4))
                 ent_write_existence_defaults(g_entry_count, dv, inst)
-                cell_store(prev, lv * 8, g_entry_count)
+                encodeField(prev, lv * 8, g_entry_count, littleEndianField(8))
                 g_entry_count = g_entry_count + 1
                 cnt = cnt + 1
             ii = ii + 1
         // Variables with references but no definition get one entry with def = -1.
-        lv2 : ., mut = 0
+        lv2: mut = 0
         loop:
             if lv2 >= vc:
                 break
-            if cell_load(prev, lv2 * 8) < 0:
+            if decodeField(prev, lv2 * 8, signedLittleEndianField(8)) < 0:
                 gv := vs + lv2
                 ff := live_first(func_i, gv)
                 ll := live_last(func_i, gv)
-                efl2 : ., mut = 0
+                efl2: mut = 0
                 if lv2 < pc:
                     efl2 = ENTRY_FLAG_PARAM
                 if ff >= 0 && ll >= 0:
                     grow_entries(g_entry_count + 1)
                     eo := g_entry_count * ESZ_ENTRY
-                    w32(g_ir_entries, eo + OFF_ENTRY_VAR, gv)
-                    w32(g_ir_entries, eo + OFF_ENTRY_DEF, -1)
-                    w32(g_ir_entries, eo + OFF_ENTRY_LS, ist + ff)
-                    w32(g_ir_entries, eo + OFF_ENTRY_LE, ist + ll)
-                    w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-                    w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2)
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, gv, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, -1, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_LS, ist + ff, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_LE, ist + ll, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2, littleEndianField(4))
                     ent_write_existence_defaults(g_entry_count, gv, -1)
                     g_entry_count = g_entry_count + 1
                     cnt = cnt + 1
@@ -507,22 +507,22 @@ fn compute_entries(func_i: int) -> int:
                     // its existence window.
                     grow_entries(g_entry_count + 1)
                     eo := g_entry_count * ESZ_ENTRY
-                    w32(g_ir_entries, eo + OFF_ENTRY_VAR, gv)
-                    w32(g_ir_entries, eo + OFF_ENTRY_DEF, -1)
-                    w32(g_ir_entries, eo + OFF_ENTRY_LS, ist)
-                    w32(g_ir_entries, eo + OFF_ENTRY_LE, ist + ic - 1)
-                    w32(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1)
-                    w32(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2)
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_VAR, gv, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_DEF, -1, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_LS, ist, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_LE, ist + ic - 1, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+                    encodeField(g_ir_entries, eo + OFF_ENTRY_FLAGS, efl2, littleEndianField(4))
                     ent_write_existence_defaults(g_entry_count, gv, -1)
                     g_entry_count = g_entry_count + 1
                     cnt = cnt + 1
             lv2 = lv2 + 1
     grow_func_entry_meta(func_i + 1)
-    cell_store(g_ir_func_entry_start, func_i * 8, g_entry_count - cnt)
-    cell_store(g_ir_func_entry_count, func_i * 8, cnt)
+    encodeField(g_ir_func_entry_start, func_i * 8, g_entry_count - cnt, littleEndianField(8))
+    encodeField(g_ir_func_entry_count, func_i * 8, cnt, littleEndianField(8))
     return cnt
 
-// Name of a definition opcode for the --dump-entries kind= field. The list covers
+// Name of a definition opcode for the --debug entries kind= field. The list covers
 // opcodes that can define a variable: producers with dest >= 0 and IR_STORE(s1).
 // An unlisted opcode falls back to its number; seeing one means a new definition
 // form exists.
@@ -591,9 +591,9 @@ fn ir_op_kind_name(op: int) -> string:
         return "F2I"
     if op == IR_PHI:
         return "PHI"
-    return "OP" + int_str(op)
+    return "OP" + intStr(op)
 
-// --dump-entries output. One section per function and one line per entry.
+// --debug entries output. One section per function and one line per entry.
 // Coordinates are global instruction order and global variable index. v is the
 // 1-based version within the variable group. kind is the definition opcode, or
 // "-" when def is -1.
@@ -602,26 +602,26 @@ fn dump_entries_summary():
         println("entries-source: loaded")
     else:
         println("entries-source: recomputed")
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         es := entry_start(fi)
         ec := entry_count(fi)
         print("== entries func ")
-        print(int_str(fi))
+        print(intStr(fi))
         print(" (")
-        print(istr_get(cell_load(g_ir_func_name_idx, fi * 8)))
+        print(istr_get(decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))))
         print("): ")
-        println(int_str(ec))
-        ei : ., mut = 0
+        println(intStr(ec))
+        ei: mut = 0
         loop:
             if ei >= ec:
                 break
             e := es + ei
             gv := ent_var(e)
-            ord : ., mut = 1
-            ej : ., mut = es
+            ord: mut = 1
+            ej: mut = es
             loop:
                 if ej >= e:
                     break
@@ -629,17 +629,17 @@ fn dump_entries_summary():
                     ord = ord + 1
                 ej = ej + 1
             print(" e ")
-            print(int_str(e))
+            print(intStr(e))
             print(" var ")
-            print(int_str(gv))
+            print(intStr(gv))
             vn := get_ir_var_name(gv)
-            if str_len(vn) > 0:
+            if strlen(vn) > 0:
                 print(" name=")
                 print(vn)
             print(" v ")
-            print(int_str(ord))
+            print(intStr(ord))
             print(" def ")
-            print(int_str(ent_def(e)))
+            print(intStr(ent_def(e)))
             d := ent_def(e)
             if d >= 0:
                 // d is a global node coordinate; read its opcode through nod_op.
@@ -648,13 +648,13 @@ fn dump_entries_summary():
             else:
                 print(" kind=-")
             print(" live ")
-            print(int_str(ent_live_start(e)))
+            print(intStr(ent_live_start(e)))
             print("..")
-            print(int_str(ent_live_end(e)))
+            print(intStr(ent_live_end(e)))
             print(" home ")
-            print(int_str(ent_runtime_home(e)))
+            print(intStr(ent_runtime_home(e)))
             print(" flags ")
-            println(int_str(ent_flags(e)))
+            println(intStr(ent_flags(e)))
             ei = ei + 1
         fi = fi + 1
 
@@ -665,43 +665,99 @@ fn dump_entries_summary():
 // `home` is deliberately absent: it is runtime mapper state, rebuilt after
 // load, and has no wire slot.
 fn dump_existence_summary():
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_entry_count:
             break
         print("existence e ")
-        print(int_str(ei))
+        print(intStr(ei))
         print(" var ")
-        print(int_str(ent_var(ei)))
+        print(intStr(ent_var(ei)))
         print(" id ")
-        print(int_str(ent_identity_kind(ei)))
+        print(intStr(ent_identity_kind(ei)))
         print(":")
-        print(int_str(ent_identity_id(ei)))
+        print(intStr(ent_identity_id(ei)))
         print(" recipe ")
-        print(int_str(ent_recipe(ei)))
+        print(intStr(ent_recipe(ei)))
         print(" auth ")
-        print(int_str(ent_authority(ei)))
+        print(intStr(ent_authority(ei)))
         print(" loc ")
-        print(int_str(ent_location_kind(ei)))
+        print(intStr(ent_location_kind(ei)))
         print(":")
-        print(int_str(ent_location_ref(ei)))
+        print(intStr(ent_location_ref(ei)))
         print(" persist ")
-        print(int_str(ent_persistence(ei)))
+        print(intStr(ent_persistence(ei)))
         print(" repl ")
-        println(int_str(ent_replicability(ei)))
+        println(intStr(ent_replicability(ei)))
         ei = ei + 1
 
 // Coexistence: two entries coexist when their closed live intervals
 // [ls, le] intersect in global node coordinates. Coexistence is symmetric and
 // not transitive. It is computed on demand and never stored.
 
+// One row of the in-memory live table, read as a value.
+//
+// This is not `model.Entry`: that type is the wire record, whose slot 16 is
+// `live_end` and which carries `version`. The in-memory row has no version and
+// its slot 16 is the runtime/instance allocator home, a value that is never
+// serialized. Two layouts, two types, and each name says which one it is.
+type LiveEntry = <
+    variable: int
+    definition: int
+    liveStart: int
+    liveEnd: int
+    runtimeHome: int
+    flags: int
+    identityKind: int
+    identityId: int
+    recipe: int
+    authority: int
+    locationKind: int
+    locationRef: int
+    persistence: int
+    replicability: int
+>
+
+// Writing a row fails when there is no such row. A failure is not an answer
+// (§11): it travels as an error completion, so a caller cannot ignore it by
+// reading a default.
+enum EntryWriteError:
+    | NoSuchRow(<index: int, count: int>)
+
+fn entryTotal() -> int:
+    return g_entry_count
+
+// The row at `index`, or `none` when there is no such row (§5.6: an optional is
+// `T` plus `none`, and an absent row is the absence of a value, not a failure).
+fn entryAt(index: int) -> LiveEntry?:
+    if index < 0 || index >= g_entry_count:
+        return none
+    return <
+        variable: ent_var(index)
+        definition: ent_def(index)
+        liveStart: ent_live_start(index)
+        liveEnd: ent_live_end(index)
+        runtimeHome: ent_runtime_home(index)
+        flags: ent_flags(index)
+        identityKind: ent_identity_kind(index)
+        identityId: ent_identity_id(index)
+        recipe: ent_recipe(index)
+        authority: ent_authority(index)
+        locationKind: ent_location_kind(index)
+        locationRef: ent_location_ref(index)
+        persistence: ent_persistence(index)
+        replicability: ent_replicability(index)
+    >
+
 // Single-pair query: intervals intersect iff ls1 <= le2 and ls2 <= le1.
 // e1 and e2 are global entry indexes. func_i is kept for call compatibility;
 // intervals from different functions do not overlap, so no function filter is
 // needed.
 fn entries_coexist(func_i: int, e1: int, e2: int) -> int:
-    // Reject out-of-range entry indexes. Reading past the count could hit zero
-    // fill or memory outside the buffer, so return 0.
+    // In-range indexes are the caller's precondition: every call site derives them
+    // from `entry_start`/`entry_count`. A query about a row that does not exist is
+    // answered by `entryAt` returning `none`, so this predicate never has to speak
+    // about that case.
     if e1 < 0 || e2 < 0 || e1 >= g_entry_count || e2 >= g_entry_count:
         return 0
     if e1 == e2:
@@ -723,15 +779,15 @@ fn entries_coexist(func_i: int, e1: int, e2: int) -> int:
 fn coexist_version_conflicts(func_i: int) -> int:
     es := entry_start(func_i)
     ec := entry_count(func_i)
-    conflicts : ., mut = 0
-    ei : ., mut = 0
+    conflicts: mut = 0
+    ei: mut = 0
     loop:
         if ei >= ec:
             break
         e := es + ei
         gv := ent_var(e)
         // 找同 var 的下一版本条目（版本按定值序相邻）
-        ej : ., mut = ei + 1
+        ej: mut = ei + 1
         loop:
             if ej >= ec:
                 break
@@ -750,15 +806,15 @@ fn coexist_version_conflicts(func_i: int) -> int:
 fn coexist_home_conflicts(func_i: int) -> int:
     es := entry_start(func_i)
     ec := entry_count(func_i)
-    conflicts : ., mut = 0
-    ei : ., mut = 0
+    conflicts: mut = 0
+    ei: mut = 0
     loop:
         if ei >= ec:
             break
         e1 := es + ei
         h1 := ent_runtime_home(e1)
         if h1 >= 0:
-            ej : ., mut = ei + 1
+            ej: mut = ei + 1
             loop:
                 if ej >= ec:
                     break
@@ -773,19 +829,19 @@ fn coexist_home_conflicts(func_i: int) -> int:
 // --dump-coexist output: per function, version conflicts (expected 0) and
 // runtime/instance home conflicts (expected 0 while runtime_home is unassigned).
 fn dump_coexist_summary():
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         print("== coexist func ")
-        print(int_str(fi))
+        print(intStr(fi))
         print(" (")
-        print(istr_get(cell_load(g_ir_func_name_idx, fi * 8)))
+        print(istr_get(decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))))
         print("):")
         print(" ver_conf ")
-        print(int_str(coexist_version_conflicts(fi)))
+        print(intStr(coexist_version_conflicts(fi)))
         print(" home_conf ")
-        println(int_str(coexist_home_conflicts(fi)))
+        println(intStr(coexist_home_conflicts(fi)))
         fi = fi + 1
 // Consistency checks. The instance writes allocation results to the location
 // registry and to its own metadata at the same points. The kernel reads only the
@@ -810,38 +866,38 @@ g_loc_registry_cap : int, mut      // number of slots
 fn loc_registry_reset():
     // Called when the entry table is rebuilt. Clear all registered slots to -1.
     // Newly grown slots are initialized by kern_loc_assign.
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= g_loc_registry_cap:
             break
-        w32(g_loc_registry_buf, zi * 4, -1)
+        encodeField(g_loc_registry_buf, zi * 4, -1, littleEndianField(4))
         zi = zi + 1
 
 fn kern_loc_assign(entry_idx: int, loc: int):
     if entry_idx < 0:
         return
     if entry_idx >= g_loc_registry_cap:
-        nc : ., mut = g_loc_registry_cap * 2
+        nc: mut = g_loc_registry_cap * 2
         if nc < 64:
             nc = 64
         if nc <= entry_idx:
             nc = entry_idx + 64
         nb := alloc(nc * 4)
-        _dyncpy(g_loc_registry_buf, g_loc_registry_cap * 4, nb)
-        zi : ., mut = g_loc_registry_cap
+        byteCopy(g_loc_registry_buf, 0, nb, 0, g_loc_registry_cap * 4)
+        zi: mut = g_loc_registry_cap
         loop:
             if zi >= nc:
                 break
-            w32(nb, zi * 4, -1)   // -1 means unregistered
+            encodeField(nb, zi * 4, -1, littleEndianField(4))   // -1 means unregistered
             zi = zi + 1
         g_loc_registry_buf = nb
         g_loc_registry_cap = nc
-    w32(g_loc_registry_buf, entry_idx * 4, loc)
+    encodeField(g_loc_registry_buf, entry_idx * 4, loc, littleEndianField(4))
 
 fn kern_loc_clear(entry_idx: int):
     if entry_idx < 0 || entry_idx >= g_loc_registry_cap:
         return
-    w32(g_loc_registry_buf, entry_idx * 4, -1)
+    encodeField(g_loc_registry_buf, entry_idx * 4, -1, littleEndianField(4))
 
 fn kern_loc_of(entry_idx: int) -> int:
     if entry_idx < 0 || entry_idx >= g_loc_registry_cap:
@@ -854,16 +910,16 @@ fn kern_loc_of(entry_idx: int) -> int:
 // The query locates the function's variable window first, then scans that entry
 // segment instead of the whole table.
 fn meta_reg_for_var(var_idx: int) -> int:
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        vs := cell_load(g_ir_func_var_start, fi * 8)
-        vc := cell_load(g_ir_func_var_count, fi * 8)
+        vs := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
+        vc := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         if var_idx >= vs && var_idx < vs + vc:
             es := entry_start(fi)
             ec := entry_count(fi)
-            ei : ., mut = 0
+            ei: mut = 0
             loop:
                 if ei >= ec:
                     break
@@ -879,14 +935,14 @@ fn meta_reg_for_var(var_idx: int) -> int:
 
 // Compare two 16-byte records for sorting by (loc, live_start).
 fn rl_rec_lt(buf: string, a: int, b: int) -> int:
-    la := cell_load(buf, a * 16)
-    lb := cell_load(buf, b * 16)
+    la := decodeField(buf, a * 16, signedLittleEndianField(8))
+    lb := decodeField(buf, b * 16, signedLittleEndianField(8))
     if la != lb:
         if la < lb:
             return 1
         return 0
-    ea := cell_load(buf, a * 16 + 8)
-    eb := cell_load(buf, b * 16 + 8)
+    ea := decodeField(buf, a * 16 + 8, signedLittleEndianField(8))
+    eb := decodeField(buf, b * 16 + 8, signedLittleEndianField(8))
     if ent_live_start(ea) < ent_live_start(eb):
         return 1
     return 0
@@ -897,56 +953,56 @@ fn rl_merge_sort(buf: string, n: int):
     if n <= 1:
         return
     tmp := alloc(n * 16)
-    width : ., mut = 1
+    width: mut = 1
     loop:
         if width >= n:
             break
-        left : ., mut = 0
+        left: mut = 0
         loop:
             if left >= n:
                 break
-            mid : ., mut = left + width
+            mid: mut = left + width
             if mid > n:
                 mid = n
-            right : ., mut = left + width * 2
+            right: mut = left + width * 2
             if right > n:
                 right = n
-            i : ., mut = left
-            j : ., mut = mid
-            k : ., mut = left
+            i: mut = left
+            j: mut = mid
+            k: mut = left
             loop:
                 if i >= mid || j >= right:
                     break
                 if rl_rec_lt(buf, i, j) != 0:
-                    cell_store(tmp, k * 16, cell_load(buf, i * 16))
-                    cell_store(tmp, k * 16 + 8, cell_load(buf, i * 16 + 8))
+                    encodeField(tmp, k * 16, decodeField(buf, i * 16, signedLittleEndianField(8)), littleEndianField(8))
+                    encodeField(tmp, k * 16 + 8, decodeField(buf, i * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
                     i = i + 1
                 else:
-                    cell_store(tmp, k * 16, cell_load(buf, j * 16))
-                    cell_store(tmp, k * 16 + 8, cell_load(buf, j * 16 + 8))
+                    encodeField(tmp, k * 16, decodeField(buf, j * 16, signedLittleEndianField(8)), littleEndianField(8))
+                    encodeField(tmp, k * 16 + 8, decodeField(buf, j * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
                     j = j + 1
                 k = k + 1
             loop:
                 if i >= mid:
                     break
-                cell_store(tmp, k * 16, cell_load(buf, i * 16))
-                cell_store(tmp, k * 16 + 8, cell_load(buf, i * 16 + 8))
+                encodeField(tmp, k * 16, decodeField(buf, i * 16, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(tmp, k * 16 + 8, decodeField(buf, i * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
                 i = i + 1
                 k = k + 1
             loop:
                 if j >= right:
                     break
-                cell_store(tmp, k * 16, cell_load(buf, j * 16))
-                cell_store(tmp, k * 16 + 8, cell_load(buf, j * 16 + 8))
+                encodeField(tmp, k * 16, decodeField(buf, j * 16, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(tmp, k * 16 + 8, decodeField(buf, j * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
                 j = j + 1
                 k = k + 1
             left = right
-        zi : ., mut = 0
+        zi: mut = 0
         loop:
             if zi >= n:
                 break
-            cell_store(buf, zi * 16, cell_load(tmp, zi * 16))
-            cell_store(buf, zi * 16 + 8, cell_load(tmp, zi * 16 + 8))
+            encodeField(buf, zi * 16, decodeField(tmp, zi * 16, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(buf, zi * 16 + 8, decodeField(tmp, zi * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
             zi = zi + 1
         width = width * 2
 
@@ -956,13 +1012,13 @@ fn rl_merge_sort(buf: string, n: int):
 // report format.
 fn rl_print_loc(loc: int):
     print("loc ")
-    print(int_str(loc))
+    print(intStr(loc))
 
 fn rl_func_name(fi: int):
     print("func ")
-    print(int_str(fi))
+    print(intStr(fi))
     print(" (")
-    print(istr_get(cell_load(g_ir_func_name_idx, fi * 8)))
+    print(istr_get(decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))))
     print(")")
 
 // Rule 1 violation report. Printing is capped by RPT_MAX; the count is not
@@ -972,23 +1028,23 @@ fn rl_report_rule1(func_i: int, loc: int, e1: int, e2: int):
     print("entry-consistency: ")
     rl_func_name(func_i)
     print(": rule 1 violation: entries ")
-    print(int_str(e1))
+    print(intStr(e1))
     print(" (var ")
-    print(int_str(ent_var(e1)))
+    print(intStr(ent_var(e1)))
     print(") and ")
-    print(int_str(e2))
+    print(intStr(e2))
     print(" (var ")
-    print(int_str(ent_var(e2)))
+    print(intStr(ent_var(e2)))
     print(") both at ")
     rl_print_loc(loc)
     print(", coexist [")
-    print(int_str(ent_live_start(e1)))
+    print(intStr(ent_live_start(e1)))
     print("..")
-    print(int_str(ent_live_end(e1)))
+    print(intStr(ent_live_end(e1)))
     print("] x [")
-    print(int_str(ent_live_start(e2)))
+    print(intStr(ent_live_start(e2)))
     print("..")
-    print(int_str(ent_live_end(e2)))
+    print(intStr(ent_live_end(e2)))
     println("]")
 
 // Rule 1 same-location sweep. Sort {loc, entry} records by (loc, live_start),
@@ -997,32 +1053,32 @@ fn rl_report_rule1(func_i: int, loc: int, e1: int, e2: int):
 // cap_base is the number already printed in the other pass, so RPT_MAX applies
 // across both passes.
 fn rl_rule1_sweep(func_i: int, rec: string, cnt: int, cap_base: int) -> int:
-    viol : ., mut = 0
+    viol: mut = 0
     rl_merge_sort(rec, cnt)
-    run_start : ., mut = 0
+    run_start: mut = 0
     loop:
         if run_start >= cnt:
             break
-        run_end : ., mut = run_start + 1
+        run_end: mut = run_start + 1
         loop:
             if run_end >= cnt:
                 break
-            if cell_load(rec, run_end * 16) != cell_load(rec, run_start * 16):
+            if decodeField(rec, run_end * 16, signedLittleEndianField(8)) != decodeField(rec, run_start * 16, signedLittleEndianField(8)):
                 break
             run_end = run_end + 1
-        maxj : ., mut = -1
-        zi : ., mut = run_start
+        maxj: mut = -1
+        zi: mut = run_start
         loop:
             if zi >= run_end:
                 break
-            e := cell_load(rec, zi * 16 + 8)
+            e := decodeField(rec, zi * 16 + 8, signedLittleEndianField(8))
             if maxj >= 0:
-                mej := cell_load(rec, maxj * 16 + 8)
+                mej := decodeField(rec, maxj * 16 + 8, signedLittleEndianField(8))
                 if ent_live_end(mej) >= ent_live_start(e):
                     if cap_base + viol < RPT_MAX:
-                        rl_report_rule1(func_i, cell_load(rec, zi * 16), mej, e)
+                        rl_report_rule1(func_i, decodeField(rec, zi * 16, signedLittleEndianField(8)), mej, e)
                     viol = viol + 1
-            if maxj < 0 || ent_live_end(e) > ent_live_end(cell_load(rec, maxj * 16 + 8)):
+            if maxj < 0 || ent_live_end(e) > ent_live_end(decodeField(rec, maxj * 16 + 8, signedLittleEndianField(8))):
                 maxj = zi
             zi = zi + 1
         run_start = run_end
@@ -1033,13 +1089,13 @@ fn rl_report_rule2(func_i: int, gv: int, inst: int):
     print("entry-consistency: ")
     rl_func_name(func_i)
     print(": rule 2 violation: read of var ")
-    print(int_str(gv))
+    print(intStr(gv))
     vn := get_ir_var_name(gv)
-    if str_len(vn) > 0:
+    if strlen(vn) > 0:
         print(" name=")
         print(vn)
     print(" at instr ")
-    print(int_str(inst))
+    print(intStr(inst))
     println(" not covered by any active version entry")
 
 // Rule 2: every read of a resident variable must be covered by an active version.
@@ -1058,28 +1114,28 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
     // variable: O(vc * (ec + nc)). This pass builds var-indexed version and read
     // lists once, then walks each variable's reads in ascending order. The
     // diagnostic order (variable order, then instruction order) is unchanged.
-    violations : ., mut = 0
+    violations: mut = 0
     if vc <= 0 || nc <= 0:
         return 0
     resident := alloc(vc * 8)
     ver_cnt := alloc((vc + 1) * 8)
     read_cnt := alloc((vc + 1) * 8)
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= vc:
             break
-        cell_store(resident, zi * 8, 0)
-        cell_store(ver_cnt, zi * 8, 0)
-        cell_store(read_cnt, zi * 8, 0)
+        encodeField(resident, zi * 8, 0, littleEndianField(8))
+        encodeField(ver_cnt, zi * 8, 0, littleEndianField(8))
+        encodeField(read_cnt, zi * 8, 0, littleEndianField(8))
         zi = zi + 1
-    cell_store(ver_cnt, vc * 8, 0)
-    cell_store(read_cnt, vc * 8, 0)
+    encodeField(ver_cnt, vc * 8, 0, littleEndianField(8))
+    encodeField(read_cnt, vc * 8, 0, littleEndianField(8))
 
     // Count version entries per variable and mark resident variables. A variable
     // is resident when any of its entries has a registered location, which is
     // exactly meta_reg_for_var(gv) >= 0.
-    total_ver : ., mut = 0
-    ei : ., mut = 0
+    total_ver: mut = 0
+    ei: mut = 0
     loop:
         if ei >= ec:
             break
@@ -1088,23 +1144,23 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
         if gv >= vs && gv < vs + vc:
             lv := gv - vs
             if kern_loc_of(e) >= 0:
-                cell_store(resident, lv * 8, 1)
+                encodeField(resident, lv * 8, 1, littleEndianField(8))
             if ent_def(e) >= 0:
-                cell_store(ver_cnt, lv * 8, cell_load(ver_cnt, lv * 8) + 1)
+                encodeField(ver_cnt, lv * 8, decodeField(ver_cnt, lv * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
                 total_ver = total_ver + 1
         ei = ei + 1
 
     ver_start := alloc((vc + 1) * 8)
     ver_cur := alloc(vc * 8)
-    acc : ., mut = 0
-    lv : ., mut = 0
+    acc: mut = 0
+    lv: mut = 0
     loop:
         if lv > vc:
             break
-        cell_store(ver_start, lv * 8, acc)
+        encodeField(ver_start, lv * 8, acc, littleEndianField(8))
         if lv < vc:
-            acc = acc + cell_load(ver_cnt, lv * 8)
-            cell_store(ver_cur, lv * 8, cell_load(ver_start, lv * 8))
+            acc = acc + decodeField(ver_cnt, lv * 8, signedLittleEndianField(8))
+            encodeField(ver_cur, lv * 8, decodeField(ver_start, lv * 8, signedLittleEndianField(8)), littleEndianField(8))
         lv = lv + 1
     vers : string, mut = ""
     if total_ver > 0:
@@ -1117,16 +1173,16 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
         gv := ent_var(e)
         if gv >= vs && gv < vs + vc && ent_def(e) >= 0:
             lv = gv - vs
-            pos := cell_load(ver_cur, lv * 8)
-            cell_store(vers, pos * 8, e)
-            cell_store(ver_cur, lv * 8, pos + 1)
+            pos := decodeField(ver_cur, lv * 8, signedLittleEndianField(8))
+            encodeField(vers, pos * 8, e, littleEndianField(8))
+            encodeField(ver_cur, lv * 8, pos + 1, littleEndianField(8))
         ei = ei + 1
 
     // Count reads per variable. IR_STORE s1 is a write target; IR_MATCH s2 is a
     // CASE table index. If one node reads the same variable through both
     // operands, it is one read obligation, matching the old rd flag.
-    total_rd : ., mut = 0
-    ii : ., mut = 0
+    total_rd: mut = 0
+    ii: mut = 0
     loop:
         if ii >= nc:
             break
@@ -1134,17 +1190,17 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
         op := nod_op(inst)
         s1 := nod_s1(inst)
         s2 := nod_s2(inst)
-        r1 : ., mut = 0
+        r1: mut = 0
         if op != IR_STORE && s1 >= vs && s1 < vs + vc:
             r1 = 1
         if r1 != 0:
             lv = s1 - vs
-            cell_store(read_cnt, lv * 8, cell_load(read_cnt, lv * 8) + 1)
+            encodeField(read_cnt, lv * 8, decodeField(read_cnt, lv * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
             total_rd = total_rd + 1
         if op != IR_MATCH && s2 >= vs && s2 < vs + vc:
             if r1 == 0 || s2 != s1:
                 lv = s2 - vs
-                cell_store(read_cnt, lv * 8, cell_load(read_cnt, lv * 8) + 1)
+                encodeField(read_cnt, lv * 8, decodeField(read_cnt, lv * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
                 total_rd = total_rd + 1
         ii = ii + 1
 
@@ -1155,10 +1211,10 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
     loop:
         if lv > vc:
             break
-        cell_store(read_start, lv * 8, acc)
+        encodeField(read_start, lv * 8, acc, littleEndianField(8))
         if lv < vc:
-            acc = acc + cell_load(read_cnt, lv * 8)
-            cell_store(read_cur, lv * 8, cell_load(read_start, lv * 8))
+            acc = acc + decodeField(read_cnt, lv * 8, signedLittleEndianField(8))
+            encodeField(read_cur, lv * 8, decodeField(read_start, lv * 8, signedLittleEndianField(8)), littleEndianField(8))
         lv = lv + 1
     reads : string, mut = ""
     if total_rd > 0:
@@ -1171,20 +1227,20 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
         op := nod_op(inst)
         s1 := nod_s1(inst)
         s2 := nod_s2(inst)
-        r1 : ., mut = 0
+        r1: mut = 0
         if op != IR_STORE && s1 >= vs && s1 < vs + vc:
             r1 = 1
         if r1 != 0:
             lv = s1 - vs
-            pos := cell_load(read_cur, lv * 8)
-            cell_store(reads, pos * 8, inst)
-            cell_store(read_cur, lv * 8, pos + 1)
+            pos := decodeField(read_cur, lv * 8, signedLittleEndianField(8))
+            encodeField(reads, pos * 8, inst, littleEndianField(8))
+            encodeField(read_cur, lv * 8, pos + 1, littleEndianField(8))
         if op != IR_MATCH && s2 >= vs && s2 < vs + vc:
             if r1 == 0 || s2 != s1:
                 lv = s2 - vs
-                pos := cell_load(read_cur, lv * 8)
-                cell_store(reads, pos * 8, inst)
-                cell_store(read_cur, lv * 8, pos + 1)
+                pos := decodeField(read_cur, lv * 8, signedLittleEndianField(8))
+                encodeField(reads, pos * 8, inst, littleEndianField(8))
+                encodeField(read_cur, lv * 8, pos + 1, littleEndianField(8))
         ii = ii + 1
 
     // Variable-major obligation check. Reads for each variable are already in
@@ -1193,30 +1249,30 @@ fn rl_rule2_func(func_i: int, vs: int, vc: int, nst: int, nc: int, es: int, ec: 
     loop:
         if lv >= vc:
             break
-        if cell_load(resident, lv * 8) != 0:
-            vstart := cell_load(ver_start, lv * 8)
-            vend := cell_load(ver_start, (lv + 1) * 8)
+        if decodeField(resident, lv * 8, signedLittleEndianField(8)) != 0:
+            vstart := decodeField(ver_start, lv * 8, signedLittleEndianField(8))
+            vend := decodeField(ver_start, (lv + 1) * 8, signedLittleEndianField(8))
             if vend > vstart:
-                first := cell_load(vers, vstart * 8)
+                first := decodeField(vers, vstart * 8, signedLittleEndianField(8))
                 first_def := ent_def(first)
-                cursor : ., mut = 0
+                cursor: mut = 0
                 m := vend - vstart
-                r0 := cell_load(read_start, lv * 8)
-                r1 := cell_load(read_start, (lv + 1) * 8)
-                ri : ., mut = r0
+                r0 := decodeField(read_start, lv * 8, signedLittleEndianField(8))
+                r1 := decodeField(read_start, (lv + 1) * 8, signedLittleEndianField(8))
+                ri: mut = r0
                 loop:
                     if ri >= r1:
                         break
-                    inst := cell_load(reads, ri * 8)
+                    inst := decodeField(reads, ri * 8, signedLittleEndianField(8))
                     if inst >= first_def:
                         loop:
                             if cursor + 1 >= m:
                                 break
-                            nx := cell_load(vers, (vstart + cursor + 1) * 8)
+                            nx := decodeField(vers, (vstart + cursor + 1) * 8, signedLittleEndianField(8))
                             if ent_def(nx) > inst:
                                 break
                             cursor = cursor + 1
-                        cv := cell_load(vers, (vstart + cursor) * 8)
+                        cv := decodeField(vers, (vstart + cursor) * 8, signedLittleEndianField(8))
                         if ent_live_end(cv) < inst:
                             if violations < RPT_MAX:
                                 rl_report_rule2(func_i, vs + lv, inst)
@@ -1237,10 +1293,10 @@ fn verify_regalloc_consistency(func_i: int) -> int:
         return 0
     // The node window comes from g_ir_func_instr_start/count and is passed to
     // rl_rule2_func as nst/nc. Node fields are read through nod_*.
-    ic := cell_load(g_ir_func_instr_count, func_i * 8)
-    ist := cell_load(g_ir_func_instr_start, func_i * 8)
-    vc := cell_load(g_ir_func_var_count, func_i * 8)
-    vs := cell_load(g_ir_func_var_start, func_i * 8)
+    ic := decodeField(g_ir_func_instr_count, func_i * 8, signedLittleEndianField(8))
+    ist := decodeField(g_ir_func_instr_start, func_i * 8, signedLittleEndianField(8))
+    vc := decodeField(g_ir_func_var_count, func_i * 8, signedLittleEndianField(8))
+    vs := decodeField(g_ir_func_var_start, func_i * 8, signedLittleEndianField(8))
 
     // Rule 1 has two passes:
     //   1. Registry pass: entries with kern_loc_of(e) >= 0 grouped by location.
@@ -1249,9 +1305,9 @@ fn verify_regalloc_consistency(func_i: int) -> int:
     // The registry pass runs first. Entries already registered are excluded from
     // the runtime-home pass; an entry with both is not produced by the current
     // paths.
-    reg_cnt : ., mut = 0
-    home_cnt : ., mut = 0
-    ei : ., mut = 0
+    reg_cnt: mut = 0
+    home_cnt: mut = 0
+    ei: mut = 0
     loop:
         if ei >= ec:
             break
@@ -1262,11 +1318,11 @@ fn verify_regalloc_consistency(func_i: int) -> int:
             else if ent_runtime_home(e) >= 0:
                 home_cnt = home_cnt + 1
         ei = ei + 1
-    rule1_viol : ., mut = 0
+    rule1_viol: mut = 0
     // Registry pass.
     if reg_cnt > 1:
         rec : string, mut = alloc(reg_cnt * 16)
-        ci : ., mut = 0
+        ci: mut = 0
         ei = 0
         loop:
             if ei >= ec:
@@ -1275,8 +1331,8 @@ fn verify_regalloc_consistency(func_i: int) -> int:
             if ent_live_start(e) >= 0 && ent_live_end(e) >= 0:
                 loc := kern_loc_of(e)
                 if loc >= 0:
-                    cell_store(rec, ci * 16, loc)
-                    cell_store(rec, ci * 16 + 8, e)
+                    encodeField(rec, ci * 16, loc, littleEndianField(8))
+                    encodeField(rec, ci * 16 + 8, e, littleEndianField(8))
                     ci = ci + 1
             ei = ei + 1
         rule1_viol = rl_rule1_sweep(func_i, rec, reg_cnt, 0)
@@ -1284,7 +1340,7 @@ fn verify_regalloc_consistency(func_i: int) -> int:
     // applies across both passes.
     if home_cnt > 1:
         rec : string, mut = alloc(home_cnt * 16)
-        ci : ., mut = 0
+        ci: mut = 0
         ei = 0
         loop:
             if ei >= ec:
@@ -1293,14 +1349,14 @@ fn verify_regalloc_consistency(func_i: int) -> int:
             if ent_live_start(e) >= 0 && ent_live_end(e) >= 0:
                 h := ent_runtime_home(e)
                 if h >= 0:
-                    cell_store(rec, ci * 16, h)
-                    cell_store(rec, ci * 16 + 8, e)
+                    encodeField(rec, ci * 16, h, littleEndianField(8))
+                    encodeField(rec, ci * 16 + 8, e, littleEndianField(8))
                     ci = ci + 1
             ei = ei + 1
         rule1_viol = rule1_viol + rl_rule1_sweep(func_i, rec, home_cnt, rule1_viol)
 
     // Rule 2: active-version coverage for resident variables.
-    rule2_viol : ., mut = 0
+    rule2_viol: mut = 0
     if vc > 0 && ic > 0:
         rule2_viol = rl_rule2_func(func_i, vs, vc, ist, ic, es, ec)
 
@@ -1314,8 +1370,8 @@ fn verify_regalloc_consistency(func_i: int) -> int:
 // coexist_home_conflicts for evidence. The kernel does not write instance
 // structures.
 fn regalloc_verify_all() -> int:
-    bad : ., mut = 0
-    fi : ., mut = 0
+    bad: mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
@@ -1391,9 +1447,9 @@ fn nod_tk(n: int) -> int:
         return 0
     return nod_type_id(n)
 fn nod_edge_first(n: int) -> int:
-    return cell_load(g_v7_nod_meta, n * ESZ_NOD_META)
+    return decodeField(g_v7_nod_meta, n * ESZ_NOD_META, signedLittleEndianField(8))
 fn nod_edge_count(n: int) -> int:
-    return cell_load(g_v7_nod_meta, n * ESZ_NOD_META + 8)
+    return decodeField(g_v7_nod_meta, n * ESZ_NOD_META + 8, signedLittleEndianField(8))
 
 // Edge accessors. e is a global edge index in [0, g_v7_edge_count). Each 8-byte
 // record packs to_nod in the low 32 bits and kind in the high 32 bits.
@@ -1408,15 +1464,15 @@ fn v7_edge_kind(e: int) -> int:
 // outgoing edges has an empty interval. This function prints each edge for the
 // object-surface dump; future consumers can read the same accessors directly.
 fn nod_inputs(n: int):
-    last : ., mut = nod_edge_first(n) + nod_edge_count(n)
-    ej : ., mut = nod_edge_first(n)
+    last: mut = nod_edge_first(n) + nod_edge_count(n)
+    ej: mut = nod_edge_first(n)
     loop:
         if ej >= last:
             break
         print("edge ")
-        print(int_str(n))
+        print(intStr(n))
         print(" to ")
-        print(int_str(v7_edge_to(ej)))
+        print(intStr(v7_edge_to(ej)))
         print(" kind ")
-        println(int_str(v7_edge_kind(ej)))
+        println(intStr(v7_edge_kind(ej)))
         ej = ej + 1

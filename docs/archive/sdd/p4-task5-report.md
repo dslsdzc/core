@@ -153,7 +153,7 @@
 
 ## 8. 提交
 
-`2be26cc5`（change `urwwzszylqpnzutzovvmnpkrsxyxzolt`，路径限定 10 个文件，见头部文件面加 TODO）。提交信息：`fix: R2 P4 Task 5——运行期可选表示统一（裁决 5「解包侧判表示」）：B.7 裸值 + Some 臂双路径 SIGSEGV（rc=139）闭合`。详版提交信息包含形态、判据、五个根因、未覆盖面、登记面。
+`2be26cc5`（change `urwwzszylqpnzutzovvmnpkrsxyxzolt`，路径限定 10 个文件，见头部文件面加 TODO）。提交信息：`fix: R2 P4 Task 5——运行期可选表示统一（裁决 5“解包侧判表示”）：B.7 裸值 + Some 臂双路径 SIGSEGV（rc=139）闭合`。详版提交信息包含形态、判据、五个根因、未覆盖面、登记面。
 
 diff stat：`src/compiler/ir_gen.cr` +391、`globals.cr` +32、`main.cr` +10、`src/arch/x86_64/instr.cr` +16、`test_optional.py` +127、文档和脚本 37，合计 10 个文件，+591/−25。
 

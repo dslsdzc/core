@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`(i)` 小阶段：`@raw_int` 放宽接受**指针**——判定依据（两向固定用例 + 值面 + 既有形态不动）。
 
-**改动**（`src/compiler/checker.cr` 的 `@raw_int` 守卫，符号锚 = `str_eq(name, "raw_int")`）：
+**改动**（`src/compiler/checker.cr` 的 `@raw_int` 守卫，符号锚 = `streq(name, "raw_int")`）：
 白名单由「dex / int」扩到「dex / int / **地址型**」，加入标准 = **该类型的原值有语义**
 （dex 缩放位 · int 原值 · 地址字）。
 
@@ -61,16 +61,16 @@ NEG = {
     "array": "fn main() -> int:\n    a := [1,2,3]\n    return @raw_int(a)\n",
     "slice": "fn main() -> int:\n    a := [1,2,3]\n    s := a[0..2]\n    return @raw_int(s)\n",
     "optional": "fn main() -> int:\n    x : int? = none\n    return @raw_int(x)\n",
-    "struct": "struct S:\n    v: int\nfn main() -> int:\n    s : ., mut = S { v = 1 }\n    return @raw_int(s)\n",
+    "struct": "struct S:\n    v: int\nfn main() -> int:\n    s: mut = S { v = 1 }\n    return @raw_int(s)\n",
 }
 # **正固定（S2 新增）**：原 `ref_type` 负控的**同形源码**改判——`TYP_REF` **必须被接受**。
 REF_OK = {
-    "ref_type": "fn f(r: &int) -> int:\n    return @raw_int(r)\nfn main() -> int:\n    x : ., mut = 1\n    return f(&x)\n",
+    "ref_type": "fn f(r: &int) -> int:\n    return @raw_int(r)\nfn main() -> int:\n    x: mut = 1\n    return f(&x)\n",
 }
 # 既有被接受形态（放宽不得把它们弄坏；两向固定用例）
 POS_FORMS = {
     "dex": "fn main() -> int:\n    d : dex, mut = 1.5\n    return @raw_int(d)\n",
-    "int": "fn main() -> int:\n    n : ., mut = 7\n    return @raw_int(n)\n",
+    "int": "fn main() -> int:\n    n: mut = 7\n    return @raw_int(n)\n",
 }
 
 

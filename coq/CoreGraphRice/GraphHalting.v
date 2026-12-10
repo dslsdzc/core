@@ -1,20 +1,12 @@
 (* =====================================================================
    GraphHalting.v — 图停机问题不可判定
 
-   任务书第八部分要求：
-     ~ exists d, forall p x, d p x = true <-> graph_halts p x
-
-   本文件不重新做对角线；它从 GraphRice.rice_no_total_decider 推出
-   停机不可判定。为此先证明：对规范初始图，graph_halts_on 与
-   “存在可观察输出”的 graph_computes 等价。
-
-   注意：这个停机不可判定定理最终仍依赖 RiceExternal 的
-   H10C_SAT_undec 公理，以及 Classical_Prop.classic 和
-   constructive_indefinite_description。它没有构造通用图解释器。
+   保留规范初始图、停机与输出的对应，以及全输入停机的正负见证。
+   不再把任意 Rocq 布尔函数当作算法；显式机器定理见 TMDecider.v，
+   图停机的合成不可判定性另见 GraphHaltingSynthetic.v。
    ===================================================================== *)
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
-From Stdlib Require Import Classical_Prop ClassicalDescription.
 From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite
   Encoding Simulation GraphCompleteness GraphRice Diverge.
 Import ListNotations.
@@ -165,36 +157,4 @@ Lemma diverge_not_terminates_all_halts : ~ terminates_all_halts diverge.
 Proof.
   intro H. apply diverge_not_terminates_all.
   intros x. apply (proj1 (graph_halts_on_iff_computes diverge x)). apply H.
-Qed.
-
-(* ---------------------------------------------------------------------
-   5. 停机不可判定
-   --------------------------------------------------------------------- *)
-
-Theorem halting_undecidable :
-  ~ exists d : graph_program -> Input -> bool,
-      forall p x, d p x = true <-> graph_halts_on p x.
-Proof.
-  intros [d Hd].
-  pose (dec := fun p : graph_program =>
-    if excluded_middle_informative (forall x, d p x = true)
-    then true else false).
-  assert (Hdec : forall p, dec p = true <-> terminates_all_halts p).
-  { intro p. unfold dec.
-    destruct (excluded_middle_informative (forall x, d p x = true))
-      as [Hall | Hnot].
-    - simpl. split.
-      + intros _ x. apply (proj1 (Hd p x)). apply Hall.
-      + intros _. reflexivity.
-    - simpl. split.
-      + intros H. discriminate H.
-      + intros Ht. exfalso. apply Hnot. intro x.
-        apply (proj2 (Hd p x)). apply Ht. }
-  exact (rice_no_total_decider terminates_all_halts
-           terminates_all_halts_ext
-           (ex_intro (fun p => terminates_all_halts p) halt_all
-              halt_all_terminates_all_halts)
-           (ex_intro (fun p => ~ terminates_all_halts p) diverge
-              diverge_not_terminates_all_halts)
-           dec Hdec).
 Qed.

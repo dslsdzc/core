@@ -1,8 +1,8 @@
 import io
 
 fn f1(n: int) -> int:
-    s : ., mut = 0
-    i : ., mut = 0
+    s: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -14,8 +14,8 @@ fn f1(n: int) -> int:
     return s
 
 fn f2(n: int) -> int:
-    s : ., mut = 1
-    i : ., mut = 0
+    s: mut = 1
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -27,8 +27,8 @@ fn f2(n: int) -> int:
     return s
 
 fn f3(n: int) -> int:
-    s : ., mut = 0
-    i : ., mut = 0
+    s: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -40,8 +40,8 @@ fn f3(n: int) -> int:
     return s
 
 fn f4(n: int) -> int:
-    s : ., mut = 3
-    i : ., mut = 0
+    s: mut = 3
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -53,8 +53,8 @@ fn f4(n: int) -> int:
     return s
 
 fn f5(n: int) -> int:
-    s : ., mut = 0
-    i : ., mut = 0
+    s: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -66,8 +66,8 @@ fn f5(n: int) -> int:
     return s
 
 fn f6(n: int) -> int:
-    s : ., mut = 2
-    i : ., mut = 0
+    s: mut = 2
+    i: mut = 0
     loop:
         if i >= n:
             break

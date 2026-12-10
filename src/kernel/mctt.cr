@@ -101,19 +101,19 @@ g_ctx_cap : int , mut = 0
 // Push a type onto the context, doubling the cell buffer when it is full.
 fn ctx_extend(a : int):
     if g_ctx_len >= g_ctx_cap:
-        nc : ., mut = g_ctx_cap * 2
+        nc: mut = g_ctx_cap * 2
         if nc == 0:
             nc = 16
         nb := alloc( nc * 8 )
-        i : . , mut = 0
+        i: mut = 0
         loop:
             if i >= g_ctx_len:
                 break
-            cell_store(nb , i * 8 , cell_load(g_ctx_buf , i * 8))
+            encodeField(nb, i * 8, decodeField(g_ctx_buf, i * 8, signedLittleEndianField(8)), littleEndianField(8))
             i = i + 1
         g_ctx_buf = nb
         g_ctx_cap = nc
-    cell_store(g_ctx_buf , g_ctx_len * 8 , a)
+    encodeField(g_ctx_buf, g_ctx_len * 8, a, littleEndianField(8))
     g_ctx_len = g_ctx_len + 1
 
 // Return the type at de Bruijn index x (0 is the newest binding), or -1 when x
@@ -121,4 +121,4 @@ fn ctx_extend(a : int):
 fn ctx_get(x : int) -> int:
     if x < 0 || x >= g_ctx_len:
         return -1
-    return cell_load(g_ctx_buf , (g_ctx_len - 1 -x) * 8)
+    return decodeField(g_ctx_buf, (g_ctx_len - 1 -x) * 8, signedLittleEndianField(8))

@@ -44,7 +44,7 @@ Core 的存储语义本体是存在格（Materialization Space，也叫 Existenc
 Evictable(x)  ⟺  Recoverable(x) ∨ PreserveRequiredState(x)
 ```
 
-一个物化可以消失，当且仅当满足下面任一条件：
+一个物化可以消失，当且仅当满足任一条件：
 
 - 之后能重新得到等价状态（`Recoverable`）。
 - 消失前已经把需要保留的状态转移到其他合法物化（`PreserveRequiredState`）。

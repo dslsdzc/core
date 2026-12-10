@@ -11,5 +11,5 @@
 
 ## 范围
 
-范围为编译器本身（`src/compiler/`）、运行时（`src/runtime/`）与生成代码的正确性。
+范围为编译器本身（`src/compiler/`）、运行时（`src/os/linux/runtime/`）与生成代码的正确性。
 生成代码与编译器的安全问题按严重程度处理。

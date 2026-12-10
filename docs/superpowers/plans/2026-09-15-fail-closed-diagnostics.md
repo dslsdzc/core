@@ -301,7 +301,7 @@ Interfaces：
 // 检查（main.cr 原硬名单块处）：
 //   hard : ., mut = 1;                              // 反转：默认阻断
 //   loop { ec := …; if diag_gate_exempt(ec, GATE_BUILD) != 0 { hard = 0 的逐条语义 } }
-// 注意语义：任一未豁免诊断，因此 hard = 1（不是「全部豁免才 1」）
+// 注意语义：任一未豁免诊断，因此 hard = 1（不是“全部豁免才 1”）
 // 因此实现 = hard = 0 起始；出现未豁免诊断即 hard = 1；break/或全扫后判定（保诊断打印顺序）
 // 报告通道（默认关）：--diag-gate-report，因此打印一行机器可读标记：
 //   [diag-gate] face=build codes=B04,TF01 would-block=1 n_diag=3

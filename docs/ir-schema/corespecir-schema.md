@@ -2,7 +2,7 @@
 
 > 定位：受众 = 维护者；状态 = **历史设计稿（TagNode/CIC 草案），已被 CSR1/1.0 取代**。
 > 出处 = 旧 `maintainer/design/spec-design.md` 草案。现行唯一规范是
-> [`docs/verifier/csr-format.md`](../../verifier/csr-format.md)（CSR1/1.0）；现行实现是
+> [`docs/verifier/csr-format.md`](../verifier/csr-format.md)（CSR1/1.0）；现行实现是
 > `src/compiler/dump.cr` 的 CSR1 writer + `tests/kernel/csr_check.py` 严格
 > loader；编译器 VC 管线与 CERT 内核检查已接入（A/B/C claim=none）。
 >

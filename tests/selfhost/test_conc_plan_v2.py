@@ -140,9 +140,9 @@ fn main() -> int:
         return 71
     if conc_plan_cert_status(plan, 5) != concStatusProved():
         return 72
-    if str_len(conc_plan_explain(plan)) < 20:
+    if strlen(conc_plan_explain(plan)) < 20:
         return 27
-    if str_len(conc_plan_explain_full(plan)) < 120:
+    if strlen(conc_plan_explain_full(plan)) < 120:
         return 58
     obl_text := "v 2\\nentries 1\\nbody 0 PAR 0 4\\nrange 0 0 4\\nobligation 0 COUNT 4 PROVED 0\\n"
     op := conc_plan_load(obl_text, tbl)
@@ -163,8 +163,8 @@ fn main() -> int:
         return 29
     if conc_plan_channel_cap(plan, 0) != 0:
         return 15
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 16:
             break
@@ -304,7 +304,7 @@ fn main() -> int:
         return 1
     if conc_plan_set_version(p, 2) != 0:
         return 2
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 4:
             break
@@ -352,8 +352,8 @@ fn slotid() -> int:
 
 fn main() -> int:
     sched_init_slots(2, 3)
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 6:
             break
@@ -375,8 +375,8 @@ fn square(x: int) -> int:
 fn main() -> int:
     sched_init()
     arr := go i 0..4 square(i)
-    s : ., mut = 0
-    j : ., mut = 0
+    s: mut = 0
+    j: mut = 0
     loop:
         if j >= 4:
             break
@@ -406,7 +406,7 @@ fn main() -> int:
     cht := alloc(8)
     cell_store(cht, 0, 0)
     h := conc_plan_spawn(p, 0, cht)
-    if str_len(h) == 0:
+    if strlen(h) == 0:
         return 3
     if conc_plan_join(h) != 7:
         return 4
@@ -492,7 +492,7 @@ fn stage(ctx: string) -> int:
     return 0
 
 fn canceler(x: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 100000:
             break
@@ -507,7 +507,7 @@ fn main() -> int:
         return 1
     if conc_plan_set_version(p, 2) != 0:
         return 2
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 4:
             break
@@ -696,17 +696,17 @@ fn main() -> int:
         return 16
     if conc_mapping_plan_profile(0) != prof:
         return 17
-    if str_len(conc_mapping_plan_explain(0)) < 20:
+    if strlen(conc_mapping_plan_explain(0)) < 20:
         return 18
     pex := conc_target_profile_export(prof)
-    if str_len(pex) < 20:
+    if strlen(pex) < 20:
         return 21
     prof2 := conc_target_profile_load(pex)
     if prof2 < 0:
         return 22
     if conc_target_profile_slot_count(prof2) != 2:
         return 23
-    if str_len(conc_mapping_plan_export(0)) < 10:
+    if strlen(conc_mapping_plan_export(0)) < 10:
         return 24
     if conc_mapping_plan_choose_slot(0, 0) != concSlotThread():
         return 25
@@ -870,8 +870,8 @@ fn main() -> int:
     out := alloc(4 * 8)
     if conc_run_range(plan, 1, 0, 4, out) != 0:
         return 4
-    s : ., mut = 0
-    i : ., mut = 0
+    s: mut = 0
+    i: mut = 0
     loop:
         if i >= 4:
             break

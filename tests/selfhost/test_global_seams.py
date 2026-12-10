@@ -225,7 +225,7 @@ fn main() -> int:
 B8_GLOBAL_ARRAY_INDEX = """
 g : [int;4], mut = [1, 2, 3, 4]
 fn main() -> int:
-    i : ., mut = 2
+    i: mut = 2
     if g[i] != 3:
         return 1
     g[i] = 9
@@ -233,7 +233,7 @@ fn main() -> int:
         return 2
     if g[2] != 9:
         return 3
-    j : ., mut = 1 + 1
+    j: mut = 1 + 1
     if g[j] != 9:
         return 4
     g[3] = g[i] + 1

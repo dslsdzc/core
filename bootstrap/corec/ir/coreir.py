@@ -45,6 +45,34 @@ class UnaryInstr(Instr):
     dest: IRVar
 
 @dataclass
+class SeqLenInstr(Instr):
+    array: IRVar
+    dest: IRVar
+
+@dataclass
+class SeqNewInstr(Instr):
+    """A fresh sequence value of `length` zeroed elements with room for
+    `capacity` elements. The record points at a data buffer whose used/capacity
+    metadata is the representation's own construction detail."""
+    length: int
+    capacity: int
+    dest: IRVar
+
+@dataclass
+class SeqAppendInstr(Instr):
+    """The sequence with one element appended (a new sequence value)."""
+    sequence: IRVar
+    value: IRVar
+    dest: IRVar
+
+@dataclass
+class SeqConcatInstr(Instr):
+    """The concatenation of two sequences (a new sequence value)."""
+    left: IRVar
+    right: IRVar
+    dest: IRVar
+
+@dataclass
 class CallInstr(Instr):
     func: str
     args: List[IRVar]
@@ -149,6 +177,13 @@ class OptionalSentinelInstr(Instr):
 class RefInstr(Instr):
     variable: IRVar
     dest: IRVar
+
+@dataclass
+class RefFieldInstr(Instr):
+    struct: IRVar
+    field: str
+    dest: IRVar
+    field_index: int = -1
 
 @dataclass
 class BranchInstr(Instr):

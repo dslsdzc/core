@@ -2,7 +2,7 @@
 
 日期：2026-09-13 · 基线：`8f4af99b`（P4 Task 3；`check src/compiler` rc=0；selftest 347/347）
 任务：计划 `docs/superpowers/plans/2026-09-12-r2-p4-carrier.md` Task 4，按 裁决 8（canary 不变，变即停下上报）、D15（内存双槽）实施；裁决 5/6（Task 5/6）本批不触。
-口径：所有命令 `nice -n 19`；cwd = 仓库根；一构建一编译串行；任何 `.ccr`/缓存态比较前 `clean-cache`；数字 = 本轮实跑。无「停下上报」触发（canary IDENTICAL，见 第 5 节）。
+口径：所有命令 `nice -n 19`；cwd = 仓库根；一构建一编译串行；任何 `.ccr`/缓存态比较前 `clean-cache`；数字 = 本轮实跑。无“停下上报”触发（canary IDENTICAL，见 第 5 节）。
 
 ---
 
@@ -13,7 +13,7 @@
 | 双槽形态（内存） | `ESZ_DFNODE` 从 64B 改为 72B；`OFF_DF_TK=40` 语义/字节零变化；新增 `OFF_DF_TK_TERM=64`（类型项引用，-1 = 无项） |
 | 项槽派生 | `sh_tk_term_of_code(opcode, tk)` = 允许清单制：`{IR_CONST, IR_BINARY}` ∧ `0 ≤ tk < g_type_count` 因此 `sh_term_of_ti(tk)`（复用桥接层，无第二套建项逻辑）；其余 -1 |
 | 写点 | 唯一 = `df_create_node`（emit 传参）；`dataflow.cr` 零前端/桥接符号引用（共享文件纪律） |
-| `.cir` 快照 | 不落项槽（记录仍 8×8B = 64B）；`CIR_CACHE_VER` 保持 17（计划 D15 的「入槽 + 17到18」被实测推翻，第 4 节）；装载侧 emit 等价时点重派生 |
+| `.cir` 快照 | 不落项槽（记录仍 8×8B = 64B）；`CIR_CACHE_VER` 保持 17（计划 D15 的“入槽 + 17到18”被实测推翻，第 4 节）；装载侧 emit 等价时点重派生 |
 | `.ccr` 面 | NOD 36B/条不变；用户程序八段逐字节同（`ptr_arith` 90823B `fb4a3b59…` · `generics_test` 134701B `cafb4278…`）；`--dump-objects` 逐字节同 |
 | 新通道 | corec hidden flag `cir --dump-tk-terms`（逐节点 `op/tk/term/tag/a/b/c` + 头行计数；只读） |
 | 判据 | 构建 rc=0（三面 `error[`=0）· `check src/compiler` rc=0 · ELF canary `95084e7b…d475` IDENTICAL · selftest 355/355 · `test_ccr_types` 34/34 · 全枚举 54/54 · 五 CI job rc=0 · `corec2==corec3` cmp IDENTICAL + N06=0 + 冒烟 42 |
@@ -31,7 +31,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 ```
 
 - `df_create_node(opcode, dest, src1, src2, src3, type_kind, tk_term)`：第七参 = 项引用，仅存储
-  （不解释/不校验/不派生）；函数头注写明「共享文件零前端依赖」纪律。唯一调用点 = `ir_gen.cr` 的 `emit`
+  （不解释/不校验/不派生）；函数头注写明“共享文件零前端依赖”纪律。唯一调用点 = `ir_gen.cr` 的 `emit`
   （全仓 grep 实证：定义 1 处 + 调用 1 处 + 注释 4 处）。
 - `emit`：`df_create_node(..., type_kind, sh_tk_term_of_code(opcode, type_kind))`（时点 = emit 期，
   不后移到 save 前，理由见计划 Step 3：快照逐函数写，后填 = 冷/暖分歧一类）。
@@ -56,7 +56,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 | `instr.cr:1319` | `IR_BOUNDS_CHECK` | 旗标 0/1 | `ti != 0` 时启用动态上限（载长度变量） |
 
 （`regalloc.cr:457` 的 `tk == TI_DEX/TI_DEX_S` = dex 危险面（按值面读，非按 op 分派）；`dump.cr:125` 的
-`type_kind_name(iri_tk)` 只服务 `IR_ALLOC` 文本面，两者都不构成「按 ti 分派发射」。）
+`type_kind_name(iri_tk)` 只服务 `IR_ALLOC` 文本面，两者都不构成“按 ti 分派发射”。）
 
 ② 调用点 `tk` 实参（`ir_gen.cr` 216 个 `emit(` 逐 op 自动抽取 + 人工复核）：
 
@@ -90,7 +90,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 
 `selftest-types` +8 例（从 347 增加到 355）：`t4.tk_const_int`（const×TI_INT 因此 与桥接层同项且 AK_INT）·
 `t4.tk_binary_dex`（binary×TI_DEX 因此 AK_DEX）· `t4.tk_const_dex_s_row8`（行 8 = dex_s 因此 AK_DEX，同值域不同表示）·
-`t4.tk_bounds_flag1_rejected`（旗标 1 被拒 ∧ 直译 `sh_term_of_ti(1)` 有值，证明拒绝出自清单门而非「行不可译」）·
+`t4.tk_bounds_flag1_rejected`（旗标 1 被拒 ∧ 直译 `sh_term_of_ti(1)` 有值，证明拒绝出自清单门而非“行不可译”）·
 `t4.tk_deref_width8_rejected`（同款宽度 8=行 8 陷阱）· `t4.tk_unlisted_op_valid_row_rejected`（行合法但 op 不在清单：
 `IR_STORE`/`IR_CALL`/`IR_ALLOC` × TI_INT）· `t4.tk_row_range_rejected`（`g_type_count` / `+7` / `-1`）·
 `t4.tk_derivation_not_a_shadow_site`（非原生行数组行预热后二次调用 因此 hits 不变；用 TI_INT 测会恒真）。
@@ -104,12 +104,12 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 | ㉘ | `test_p4t4_ccr_nod_tk_equals_graph_tk` | NOD 36B/条（独立解析）+ NOD `(op,tk)` 与 DF 节点 `(op,tk)` 逐位置相同（1:1 同序），tk 零变化的 .ccr 侧证据 |
 | ㉙ | `test_p4t4_cold_warm_term_slot_symmetry` | 冷（emit 填）/暖（快照恢复 + 装载侧重派生）两态 (op,tk,term,tag,a,b,c) 逐行相同 + 头行相同 + `bad_term=0` + 命中证据（暖运行不重写缓存） |
 | ㉚ | `test_p4t4_dump_flag_zero_artifact_effect` | 带/不带 flag 的 `.cir` 产物与 stdout（剔 dump 节）逐字节同（两轮之间清缓存以避开既有冷/热渲染差异） |
-| ㉛ | `test_p4t4_cir_snapshot_layout_unbumped` | 快照条目版本位 == 17 + 节点小节 = 8B 计数 + n×64B（`>0` 节点防没有实际作用），「不落槽、不 bump」的格式事实 |
+| ㉛ | `test_p4t4_cir_snapshot_layout_unbumped` | 快照条目版本位 == 17 + 节点小节 = 8B 计数 + n×64B（`>0` 节点防没有实际作用），“不落槽、不 bump”的格式事实 |
 
-## 4. `.cir` 快照面：计划 D15「入项槽 + 17到18」被实测推翻（本任务最重要的实施偏差，显式登记）
+## 4. `.cir` 快照面：计划 D15“入项槽 + 17到18”被实测推翻（本任务最重要的实施偏差，显式登记）
 
-计划文本（D15/Step 4）：写点加第 9 槽、读点对称、`CIR_CACHE_VER` 17到18；理由 =「不入槽则 cache-hit
-恢复路径与冷路径分歧」。
+计划文本（D15/Step 4）：写点加第 9 槽、读点对称、`CIR_CACHE_VER` 17到18；理由 =“不入槽则 cache-hit
+恢复路径与冷路径分歧”。
 
 实测（本任务新增 `--dump-tk-terms` 通道，`ptr_arith`，全命中暖运行）：
 
@@ -127,7 +127,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 节点序）用 `sh_tk_term_of_code(opcode, tk)` 重派生 因此 ① 值在当前进程有效；② 项表追加序与冷路径
 一致 因此 冷/暖同项同索引（㉙ 锁住）。旧条目无需失效：格式未变 + v17 身份字段已覆盖跨二进制面
 （`CIR_CACHE_VER` 的手工 bump 因此无对象，本任务未 flip `test_cache_identity.py:VER_EXPECTED`，
-该 pin 保持 17 正是因为格式未变；这一点与「格式一变必 bump」的既有纪律无冲突：没变）。
+该 pin 保持 17 正是因为格式未变；这一点与“格式一变必 bump”的既有纪律无冲突：没变）。
 
 登记（P5 前置裁决项）：单槽化时 `tk` 本身成为项引用 因此 项引用的稳定形态（内容寻址 / 落盘项 ID /
 同款重派生）必须先定；不得直接落进程内索引（本次 `bad_term=329` 即该形态的失败证据）。
@@ -140,7 +140,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 | 2 | project-mode 守卫 | `nice -n 19 python3 tests/selfhost/test_backend_bootstrap.py` | rc=0 + `error[` 命中 = 0 |
 | 3 | 自源 check | `nice -n 19 ./build/corec check src/compiler` | rc=0（`ok`） |
 | 4 | 类型引擎自测 | `nice -n 19 ./build/corec selftest-types` | 355/355（从 347 增加 8 例） |
-| 5 | ELF canary（裁决 8 硬判据） | 先 `clean-cache`，再 `build tests/suite/ptr_arith.cr -o /tmp/p4t4/pa_final --static`，最后取 sha256 | `95084e7bc68d6550d21d3d96fa3afd89c67a5d89edce5656a3d2e74fc923d475` IDENTICAL（无「停下上报」触发） |
+| 5 | ELF canary（裁决 8 硬判据） | 先 `clean-cache`，再 `build tests/suite/ptr_arith.cr -o /tmp/p4t4/pa_final --static`，最后取 sha256 | `95084e7bc68d6550d21d3d96fa3afd89c67a5d89edce5656a3d2e74fc923d475` IDENTICAL（无“停下上报”触发） |
 | 6 | `.ccr` 零扰动（用户程序） | 冷缓存 `ccr` × {基线 `8f4af99b` 构建，新构建} + 八段逐段 cmp | `ptr_arith` 90823B `fb4a3b59…` · `generics_test` 134701B `cafb4278…`：八段全 IDENTICAL |
 | 7 | `.ccr` 自源（源已变，登记） | 同上（`src/compiler/_import.cr`） | 10476106B `49c94c7f…`（新记录值）；源本身变更（新代码 + 新串）因此 与 T3 的 10418710B 不可比；TYPE/IFACE 同尺寸但内容随 STR 索引移动（裁决 1 接受面） |
 | 8 | `--dump-objects` | 基线/新 corearch × 同 `.ccr` | 逐字节同（2427 行） |
@@ -154,7 +154,7 @@ OFF_DF_TK_TERM   : int = 64;   // 类型项引用（-1 = 无项）
 | 16 | 突变控制（有效性） | /tmp 侧突变树（`mutA`/`mutB`，仓库零改动） | 第 6 节：2 条逐条变为失败 |
 | 17 | 编译耗时抽样 | 6000 语句合成源（≈24k const/binary 发射）×3 + 小语料 | 基线 min 2957ms，新 min 2933ms（噪声内，无回退）；`dex_test` 36 到 36ms · `generics_test` 26 到 27ms |
 
-## 6. 突变控制（有效性；/tmp 侧「清单照旧 + 内容替换」构建，仓库源码零改动）
+## 6. 突变控制（有效性；/tmp 侧“清单照旧 + 内容替换”构建，仓库源码零改动）
 
 harness = `/tmp/p4t4/mutA`、`/tmp/p4t4/mutB`（`build_selfhost_native.py` + `bootstrap`/`src` 实拷贝 + `tests` 软链）；
 驱动 = `/tmp/p4t4/run_t4.py`（把测试模块的 `COREC`/`COREARCH` 指向突变二进制）。
@@ -170,12 +170,12 @@ harness = `/tmp/p4t4/mutA`、`/tmp/p4t4/mutB`（`build_selfhost_native.py` + `bo
 ## 7. 登记面与 Concerns
 
 ① `.cir` 快照不载项槽（第 4 节）：格式零变化 因此 无 bump、无失效面；代价 = 暖路径每节点一次桥接查询
-（仅清单内 op 有实际工作），实测耗时无回归（第 5 节-#17）。P5 单槽化时若要「盘上有项」，须先定稳定引用形态。
+（仅清单内 op 有实际工作），实测耗时无回归（第 5 节-#17）。P5 单槽化时若要“盘上有项”，须先定稳定引用形态。
 
 ② `tk_term` 本批无生产消费者：价值由 ㉖/㉗ 的内容断言 + ㉙ 的对称断言兑现（不假装有外部消费者，
 计划 Step 6 要求）。`.csr`/TagNode 图消费面（spec 第 6.4 节）仍无调用者。
 
-③ 项槽的「项索引 = 进程内表索引」天性未消除（只是不落盘）：同一进程内跨编译（corelsp 长驻 /
+③ 项槽的“项索引 = 进程内表索引”天性未消除（只是不落盘）：同一进程内跨编译（corelsp 长驻 /
 D13 的 `tt_layer_reset`）后旧索引失效，本批的读点只在 emit 期与装载期（同进程、表未复位），
 无跨复位消费者；引入消费者（P5）时必须同时解决。
 

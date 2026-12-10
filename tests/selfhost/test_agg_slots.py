@@ -137,8 +137,8 @@ CHECK_CASES = [
         "soundness: nested vs flat array literal rejected (F5 ③)",
         """
 fn main() -> int:
-    x : ., mut = [[1, 2], [3, 4]]
-    y : ., mut = [5, 6]
+    x: mut = [[1, 2], [3, 4]]
+    y: mut = [5, 6]
     x = y
     return 0
 """,
@@ -148,8 +148,8 @@ fn main() -> int:
         "array element count mismatch rejected",
         """
 fn main() -> int:
-    x : ., mut = [1, 2, 3]
-    y : ., mut = [5, 6]
+    x: mut = [1, 2, 3]
+    y: mut = [5, 6]
     x = y
     return 0
 """,
@@ -159,8 +159,8 @@ fn main() -> int:
         "same-shape nested arrays accepted (反证边界)",
         """
 fn main() -> int:
-    x : ., mut = [[1, 2], [3, 4]]
-    y : ., mut = [[5, 6], [7, 8]]
+    x: mut = [[1, 2], [3, 4]]
+    y: mut = [[5, 6], [7, 8]]
     x = y
     return 0
 """,

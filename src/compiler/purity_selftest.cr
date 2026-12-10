@@ -17,9 +17,9 @@ fn ps_check(name: string, got: int, want: int) -> int:
     print("FAIL ")
     print(name)
     print(": got ")
-    print(int_str(got))
+    print(intStr(got))
     print(" want ")
-    println(int_str(want))
+    println(intStr(want))
     return 1
 
 // Boolean version of the check, used by the purity cases.
@@ -31,23 +31,23 @@ fn ps_check_b(name: string, got: bool, want: bool) -> int:
     print("FAIL ")
     print(name)
     print(": got ")
-    print(bool_str(got))
+    print(boolStr(got))
     print(" want ")
-    println(bool_str(want))
+    println(boolStr(want))
     return 1
 
 // Run one full frontend pass and IR generation. The order matches main.cr run, without the file cache.
 fn ps_compile(src: string) -> int:
-    reset_frontend_state()
+    reset_frontend_state(state)
     // Λ0: the imported stdlib units are V6 text; the selftest pipeline must read
     // them with the same frontend as every other build face.
     g_v6_mode = 1
-    g_source = src
     d := parse_diag_new()
     g_source_dir = ""
     sm_reset()
     g_source_path = "<purity_selftest>"
     source_file := sm_add_virtual("<purity_selftest>", src)
+    g_main_sm = source_file
     tokenize(d, source_file, 0)
     res_imports(d)
     parse_all_files(d)
@@ -82,11 +82,11 @@ fn ps_purity(name: string) -> int:
 // only non-generic names.
 fn ps_ir_index_of(name: string) -> int:
     ni := str_intern(name)
-    irf : ., mut = 0
+    irf: mut = 0
     loop:
         if irf >= g_ir_func_count:
             return -1
-        if cell_load(g_ir_func_name_idx, irf * 8) == ni:
+        if decodeField(g_ir_func_name_idx, irf * 8, signedLittleEndianField(8)) == ni:
             return irf
         irf = irf + 1
     return -1
@@ -94,14 +94,14 @@ fn ps_ir_index_of(name: string) -> int:
 // Index of the first DF node in function irf that calls callee. -1 means none.
 fn ps_call_node(irf: int, callee: string) -> int:
     cni := str_intern(callee)
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    n : ., mut = start
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    n: mut = start
     loop:
         if n >= start + cnt:
             return -1
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CALL:
-            if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3) == cni:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CALL:
+            if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) == cni:
                 return n
         n = n + 1
     return -1
@@ -112,15 +112,15 @@ fn ps_count_call_nodes(irf: int, callee: string) -> int:
     if irf < 0:
         return -1
     cni := str_intern(callee)
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    r : ., mut = 0
-    n : ., mut = start
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    r: mut = 0
+    n: mut = start
     loop:
         if n >= start + cnt:
             return r
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CALL:
-            if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3) == cni:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CALL:
+            if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) == cni:
                 r = r + 1
         n = n + 1
     return r
@@ -129,13 +129,13 @@ fn ps_count_call_nodes(irf: int, callee: string) -> int:
 fn ps_op_node(irf: int, opcode: int) -> int:
     if irf < 0:
         return -1
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    n : ., mut = start
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    n: mut = start
     loop:
         if n >= start + cnt:
             return -1
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE) == opcode:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == opcode:
             return n
         n = n + 1
     return -1
@@ -161,15 +161,15 @@ fn ps_calls_in_chain(irf: int, callee: string) -> int:
     if irf < 0:
         return -1
     cni := str_intern(callee)
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    r : ., mut = 0
-    n : ., mut = start
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    r: mut = 0
+    n: mut = start
     loop:
         if n >= start + cnt:
             return r
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CALL:
-            if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3) == cni:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_CALL:
+            if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)) == cni:
                 if ps_has_state_in(n) == 1:
                     r = r + 1
         n = n + 1
@@ -179,15 +179,15 @@ fn ps_calls_in_chain(irf: int, callee: string) -> int:
 fn ps_state_touch(nid: int) -> int:
     if nid < 0:
         return -1
-    r : ., mut = 0
-    e : ., mut = 0
+    r: mut = 0
+    e: mut = 0
     loop:
         if e >= g_df_edge_count:
             break
-        if cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND) == 1:
-            if cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO) == nid:
+        if decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) == 1:
+            if decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8)) == nid:
                 r = r + 1
-            if cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_FROM) == nid:
+            if decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8)) == nid:
                 r = r + 2
         e = e + 1
     return r
@@ -195,32 +195,32 @@ fn ps_state_touch(nid: int) -> int:
 // Whether function irf has a kind-1 edge to a label node. A loop exit must
 // depend on the last side effect in the loop body.
 fn ps_has_label_state_target(irf: int) -> int:
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    e : ., mut = 0
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    e: mut = 0
     loop:
         if e >= g_df_edge_count:
             break
-        if cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND) == 1:
-            tgt := cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO)
+        if decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) == 1:
+            tgt := decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             if tgt >= start && tgt < start + cnt:
-                if cell_load(g_df_nodes, tgt * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LABEL:
+                if decodeField(g_df_nodes, tgt * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)) == IR_LABEL:
                     return 1
         e = e + 1
     return 0
 
 fn purity_selftest_run() -> int:
-    fails : ., mut = 0
-    total : ., mut = 0
+    fails: mut = 0
+    total: mut = 0
 
     // Test program: positive controls plus negative cases 1 through 6, including an SCC and an effectful generic.
-    src : ., mut = "g_test : int, mut = 0\nfn pure_add(a: int, b: int) -> int:\n    return a + b\n"
+    src: mut = "g_test : int, mut = 0\nfn pure_add(a: int, b: int) -> int:\n    return a + b\n"
     src = src + "fn pure_caller(a: int, b: int) -> int:\n    return pure_add(a, b)\n"
     src = src + "fn effect():\n    g_test = 1\n"
     src = src + "fn call_effect():\n    effect()\n"
     src = src + "extern fn ext_probe(x: int) -> int\n"
     src = src + "fn call_extern(x: int) -> int:\n    return ext_probe(x)\n"
-    src = src + "fn call_builtin(s: string) -> int:\n    return cell_load(s, 0)\n"
+    src = src + "fn call_builtin(s: string) -> int:\n    return decodeField(s, 0, signedLittleEndianField(8))\n"
     src = src + "fn self_rec(n: int) -> int:\n    if n <= 0:\n        return 0\n    return self_rec(n - 1)\n"
     src = src + "fn mut_rec_a(n: int) -> int:\n    if n <= 0:\n        return 0\n    return mut_rec_b(n - 1)\n"
     src = src + "fn mut_rec_b(n: int) -> int:\n    if n <= 0:\n        return 0\n    return mut_rec_a(n - 1)\n"
@@ -233,16 +233,16 @@ fn purity_selftest_run() -> int:
     // State dependency cases: an effectful call between stores, a pure call with
     // the same shape, and a loop.
     src = src + "fn chain_effect() -> int:\n    g_test = 1\n    effect()\n    g_test = 2\n    return g_test\n"
-    src = src + "fn chain_pure() -> int:\n    a : ., mut = 0\n    a = 1\n    b := pure_add(a, 1)\n    a = 2\n    return a + b\n"
-    src = src + "fn chain_loop() -> int:\n    acc : ., mut = 0\n    i : ., mut = 0\n    loop:\n        if i >= 3:\n            break\n        g_test = g_test + 1\n        acc = acc + 1\n        i = i + 1\n    return acc\n"
+    src = src + "fn chain_pure() -> int:\n    a: mut = 0\n    a = 1\n    b := pure_add(a, 1)\n    a = 2\n    return a + b\n"
+    src = src + "fn chain_loop() -> int:\n    acc: mut = 0\n    i: mut = 0\n    loop:\n        if i >= 3:\n            break\n        g_test = g_test + 1\n        acc = acc + 1\n        i = i + 1\n    return acc\n"
     // Two calls to an effectful function, a pure call with the same shape, and the
     // IR_CALL_EXTERN and IR_YIELD opcodes. Each case has a store before
     // and after, so the expected touch value is 3.
-    src = src + "fn chain_two() -> int:\n    a : ., mut = 0\n    g_test = 1\n    effect()\n    effect()\n    b := pure_add(a, 1)\n    g_test = 2\n    return g_test + b\n"
-    src = src + "fn chain_extern_op(x: int) -> int:\n    a : ., mut = 0\n    g_test = 1\n    r := ext_probe(a)\n    g_test = 2\n    return g_test + r\n"
+    src = src + "fn chain_two() -> int:\n    a: mut = 0\n    g_test = 1\n    effect()\n    effect()\n    b := pure_add(a, 1)\n    g_test = 2\n    return g_test + b\n"
+    src = src + "fn chain_extern_op(x: int) -> int:\n    a: mut = 0\n    g_test = 1\n    r := ext_probe(a)\n    g_test = 2\n    return g_test + r\n"
     src = src + "fn spawnee(x: int) -> int:\n    return x + 1\n"
-    src = src + "fn chain_spawn_op() -> int:\n    a : ., mut = 0\n    g_test = 1\n    r := go i 0..2 spawnee(i)\n    g_test = 2\n    return g_test\n"
-    src = src + "flow fn chain_yield_op(n: int) -> int:\n    a : ., mut = 0\n    g_test = 1\n    yield n\n    g_test = 2\n    return g_test\n"
+    src = src + "fn chain_spawn_op() -> int:\n    a: mut = 0\n    g_test = 1\n    r := go i 0..2 spawnee(i)\n    g_test = 2\n    return g_test\n"
+    src = src + "flow fn chain_yield_op(n: int) -> int:\n    a: mut = 0\n    g_test = 1\n    yield n\n    g_test = 2\n    return g_test\n"
     src = src + "fn main() -> int:\n    return 0\n"
 
     if ps_compile(src) != 0:
@@ -349,9 +349,9 @@ fn purity_selftest_run() -> int:
     total = total + 1
     fails = fails + ps_check("chain.yield_op_pierced", ps_state_touch(n_yl), 3)
 
-    print(int_str(total - fails))
+    print(intStr(total - fails))
     print("/")
-    print(int_str(total))
+    print(intStr(total))
     println(" purity cases passed")
     if fails != 0:
         return 1

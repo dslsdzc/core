@@ -1,6 +1,6 @@
 # 存储语义总览：存在格、存在结构、经典映射
 
-> 定位：受众 = 维护者/贡献者；状态 = active。
+> 定位：受众 = 维护者、贡献者；状态 = active。
 > 本文件是存储语义三层结构的总览。层定义见 materialization-space.md（存在格，Materialization Space），规则来源见 cache-semantics.md，IR 表示见 existence-structure.md，经典映射见 region-model.md。
 > 本文属于三层映射结构（图、格、编码）中的格层。术语以 docs/glossary.md 为准。
 > 决定（2026-09-20，ADR-0021）：格层本体是存在格；缓存是格层的一类映射实例，不是格层的定义。
@@ -36,6 +36,8 @@ flowchart LR
 
 “内存”在仓库中有三层含义，见下表（详见 glossary）：
 
+物化（materialization，让条目成为有位置的存在）是存在格记录的对象。
+
 | 术语 | 含义 | 文档 |
 |---|---|---|
 | 物理内存 | 硬件（DRAM、寄存器、量子存储） | 无（硬件层） |
@@ -48,7 +50,7 @@ flowchart LR
 ## 四、相关文档
 
 - 寄存器分配是缓存语义的映射实例，四条判定见 docs/maintainer/design/regalloc-cache-mapping.md。
-- 指针模型见 docs/maintainer/design/pointer-model.md，其中包含 provenance/region/byte permission/bounds 四个 pass。
+- 指针模型见 docs/maintainer/design/pointer-model.md，其中包含 provenance、region、byte permission 和 bounds 四个 pass。
 - 控制流 region 与内存区域不同，见 execution-model.md 第 2 节和 existence-structure.md 的 REG 历史说明。
 - 术语见 docs/glossary.md 第 2 节（三层映射）和第 4 节（存在格与缓存映射术语）。
 - 归档讨论见 docs/archive/memory-model-capability-lattice.md（v1 到 v4 备忘）。

@@ -59,25 +59,30 @@ here.
 
 ## 3. Target object graph
 
+```mermaid
+flowchart TD
+    DRV["Driver"] --> CLI["CliIntent"]
+    DRV --> WL["WorkspaceLoader"]
+    WL --> WS["Workspace"]
+    DRV --> BP["BuildPlanner"]
+    BP --> PLAN["BuildPlan"]
+    DRV --> SCH["Scheduler"]
+    SCH --> CS["CompilationSession"]
+    DRV --> AG["ArtifactGate"]
 ```
-Driver
- ├─ CliIntent
- ├─ WorkspaceLoader ──> Workspace
- ├─ BuildPlanner    ──> BuildPlan
- ├─ Scheduler      ──> CompilationSession
- └─ ArtifactGate
 
-Compilation
- ├─ Workspace
- ├─ Diagnostics
- ├─ FrontendResult       tokens, AST, symbols, types
- ├─ HDFG                 nodes/edges/regions
- ├─ DerivationResult     graph facts, classification evidence
- ├─ AnalysisResult       solution space, existence lattice, pointer/region facts
- ├─ MappingResult        mapping plan tree, capabilities, obligations
- ├─ ValidationResult     VCs, certificates, receipts
- ├─ EncodingResult       .ccr construction, layout decisions
- └─ CacheFacts           query keys and invalidation records
+```mermaid
+flowchart TD
+    COMP["Compilation"] --> WS["Workspace"]
+    COMP --> DIAG["Diagnostics"]
+    COMP --> FE["FrontendResult<br/>tokens, AST, symbols, types"]
+    COMP --> HDFG["HDFG<br/>nodes/edges/regions"]
+    COMP --> DER["DerivationResult<br/>graph facts, classification evidence"]
+    COMP --> ANA["AnalysisResult<br/>solution space, existence lattice, pointer/region facts"]
+    COMP --> MAP["MappingResult<br/>mapping plan tree, capabilities, obligations"]
+    COMP --> VAL["ValidationResult<br/>VCs, certificates, receipts"]
+    COMP --> ENC["EncodingResult<br/>.ccr construction, layout decisions"]
+    COMP --> CACHE["CacheFacts<br/>query keys and invalidation records"]
 ```
 
 These are logical result objects, not manually managed resources. A stage

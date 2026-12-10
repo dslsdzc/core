@@ -16,7 +16,7 @@ import arena
 
 fn main() -> int:
     arena_init_m(1073741824, 1048576, 2)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 2000:
             break
@@ -63,14 +63,14 @@ fn work(n: int) -> int:
 fn main() -> int:
     sched_init_n(4)
     g_buf = alloc(64 * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 64:
             break
         ch := go work(i)
         cell_store(g_buf, i * 8, ch)
         i = i + 1
-    sum : ., mut = 0
+    sum: mut = 0
     i = 0
     loop:
         if i >= 64:
@@ -94,14 +94,14 @@ fn work(n: int) -> int:
 fn main() -> int:
     sched_init_n(8)
     g_buf = alloc(512 * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 512:
             break
         ch := go work(i)
         cell_store(g_buf, i * 8, ch)
         i = i + 1
-    sum : ., mut = 0
+    sum: mut = 0
     i = 0
     loop:
         if i >= 512:
@@ -147,7 +147,7 @@ import sched
 import chan
 
 fn spin() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 4000000:
             break
@@ -160,8 +160,8 @@ fn work(n: int) -> int:
 fn main() -> int:
     sched_init_n(2)
     a := go spin()
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 200:
             break
@@ -184,7 +184,7 @@ import sched
 import chan
 
 fn yielder(n: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 1000:
             break
@@ -235,7 +235,7 @@ fn main() -> int:
         return 7
     if conc_ready_len(0) < 0:
         return 8
-    if str_len(conc_metrics_explain()) < 50:
+    if strlen(conc_metrics_explain()) < 50:
         return 9
     rch := chan_make(8, 0)
     w := go waiter(rch)
@@ -258,8 +258,8 @@ fn work(n: int) -> int:
 
 fn main() -> int:
     sched_init_n(2)
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 1000:
             break

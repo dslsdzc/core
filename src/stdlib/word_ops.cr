@@ -8,21 +8,19 @@
 // Return 2^bits by repeated doubling. A non-positive width returns 1 because
 // the loop body never runs.
 fn wordTwoPow(bits: int) -> int:
-    r : ., mut = 1
-    i : ., mut = 0
-    loop:
-        if i >= bits:
-            break
-        r = r * 2
-        i = i + 1
-    return r
+    result: int, mut = 1
+    step: int, mut = 0
+    while step < bits:
+        result = result * 2
+        step += 1
+    return result
 
 // Reduce value into [0, 2^bits); a non-positive width returns 0.
 fn wordNorm(value: int, bits: int) -> int:
     if bits <= 0:
         return 0
     modulus := wordTwoPow(bits)
-    r : ., mut = value % modulus
+    r: mut = value % modulus
     if r < 0:
         r = r + modulus
     return r
@@ -45,54 +43,48 @@ fn wordNot(a: int, bits: int) -> int:
 // Bitwise operations loop over exactly `bits` low bits; inputs are normalized
 // first, so negative values behave as unsigned words.
 fn wordAnd(a: int, b: int, bits: int) -> int:
-    x : ., mut = wordNorm(a, bits)
-    y : ., mut = wordNorm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
-    loop:
-        if i >= bits:
-            break
+    x: mut = wordNorm(a, bits)
+    y: mut = wordNorm(b, bits)
+    r: mut = 0
+    place: int, mut = 1
+    step: int, mut = 0
+    while step < bits:
         if x % 2 == 1 && y % 2 == 1:
-            r = r + p
+            r = r + place
         x = x / 2
         y = y / 2
-        p = p * 2
-        i = i + 1
+        place = place * 2
+        step += 1
     return r
 
 fn wordOr(a: int, b: int, bits: int) -> int:
-    x : ., mut = wordNorm(a, bits)
-    y : ., mut = wordNorm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
-    loop:
-        if i >= bits:
-            break
+    x: mut = wordNorm(a, bits)
+    y: mut = wordNorm(b, bits)
+    r: mut = 0
+    place: int, mut = 1
+    step: int, mut = 0
+    while step < bits:
         if x % 2 == 1 || y % 2 == 1:
-            r = r + p
+            r = r + place
         x = x / 2
         y = y / 2
-        p = p * 2
-        i = i + 1
+        place = place * 2
+        step += 1
     return r
 
 fn wordXor(a: int, b: int, bits: int) -> int:
-    x : ., mut = wordNorm(a, bits)
-    y : ., mut = wordNorm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
-    loop:
-        if i >= bits:
-            break
+    x: mut = wordNorm(a, bits)
+    y: mut = wordNorm(b, bits)
+    r: mut = 0
+    place: int, mut = 1
+    step: int, mut = 0
+    while step < bits:
         if x % 2 != y % 2:
-            r = r + p
+            r = r + place
         x = x / 2
         y = y / 2
-        p = p * 2
-        i = i + 1
+        place = place * 2
+        step += 1
     return r
 
 // Shift count is reduced modulo bits; a non-positive width returns 0.
@@ -100,27 +92,23 @@ fn wordShl(a: int, n: int, bits: int) -> int:
     if bits <= 0:
         return 0
     k := n % bits
-    r : ., mut = wordNorm(a, bits)
-    i : ., mut = 0
-    loop:
-        if i >= k:
-            break
-        r = wordNorm(r * 2, bits)
-        i = i + 1
-    return r
+    result: int, mut = wordNorm(a, bits)
+    step: int, mut = 0
+    while step < k:
+        result = wordNorm(result * 2, bits)
+        step += 1
+    return result
 
 fn wordShr(a: int, n: int, bits: int) -> int:
     if bits <= 0:
         return 0
     k := n % bits
-    r : ., mut = wordNorm(a, bits)
-    i : ., mut = 0
-    loop:
-        if i >= k:
-            break
-        r = r / 2
-        i = i + 1
-    return r
+    result: int, mut = wordNorm(a, bits)
+    step: int, mut = 0
+    while step < k:
+        result = result / 2
+        step += 1
+    return result
 
 // Rotate by combining a shift in each direction; k == 0 returns the normalized
 // input unchanged.

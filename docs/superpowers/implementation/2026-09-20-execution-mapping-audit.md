@@ -58,8 +58,8 @@
 |---|---|---|---|
 | Region | Execution Region = 放置单位（`flow`/`loop`/`fn` 对应的语义区域） | [region-model.md](region-model.md) 的图绑定区域 = 内存字节域（arena），“区域是子图节点的字节域，不是词法作用域的对应物” `[已实现]` 分配器面 | 本文一律写全称 `ExecutionRegion`，不只写 `Region`；单独的 `Region` 保留给内存义 |
 | HIT | 原文假定 = baseline universal execution target（一个执行域） | Hardware Interface Table = 表驱动编码机制（`src/arch/hit/hit.cr:2`），`[已实现]`；其“替换表 = 换目标平台”（HIT spec 第 1 节）表明 HIT 是机制不是域 | 见第 11 节冲突 C-1；本文凡引用原文假设处写 `HIT`（原文假设义），引用仓库物处写 `HIT（表机制）` |
-| 格 / Lattice | 注意：两义并存，必须分写：<br>1 存在格 / Materialization Space = 格层本体（本文第 6 节用它，本体定义归 `materialization-space.md`）<br>2 Capability Lattice = mapper 内部的能力偏序组织参数（本文第 4 节） | [memory-model-capability-lattice.md](../../archive/memory-model-capability-lattice.md)（archive，v4 定稿）的「无格承诺」：格代数不进入语义本体，是映射实例的组织参数 | 1 本文写「存在格」；2 本文写「能力格」，永不同用一“格”字。两者都受「无格承诺」约束（第 11 节 C-6） |
-| 缓存 / cache | 注意：本次降级：「缓存」= 存在格在经典机器上的一类映射规则（“经典可再生值的一种映射规律”），不是层本体 | 既有定稿措辞，因此修订前的措辞（过去式，2026-09-20 复核后改时态）：`project-book.md:216`「存储语义本体为缓存语义」、`z-vision.md:15`「存储半边已定稿（语义本体 = 缓存语义）」，该两处已被就地修订（不再以现在时引用）；`cache-semantics.md:4`「本文件是 Core 存储语义本体的唯一权威」亦在修订面内 | 本文（本文件）未改它们；改动由另一名撰写者就地执行（第 11 节 C-11 原快照 + 已裁）。本文不再写“缓存 = 存储语义本体”；凡须指既有规则处写「缓存语义规则（映射实例规律）」并给出处 |
+| 格 / Lattice | 注意：两义并存，必须分写：<br>1 存在格 / Materialization Space = 格层本体（本文第 6 节用它，本体定义归 `materialization-space.md`）<br>2 Capability Lattice = mapper 内部的能力偏序组织参数（本文第 4 节） | [memory-model-capability-lattice.md](../../archive/memory-model-capability-lattice.md)（archive，v4 定稿）的“无格承诺”：格代数不进入语义本体，是映射实例的组织参数 | 1 本文写“存在格”；2 本文写“能力格”，永不同用一“格”字。两者都受“无格承诺”约束（第 11 节 C-6） |
+| 缓存 / cache | 注意：本次降级：“缓存”= 存在格在经典机器上的一类映射规则（“经典可再生值的一种映射规律”），不是层本体 | 既有定稿措辞，因此修订前的措辞（过去式，2026-09-20 复核后改时态）：`project-book.md:216`“存储语义本体为缓存语义”、`z-vision.md:15`“存储半边已定稿（语义本体 = 缓存语义）”，该两处已被就地修订（不再以现在时引用）；`cache-semantics.md:4`“本文件是 Core 存储语义本体的唯一权威”亦在修订面内 | 本文（本文件）未改它们；改动由另一名撰写者就地执行（第 11 节 C-11 原快照 + 已裁）。本文不再写“缓存 = 存储语义本体”；凡须指既有规则处写“缓存语义规则（映射实例规律）”并给出处 |
 
 ### 〇.2 层归属：格层不承担 policy（本次新增的硬边界）
 
@@ -100,8 +100,8 @@ Source
 Semantic HDFG                    ← 语义的定义处；不知道 CPU/GPU
   ↓
 存在格 / Materialization Space    ← 不知道 CPU/GPU；本体定义归 materialization-space.md
-  ↓                                （旧稿此行写 `Lattice / Existence` ， 本次具体化为「存在格」，
-  ↓                                 层名与既有「图 -> 格 -> 编码」的「格」同一，见 第十一 C-12）
+  ↓                                （旧稿此行写 `Lattice / Existence` ， 本次具体化为“存在格”，
+  ↓                                 层名与既有“图 -> 格 -> 编码”的“格”同一，见 第十一 C-12）
 Execution Mapping                ← 本文档
   ├─ region partition
   ├─ execution placement
@@ -219,7 +219,7 @@ finish
 | 形态 | 仓库现状 |
 |---|---|
 | `flow fn name(...) { }`（顶层 flow 函数） | `[已实现]`：`lexer.cr:94`（`"flow" -> T_FLOW`）；`parser.cr:1726-1749`（`is_flow` 置位后要求紧跟 `T_FN`）；`SG_FLOW : int = 3`（`dyn_arr.cr:157`）；region 名 `"flow"`（`dataflow.cr:533`）；`grammar/core.ebnf:22` `FlowDecl = 'flow' IDENT [GenericParams] '(' [ParamList] ')' '->' Type` |
-| `flow compute { ... }`（函数体内的 flow 块，原文主例） | 不存在，且被硬拒：`parser.cr:1002-1010` 对语句位 `T_FLOW` 直接发 `EC_P_NESTED_FN`（P021，`ast.cr:351`）「Nested function declaration is not supported； declare it at top level」 |
+| `flow compute { ... }`（函数体内的 flow 块，原文主例） | 不存在，且被硬拒：`parser.cr:1002-1010` 对语句位 `T_FLOW` 直接发 `EC_P_NESTED_FN`（P021，`ast.cr:351`）“Nested function declaration is not supported； declare it at top level” |
 
 因此原文第 2 节的主例在今天是一条 P021 语法错。M1 的“flow 块”是新增语法，不是接线既有语法。
 因此而且 `grammar/core.ebnf` 的 `Statement` 不含 `FunctionDecl`（`parser.cr:995-996` 注已写明），故这是语法面变更，须同阶段改 EBNF + 文档 + 负例档。
@@ -951,7 +951,7 @@ emitVariant(region, domain)
 
 不要让 mapper 直接 `if GPU ...` / `if CPU ...`，因此新增硬件只需要实现 backend。
 
-`[提案]`。注意：与 S-C 第 0.0 节的硬约束一致：`禁止为 SIMD / CUDA / NPU 各开特判通道（与 第 1.2.2 节「禁止内建特判」同构）` `[已设计未实现]`。
+`[提案]`。注意：与 S-C 第 0.0 节的硬约束一致：`禁止为 SIMD / CUDA / NPU 各开特判通道（与 第 1.2.2 节“禁止内建特判”同构）` `[已设计未实现]`。
 
 ### 5.12 静态部署模式
 
@@ -1226,7 +1226,7 @@ S-C 第 2.2 节表（`[已设计未实现]`）：
  3. 结构检查：`erase(A)` 后 `.ccr` 段数回到基线、版本不变。
  4. 端到端检查：两版源码 `build` 产物在同一目标描述下，值/效应序/rc/输出一致（对齐 S-C 第 3.2 节检查 1“观测等价：同程序 + 不同目标描述，值/效应序/rc/输出一致”的镜像方向）。
 
-- 三态：`[提案]`（无 MAP 段）。但语义半边的定位点 `[已设计未实现]`：S-C 第 3.2 节反向泄漏检测 `b) 决策结果被写回图/源码语义 => 违反，登记为「泄漏待归一」`，仓库已定义该不变量，只是没有表示物。
+- 三态：`[提案]`（无 MAP 段）。但语义半边的定位点 `[已设计未实现]`：S-C 第 3.2 节反向泄漏检测 `b) 决策结果被写回图/源码语义 => 违反，登记为“泄漏待归一”`，仓库已定义该不变量，只是没有表示物。
 - 违反后果：placement 泄漏进语义 = 换部署改语义，因此直接击穿 S-C L2 裁决（“优化 = 映射选择，非图修改”）与 L1（机器形状不进程序意义）。
 - 反向断言：构造一个故意把 domain 名写进值流/类型的最小改动，断言检查 1 当场失败。做不到，因此检查是真空的。
 
@@ -1301,7 +1301,7 @@ S-C 第 2.2 节表（`[已设计未实现]`）：
     ¬∃ 谓词 newer(m₁, m₂)   ，不存在"哪份更新"的全局比较
     ¬∃ 查询 latest(entry)   ，不存在"取最新副本"的接口
     ¬∃ valid 位             ，"新鲜度"不是格层谓词（authority 取代之）
-    ¬∃ 消费者按「值相等」判定可复用（值比较不是版本代数）
+    ¬∃ 消费者按“值相等”判定可复用（值比较不是版本代数）
     ¬∃ 对 replicability = no 的 Entry 生成第二份 materialization（复制本身非法，第3.4.4 #2）
 
   驱逐/再生语义按字段分档（旧稿写"按配方案别"，本次改为字段驱动）：
@@ -1514,9 +1514,9 @@ S-C 第 2.2 节表（`[已设计未实现]`）：
 
  | 位置 | 原文 | 与口述的关系 |
  |---|---|---|
- | `TODO.md:2211` | 节标题「HIT 最小核（2026-09-06 M1 完成，M2 挂账）」 | 相反（仍记挂账） |
- | `TODO.md:2215` | 「M2 挂账：」+ 五条 bullet（含「全量切换：无 `--table` 旧路径废弃（emit 循环门控翻转）」） | 相反（且该条正是“旧路径废弃”的计划） |
- | `docs/superpowers/plans/2026-09-07-hit-m2.md:3` | 「> 状态：待执行（2026-09-07 计划定稿）」 | 相反 |
+ | `TODO.md:2211` | 节标题“HIT 最小核（2026-09-06 M1 完成，M2 挂账）” | 相反（仍记挂账） |
+ | `TODO.md:2215` | “M2 挂账：”+ 五条 bullet（含“全量切换：无 `--table` 旧路径废弃（emit 循环门控翻转）”） | 相反（且该条正是“旧路径废弃”的计划） |
+ | `docs/superpowers/plans/2026-09-07-hit-m2.md:3` | “> 状态：待执行（2026-09-07 计划定稿）” | 相反 |
  | `docs/superpowers/specs/2026-09-07-hit-m2-design.md` | 全篇 M2 设计（含 M2a–d 分段） | 相反 |
 
 因此维护者据这四处改裁：“以书面为准”。 本节据此回退（逐条见下）。
@@ -1584,7 +1584,7 @@ S-C 第 2.2 节表（`[已设计未实现]`）：
  |---|---|---|
  | 七字段复用 `ENT.flags` 空闲位 |证实（位数足够） | `ENT.flags` 是 u32，bit0–3 已定（无方法/参数/全局/驱逐候选），因此 bit4–31 空余 28 位；`recipe`/`persistence`/`replicability`/`authority` 都是小枚举（`existence-structure.md:45`） |
  | 且值域现为空（可自由启用） |证实 | `flags 恒 0`、零实例（`ccr_io.cr:85`；第 3.4.5 节 / C-13） |
- | 七字段复用“现有 4B 槽” |注意：未证实，本文未找到任何空余 4B | ENT 内存态 = `ESZ_ENTRY 24` = 6×4B，六槽全命名（`var/def/ls/le/home/flags`，`dyn_arr.cr:137-143`）；盘面 = `ESZ_ENTRY_DISK 28` = 7×4B，七槽全命名（`ccr_io.cr:173-176`），其中 `version` 是由组序导出的（`ccr_io.cr:175`「derivable from group order」），已被占用，因此无空槽可复用 |
+ | 七字段复用“现有 4B 槽” |注意：未证实，本文未找到任何空余 4B | ENT 内存态 = `ESZ_ENTRY 24` = 6×4B，六槽全命名（`var/def/ls/le/home/flags`，`dyn_arr.cr:137-143`）；盘面 = `ESZ_ENTRY_DISK 28` = 7×4B，七槽全命名（`ccr_io.cr:173-176`），其中 `version` 是由组序导出的（`ccr_io.cr:175`“derivable from group order”），已被占用，因此无空槽可复用 |
  | MAP（region 放置）也无需新段 |注意：未证实/不成立 | MAP 是 region 侧（regionId/mode/域名），归 REG 段；REG 盘面记录 `ESZ_SG_DISK = 24` = 6 × i32 六字段全满（`{kind, parent, enter_nod, exit_nod, first_ent, last_ent}`，`ccr_io.cr:157-162`），未见空余槽；内存态 `ESZ_SG = 48` = 6 × u64 亦满（`dyn_arr.cr:146-152`） |
 
 注意：由本表得出的一个附加约束（本文补，其他撰写者未提），位打包路线可行的前提是“字段值域有界”：
@@ -1666,13 +1666,13 @@ S-C 第 2.2 节表（`[已设计未实现]`）：
 
 | # | 位置 | 原句（节录） | 与输入的冲突点 |
 |---|---|---|---|
-| 1 | `docs/academic/cache-semantics.md:4` | 「本文件是 Core 存储语义本体的唯一权威」 | 把缓存规则升为本体；新输入要把本体归 Materialization Space |
-| 2 | `docs/project-book.md:216` | 「存储语义本体为缓存语义（值 = 方法、条目可驱逐可再生、图边界为唯一不可再生来源）；字节内存是其在经典硬件上的映射实例」 | 1 本体 = 缓存（要改）；2 但“字节内存 = 映射实例”这半句方向正确，是新旧框架共有的 |
-| 3 | `docs/project-book.md:109` | 「图也是存储语义的实现方式，值即条目（方法可重算），存储即缓存（范式无关），内存只是经典映射」；同段「格负责表示计算（内存模型 = 中间存在空间）」 | 「存储即缓存（范式无关）」是最强的冲突句，新输入恰恰指出缓存是范式相关的（那六个假设在别的范式不成立）；同段的「中间存在空间」反而与新层名同向 |
-| 4 | `docs/z-vision.md:15` | 「范式映射表，存储半边已定稿（语义本体 = 缓存语义，字节内存 = 经典映射实例）」 | 「已定稿」= 本次要修订的对象本身 |
-| 5 | `docs/maintainer/design/memory-model.md`（标题 + 第 1 节分工表） | 「存储语义总览：缓存，存在结构，经典映射」；「规则来源 = cache-semantics.md」 | 层名以「缓存」起头；分工表把 cache-semantics 列为「规则来源」 |
-| 6 | `docs/maintainer/design/existence-structure.md`（标题 + 第 3 节表头） | 「存在结构：v6 格形态 IR 的语义表示」；「ENT 记录字段与缓存规则的对应」 | 注意：标题里已经是「存在结构」，与新层名同向；但字段表以「缓存规则」为列标题（要改列名，不改字段） |
-| 7 | `docs/maintainer/design/region-model.md:3-5` | 「本文件 = 缓存语义（权威 = docs/academic/cache-semantics.md）在经典字节硬件上的映射实例详细设计」 | 方向已经正确（“映射实例”），唯一无需修订的一处，可作为其余各处的改写范本 |
+| 1 | `docs/academic/cache-semantics.md:4` | “本文件是 Core 存储语义本体的唯一权威” | 把缓存规则升为本体；新输入要把本体归 Materialization Space |
+| 2 | `docs/project-book.md:216` | “存储语义本体为缓存语义（值 = 方法、条目可驱逐可再生、图边界为唯一不可再生来源）；字节内存是其在经典硬件上的映射实例” | 1 本体 = 缓存（要改）；2 但“字节内存 = 映射实例”这半句方向正确，是新旧框架共有的 |
+| 3 | `docs/project-book.md:109` | “图也是存储语义的实现方式，值即条目（方法可重算），存储即缓存（范式无关），内存只是经典映射”；同段“格负责表示计算（内存模型 = 中间存在空间）” | “存储即缓存（范式无关）”是最强的冲突句，新输入恰恰指出缓存是范式相关的（那六个假设在别的范式不成立）；同段的“中间存在空间”反而与新层名同向 |
+| 4 | `docs/z-vision.md:15` | “范式映射表，存储半边已定稿（语义本体 = 缓存语义，字节内存 = 经典映射实例）” | “已定稿”= 本次要修订的对象本身 |
+| 5 | `docs/maintainer/design/memory-model.md`（标题 + 第 1 节分工表） | “存储语义总览：缓存，存在结构，经典映射”；“规则来源 = cache-semantics.md” | 层名以“缓存”起头；分工表把 cache-semantics 列为“规则来源” |
+| 6 | `docs/maintainer/design/existence-structure.md`（标题 + 第 3 节表头） | “存在结构：v6 格形态 IR 的语义表示”；“ENT 记录字段与缓存规则的对应” | 注意：标题里已经是“存在结构”，与新层名同向；但字段表以“缓存规则”为列标题（要改列名，不改字段） |
+| 7 | `docs/maintainer/design/region-model.md:3-5` | “本文件 = 缓存语义（权威 = docs/academic/cache-semantics.md）在经典字节硬件上的映射实例详细设计” | 方向已经正确（“映射实例”），唯一无需修订的一处，可作为其余各处的改写范本 |
 
 - 本次核实结论：`[已设计未实现]`。冲突不是全仓一致性的问题，7 处里至少 2 处（#2 后半、#7）方向已对，且 #6 标题已用“存在结构”。因此修订面比输入预估的窄：核心是 #1/#2/#3/#4/#5 的“本体”一词与层名，而不是整套语义。
 - 待裁点（不裁决，且本次一律不改这些文件，因此见本节末“已裁”：已裁决 = 同阶段就地改，改由另一名撰写者执行；本文仍一律未改）：
@@ -1832,7 +1832,7 @@ A 与 B 的差额来源（可复现，不是错）：同一主张常在一处表
 | 42 | `ENT.flags` = u32，bit0–3 已定，因此 bit4–31 空余 28 位 | `src/compiler/dyn_arr.cr:143`；`docs/maintainer/design/existence-structure.md:45` |
 | 43 | 注意：ENT 两态记录槽全命名、无空余 4B（内存 6×4B 全满 / 盘面 7×4B 全满，`version` 由组序导出） | `src/compiler/dyn_arr.cr:136-143`；`src/compiler/ccr_io.cr:173-177` |
 | 44 | 注意：REG 盘面记录 6×i32 全满、无空余槽（内存 `ESZ_SG` 6×u64 亦满） | `src/compiler/ccr_io.cr:157-162`；`src/compiler/dyn_arr.cr:146-152` |
-| 45 | 注意：HIT M2 的四处记载（自本次起 = 以此为准）：仍记「挂账 / 待执行」，无淘汰记载；正是它们把口述裁决翻了过来（维护者改裁「以书面为准」） | `TODO.md:2211`、`TODO.md:2215`；`docs/superpowers/plans/2026-09-07-hit-m2.md:3`；`docs/superpowers/specs/2026-09-07-hit-m2-design.md` |
+| 45 | 注意：HIT M2 的四处记载（自本次起 = 以此为准）：仍记“挂账 / 待执行”，无淘汰记载；正是它们把口述裁决翻了过来（维护者改裁“以书面为准”） | `TODO.md:2211`、`TODO.md:2215`；`docs/superpowers/plans/2026-09-07-hit-m2.md:3`；`docs/superpowers/specs/2026-09-07-hit-m2-design.md` |
 
 〔已设计未实现〕逐条索引：
 
@@ -1844,14 +1844,14 @@ A 与 B 的差额来源（可复现，不是错）：同一主张常在一处表
 | 4 | S-C 第 2.3 节成本模型契约六条（`band` 必填 / 模型非证明 / 与 `PROVED` 不混报） | 同上第 2.3 节 |
 | 5 | S-C 第 3.1 节目标描述形态 + `.ccr` 新段表示成本事实 | 同上第 3.1 节 |
 | 6 | S-C 第 3.2 节五条可迁移检查 + 三项反向泄漏检测 | 同上第 3.2 节 |
-| 7 | S-C 第 0.0 节「机制同一，无第二条性能路线」/ 禁为 SIMD-CUDA-NPU 开特判通道 | 同上第 0.0 节，第 0.5 节 |
-| 8 | HIT spec「替换表 = 换目标平台」+ 接口非映射 + 第 3.2 节三范式投影 + 第 4 节可移植子集 + 第 7 节优化不进表 | `docs/superpowers/specs/2026-09-05-hardware-interface-table.md` 第 1 节，第 3.2 节，第 4 节，第 7 节 |
+| 7 | S-C 第 0.0 节“机制同一，无第二条性能路线”/ 禁为 SIMD-CUDA-NPU 开特判通道 | 同上第 0.0 节，第 0.5 节 |
+| 8 | HIT spec“替换表 = 换目标平台”+ 接口非映射 + 第 3.2 节三范式投影 + 第 4 节可移植子集 + 第 7 节优化不进表 | `docs/superpowers/specs/2026-09-05-hardware-interface-table.md` 第 1 节，第 3.2 节，第 4 节，第 7 节 |
 | 9 | `.ccr` tag `9+` 既有主张 = 驱逐标注段 / 证书段 | `docs/superpowers/specs/2026-09-09-lattice-ir-v7-format.md:50` |
 | 10 | execution-model 第 5.1 节/第 5.3 节/第 6 节部署配置原则 | `docs/maintainer/design/execution-model.md:180-183,199-201,203` |
-| 11 | archive「无格承诺」v4 定稿 | `docs/archive/memory-model-capability-lattice.md:11,14,15` |
-| 12 | 〔本次新增〕「格 = 缓存」定义的 7 处既有对应位置（C-11 表逐条行号） | `cache-semantics.md:4`；`project-book.md:109,216`；`z-vision.md:15`；`memory-model.md`（标题 + 第 1 节）；`existence-structure.md`（标题 + 第 3 节表头）；`region-model.md:3-5` |
-| 13 | 〔本次新增〕三层映射链的既有层名「图，格，编码」+「中间存在空间」 | `docs/project-book.md:109`；`docs/z-vision.md:15` |
-| 14 | 〔本次新增〕`existence-structure.md` 的 `flags` 位语义（bit0–bit3），陈述式，与实现的「预留 + 零实例」有落差 | `docs/maintainer/design/existence-structure.md:45,59` |
+| 11 | archive“无格承诺”v4 定稿 | `docs/archive/memory-model-capability-lattice.md:11,14,15` |
+| 12 | 〔本次新增〕“格 = 缓存”定义的 7 处既有对应位置（C-11 表逐条行号） | `cache-semantics.md:4`；`project-book.md:109,216`；`z-vision.md:15`；`memory-model.md`（标题 + 第 1 节）；`existence-structure.md`（标题 + 第 3 节表头）；`region-model.md:3-5` |
+| 13 | 〔本次新增〕三层映射链的既有层名“图，格，编码”+“中间存在空间” | `docs/project-book.md:109`；`docs/z-vision.md:15` |
+| 14 | 〔本次新增〕`existence-structure.md` 的 `flags` 位语义（bit0–bit3），陈述式，与实现的“预留 + 零实例”有落差 | `docs/maintainer/design/existence-structure.md:45,59` |
 
 ### 13.2 自查
 

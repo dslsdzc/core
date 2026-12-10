@@ -4,7 +4,7 @@
 背景：`src/lsp/analysis.cr::analysis_at_items()` 的候选表是**字面量镜像**——它必须等于语言面
 「`@` 名字」的**并集**（两个真源）：
 
-  真源① **表达式内建** = `src/compiler/checker.cr` 的 `EXPR_AT` 分派（`str_eq(name, "…")`）；
+  真源① **表达式内建** = `src/compiler/checker.cr` 的 `EXPR_AT` 分派（`streq(name, "…")`）；
   真源② **`@` 面注解**   = `src/compiler/parser.cr` 的 `@` 注解解析器
                            （今日 = `parse_ffi_annotation` ⇒ `ffi`，调用点 `parser.cr:1589`）。
 
@@ -40,14 +40,14 @@ KNOWN_PARSERS = AT_FACE_PARSERS | HASH_FACE_PARSERS
 
 EXPR_AT_OPEN = "ast_kind(node) == EXPR_AT"
 EXPR_AT_CLOSE = "unknown @ builtin"
-STR_EQ_NAME = re.compile(r'str_eq\(name, "([^"]+)"\)')
-STR_EQ_ANY = re.compile(r'str_eq\((\w+), "([^"]+)"\)')
+STR_EQ_NAME = re.compile(r'streq\(name, "([^"]+)"\)')
+STR_EQ_ANY = re.compile(r'streq\((\w+), "([^"]+)"\)')
 CITEM = re.compile(r'analysis_citem\("([^"]+)", 3\)')
 ANN_FN = re.compile(r"^fn (parse_\w*annotation\w*)\(")
 
 
 def checker_expr_at_names(text):
-    """真源①：checker.cr 的 EXPR_AT 分派块内的 `str_eq(name, "X")` 名字集合。"""
+    """真源①：checker.cr 的 EXPR_AT 分派块内的 `streq(name, "X")` 名字集合。"""
     lines = text.split("\n")
     start = next((i for i, l in enumerate(lines) if EXPR_AT_OPEN in l), None)
     if start is None:
@@ -74,7 +74,7 @@ def top_level_body(lines, start):
 
 
 def annotation_names(text, fn_name):
-    """某注解解析器函数体内被期望的注解名（`str_eq(<tok>, "X")` 的 X 集合）。
+    """某注解解析器函数体内被期望的注解名（`streq(<tok>, "X")` 的 X 集合）。
 
     体边界（v4 = layout 缩进）= `fn <name>(` 行 → 之后首个顶格行（v3 的顶格 `}` 行等价物）。
     """
@@ -163,13 +163,13 @@ def report(tag, ok, msgs):
 
 
 def mutate_first_in_block(text):
-    """把 EXPR_AT **块内**首个 `str_eq(name, "X")` 改成永不匹配名（块外同名形态不得误伤）。"""
+    """把 EXPR_AT **块内**首个 `streq(name, "X")` 改成永不匹配名（块外同名形态不得误伤）。"""
     lines = text.split("\n")
     start = next(i for i, l in enumerate(lines) if EXPR_AT_OPEN in l)
     end = next(j for j in range(start, len(lines)) if EXPR_AT_CLOSE in lines[j])
     for i in range(start, end):
         if STR_EQ_NAME.search(lines[i]):
-            lines[i] = STR_EQ_NAME.sub('str_eq(name, "__removed__")', lines[i], count=1)
+            lines[i] = STR_EQ_NAME.sub('streq(name, "__removed__")', lines[i], count=1)
             return "\n".join(lines)
     raise AssertionError("EXPR_AT 块内未找到可突变点（判定依据抽取规则可能已漂移）")
 
@@ -189,11 +189,11 @@ def selftest(ck, pp, lsp):
     ok2, _ = judge(ck2, pp, lsp)
     report("L4-② 删 checker 分派一名（块内）⇒ 必红", not ok2, [])
     # ③ 删 parser 的 @ 注解名（ffi）
-    pp3 = pp.replace('str_eq(lex, "ffi")', 'str_eq(lex, "__removed__")', 1)
+    pp3 = pp.replace('streq(lex, "ffi")', 'streq(lex, "__removed__")', 1)
     ok3, _ = judge(ck, pp3, lsp)
     report("L4-③ 删 parser `@` 注解名 ⇒ 必红", not ok3, [])
     # ④ 造第三个注解解析器 ⇒ L1 必红
-    pp4 = pp + "\nfn parse_demo_annotation() -> int {\n    if str_eq(lex, \"demo\") == 0 { return -1; }\n    return 0;\n}\n"
+    pp4 = pp + "\nfn parse_demo_annotation() -> int {\n    if streq(lex, \"demo\") == 0 { return -1; }\n    return 0;\n}\n"
     ok4, _ = judge(ck, pp4, lsp)
     report("L4-④ 新增注解解析器 ⇒ L1 必红（防第三真源）", not ok4, [])
     return ok0 and (not ok1) and (not ok2) and (not ok3) and (not ok4)

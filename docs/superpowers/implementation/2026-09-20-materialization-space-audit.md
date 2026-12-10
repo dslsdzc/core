@@ -58,7 +58,7 @@
 | `docs/academic/cache-semantics.md:4` | `本文件是 Core 存储语义本体的唯一权威，七条规则为定义性规则` |
 | `docs/academic/cache-semantics.md:12` | `Core 的存储语义本体是缓存，范式无关的存储抽象,不是字节内存,也不是寄存器` |
 | `docs/project-book.md:216` | `存储语义本体为缓存语义(值 = 方法、条目可驱逐可再生、图边界为唯一不可再生来源)` |
-| `docs/maintainer/design/memory-model.md:22` | `规则 1-7:缓存语义`（三层图第二层「语义本体」格的唯一内容） |
+| `docs/maintainer/design/memory-model.md:22` | `规则 1-7:缓存语义`（三层图第二层“语义本体”格的唯一内容） |
 | `docs/z-vision.md:15` | `存储半边已定稿(语义本体 = 缓存语义,字节内存 = 经典映射实例…)` |
 
 ### 1.2 问题：“缓存”一词隐含的六个假设
@@ -67,11 +67,11 @@
 
 | # | 缓存隐含的假设 | 在现行定义里的对应位置 |
 |---|---|---|
-| 1 | 有一个原始/权威值 | 规则 1「值 = 方法」隐含「方法产出唯一值」 |
+| 1 | 有一个原始/权威值 | 规则 1“值 = 方法”隐含“方法产出唯一值” |
 | 2 | 可以复制 | 无规则，这正是缺失（现行七条从未讨论复制的合法性） |
-| 3 | 可以驱逐 | 规则 2「驱逐不变量」(`cache-semantics.md:25`) |
-| 4 | 可以重新物化 | 规则 3「再生等价」(`:26`) |
-| 5 | 通常存在 backing store | 规则 4b「必须有 home（持久位置）」(`:28`) |
+| 3 | 可以驱逐 | 规则 2“驱逐不变量”(`cache-semantics.md:25`) |
+| 4 | 可以重新物化 | 规则 3“再生等价”(`:26`) |
+| 5 | 通常存在 backing store | 规则 4b“必须有 home（持久位置）”(`:28`) |
 | 6 | 不同副本原则上表示同一个值 | 无规则，第二个缺失（副本同一性从未被陈述） |
 
 假设 3/4 已被规则显式承担；假设 1/5 已被规则隐式承担；
@@ -156,8 +156,8 @@ Semantic Entry  ──带一组字段──▶  Materialization(存在物)
 | `recipe` | 该 Entry 的存在能否由图内方法重新导出等价状态 | `{recomputable, unrecomputable}`（二元） | 编译器前端（唯一持有图的一方）：判定 = 定值节点链是否终止于边界/不可重算标注；Entry 无方法（参数、外部输入），因此 unrecomputable | mapper（驱逐决策）+ 验证器（驱逐不变量的适用性） |
 | `identity` | 这是哪一条 Entry（同一性） | Entry 标识 = （变量标识，版本序）；匿名条目 = 产生节点身份 | 编译器（条目生成期） | 所有消费方：共存判定、去重、跨边界身份重指 |
 | `version` | 该 Entry 在同一 identity 版本序列中的位置 | 1-based 组内序（现行实现的做法） | 编译器（版本切分） | mapper（共存判定必须同版本）+ 调试通道 |
-| `authority` | 同一 Entry/version 有多份 materialization 时，哪一份在语义上算数 | `{single(ref), shared-readonly, unresolved}` | runtime / mapper（外部/分布式情形协商后写）；图内单体情形由编译器写「单一权威 = 本 materialization」 | 验证器（可观测语义以哪份为准）+ 一致性判定 |
-| `location` | 当前在哪里存在 | mapper 的位置域（格层不定义位置代数，现行约定：位置域 = 实例侧声明） | mapper（分配/放置决策） | mapper（emit）+ 验证器（location 无关性判定的输入）。注意：本字段是否入格层 = 第 9 节-C 待裁项（本文件倾向「不入」），读本行须按待裁处理 |
+| `authority` | 同一 Entry/version 有多份 materialization 时，哪一份在语义上算数 | `{single(ref), shared-readonly, unresolved}` | runtime / mapper（外部/分布式情形协商后写）；图内单体情形由编译器写“单一权威 = 本 materialization” | 验证器（可观测语义以哪份为准）+ 一致性判定 |
+| `location` | 当前在哪里存在 | mapper 的位置域（格层不定义位置代数，现行约定：位置域 = 实例侧声明） | mapper（分配/放置决策） | mapper（emit）+ 验证器（location 无关性判定的输入）。注意：本字段是否入格层 = 第 9 节-C 待裁项（本文件倾向“不入”），读本行须按待裁处理 |
 | `persistence` | 该 materialization 消失前，其状态是否必须被转移到某个合法存储位置 | `{free, transfer-required, externally-owned}` | 编译器(由 `recipe` + 边界标注推导）+ 外部（设备/OS 拥有的资源） | mapper（驱逐决策）+ 验证器 |
 | `replicability` | 该 materialization 是否允许存在多份 | `{free, readonly-share, forbidden}` | 编译器（线性/仿射分析）+ runtime（外部资源） | mapper（跨边界传递/优化）+ 验证器 |
 
@@ -212,10 +212,10 @@ replicability = forbidden =>  authority = single
 | register | recomputable | Entry | 当前版 | single | 寄存器号 | free | free | 放得进 |
 | RAM | recomputable | Entry | 当前版 | single | 地址 | free | free | 放得进 |
 | VRAM | recomputable | Entry | 当前版 | single | 设备地址 | free | free | 放得进（异构 residency = location 取不同值，模型零改动） |
-| spill / CPU↔GPU relocate | recomputable | Entry | 当前版 | single | 迁移前后 | free | free | 放得进，但注意：它们不是「形态」而是「转移」，是 materialization 之间的转换，属第 4 问不属第 1 问 |
-| MMIO read | unrecomputable | Entry（每次读 = 新 Entry） | 每次读新版本 | single（device） | 设备端点 | externally-owned | forbidden | 放得进，有保留：必须约定「volatile 读每次 = 一条新 Entry」，否则 identity 会把两次读混成一条（读清零类寄存器会不报错地错） |
+| spill / CPU↔GPU relocate | recomputable | Entry | 当前版 | single | 迁移前后 | free | free | 放得进，但注意：它们不是“形态”而是“转移”，是 materialization 之间的转换，属第 4 问不属第 1 问 |
+| MMIO read | unrecomputable | Entry（每次读 = 新 Entry） | 每次读新版本 | single（device） | 设备端点 | externally-owned | forbidden | 放得进，有保留：必须约定“volatile 读每次 = 一条新 Entry”，否则 identity 会把两次读混成一条（读清零类寄存器会不报错地错） |
 | 随机数 | unrecomputable | Entry | — | single | 熵源端点 | transfer-required | free | 放得进（熵源是边界；抽出的值 = recipe=no 的 Entry） |
-| 外部输入 | unrecomputable | Entry | — | single | 外部 | externally-owned | free | 放得进（= 现行规则 4「边界公理」的既有四类：MMIO/FFI/输入/测量） |
+| 外部输入 | unrecomputable | Entry | — | single | 外部 | externally-owned | free | 放得进（= 现行规则 4“边界公理”的既有四类：MMIO/FFI/输入/测量） |
 
 ### 3.3 放不进去的（4 例，卡点逐条）
 
@@ -314,10 +314,10 @@ Evictable(x)  ⟺  Recoverable(x) ∨ PreserveRequiredState(x)
 
 | # | 反例形态 | 为什么不满足旧式子 | 新式子怎么覆盖 |
 |---|---|---|---|
-| R1 | 不可重算、且没有可写回的 home（只写寄存器/不可导出的硬件密钥） | 旧式子对无方法条目要求「必须有 home（持久位置）、驱逐必写回」，但该形态根本没有可写回的位置 | `Recoverable = false`,`PreserveRequiredState = true`：状态以非材料形态（句柄/指认）转移到另一个合法 materialization。旧式子的「写回」以「对象有可复制字节材料」为前提，这里前提不成立 |
-| R2 | 有方法、但重算不合法（volatile MMIO read：地址在，重读一次 ≠ 原值，且有副作用） | 旧式子的「只要能重算」读起来是语法性的（方法存在，因此可驱逐）。这正是 4b 必须打补丁的根因 | `Recoverable` 在语义等价意义下判定：`recipe` 存在 ≠ `Recoverable`。4b 从「例外」变成「一个 case」 |
-| R3 | 可重算、但驱逐本身有可观测副作用（值可重算，但物化持有锁/占用配额） | 旧式子只从值侧数可观测变化，判为「驱逐无副作用」 | `PreserveRequiredState = true`：义务显式落在状态转移上 |
-| R4 | 不同副本表示同一值的多份合法物化（SHARE 式只读别名） | 旧七条从未陈述复制合法性（第 1.2 节假设 2/6），因此对「多份是否合法」无话可说 | `replicability = readonly-share` + `authority = shared-readonly` |
+| R1 | 不可重算、且没有可写回的 home（只写寄存器/不可导出的硬件密钥） | 旧式子对无方法条目要求“必须有 home（持久位置）、驱逐必写回”，但该形态根本没有可写回的位置 | `Recoverable = false`,`PreserveRequiredState = true`：状态以非材料形态（句柄/指认）转移到另一个合法 materialization。旧式子的“写回”以“对象有可复制字节材料”为前提，这里前提不成立 |
+| R2 | 有方法、但重算不合法（volatile MMIO read：地址在，重读一次 ≠ 原值，且有副作用） | 旧式子的“只要能重算”读起来是语法性的（方法存在，因此可驱逐）。这正是 4b 必须打补丁的根因 | `Recoverable` 在语义等价意义下判定：`recipe` 存在 ≠ `Recoverable`。4b 从“例外”变成“一个 case” |
+| R3 | 可重算、但驱逐本身有可观测副作用（值可重算，但物化持有锁/占用配额） | 旧式子只从值侧数可观测变化，判为“驱逐无副作用” | `PreserveRequiredState = true`：义务显式落在状态转移上 |
+| R4 | 不同副本表示同一值的多份合法物化（SHARE 式只读别名） | 旧七条从未陈述复制合法性（第 1.2 节假设 2/6），因此对“多份是否合法”无话可说 | `replicability = readonly-share` + `authority = shared-readonly` |
 
 新式子舍弃了什么（需要明确说明）：旧式子对 `recipe=recomputable` 的对象给出的是
 无条件的、可机械判定的许可（walk 方法链即得）；
@@ -370,7 +370,7 @@ recipe = recomputable    => Evictable 走 Recoverable 支
                             回收 = 驱逐 + 按需再生(规则 3 / remat),零额外义务
 recipe = unrecomputable  => Evictable 只能走 PreserveRequiredState 支
                             回收前材料已保有(写回 home)或被合法转移(身份重指)
-                            不得按「可重算」处理，那是把义务当成优化
+                            不得按“可重算”处理，那是把义务当成优化
 判不出 recipe            => 不可驱逐(第4.4 fail-closed)
 ```
 
@@ -446,16 +446,16 @@ recipe = unrecomputable  => Evictable 只能走 PreserveRequiredState 支
 |---|---|
 | `docs/project-book.md` | `:109` 存储即缓存，存在格物化；`:216` 本体为存在格（缓存=该类映射实例） |
 | `docs/z-vision.md` | `:15` 语义本体 = 存在格 |
-| `docs/README.md` | `:27` 存储语义索引行重排（层定义置首）；`:37` 权威宣告降为「规则 1–7 · 缓存映射一类」 |
-| `docs/maintainer/design/memory-model.md` | 标题链 + 第 1 节分工表（层定义条目置首）+ 三层图 + 第 3 节术语表（新增「缓存语义」行）+ 第 4 节关联 |
+| `docs/README.md` | `:27` 存储语义索引行重排（层定义置首）；`:37` 权威宣告降为“规则 1–7 · 缓存映射一类” |
+| `docs/maintainer/design/memory-model.md` | 标题链 + 第 1 节分工表（层定义条目置首）+ 三层图 + 第 3 节术语表（新增“缓存语义”行）+ 第 4 节关联 |
 | `docs/academic/cache-semantics.md` | 标题/权威自述/第零节重写（六假设 + 边界）+ 规则 2 适用范围收窄 + 新增规则 2′ + 第 2 节规则 2/3 细读 + 4/4b 小节 + 规则 7 细读 + 第 3 节映射表 + 第 4 节关联 |
 | `docs/maintainer/design/existence-structure.md` | `:4` + 第 9 节关联；`:59` 加实现状态更正注（位就位 ≠ 语义就位） |
-| `docs/maintainer/design/regalloc-cache-mapping.md` | 标题/定位 + 三层图「格（存在）」行 + 第 2 节公理措辞 + 新增第 3.1 节显式约束 + 第 4 节规则 3 按 recipe 分档 |
+| `docs/maintainer/design/regalloc-cache-mapping.md` | 标题/定位 + 三层图“格（存在）”行 + 第 2 节公理措辞 + 新增第 3.1 节显式约束 + 第 4 节规则 3 按 recipe 分档 |
 | `docs/maintainer/design/region-model.md` | 标题/定位 + `:102` 权限投影措辞 + 第 7 节关联 |
-| `docs/maintainer/design/pointer-model.md` | `:4` 定位 + `:48` 「存储语义」，「地址语义」（规则 6 指针仍有效） |
+| `docs/maintainer/design/pointer-model.md` | `:4` 定位 + `:48` “存储语义”，“地址语义”（规则 6 指针仍有效） |
 | `docs/academic/lattice-theory.md` | `:4` + `:48` 规则行 + `:70` 映射表 ⊇ 措辞 + `:82` + 第 7 节关联 |
 | `docs/maintainer/design/dataflow-design.md` | `:6` + `:235`(规则 4b 指针保留，补 `recipe = unrecomputable` 与 2′ 指向） |
-| `docs/glossary.md` | 第 2 节格（层） 行 + 新增「存在格七字段」行 + 第 4 节标题/表（新增物化/驱逐完整检查/无方法条目）+ 第 5 节标题 |
+| `docs/glossary.md` | 第 2 节格（层） 行 + 新增“存在格七字段”行 + 第 4 节标题/表（新增物化/驱逐完整检查/无方法条目）+ 第 5 节标题 |
 | `docs/maintainer/adr/README.md` | `:34` ADR-0006 状态，`superseded by ADR-0021`；索引表追加 ADR-0021 |
 | 新增 `docs/maintainer/adr/adr-0021-existence-space-layer-definition.md` | 本修订的决策记录 |
 
@@ -472,8 +472,8 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 
 | 检查 | 处置 |
 |---|---|
-| 含权威宣告（形如「权威 = cache-semantics.md」「本体唯一权威」） | 必须改，重指新权威 |
-| 纯描述（形如「X 是缓存语义的映射实例」，不含权威宣告） | 不动 |
+| 含权威宣告（形如“权威 = cache-semantics.md”“本体唯一权威”） | 必须改，重指新权威 |
+| 纯描述（形如“X 是缓存语义的映射实例”，不含权威宣告） | 不动 |
 
 “内部一致是硬要求”，这是本检查的主因：同类句若一处改一处不改，文档自相矛盾。
 
@@ -481,16 +481,16 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 
 | 处 | 判定 | 依据 |
 |---|---|---|
-| `memory-model.md` 第 4 节关联 bullet | 不动（已回退） | 「寄存器分配 = 缓存语义的映射实例：<doc>」= 纯描述，无权威宣告 |
-| `regalloc-cache-mapping.md:1` 标题 | 不动（已回退） | 「# 寄存器分配：缓存语义映射实例」= 纯描述 |
-| `regalloc-cache-mapping.md:4` 定位行 | 改权威半句 | 含「权威 = docs/academic/cache-semantics.md」，因此重指；「映射实例」框定保留 |
-| `dataflow-design.md:235` | 不动（已回退） | 「映射实例侧（寄存器分配 = 缓存语义映射实例）见 …」= 纯描述 |
-| `glossary.md` 第 5 节标题 | 不动（已回退） | 「寄存器分配（缓存语义映射实例）」= 纯描述 |
-| `region-model.md:4` | 改权威半句 + 对齐标题 | 含「权威 = docs/academic/cache-semantics.md」，因此重指；「映射实例」框定保留。另：该档标题首轮已改为「存在格语义的经典映射」而正文主语仍是「缓存语义」，因此同档自相矛盾，故正文主语一并改为 存在格 / Materialization Space（与标题一致），两个权威指针都留 |
-| `region-model.md:102` | 不动（已回退本次的改动） | 「权限层不是语义本体，是缓存语义在…的权限投影」= 否定式纯描述，无权威指向 |
-| `region-model.md:156` | 保留本次的改动 | 原句「语义本体：docs/academic/cache-semantics.md（七条…）」含权威宣告，因此须重指；改后 = 「层定义：materialization-space.md」+「规则来源：cache-semantics.md」 |
-| `regalloc-cache-mapping.md:29` | 保留（三层图行） | 「（cache-semantics 本体；v6 ENT 编码）」含权威宣告，因此改「存在格本体」 |
-| `cache-semantics.md:122` | 改 | 「语义本体总览：memory-model.md」= 该层词被用来指称导航文档，因此改「存储语义总览」（与 memory-model.md 现行标题一致） |
+| `memory-model.md` 第 4 节关联 bullet | 不动（已回退） | “寄存器分配 = 缓存语义的映射实例：<doc>”= 纯描述，无权威宣告 |
+| `regalloc-cache-mapping.md:1` 标题 | 不动（已回退） | “# 寄存器分配：缓存语义映射实例”= 纯描述 |
+| `regalloc-cache-mapping.md:4` 定位行 | 改权威半句 | 含“权威 = docs/academic/cache-semantics.md”，因此重指；“映射实例”框定保留 |
+| `dataflow-design.md:235` | 不动（已回退） | “映射实例侧（寄存器分配 = 缓存语义映射实例）见 …”= 纯描述 |
+| `glossary.md` 第 5 节标题 | 不动（已回退） | “寄存器分配（缓存语义映射实例）”= 纯描述 |
+| `region-model.md:4` | 改权威半句 + 对齐标题 | 含“权威 = docs/academic/cache-semantics.md”，因此重指；“映射实例”框定保留。另：该档标题首轮已改为“存在格语义的经典映射”而正文主语仍是“缓存语义”，因此同档自相矛盾，故正文主语一并改为 存在格 / Materialization Space（与标题一致），两个权威指针都留 |
+| `region-model.md:102` | 不动（已回退本次的改动） | “权限层不是语义本体，是缓存语义在…的权限投影”= 否定式纯描述，无权威指向 |
+| `region-model.md:156` | 保留本次的改动 | 原句“语义本体：docs/academic/cache-semantics.md（七条…）”含权威宣告，因此须重指；改后 = “层定义：materialization-space.md”+“规则来源：cache-semantics.md” |
+| `regalloc-cache-mapping.md:29` | 保留（三层图行） | “（cache-semantics 本体；v6 ENT 编码）”含权威宣告，因此改“存在格本体” |
+| `cache-semantics.md:122` | 改 | “语义本体总览：memory-model.md”= 该层词被用来指称导航文档，因此改“存储语义总览”（与 memory-model.md 现行标题一致） |
 
 合计：回退 6 处（5 处首轮过改 + `region-model.md:102` 二次回退）· 保留/新改 4 处（`regalloc:4` · `region-model:4` · `region-model:156` · `cache-semantics:122`；另 `regalloc:29` 首轮已改对）。
 
@@ -515,28 +515,28 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 
 | file:line | 现行措辞（逐字摘句） | 新定义下该怎么读 | 建议处置 |
 |---|---|---|---|
-| `docs/academic/cache-semantics.md:1` 已实核 | `# 缓存语义:存储语义本体(权威规则)` | 标题的「本体」是过度自称，本文件是一类映射实例的规则来源，不是层本体的权威 | 就地改标题 |
-| `docs/academic/cache-semantics.md:4` 已实核 | `本文件是 Core 存储语义本体的唯一权威` | 改为「缓存映射这一类实例的规则来源」；且新层定义的权威须另有归属（第 9 节 A） | 就地改 |
-| `docs/academic/cache-semantics.md:12` 已实核 | `Core 的存储语义本体是缓存，范式无关的存储抽象` | 层本体 = 存在格；缓存 = 其中一类。本句改为「缓存映射 = 存在格的一类实例」 | 就地改 |
-| `docs/academic/cache-semantics.md:6` 已实核 | `分层位置:三层映射链(图 -> 格 -> 编码)的「格」层语义本体` | 同上，「格层语义本体」= 存在格；缓存是其子类 | 就地改 |
-| `docs/academic/cache-semantics.md:43` | `驱逐不变量是"缓存语义"的定义性质:任何存储都可以被丢弃,只要方法还在。` | 「定义性质」不成立（第 4.2 节 R2/R3）；且「任何…只要方法还在」是旧式子的充分形态 | 就地改（与第 4 节同阶段） |
-| `docs/maintainer/design/memory-model.md:1` 已实核 | `# 存储语义总览:缓存 -> 存在结构 -> 经典映射` | 首段链应改为「存在格，存在结构，经典映射」 | 就地改 |
+| `docs/academic/cache-semantics.md:1` 已实核 | `# 缓存语义:存储语义本体(权威规则)` | 标题的“本体”是过度自称，本文件是一类映射实例的规则来源，不是层本体的权威 | 就地改标题 |
+| `docs/academic/cache-semantics.md:4` 已实核 | `本文件是 Core 存储语义本体的唯一权威` | 改为“缓存映射这一类实例的规则来源”；且新层定义的权威须另有归属（第 9 节 A） | 就地改 |
+| `docs/academic/cache-semantics.md:12` 已实核 | `Core 的存储语义本体是缓存，范式无关的存储抽象` | 层本体 = 存在格；缓存 = 其中一类。本句改为“缓存映射 = 存在格的一类实例” | 就地改 |
+| `docs/academic/cache-semantics.md:6` 已实核 | `分层位置:三层映射链(图 -> 格 -> 编码)的“格”层语义本体` | 同上，“格层语义本体”= 存在格；缓存是其子类 | 就地改 |
+| `docs/academic/cache-semantics.md:43` | `驱逐不变量是"缓存语义"的定义性质:任何存储都可以被丢弃,只要方法还在。` | “定义性质”不成立（第 4.2 节 R2/R3）；且“任何…只要方法还在”是旧式子的充分形态 | 就地改（与第 4 节同阶段） |
+| `docs/maintainer/design/memory-model.md:1` 已实核 | `# 存储语义总览:缓存 -> 存在结构 -> 经典映射` | 首段链应改为“存在格，存在结构，经典映射” | 就地改 |
 | `docs/maintainer/design/memory-model.md:22` | `规则 1-7:缓存语义`（三层图） | 该格 = 存在格；（现状注：此图第二层唯一的框内内容就是缓存语义） | 就地改 |
-| `docs/maintainer/design/memory-model.md:37` | `\| 语义存储 \| 缓存(范式无关本体)，条目、方法、驱逐、再生 \|` | 「范式无关本体」改为「存在格」 | 就地改 |
-| `docs/project-book.md:109` 已实核 | `值即条目(方法可重算),存储即缓存(范式无关),内存只是经典映射` | 「存储即缓存」，「存储即存在格的物化」；「值即条目」仍成立 | 就地改 |
-| `docs/project-book.md:216` 已实核 | `存储语义本体为缓存语义(值 = 方法、条目可驱逐可再生、图边界为唯一不可再生来源)` | 「本体为缓存语义」，「本体为存在格；缓存语义是经典映射的理论面」 | 就地改 |
-| `docs/z-vision.md:15` 已实核 | `存储半边已定稿(语义本体 = 缓存语义,字节内存 = 经典映射实例…)` | 「语义本体 = 缓存语义」，「语义本体 = 存在格」 | 就地改 |
-| `docs/glossary.md:20` 已实核 | `\| 格(层) \| 存在空间:如何存在，条目、方法、驱逐、再生 \|` | 定义已正确（「存在空间」），但四要素列的是缓存四要素，须换成七字段的表述 | 就地改 |
-| `docs/README.md:37` 已实核 | `[cache-semantics.md]— 缓存语义七条(存储语义本体,权威)` | 「存储语义本体」，「缓存映射规则」 | 就地改 |
+| `docs/maintainer/design/memory-model.md:37` | `\| 语义存储 \| 缓存(范式无关本体)，条目、方法、驱逐、再生 \|` | “范式无关本体”改为“存在格” | 就地改 |
+| `docs/project-book.md:109` 已实核 | `值即条目(方法可重算),存储即缓存(范式无关),内存只是经典映射` | “存储即缓存”，“存储即存在格的物化”；“值即条目”仍成立 | 就地改 |
+| `docs/project-book.md:216` 已实核 | `存储语义本体为缓存语义(值 = 方法、条目可驱逐可再生、图边界为唯一不可再生来源)` | “本体为缓存语义”，“本体为存在格；缓存语义是经典映射的理论面” | 就地改 |
+| `docs/z-vision.md:15` 已实核 | `存储半边已定稿(语义本体 = 缓存语义,字节内存 = 经典映射实例…)` | “语义本体 = 缓存语义”，“语义本体 = 存在格” | 就地改 |
+| `docs/glossary.md:20` 已实核 | `\| 格(层) \| 存在空间:如何存在，条目、方法、驱逐、再生 \|` | 定义已正确（“存在空间”），但四要素列的是缓存四要素，须换成七字段的表述 | 就地改 |
+| `docs/README.md:37` 已实核 | `[cache-semantics.md]— 缓存语义七条(存储语义本体,权威)` | “存储语义本体”，“缓存映射规则” | 就地改 |
 | `docs/maintainer/adr/README.md:34` 已实核 | `\| ADR-0006 \| 缓存语义 = 存储语义本体(2026-08-15 纠偏) \| accepted \|` | ADR 标题是历史决策的记录 | 加注（见下） |
 | `docs/maintainer/adr/adr-0006-cache-semantics.md:1,11` 已实核 | `# ADR-0006: 缓存语义 = 存储语义本体(2026-08-15 纠偏)` / `语义本体 = 缓存语义七条` | 不改正文，ADR 是决策记录，改写它是篡改历史 | 加修订注 / 新 ADR 标 `superseded-by` |
-| `docs/maintainer/adr/adr-0005-memory-model-layers-v4.md:13` 已实核 | `规则封闭、对象开放:层规则 = 缓存语义七条,永不新建` | 层规则应从「缓存七条」改为「存在格的字段与不变量」；这是层定义规则，须与第 2 节同阶段 | 加修订注 / 新 ADR |
-| `docs/academic/lattice-theory.md:48` 已实核 | `- 规则(封闭,永不新建):缓存语义七条 + 最弱理论(关系层面)。新范式出现时层本体一字不改` | 「层本体一字不改」在本修订下恰好被满足，改的是缓存在层内的位置，不是加新规则 | 加注 |
-| `docs/maintainer/design/regalloc-cache-mapping.md:29` | `格(存在) 条目存在:版本、共存、驱逐(cache-semantics 本体;v6 ENT 编码)` | 「cache-semantics 本体」，「存在格本体」 | 就地改 |
+| `docs/maintainer/adr/adr-0005-memory-model-layers-v4.md:13` 已实核 | `规则封闭、对象开放:层规则 = 缓存语义七条,永不新建` | 层规则应从“缓存七条”改为“存在格的字段与不变量”；这是层定义规则，须与第 2 节同阶段 | 加修订注 / 新 ADR |
+| `docs/academic/lattice-theory.md:48` 已实核 | `- 规则(封闭,永不新建):缓存语义七条 + 最弱理论(关系层面)。新范式出现时层本体一字不改` | “层本体一字不改”在本修订下恰好被满足，改的是缓存在层内的位置，不是加新规则 | 加注 |
+| `docs/maintainer/design/regalloc-cache-mapping.md:29` | `格(存在) 条目存在:版本、共存、驱逐(cache-semantics 本体;v6 ENT 编码)` | “cache-semantics 本体”，“存在格本体” | 就地改 |
 | `docs/maintainer/design/existence-structure.md:4` 已实核 | `七条缓存语义规则(权威 = docs/academic/cache-semantics.md)如何在 .ccr 中落成 IR 一等结构` | 实现方式不变；规则的地位变了（从层本体，一类映射的规则） | 加注 |
-| `docs/maintainer/design/dataflow-design.md:6` 已实核 | `执行标注空间是 cache-semantics 规则 4b「图内不可重算」与 glossary 的出处,修改需先改规则` | 规则 4b 在新定义下变成「`recipe=unrecomputable` 的判定来源」；出处关系不变 | 加注 |
+| `docs/maintainer/design/dataflow-design.md:6` 已实核 | `执行标注空间是 cache-semantics 规则 4b“图内不可重算”与 glossary 的出处,修改需先改规则` | 规则 4b 在新定义下变成“`recipe=unrecomputable` 的判定来源”；出处关系不变 | 加注 |
 | `docs/superpowers/specs/2026-09-09-lattice-encoding-boundary-design.md:8,35,105` | `docs/memory-model.md 第一节(缓存语义七条 = 格层语义本体)` / `ENT 是格层本体在 v6 里最纯的成分` | 层本体改称后，这些句子的指称对象不变（仍是 ENT），只换名字 | 加注 |
-| `docs/archive/2026-08-27-lattice-form-ir-design.md:15,30` | `\| 格形态 \| 格 = 存在空间 \|` / `格形态 = 格层(存在空间)的表示格式` | 已经是新定义的表述，「格 = 存在空间」而非「格 = 缓存」 | 不动（正面样本） |
+| `docs/archive/2026-08-27-lattice-form-ir-design.md:15,30` | `\| 格形态 \| 格 = 存在空间 \|` / `格形态 = 格层(存在空间)的表示格式` | 已经是新定义的表述，“格 = 存在空间”而非“格 = 缓存” | 不动（正面样本） |
 | `TODO.md:2137` 已实核 | `v4 定稿:规则封闭对象开放(层规则零签名 = 缓存七条;对象无界…)` | 层规则换称；`无格承诺` 与 `能力不提升一等公民` 不受影响 | 加注 |
 
 ### 6.3 第 2 类：已就地改框定词（派生引用，规则指针不变）
@@ -548,14 +548,14 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 
 | file:line | 现行措辞摘句 | 性质 |
 |---|---|---|
-| `docs/maintainer/design/regalloc-cache-mapping.md:1,4,41,43,57,65` | `# 寄存器分配:缓存语义映射实例` / `驱逐不变量(规则 2):⟦G ∖ storage(e)⟧ = ⟦G⟧` | D 类，不受影响，「X = 缓存语义的映射实例」在降级后反而更自然 |
-| `docs/maintainer/design/region-model.md:1,4,102` | `# 图绑定区域:缓存语义的经典映射` / `权限层不是语义本体,是缓存语义在字节寻址机器上的权限投影(规则 7)` | D 类；（:102 的「不是语义本体」在新定义下仍成立） |
+| `docs/maintainer/design/regalloc-cache-mapping.md:1,4,41,43,57,65` | `# 寄存器分配:缓存语义映射实例` / `驱逐不变量(规则 2):⟦G ∖ storage(e)⟧ = ⟦G⟧` | D 类，不受影响，“X = 缓存语义的映射实例”在降级后反而更自然 |
+| `docs/maintainer/design/region-model.md:1,4,102` | `# 图绑定区域:缓存语义的经典映射` / `权限层不是语义本体,是缓存语义在字节寻址机器上的权限投影(规则 7)` | D 类；（:102 的“不是语义本体”在新定义下仍成立） |
 | `docs/maintainer/design/pointer-model.md:4,48` | `存储语义本体(条目标识 + 偏移)见 …规则 6` | B 类（规则 6 原样成立） |
 | `docs/glossary.md:23,38,42-48,52` | `## 四、缓存语义(核心七条 + 边界)` | B 类；:20 归第 1 类 |
 | `docs/maintainer/design/existence-structure.md:16,57,126` | `格层 vs 编码层:ENT/NOD/REG 的语义…属格层,范式无关` | A 类（层定义，只需换称） |
-| `docs/superpowers/specs/2026-09-09-lattice-ir-v7-carrier-design.md:54,60,77,98,153` | `驱逐不变量 / 再生等价 / 版本化(规则 1/2/3/5)成为可在实现方式上陈述的性质` / `home = 实例映射注记` | B/D 类；:60/:83「home = 实例注记、格本体最小集不含 home 的决策权」与新定义完全一致，正面样本 |
+| `docs/superpowers/specs/2026-09-09-lattice-ir-v7-carrier-design.md:54,60,77,98,153` | `驱逐不变量 / 再生等价 / 版本化(规则 1/2/3/5)成为可在实现方式上陈述的性质` / `home = 实例映射注记` | B/D 类；:60/:83“home = 实例注记、格本体最小集不含 home 的决策权”与新定义完全一致，正面样本 |
 | `docs/superpowers/specs/2026-08-27-regalloc-cache-mapping-design.md:16,30,31,44` | `公理 = 缓存语义七条` / `驱逐不变量 = 语义保持定理` | B 类（规则 2 措辞须与第 4 节同阶段） |
-| `docs/superpowers/specs/2026-09-17-concurrency-model-design.md:359,497,560,564` | `「无方法条目(不可重算,必须有 home,永不重建材料)」,语义不完全相同…` | B 类；:564 是新定义第 3.3 节（1） 的使用义务轴所在，须与第 3 节同阶段读 |
+| `docs/superpowers/specs/2026-09-17-concurrency-model-design.md:359,497,560,564` | `“无方法条目(不可重算,必须有 home,永不重建材料)”,语义不完全相同…` | B 类；:564 是新定义第 3.3 节（1） 的使用义务轴所在，须与第 3 节同阶段读 |
 | `docs/superpowers/specs/2026-09-04-message-copy-elision-design.md:12,37,51,55,57` | `标签 ∈ {COPY, MOVE, SHARE}` / `COPY = 双 home:双方各执材料,方法同源(再生等价)` | B/D 类；MOVE/SHARE/COPY 与新定义第 2 节字段的对应关系见第 3.3 节 |
 | `src/arch/x86_64/regalloc.cr:336,371` | `// 语义:寄存器文件 = 缓存层、栈槽 = home 的映射实例(缓存语义规则 7)。` | 源码注释，D 类不受影响；但若合入，注释措辞可同阶段顺修 |
 | `TODO.md:2137,2152,2159,2161,2162,2168` | `无方法标记 = ENT flags bit0 字段就位` | B 类；:2159 `ENT flags 无方法完整语义(规则 4b)` 是第 7.1 节的关键依据 |
@@ -566,7 +566,7 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 |---|---|---|
 | `docs/archive/memory-model-capability-lattice.md:6,17,99,123,241,253` 等 26 行 | `状态:v4 发布，方向定稿:…` / `层本体 = 缓存语义七条(零签名、无恒等式 -> 无封顶)` | 归档文档，归档即历史，改动等于伪造历史 |
 | `docs/superpowers/plans/2026-08-15-cache-semantics.md`（32 行） | `Core 的存储语义本体是缓存，范式无关的存储抽象。以下七条为定义性规则` | 已执行的计划，计划记录当时的意图，不回改 |
-| `docs/archive/2026-08-15-cache-semantics-design.md`（13 行） | `把存储语义本体正式定稿为缓存语义(范式无关)…` | 设计依据 spec，已被 cache-semantics.md 消费；按仓规「被修订」应标注状态行而非改正文 |
+| `docs/archive/2026-08-15-cache-semantics-design.md`（13 行） | `把存储语义本体正式定稿为缓存语义(范式无关)…` | 设计依据 spec，已被 cache-semantics.md 消费；按仓规“被修订”应标注状态行而非改正文 |
 
 ### 6.5 本账的已知边界（必读）
 
@@ -587,11 +587,11 @@ ADR 处理(遵 `adr/README.md` 规则：不修改已 accepted 的历史记录）
 | 字段 | 实现状态 | 关键依据 |
 |---|---|---|
 | `recipe` | 字段已预留，语义未实现（恒 0，没有生产者，也没有语义消费者） | `src/compiler/dyn_arr.cr:143`；`src/lattice/ent_kernel.cr:295,318` |
-| `identity` | 部分（var_id + version 作为 Entry 键；「身份 = 产生节点」的等价与去重尚未实现） | `src/compiler/dyn_arr.cr:138`；`src/lattice/ent_kernel.cr:215` |
+| `identity` | 部分（var_id + version 作为 Entry 键；“身份 = 产生节点”的等价与去重尚未实现） | `src/compiler/dyn_arr.cr:138`；`src/lattice/ent_kernel.cr:215` |
 | `version` | 部分（文件格式有 28B 字段；内存表 24B 无 version） | `src/compiler/ccr_io.cr:74-76,177,812-815`；`src/compiler/ccr_io.cr:175-176` |
 | `authority` | 无（源码与设计文档均零命中） | — |
 | `location` | 部分(`home` 字段存在但恒 -1；真值在实例侧旁路表） | `src/lattice/ent_kernel.cr:294,317`；`src/compiler/ccr_io.cr:85` |
-| `persistence` | 无独立字段（义务被「必须有 home」这句措辞隐式承担） | `docs/academic/cache-semantics.md:59` |
+| `persistence` | 无独立字段（义务被“必须有 home”这句措辞隐式承担） | `docs/academic/cache-semantics.md:59` |
 | `replicability` | 无实现；有设计面（两套，且互相修订中） | `docs/superpowers/specs/2026-09-04-message-copy-elision-design.md:41`；`…2026-09-17-concurrency-model-design.md:58,564` |
 
 ### 7.1 `recipe` 是不是一个真 bit，不是
@@ -846,14 +846,14 @@ Core 是版本化赋值模型(规则 5:`X = X + 1` ≙ `x₁ 创建、x₀ 失�
 |---|---|---|
 | A | 合入方式与权威归属 | 已裁：同阶段就地改（维护者 2026-09-20 裁定）；权威归属见第零节，层定义 = 本文件，规则 1–7 = cache-semantics.md,ADR 走 supersede |
 | B | 修订账三条分组（必改/加注/不动） | 已执行：第 6.0 节为实际记录 |
-| C | `location` 字段是否入格层：现行实现故意把 `home` 恒 -1（放置决策 = mapper）；新定义若要求格层陈述 `location`，则与现行划界冲突 |  待裁。倾向不入：`location` 属 mapper 注记，格层只承认「存在多份 materialization」这一事实。若照原文列为字段，须重新划界 |
+| C | `location` 字段是否入格层：现行实现故意把 `home` 恒 -1（放置决策 = mapper）；新定义若要求格层陈述 `location`，则与现行划界冲突 |  待裁。倾向不入：`location` 属 mapper 注记，格层只承认“存在多份 materialization”这一事实。若照原文列为字段，须重新划界 |
 | D | `replicability` 与两份活跃 spec 的对应：`{COPY,MOVE,SHARE}`（2026-09-04）与 `{MOVE,LOAN,SPLIT,FILL,COPY}`（2026-09-17）未收敛；`replicability` 字段是否取代它们？|  待裁。倾向不取代：字段是格层陈述，标签是跨边界决策；须出对齐表（该阶段已自行记录） |
 | E | `version` 是存储字段还是派生字段：现实现为写入时派生（内存表无此字段） |  待裁。倾向派生：由图坐标唯一决定，因此依第 5.2 节修正检查属格层，但不必占存储 |
-| F | 格式施工面：七个字段的 `.ccr` 表示方案未定(第 7.4 节已重写，`location` 不可打包 / ENT 无空槽 / REG 全满）；真实施工要动 `CCR_VERSION`（现 9）+ 更新基准值 `.ccr`/ELF 检查集合 |  待裁。建议单独立项。注意：原写「本修订不需要加段」已撤（该结论经独立复核不成立，见第 7.4 节撤稿说明）。另注（lead 转来，未经本次复核）：`.ccr` 段位 tag 9+ 已有两个具名主张者（驱逐标注段 / 证书段），且 `MAP` 归 REG 段而 REG 全满，加段/改布局前须先与之对齐，不得各加各的 |
-| G | `recipe` 的施工：第 7.1 节已证「位就位、语义未实现」；是否本次一并实现生产者与消费者？|  待裁。倾向分开：文档修订与语义实现是两个阶段，混阶段会让「文档变了但行为没变」不可判别。实现时必须与第 4.5 节同阶段 |
+| F | 格式施工面：七个字段的 `.ccr` 表示方案未定(第 7.4 节已重写，`location` 不可打包 / ENT 无空槽 / REG 全满）；真实施工要动 `CCR_VERSION`（现 9）+ 更新基准值 `.ccr`/ELF 检查集合 |  待裁。建议单独立项。注意：原写“本修订不需要加段”已撤（该结论经独立复核不成立，见第 7.4 节撤稿说明）。另注（lead 转来，未经本次复核）：`.ccr` 段位 tag 9+ 已有两个具名主张者（驱逐标注段 / 证书段），且 `MAP` 归 REG 段而 REG 全满，加段/改布局前须先与之对齐，不得各加各的 |
+| G | `recipe` 的施工：第 7.1 节已证“位就位、语义未实现”；是否本次一并实现生产者与消费者？|  待裁。倾向分开：文档修订与语义实现是两个阶段，混阶段会让“文档变了但行为没变”不可判别。实现时必须与第 4.5 节同阶段 |
 | H | 术语冲突：`物化` 一词已被 `so_materialize`（模块系统符号物化）占用 |  待裁：须择一改名或加限定语 |
-| I | `adr-0005:13`「层规则 = 缓存语义七条，永不新建」的框定词 | 已裁 = 出路 1：维护者裁定再起一份 ADR 记录收窄，因此 ADR-0022（2026-09-20）表示；`adr-0005` 正文不动，状态行注「部分框定被 ADR-0021 收窄」，索引表补行 |
-| K | `TODO.md:2137`「v4 定稿：…层规则零签名 = 缓存七条…」 | 已裁 = 不动 + 登记指针。它是历史 v4 定稿的引用，不是权威宣告，因此按检查（纯描述/历史引用，因此不动）不改原文；已在 ADR-0022 第 关联 立一条登记（指针在、原文不动），读者据该条即知现在的读法 |
+| I | `adr-0005:13`“层规则 = 缓存语义七条，永不新建”的框定词 | 已裁 = 出路 1：维护者裁定再起一份 ADR 记录收窄，因此 ADR-0022（2026-09-20）表示；`adr-0005` 正文不动，状态行注“部分框定被 ADR-0021 收窄”，索引表补行 |
+| K | `TODO.md:2137`“v4 定稿：…层规则零签名 = 缓存七条…” | 已裁 = 不动 + 登记指针。它是历史 v4 定稿的引用，不是权威宣告，因此按检查（纯描述/历史引用，因此不动）不改原文；已在 ADR-0022 第 关联 立一条登记（指针在、原文不动），读者据该条即知现在的读法 |
 | J | 本次修订只改文档、不改行为，检查范围影响 = 零 | 已确认：全仓改动仅 `.md`，无源码/产物/检查范围改动 |
 
 ---
@@ -867,11 +867,11 @@ Core 是版本化赋值模型(规则 5:`X = X + 1` ≙ `x₁ 创建、x₀ 失�
 
 | 既有定稿 | 新定义下的地位 | 依据 |
 |---|---|---|
-| 寄存器分配 = 缓存语义映射实例 | 不受影响，原文保留（该类陈述已是「实例」框架，方向与新定义一致，因此按收窄后的标准不动；见第 6.0 节注） | `docs/maintainer/design/regalloc-cache-mapping.md` |
+| 寄存器分配 = 缓存语义映射实例 | 不受影响，原文保留（该类陈述已是“实例”框架，方向与新定义一致，因此按收窄后的标准不动；见第 6.0 节注） | `docs/maintainer/design/regalloc-cache-mapping.md` |
 | 图绑定区域 / Arena / 字节权限 = 经典映射 | 不受影响（规则 7 原样成立） | `docs/maintainer/design/region-model.md` |
 | 判定四条（共存互斥/版本/读点无陈旧/调用点失效） | 不受影响 | `src/lattice/ent_kernel.cr`；`docs/maintainer/design/regalloc-cache-mapping.md` 第 3 节 |
 | 规则 1 值 = 方法 / 规则 3 再生等价 / 规则 5 赋值 = 版本化 / 规则 6 地址 = 映射 | 原样成立 | `docs/academic/cache-semantics.md:24,26,29,30` |
-| 规则 4 / 4b 无方法条目 | 原样成立，且从「驱逐不变量的例外」变为「`recipe=unrecomputable` 的一个 case」 | 第 4.2 节 R2 |
+| 规则 4 / 4b 无方法条目 | 原样成立，且从“驱逐不变量的例外”变为“`recipe=unrecomputable` 的一个 case” | 第 4.2 节 R2 |
 | v4 定稿：规则封闭对象开放 / 无格承诺 / 能力不提升一等公民 | 原样成立（本修订换的是层称谓与字段，不是规则数） | `docs/maintainer/adr/adr-0005-memory-model-layers-v4.md:13-16` |
 | 规则 2 驱逐不变量的措辞 | 须改写（第 4 节） | `docs/academic/cache-semantics.md:25,43` |
 

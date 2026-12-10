@@ -23,7 +23,7 @@
 ```
 src/lsp/（corelsp 增量）
 ├── rpc.cr 协议层（标准 LSP + 富内容格式），不变
-├── session.cr 新增：检查会话策略接口（文件级到闭包级到项目级 = 同一接口三实现）
+├── session.cr 新增：检查会话策略接口（文件级、闭包级、项目级三个等级，同一接口三实现）
 ├── analysis.cr 扩展：hover 富内容生成（指针/配方/范式/证明占位）
 ├── lsp.cr 扩展：inlay hints、诊断增强
 coreview/ 新增：Web 查看器（解析 .cir/.ccr dump，图渲染 + 管线分屏）
@@ -36,7 +36,7 @@ coreview/ 新增：Web 查看器（解析 .cir/.ccr dump，图渲染 + 管线分
 | 期 | 能力 | 依赖 | 验收 |
 |---|---|---|---|
 | P0（现在） | import 闭包检查（复用 `res_imports`）、错误恢复、hover v1（指针 points-to 闭包近似 / 方法 = 产生节点 / 范式标注）、inlay v1（赋值版本链）、诊断增强（unsafe/例外入口区域） | 无（三 pass + 图数据现成） | Zed 日常写 Core 无假错误，指针 hover 可用 |
-| P1（格形态 v6 后） | 项目级会话（全项目编译 + 三 pass + 图构建 + 缓存失效）、增量 sync=2、hover v2（证明状态 / 精确 pts）、rename / code actions / workspace symbol / references、coreview v1（图视图 + 管线探索器） | 格形态稳定 | 项目级精度，完整 IDE 体验 |
+| P1（格形态（IR 的格结构表示，即 .ccr）v6 后） | 项目级会话（全项目编译 + 三 pass + 图构建 + 缓存失效）、增量 sync=2、hover v2（证明状态 / 精确 pts）、rename / code actions / workspace symbol / references、coreview v1（图视图 + 管线探索器） | 格形态稳定 | 项目级精度，完整 IDE 体验 |
 | P2（随主线） | 惰性显示（inlay）、寄存器/驱逐显示、spec-aware（规约/反例落源码）、coreview 联动（代码与图双向）、VS Code 客户端 | 惰性分析 / 分配器 / 验证管线 | 差异化全部实现 |
 
 ## 五、会话策略接口（架构核心）
@@ -68,7 +68,7 @@ coreview/ 新增：Web 查看器（解析 .cir/.ccr dump，图渲染 + 管线分
 
 - LSP 协议测试扩展：富内容/`inlay`/诊断 `code` 的协议用例（现有 `test_lsp.py` 体系）
 - `coreview`：dump 文件快照测试（图结构断言）
-- 验收线：P0 = Zed 日常写 Core 无假错误，指针 `hover` 可用；P1 = 项目级精度，完整 IDE 体验；P2 = 差异化全部实现
+- 验收线：P0 为 Zed 日常写 Core 无假错误，指针 `hover` 可用；P1 为项目级精度，完整 IDE 体验；P2 为差异化全部实现
 
 ## 九、依赖与风险
 

@@ -82,7 +82,7 @@ fn sh_map_entries() -> int     // 已翻译条目数
 // === ty_shadow.cr ===
 // R2 P1：影子对拍桥接层：把 checker 的类型表行号（ti）翻译成 P0 引擎的类型项。
 // 语义映射见计划 Task 1 表；命名/泛型类映射为 AK_NAMED（引擎不展开，结果为 UNKNOWN，
-// 这正是 P1 要暴露的「未覆盖面」，与「收紧面」分开统计）。
+// 这正是 P1 要暴露的“未覆盖面”，与“收紧面”分开统计）。
 // 缓存：g_shadow_map（16B/条：ti 到 term），线性探测开放寻址（与引擎表同式）。
 
 fn sh_map_cap_init():

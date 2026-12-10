@@ -555,12 +555,12 @@ def test_ccr_roundtrip_v2():
     src = "fn main() -> int {\n    s : ., mut = 0;\n    for i in 0..3 { s = s + i; }\n    return s;\n}\n"
     with tempfile.NamedTemporaryFile('w', suffix='.cr', delete=False) as f:
         f.write(src); path = f.name
-    r = subprocess.run(['./build/corec', 'build', path, '-o', '/tmp/core_region_v2', '--static'],
+    r = subprocess.run(['./build/corec', 'build', path, '-o', '/tmp/coreRegionV2', '--static'],
                        capture_output=True, text=True, cwd=BASE, timeout=60)
     os.unlink(path)
     assert r.returncode == 0, f"build failed: {r.stderr}"
     # 生成的二进制运行（ELF 路径，region 元数据不影响代码）
-    run = subprocess.run(['/tmp/core_region_v2'], capture_output=True, text=True, timeout=10)
+    run = subprocess.run(['/tmp/coreRegionV2'], capture_output=True, text=True, timeout=10)
     assert '6' in run.stdout, f"expected 6, got {run.stdout!r}"
 ```
 

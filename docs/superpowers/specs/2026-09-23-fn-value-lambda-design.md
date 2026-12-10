@@ -71,7 +71,7 @@ Primary += LambdaExpr
 
 - 只在第一次用到某个签名时建行。
 - 建行前先查是否已有同签名行，命中就复用。
-- 不在 `init_types()` 里预建 `TYP_FN` 规范行。预建会让每一档 `.ccr` 的 TYPE 段增加 24 字节，即使程序没有使用函数值，也会改变 canary 基准值。
+- 不在 `init_types()` 里预建 `TYP_FN` 规范行。预建会让每一份 `.ccr` 的 TYPE 段增加 24 字节，即使程序没有使用函数值，也会改变 canary 基准值。
 
 子类型规则：
 
@@ -90,7 +90,7 @@ Primary += LambdaExpr
 - `fn.name` 和 lambda 的代码字复用 `IR_FNADDR`。
 - 新增间接调用 opcode。建议槽序为 `s1=callable 变量, s2=第一个实参, s3=实参个数`。
 - x86-64 后端发射 `call r/m64`。如果捕获环境需要作为隐藏参数传递，在 `callseq.cr` 中统一处理。
-- 需要同步修改的分析面：
+- 需要同步修改的分析部分：
   - 纯度与效应：`purity_op_effect` 把间接调用列为有副作用。
   - 图与 DOT：`dataflow.cr` 的 use-def 和 opcode 名字表。
   - 格层：`ent_kernel.cr` 的 opcode 名字表。
@@ -163,7 +163,7 @@ Primary += LambdaExpr
 - `FnAsync`
 - 显式 closure object 类型
 - 捕获列表
-- `Fn` / `FnMut` / `FnOnce`
+- `Fn`、`FnMut`、`FnOnce`
 - 本轮不支持 `fn.Type::method` 和 `fn.obj.method`
 
 `flow` 作为 region kind 和声明前缀的现有用法不受影响。被否决的只是 `flow fn(...) -> R` 作为类型。

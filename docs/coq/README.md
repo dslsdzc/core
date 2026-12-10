@@ -3,7 +3,7 @@
 > 定位：受众 = 维护者/验证者；状态 = active（方向与入口）；本文件即入口（`coq/` 证明待建）。
 
 > 目标：用 Coq（Rocq）做程序验证，验证 Core 系统里几乎不随语言演进而改动的部分（stdlib 纯函数）。
-> 注：这不是规约系统（`.corespec` / 翻译桥那套基础设施），而是直接用 Coq 验证程序本身的性质。
+> 注：这不是规约系统（`.corespec`、翻译桥那套基础设施），而是直接用 Coq 验证程序本身的性质。
 
 ## 选取 stdlib 纯函数的依据
 
@@ -43,10 +43,10 @@
 
 | Core 里的东西 | 为什么能消去 | Coq 里的表达 |
 |---|---|---|
-| `alloc(n)` / `load8` / `store8` | 内存布局是实现细节，语义 = "产生一个字符串" | `list`（字符串就是字符列表） |
+| `alloc(n)`、`load8`、`store8` | 内存布局是实现细节，语义 = "产生一个字符串" | `list`（字符串就是字符列表） |
 | 字符串 header（`str_len` 读 -8 偏移） | 长度已内建在 list 里 | `length` |
-| `+ 48` / `- 48`（ASCII 转换） | 字符编码是实现细节，语义 = "数字的十进制位" | 数字 `0..9` |
-| `int`（64 位机器整数） | 先只验证非负情形，负数/溢出留到后面 | `nat` |
+| `+ 48`、`- 48`（ASCII 转换） | 字符编码是实现细节，语义 = "数字的十进制位" | 数字 `0..9` |
+| `int`（64 位机器整数） | 先只验证非负情形，负数、溢出留到后面 | `nat` |
 
 消去后 `int_str` 的算法语义：
 
@@ -75,27 +75,27 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 ## 成果
 
 - 证明文件：`coq/fmt_int.v`（编译命令：`coqc coq/fmt_int.v`）
+- 有符号字节模型：`signed_decimal_roundtrip` 证明数学整数（`Z`）的十进制字节往返；不覆盖机器整数溢出或内存实现。
 - 主定理：`roundtrip : forall n : nat, parse_fwd 0 (digits n) = n`，即 `str_int(int_str(n)) == n`（非负情形）
 - 引理：
   - `parse_rev_digits_rev`：核心引理，逆序 digits 解析回来等于原数（良基归纳 + div_mod）
-  - `parse_fwd_snoc` / `parse_fwd_rev`：衔接引理，正序解析等于逆序解析
+  - `parse_fwd_snoc`、`parse_fwd_rev`：衔接引理，正序解析等于逆序解析
   - 终止性义务：`n/10 < n`（Function measure 证明）
 
 ## 实现过程中遇到的问题（Rocq 9.1 实测）
 
 1. 除法递归不被 Fixpoint 接受（guard condition）：`n / 10` 不是结构子项，使用 `Function` + measure。
 2. `Function f (n : nat) {measure n}` 语法在 Rocq 9.1 失效，报 "Illegal application: n cannot be applied to n"；需要写成 `{measure (fun x => x) n}`。
-3. `simpl` 会展开 wf 包装、divmod 和乘法：`Function` 定义展开带证明项，`mod`/`div` 内部是 `divmod` fix，`10 * x` 展开成加法序列。解法：`Opaque Nat.div Nat.modulo Nat.mul` + 用 `digits_rev_equation` 精确展开。
+3. `simpl` 会展开 wf 包装、divmod 和乘法：`Function` 定义展开带证明项，`mod`、`div` 内部是 `divmod` fix，`10 * x` 展开成加法序列。解法：`Opaque Nat.div Nat.modulo Nat.mul` + 用 `digits_rev_equation` 精确展开。
 4. `rewrite` 替换所有匹配：`rewrite (Nat.div_mod (S m) 10) at 1` 限定只替换最外层。
 5. 归纳需要泛化累加器：使用 `induction l in acc |- *`；不泛化时 IH 里的 acc 与目标不匹配。
 
 ## 下一步候选
 
-- `int_str` 负数分支（neg 处理，用 Z）
 - 溢出语义（64 位机器整数，用 bitvector 或 mod 2^64）
 - `concat` 正确性（`str_len(concat a b) = str_len a + str_len b`）
 - `str_eq` 等价关系
-- `collections.sum` / `reverse`（`rev (rev l) = l`）
+- `collections.sum`、`reverse`（`rev (rev l) = l`）
 
 ## 环境
 
@@ -104,16 +104,16 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 
 ## CoreGraphRice：图计算表达完备性（独立工程）
 
-`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应、表达完备性与 Rice 不可判定性。
+`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应与表达完备性。Rice 的显式机器路线单独跟踪。
 
 构建：`cd coq/CoreGraphRice && ./external.sh && ./build.sh <rocq-9.2-coqc>`。`external.sh` 固定外部库 commit `c7257b736763d7b2bc3bd25ac47d5fb7ce749c9c`；`audit.sh <coqc>` 编译 `Audit.v` 并检查依赖公理是否在允许清单内。
 
 状态入口以 `coq/CoreGraphRice/README.md` 为准。要点：
 
 - T1–T3 完成，无自定义公理；T2 已强化为任意结构路径图的合法性保持。
-- T4 的 Rice 与停机不可判定是**条件完成**：`RiceExternal.v` 的 `H10C_SAT_undec` 是本地显式强假设，不是外部导入定理；外部库只证明弱形式（可判定性推出 `SBTM_HALT` 补集可枚举），强形式桥接未完成。
+- T4：旧强假设已移出全局环境；图停机已有合成不可判定性。路线三在 `TMDecider.v` 证明显式机器的停机对角定理。原生图输入编码的可计算归约与完整图 Rice 仍待证明。
 - 构造路线阶段 1、2、2b、3a、3b、3c-a 与输出层已完成；固定通用图解释器仍未构造，k 轮归纳是其中一个子问题。
 - T5 Core HDFG 精化：接口完成、义务未完成；marking 不变量还需要加强。
 - Coq 构建尚未接入 CI。本文件不再维护独立的进度描述，避免与 `coq/CoreGraphRice/README.md` 冲突。
 
-不要把 T1–T3 的抽象图定理，或 T4 的条件结果，当成 Core 编译器已得到形式化验证。
+T1–T3 的抽象图定理和 T4 的条件结果，都不等于 Core 编译器已得到形式化验证。

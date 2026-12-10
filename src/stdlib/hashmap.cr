@@ -1,228 +1,327 @@
 // === hashmap.cr ===
-// Open-addressing integer hash map (int -> int).
+// Open-addressing integer hash map (int -> int), as a value.
 //
-// Capacity, growth ratio, load factor, hash seed and hash algorithm are all
-// constructor parameters. The table uses linear probing with tombstones; keys
-// and values live in raw cell buffers, occupancy is a byte per slot.
+// The map is a value: `intMapPut` returns a new map and leaves its argument untouched. That follows from the
+// language's sequence model (§3.10): construction produces a new sequence, and there is no surface operation
+// that writes one element in place. Modelling slots as raw byte buffers would give O(1) updates back, but it
+// would also put machine-level storage into a user-facing library, which is the boundary this rewrite removes.
+// The cost is recorded in the tracker: replacing one slot rebuilds the slot table, so a long series of updates
+// is quadratic until the implementation offers amortized sequence update.
 //
-import byte_ops
+// Collisions use linear probing with tombstones. Capacity, growth ratio, load factor, hash seed and mixer are
+// policy, not baked into the algorithm.
 import word_ops
 
-type IntMap = <
-    keys: string
-    values: string
-    used: string
-    cap: int
-    count: int
-    growth_num: int
-    growth_den: int
-    load_num: int
-    load_den: int
-    seed: int
-    hash_kind: int
+// One slot. A tombstone is not a vacant slot: a lookup stops at a vacant slot but must step over a tombstone,
+// because an entry may have been pushed further along the probe run.
+// A slot's state is data, not a variant.
+//
+// The slot table is a sequence, and a payload-carrying enum does not survive a
+// sequence write on this backend: the stored element loses its payload, so an
+// entry written by `put` is not found by `get`. A record stores its fields like
+// any other record, so the three states are fields here and the state is what
+// says which fields are meaningful.
+type Slot = <
+    state: int
+    key: int
+    value: int
 >
 
-// Smallest power of two greater than or equal to n; n <= 1 returns 1.
-fn intMapNextPow2(n: int) -> int:
-    c : ., mut = 1
-    loop:
-        if c >= n:
-            return c
-        c = c * 2
-    return c
+SLOT_VACANT : int = 0
+SLOT_OCCUPIED : int = 1
+SLOT_TOMBSTONE : int = 2
 
-// Hash key to a 32-bit bucket selector. kind chooses the mixer; kind 3 is a
-// deliberately weak seven-bucket hash used by the linear-probing tests.
-fn intMapHash(key: int, seed: int, kind: int) -> int:
-    x : ., mut = wordNorm(key + seed, 32)
-    if kind == 0:
-        // murmur3-style 32-bit finalizer (one round)
-        x = wordXor(x, wordShr(x, 16, 32), 32)
-        x = wordMul(x, 2246822519, 32)
-        x = wordXor(x, wordShr(x, 13, 32), 32)
-        x = wordMul(x, 3266489917, 32)
-        return wordXor(x, wordShr(x, 16, 32), 32)
-    if kind == 1:
-        // golden-ratio multiply-xor
-        x = wordMul(x, 2654435761, 32)
-        return wordXor(x, wordShr(x, 16, 32), 32)
-    if kind == 2:
-        // deliberately weak identity-xor
-        return wordXor(x, wordShr(x, 16, 32), 32)
-    // kind 3: heavy collisions (7 buckets) for linear-probing tests
-    return wordNorm(key, 32) % 7
+fn vacantSlot() -> Slot:
+    return <state: SLOT_VACANT, key: 0, value: 0>
 
-// Build a larger table and reinsert every live entry. Tombstones are dropped,
-// and count is rebuilt from the live entries. The configured growth ratio
-// applies first; if it does not increase capacity, the table doubles.
-fn intMapGrow(m: IntMap) -> IntMap:
-    old_cap := m.cap
-    old_keys := m.keys
-    old_values := m.values
-    old_used := m.used
-    next_slot : ., mut = 0
-    if m.growth_den > 0:
-        next_slot = old_cap * m.growth_num / m.growth_den
-    if next_slot <= old_cap:
-        next_slot = old_cap * 2
-    new_cap := intMapNextPow2(next_slot)
-    keys := alloc(new_cap * 8)
-    values := alloc(new_cap * 8)
-    used := alloc(new_cap + 1)
-    i : ., mut = 0
-    loop:
-        if i >= new_cap:
-            break
-        byteStore(used, i, 0)
-        i = i + 1
-    byteStore(used, new_cap, 0)
-    out := <keys: keys, values: values, used: used, cap: new_cap, count: 0, growth_num: m.growth_num, growth_den: m.growth_den, load_num: m.load_num, load_den: m.load_den, seed: m.seed, hash_kind: m.hash_kind>
-    i = 0
-    loop:
-        if i >= old_cap:
-            break
-        if byteLoad(old_used, i) == 1:
-            k := cell_load(old_keys, i * 8)
-            v := cell_load(old_values, i * 8)
-            slot := out.findSlot(k)
-            if slot >= 0:
-                cell_store(out.keys, slot * 8, k)
-                cell_store(out.values, slot * 8, v)
-                byteStore(out.used, slot, 1)
-                out.count = out.count + 1
-        i = i + 1
-    return out
+fn occupiedSlot(key: int, value: int) -> Slot:
+    return <state: SLOT_OCCUPIED, key: key, value: value>
 
-// Allocate a map with at least initial_cap buckets, rounded up to a power of
-// two and clamped to 4. growth_num/growth_den control resizing, and
-// load_num/load_den control the maximum fill ratio before a grow.
+fn tombstoneSlot() -> Slot:
+    return <state: SLOT_TOMBSTONE, key: 0, value: 0>
+
+// How a map grows and how it hashes.
+type MapPolicy = <
+    growthNumerator: int
+    growthDenominator: int
+    loadNumerator: int
+    loadDenominator: int
+    seed: int
+    hashKind: int
+>
+
+type IntMap = <
+    slots: [Slot]
+    count: int
+    // The number of buckets. It is part of the map's state and is never derived
+    // from the slot sequence's length: a length is a property of the storage,
+    // a capacity is a property of the map, and deriving one from the other
+    // makes every probe depend on how the storage happens to be laid out.
+    capacity: int
+    policy: MapPolicy
+>
+
+// Smallest power of two greater than or equal to `n`; values at or below one give one.
+fn nextCapacity(n: int) -> int:
+    capacity: int, mut = 1
+    while capacity < n:
+        capacity *= 2
+    return capacity
+
+// 32-bit mixers. `hashKind` selects the mixer instead of being baked into the map, so a test can force
+// collisions without a second implementation. Each mixer is its own function: a mixer is a short sequence of
+// shifts and multiplies, and a `match` arm holding a sequence cannot also be its own result.
 @[!pub]
-fn intMapWith(initial_cap: int, growth_num: int, growth_den: int, load_num: int, load_den: int, seed: int, hash_kind: int) -> IntMap:
-    cap : ., mut = intMapNextPow2(initial_cap)
-    if cap < 4:
-        cap = 4
-    keys := alloc(cap * 8)
-    values := alloc(cap * 8)
-    used := alloc(cap + 1)
-    i : ., mut = 0
-    loop:
-        if i >= cap:
-            break
-        byteStore(used, i, 0)
-        i = i + 1
-    byteStore(used, cap, 0)
-    return <keys: keys, values: values, used: used, cap: cap, count: 0, growth_num: growth_num, growth_den: growth_den, load_num: load_num, load_den: load_den, seed: seed, hash_kind: hash_kind>
+fn mixKey(key: int, seed: int, kind: int) -> int:
+    return match kind:
+        | 0 => murmurFinalizer(key + seed)
+        | 1 => goldenRatioMixer(key + seed)
+        | 2 => xorShiftMixer(key + seed)
+        | _ => weakMixer(key)
 
-// Default map: 16 buckets, 2x growth, 3/4 load factor, kind 0 hash.
+// murmur3-style 32-bit finalizer.
+fn murmurFinalizer(value: int) -> int:
+    mixed: int, mut = wordNorm(value, 32)
+    mixed = wordXor(mixed, wordShr(mixed, 16, 32), 32)
+    mixed = wordMul(mixed, 2246822519, 32)
+    mixed = wordXor(mixed, wordShr(mixed, 13, 32), 32)
+    mixed = wordMul(mixed, 3266489917, 32)
+    return wordXor(mixed, wordShr(mixed, 16, 32), 32)
+
+fn goldenRatioMixer(value: int) -> int:
+    mixed := wordMul(wordNorm(value, 32), 2654435761, 32)
+    return wordXor(mixed, wordShr(mixed, 16, 32), 32)
+
+fn xorShiftMixer(value: int) -> int:
+    mixed := wordNorm(value, 32)
+    return wordXor(mixed, wordShr(mixed, 16, 32), 32)
+
+// Deliberately weak: seven buckets, for collision tests.
+fn weakMixer(value: int) -> int:
+    return wordNorm(value, 32) % 7
+
+// A map with `capacity` buckets that grows before exceeding `loadNumerator / loadDenominator`.
+@[!pub]
+fn intMapWith(capacity: int, growthNumerator: int, growthDenominator: int, loadNumerator: int, loadDenominator: int, seed: int, hashKind: int) -> IntMap:
+    buckets := nextCapacity(capacity)
+    if buckets < 4:
+        buckets = 4
+    return <
+        slots: vacantSlots(buckets)
+        count: 0
+        capacity: buckets
+        policy: <
+            growthNumerator: growthNumerator
+            growthDenominator: growthDenominator
+            loadNumerator: loadNumerator
+            loadDenominator: loadDenominator
+            seed: seed
+            hashKind: hashKind
+        >
+    >
+
+fn vacantSlots(count: int) -> [Slot]:
+    slots: [Slot], mut = []
+    position: int, mut = 0
+    while position < count:
+        slots = [...slots, vacantSlot()]
+        position += 1
+    return slots
+
+// The default map: 16 buckets, doubling growth, 3/4 load factor, mixer 0.
 @[!pub]
 fn intMap() -> IntMap:
     return intMapWith(16, 2, 1, 3, 4, 0, 0)
 
-impl IntMap:
-    // Return the slot holding key, or -1. An empty slot ends the probe;
-    // tombstones are skipped.
-    fn findKey(&this, key: int) -> int:
-        idx : ., mut = intMapHash(key, this.seed, this.hash_kind) % this.cap
-        i : ., mut = 0
-        loop:
-            if i >= this.cap:
-                return -1
-            st := byteLoad(this.used, idx)
-            if st == 0:
-                return -1
-            if st == 1 && cell_load(this.keys, idx * 8) == key:
-                return idx
-            idx = (idx + 1) % this.cap
-            i = i + 1
-        return -1
+@[!pub]
+fn intMapSize(map: &IntMap) -> int:
+    return map.count
 
-    // Return a slot for insertion or update. The first tombstone is reused; an
-    // empty slot ends the probe. Returns -1 when the table is full and has no
-    // tombstone.
-    fn findSlot(&this, key: int) -> int:
-        idx : ., mut = intMapHash(key, this.seed, this.hash_kind) % this.cap
-        tomb : ., mut = -1
-        i : ., mut = 0
-        loop:
-            if i >= this.cap:
-                if tomb >= 0:
-                    return tomb
-                return -1
-            st := byteLoad(this.used, idx)
-            if st == 0:
-                if tomb >= 0:
-                    return tomb
-                return idx
-            if st == 2:
-                if tomb < 0:
-                    tomb = idx
-            else:
-                if cell_load(this.keys, idx * 8) == key:
-                    return idx
-            idx = (idx + 1) % this.cap
-            i = i + 1
-        return tomb
+@[!pub]
+fn intMapCapacity(map: &IntMap) -> int:
+    return map.capacity
 
-    // Insert or update. Grow before inserting when the next entry would exceed
-    // the load factor; a zero load_den is treated as 1.
-    @[!pub]
-    fn put(&mut this, key: int, value: int):
-        if this.load_den <= 0:
-            this.load_den = 1
-        if (this.count + 1) * this.load_den > this.cap * this.load_num:
-            grown := intMapGrow(this)
-            this.keys = grown.keys
-            this.values = grown.values
-            this.used = grown.used
-            this.cap = grown.cap
-            this.count = grown.count
-        slot := this.findSlot(key)
-        if slot < 0:
-            return
-        st := byteLoad(this.used, slot)
-        cell_store(this.values, slot * 8, value)
-        if st != 1:
-            cell_store(this.keys, slot * 8, key)
-            byteStore(this.used, slot, 1)
-            this.count = this.count + 1
+fn bucketIndexOf(map: &IntMap, key: int) -> int:
+    return mixKey(key, map.policy.seed, map.policy.hashKind) % map.capacity
 
-    // Return 0 for a missing key. The map cannot distinguish a missing key from
-    // a stored value of 0.
-    @[!pub]
-    fn get(&this, key: int) -> int:
-        slot := this.findKey(key)
-        if slot < 0:
-            return 0
-        return cell_load(this.values, slot * 8)
+fn isVacant(slot: Slot) -> bool:
+    return slot.state == SLOT_VACANT
 
-    @[!pub]
-    fn has(&this, key: int) -> bool:
-        return this.findKey(key) >= 0
+fn isTombstone(slot: Slot) -> bool:
+    return slot.state == SLOT_TOMBSTONE
 
-    // Mark the slot as a tombstone so later probes keep going; decrement count.
-    @[!pub]
-    fn remove(&mut this, key: int):
-        slot := this.findKey(key)
-        if slot >= 0:
-            byteStore(this.used, slot, 2)
-            this.count = this.count - 1
+fn holdsKey(slot: Slot, key: int) -> bool:
+    return slot.state == SLOT_OCCUPIED && slot.key == key
 
-    @[!pub]
-    fn size(&this) -> int:
-        return this.count
+// The slot holding `key`, or `none` when it is absent. A vacant slot ends the probe; a tombstone does not.
+@[!pub]
+fn intMapFindSlot(map: &IntMap, key: int) -> int?:
+    capacity := map.capacity
+    index := bucketIndexOf(map, key)
+    probes: int, mut = 0
+    while probes < capacity:
+        slot := map.slots[index]
+        if isVacant(slot):
+            return none
+        if holdsKey(slot, key):
+            return index
+        index = (index + 1) % capacity
+        probes += 1
+    return none
 
-    @[!pub]
-    fn capacity(&this) -> int:
-        return this.cap
+// The slot where `key` belongs: the occupied slot that already holds it, else the first tombstone on the run,
+// else the vacant slot that ends the run.
+fn insertionSlot(map: &IntMap, key: int) -> int?:
+    capacity := map.capacity
+    index := bucketIndexOf(map, key)
+    tombstone: int?, mut = none
+    probes: int, mut = 0
+    while probes < capacity:
+        slot := map.slots[index]
+        if isVacant(slot):
+            return match tombstone:
+                | none => index
+                | found => found
+        if holdsKey(slot, key):
+            return index
+        if isTombstone(slot):
+            tombstone = match tombstone:
+                | none => index
+                | found => found
+        index = (index + 1) % capacity
+        probes += 1
+    return tombstone
 
-    // Mark every bucket empty and reset count. Key and value cells are left
-    // untouched because occupancy controls lookup.
-    @[!pub]
-    fn clear(&mut this):
-        i : ., mut = 0
-        loop:
-            if i >= this.cap:
-                break
-            byteStore(this.used, i, 0)
-            i = i + 1
-        this.count = 0
+fn shouldGrow(map: &IntMap) -> bool:
+    denominator := map.policy.loadDenominator
+    if denominator <= 0:
+        return true
+    return (map.count + 1) * denominator > map.capacity * map.policy.loadNumerator
+
+// A larger table with every live entry reinserted. Tombstones are dropped, so a table that only ever had
+// removals also becomes usable again after a grow.
+fn intMapGrow(map: &IntMap) -> IntMap:
+    oldCapacity := map.capacity
+    target: int, mut = oldCapacity * map.policy.growthNumerator / map.policy.growthDenominator
+    if map.policy.growthDenominator <= 0 || target <= oldCapacity:
+        target = oldCapacity * 2
+    newCapacity := nextCapacity(target)
+    grown: IntMap = <
+        slots: vacantSlots(newCapacity)
+        count: 0
+        capacity: newCapacity
+        policy: map.policy
+    >
+    rebuilt: IntMap, mut = grown
+    index: int, mut = 0
+    while index < oldCapacity:
+        rebuilt = reinsertSlot(map, index, rebuilt)
+        index += 1
+    return rebuilt
+
+// Reinsert the entry at one slot of the old table. A vacant slot and a tombstone both contribute nothing; the
+// tombstone case is why a table that only ever had removals also becomes clean after a grow.
+fn reinsertSlot(old: &IntMap, index: int, rebuilt: IntMap) -> IntMap:
+    return match enteredEntry(old.slots[index]):
+        | none => rebuilt
+        | found => intMapInsert(rebuilt, found.key, found.value)
+
+type MapEntry = <
+    key: int
+    value: int
+>
+
+fn enteredEntry(slot: Slot) -> MapEntry?:
+    if slot.state != SLOT_OCCUPIED:
+        return none
+    return <key: slot.key, value: slot.value>
+
+// Insert or replace one entry, growing first when the load factor would be exceeded. The count grows only when
+// a new key is added, which is why the vacant/tombstone distinction is carried through to the slot write.
+@[!pub]
+fn intMapPut(map: IntMap, key: int, value: int) -> IntMap:
+    prepared := if shouldGrow(&map) => intMapGrow(&map) else => map
+    return intMapInsert(prepared, key, value)
+
+fn intMapInsert(map: IntMap, key: int, value: int) -> IntMap:
+    match insertionSlot(&map, key):
+        | none =>
+            // Only reachable when every slot is a tombstone and no probe run ends; growing is the way out.
+            return intMapInsert(intMapGrow(&map), key, value)
+        | index =>
+            existing := map.slots[index]
+            added := if isVacant(existing) => 1 else => 0
+            placed := withSlot(map, index, occupiedSlot(key, value))
+            return placed... { count: placed.count + added }
+
+// The value stored for `key`, or `none` when the key is absent. Returning an option is what lets a stored zero
+// be told apart from a missing key; the previous interface returned 0 for both.
+// The map with one slot replaced.
+//
+// Written out rather than delegated to a generic `replaceItem`: the slot table
+// is the map's entire state, and a write that a later read cannot see is not a
+// replacement. A generic call over a payload-carrying enum element lost the
+// write, which made every lookup miss the entry its own insertion had just
+// stored.
+fn withSlot(map: IntMap, index: int, slot: Slot) -> IntMap:
+    rebuilt: [Slot], mut = []
+    position: int, mut = 0
+    for existing in map.slots:
+        if position == index:
+            rebuilt = [...rebuilt, slot]
+        else:
+            rebuilt = [...rebuilt, existing]
+        position += 1
+    return map... { slots: rebuilt }
+
+// Add one binding to the map a caller holds a reference to.
+//
+// The map is written field by field rather than by assigning the whole record
+// through the reference: a field assignment through `&mut` persists, a
+// whole-record assignment does not, and a binding that the next statement cannot
+// see is not a binding.
+@[!pub]
+fn intMapSetOn(target: &mut IntMap, key: int, value: int):
+    updated := intMapPut(*target, key, value)
+    target.slots = updated.slots
+    target.count = updated.count
+    target.capacity = updated.capacity
+    target.policy = updated.policy
+
+@[!pub]
+fn intMapReplaceOn(target: &mut IntMap, source: IntMap):
+    target.slots = source.slots
+    target.count = source.count
+    target.capacity = source.capacity
+    target.policy = source.policy
+
+@[!pub]
+fn intMapGet(map: &IntMap, key: int) -> int?:
+    return match intMapFindSlot(map, key):
+        | none => none
+        | index =>
+            slot := map.slots[index]
+            if slot.state != SLOT_OCCUPIED:
+                return none
+            return slot.value
+
+@[!pub]
+fn intMapHas(map: &IntMap, key: int) -> bool:
+    return match intMapFindSlot(map, key):
+        | none => false
+        | found => true
+
+// Mark the slot as a tombstone so later probes keep running. Removing an absent key changes nothing.
+@[!pub]
+fn intMapRemove(map: IntMap, key: int) -> IntMap:
+    return match intMapFindSlot(&map, key):
+        | none => map
+        | index =>
+            map... {
+                slots: withSlot(map, index, tombstoneSlot()).slots
+                count: map.count - 1
+            }
+
+@[!pub]
+fn intMapClear(map: IntMap) -> IntMap:
+    return map... { slots: vacantSlots(map.capacity), count: 0 }

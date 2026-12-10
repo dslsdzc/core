@@ -67,7 +67,7 @@ compcert/
 
 | # | 位置 | Bug | 修复 |
 |---|---|---|---|
-| 1 | `ptr_analysis.cr` IR_ADDR_INDEX | `&arr[i]` 的运行时索引 offset 被无条件传播为数组 offset（0），provenance 误判为「编译期安全」，导致越界裸读 | 索引常量可以精确计算（idx×8），运行时索引设为 offset=-1，强制运行时检查 |
+| 1 | `ptr_analysis.cr` IR_ADDR_INDEX | `&arr[i]` 的运行时索引 offset 被无条件传播为数组 offset（0），provenance 误判为“编译期安全”，导致越界裸读 | 索引常量可以精确计算（idx×8），运行时索引设为 offset=-1，强制运行时检查 |
 | 2 | `instr.cr` IR_DEREF s3≠0 | ud2 写入 `buf[cp]`（应为 `buf[pos+cp]`，污染函数头）；jae 越界跳到 .safe（不崩溃）；jne 多 +2，跳到指令中间 | 三处编码修正 |
 | 3 | `ptr_analysis.cr` alloc 分支 + `get_alloc_size` | 所有 alloc 的 pts 恒设 bit 0（没有 alloc 序号）；`get_alloc_size(bi)` 把位号当 DF 节点序号查节点 0，结果恒为 -1，运行时检查从设计上不可达 | 新增 `g_pa_alloc_count`/`g_pa_alloc_nodes` 映射表（alloc_seq 到节点序号），get_alloc_size 查表 + 修正 IR_ALLOC_ARRAY size（s1×8，不是 s1×s2） |
 | 4 | `ptr_analysis.cr` LOAD/STORE 传播 | STORE 传播混进 LOAD 分支（用 dest d，而 IR_STORE 的 d 恒为 -1），因此永不执行，`p = &arr[i]` 的 offset 传播链断开 | STORE 分支独立（s1 取 s2），移到 `if d >= 0` 块外 |
@@ -90,13 +90,13 @@ compcert/
 
 | # | 现象 | 影响 |
 |---|---|---|
-| 7 | 字符串拼接 + println 崩溃/挂起（`"AB"+"CD"`）。已修（2026-08-16 第四轮复核） | 见下方「迁移后复核」 |
-| 9 | 数组读取值错位（ptr_arith 的 `*p != 30`，旧工具链产物）。已修（2026-08-16 第四轮复核） | 见下方「迁移后复核」 |
-| 10 | region_check B11 对 deref 读出的 int 误报指针逃逸。已修（2026-08-16 第四轮复核） | 见下方「迁移后复核」 |
+| 7 | 字符串拼接 + println 崩溃/挂起（`"AB"+"CD"`）。已修（2026-08-16 第四轮复核） | 见下方“迁移后复核” |
+| 9 | 数组读取值错位（ptr_arith 的 `*p != 30`，旧工具链产物）。已修（2026-08-16 第四轮复核） | 见下方“迁移后复核” |
+| 10 | region_check B11 对 deref 读出的 int 误报指针逃逸。已修（2026-08-16 第四轮复核） | 见下方“迁移后复核” |
 | 13 | float 类型原先只有声明，没有实现。已实现（2026-08-11）：字面量（IEEE 754 位模式，±1ulp）+ 算术（addsd/subsd/mulsd/divsd）+ 比较（comisd+setcc），运行时验证通过，即 apx 后端快路径（binary64）的早期实现（当时类型名为 float，2026-08-16 设计定案后迁移为 dex + apx） | 待续：int↔小数转换、XMM 参数传递、小数打印（阶段 4-6 完成） |
 | 14 | `.ccr` 序列化 s1 使用 32 位（buf_write_i32），大 int 常量或小数（当时为 float）位模式大于 2^31 时被截断（不报错地损坏） | 修复：s1 改为 64 位（写/读/尺寸同步） |
 | 15 | `buf_read_i64` 缺 `h3 < 128` 的 else 分支，高位字节（bit 56-62）贡献丢失（0x4009... 变成 0x0009...） | 修复：补 else 分支 |
-| 16 | `int_str` 对部分值返回空字符串（int_str(7) 恒空、int_str(567) 编译相关不稳定），打印链 bug（预先存在，大数路径暴露）。已修（2026-08-16 第四轮复核） | 见下方「迁移后复核」 |
+| 16 | `int_str` 对部分值返回空字符串（int_str(7) 恒空、int_str(567) 编译相关不稳定），打印链 bug（预先存在，大数路径暴露）。已修（2026-08-16 第四轮复核） | 见下方“迁移后复核” |
 
 #### 迁移后复核（2026-08-16，第四轮，只读）
 

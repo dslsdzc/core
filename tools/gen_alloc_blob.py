@@ -82,12 +82,12 @@ fn cell_load(buf: string, pos: int) -> int:
     return load64(buf, pos)
 
 fn cell_store(buf: string, pos: int, val: int):
-    cur : ., mut = val
-    i : ., mut = 0
+    cur: mut = val
+    i: mut = 0
     loop:
         if i >= 8:
             break
-        byte : ., mut = cur % 256
+        byte: mut = cur % 256
         if byte < 0:
             byte = byte + 256
         store8(buf, pos + i, byte)
@@ -410,13 +410,13 @@ def emit_reloc_table(lines: list[str], kind: str, groups: dict) -> None:
             lines.append(f'            return "{entry["name"]}"')
     lines.append('    return ""')
     lines.append("")
-    lines.append(f"fn alloc_blob_{kind}_off(group: int, i: int) -> int:")
+    lines.append(f"fn alloc_blob_{kind}_off(group: int, i: int) -> int?:")
     for g in (GROUP_SIMPLE, GROUP_ARENA):
         lines.append(f"    if group == {g}:")
         for i, entry in enumerate(groups[g][key]):
             lines.append(f"        if i == {i}:")
             lines.append(f"            return {entry['off']}")
-    lines.append("    return -1")
+    lines.append("    return none")
     lines.append("")
 
 
@@ -440,12 +440,12 @@ def emit_core(blob: bytes, funcs: dict[str, int], groups: dict,
     for i in range(0, len(hx), chunk):
         part = hx[i:i + chunk]
         if first:
-            lines.append(f'    h : ., mut = "{part}"')
+            lines.append(f'    h: mut = "{part}"')
             first = False
         else:
             lines.append(f'    h = h + "{part}"')
     if first:
-        lines.append('    h : ., mut = ""')
+        lines.append('    h: mut = ""')
     lines.append("    return h")
     lines.append("")
     lines.append("fn alloc_blob_byte_from_hex(c: int) -> int:")
@@ -457,10 +457,10 @@ def emit_core(blob: bytes, funcs: dict[str, int], groups: dict,
     lines.append("")
     lines.append("fn alloc_blob_bytes() -> string:")
     lines.append("    h := alloc_blob_hex()")
-    lines.append("    hl := str_len(h)")
+    lines.append("    hl := strlen(h)")
     lines.append("    n := hl / 2")
     lines.append("    out := alloc(n + 1)")
-    lines.append("    i : ., mut = 0")
+    lines.append("    i: mut = 0")
     lines.append("    loop:")
     lines.append("        if i >= n:")
     lines.append("            break")

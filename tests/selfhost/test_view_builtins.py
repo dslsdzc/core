@@ -36,8 +36,8 @@ BOOTSTRAP = BASE / "bootstrap"
 # ok 路径：视图往返。42 既不是有效指针、也不是有效 intern 索引 ⇒ 「视图 = 换看法」成立才可能 = 42。
 # （若实现里偷偷做了解引用/查表，本路径在任一运行期路径都会崩或给别的值。）
 VIEW_ROUNDTRIP = """fn main() -> int:
-    p : ., mut = 42
-    q : ., mut = 0
+    p: mut = 42
+    q: mut = 0
     unsafe:
         s := @str_of(p)
         q = @ptr_of(s)
@@ -76,14 +76,14 @@ fn main() -> int:
 
 # 安全面 (ii)：块外 ⇒ 两面都硬错
 OUTSIDE_UNSAFE = """fn main() -> int:
-    p : ., mut = 42
+    p: mut = 42
     s := @str_of(p)
     return 0
 """
 
 # fail-closed③：未知名 ⇒ 两面都报错
 UNKNOWN_BUILTIN = """fn main() -> int:
-    p : ., mut = 42
+    p: mut = 42
     unsafe:
         q := @view_of(p)
     return 0
@@ -91,7 +91,7 @@ UNKNOWN_BUILTIN = """fn main() -> int:
 
 # 实参类型：`@ptr_of` 只收 string、`@str_of` 只收 int
 ARG_TYPE_PTR = """fn main() -> int:
-    p : ., mut = 42
+    p: mut = 42
     unsafe:
         n := @ptr_of(p)
     return 0

@@ -11,14 +11,14 @@ BASE = Path(__file__).resolve().parents[2]
 COREC = BASE / "build" / "corec"
 
 BOOM = """fn boom() -> int:
-    z : ., mut = 0
+    z: mut = 0
     return 1 / z
 """
 
 IF_FALSE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -27,7 +27,7 @@ fn main() -> int:
 IF_TRUE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -35,8 +35,8 @@ fn main() -> int:
 
 LOOP_FALSE = BOOM + """
 fn main() -> int:
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         v := boom()
         if i == 99:
@@ -48,7 +48,7 @@ fn main() -> int:
 MULTI_USE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     if c == 2:
@@ -67,7 +67,7 @@ ARG_CONST = """fn boom(x: int) -> int:
 """ + """
 fn main() -> int:
     v := boom(1)
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -78,7 +78,7 @@ ARG_TRUE = """fn boom(x: int) -> int:
 """ + """
 fn main() -> int:
     v := boom(1)
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -88,10 +88,10 @@ ARG_MUTATED = """fn boom(x: int) -> int:
     return 7 / (x - 1)
 """ + """
 fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     v := boom(x)
     x = 2
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -108,7 +108,7 @@ fn leak() -> int:
 """ + """
 fn main() -> int:
     v := leak()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -118,9 +118,9 @@ LOOP_MEMO = """fn boom(x: int) -> int:
     return 7 / (x - 1)
 """ + """
 fn main() -> int:
-    x : ., mut = 1
-    i : ., mut = 0
-    total : ., mut = 0
+    x: mut = 1
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         v := boom(x)
         if i == 99:
@@ -133,8 +133,8 @@ LOOP_MEMO_TRUE = """fn boom(x: int) -> int:
     return 7 / (x - 1)
 """ + """
 fn main() -> int:
-    x : ., mut = 1
-    i : ., mut = 0
+    x: mut = 1
+    i: mut = 0
     while i < 2:
         v := boom(x)
         if i == 1:
@@ -147,8 +147,8 @@ LOOP_MEMO_MUTATED = """fn boom(x: int) -> int:
     return 7 / (x - 1)
 """ + """
 fn main() -> int:
-    x : ., mut = 1
-    i : ., mut = 0
+    x: mut = 1
+    i: mut = 0
     while i < 2:
         v := boom(x)
         x = 2
@@ -161,7 +161,7 @@ fn main() -> int:
 MULTI_USE_TRUE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     if c == 1:
@@ -173,9 +173,9 @@ SITE_MEMO_SUM = """fn bump(x: int) -> int:
     return x + 1
 """ + """
 fn main() -> int:
-    total : ., mut = 0
+    total: mut = 0
     v := bump(1)
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         total = total + v
     if c == 1:
@@ -187,10 +187,10 @@ SITE_MEMO_ARG = """fn ident(x: int) -> int:
     return x
 """ + """
 fn main() -> int:
-    x : ., mut = 1
+    x: mut = 1
     v := ident(x)
     x = 2
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     if c == 1:
@@ -204,7 +204,7 @@ SITE_MEMO_POINTER = """fn read(p: *int) -> int:
 fn main() -> int:
     arr := [5, 6]
     v := read(&arr[0])
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     if c == 1:
@@ -219,7 +219,7 @@ fn main() -> int:
     arr := [5, 6]
     v := read(&arr[0])
     arr[0] = 9
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     if c == 1:
@@ -231,10 +231,10 @@ LOOP_SITE_MEMO = """fn ident(x: int) -> int:
     return x
 """ + """
 fn main() -> int:
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
-        x : ., mut = i
+        x: mut = i
         v := ident(x)
         if i == 1:
             total = total + v
@@ -248,7 +248,7 @@ DOUBLE_ASSIGN = """fn bump(x: int) -> int:
     return x + 1
 """ + """
 fn main() -> int:
-    v : ., mut = 0
+    v: mut = 0
     v = bump(1)
     v = bump(2)
     return v - 3
@@ -263,8 +263,8 @@ fn bumpg():
     g = g + 1
 """ + """
 fn main() -> int:
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         v := read(g)
         bumpg()
@@ -285,8 +285,8 @@ fn bumpg():
     g = g + 1
 """ + """
 fn main() -> int:
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         v := cur()
         bumpg()
@@ -304,7 +304,7 @@ POINTER_READ = """fn read(p: *int) -> int:
 fn main() -> int:
     arr := [5, 6]
     v := read(&arr[0])
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -316,7 +316,7 @@ POINTER_READ_TRUE = """fn read(p: *int) -> int:
 fn main() -> int:
     arr := [5, 6]
     v := read(&arr[0])
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -329,7 +329,7 @@ fn main() -> int:
     arr := [5, 6]
     v := read(&arr[0])
     arr[0] = 9
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -341,7 +341,7 @@ ARRAY_READ = """fn first(a: [int; 2]) -> int:
 fn main() -> int:
     arr : [int; 2], mut = [1, 2]
     v := first(arr)
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -353,7 +353,7 @@ ARRAY_READ_TRUE = """fn first(a: [int; 2]) -> int:
 fn main() -> int:
     arr : [int; 2], mut = [1, 2]
     v := first(arr)
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -366,7 +366,7 @@ fn main() -> int:
     arr : [int; 2], mut = [1, 2]
     v := first(arr)
     arr[0] = 9
-    c : ., mut = 1
+    c: mut = 1
     if c == 1:
         return v
     return 0
@@ -378,8 +378,8 @@ LOOP_POINTER_MEMO = """fn read(p: *int) -> int:
 fn main() -> int:
     arr := [5, 6]
     p := &arr[0]
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         v := read(p)
         if i == 5:
@@ -394,7 +394,7 @@ LOOP_POINTER_MEMO_MUTATED = """fn read(p: *int) -> int:
 fn main() -> int:
     arr := [5, 6]
     p := &arr[0]
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         v := read(p)
         arr[0] = i
@@ -408,9 +408,9 @@ SCALAR_POINTER_READ = """fn read(p: *int) -> int:
     return *p
 """ + """
 fn main() -> int:
-    x : ., mut = 5
+    x: mut = 5
     v := read(&x)
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -419,7 +419,7 @@ fn main() -> int:
 MEMO_USE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v + v
     return 0
@@ -428,7 +428,7 @@ fn main() -> int:
 BINARY_USE = BOOM + """
 fn main() -> int:
     v := boom()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v + 1
     return 0
@@ -436,7 +436,7 @@ fn main() -> int:
 
 FOR_LOOP = BOOM + """
 fn main() -> int:
-    total : ., mut = 0
+    total: mut = 0
     for i in 0..2:
         v := boom()
         if i == 99:
@@ -452,7 +452,7 @@ fn effect() -> int:
 """ + """
 fn main() -> int:
     v := effect()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0
@@ -466,7 +466,7 @@ ALLOC_CALLEE = """fn make() -> int:
 """ + """
 fn main() -> int:
     v := make()
-    c : ., mut = 0
+    c: mut = 0
     if c == 1:
         return v
     return 0

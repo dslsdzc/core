@@ -4,14 +4,14 @@
 
 ## 概述
 
-在 Core 中实现完整的 FFI。支持 `extern fn` 声明外部函数、C ABI 调用，以及多语言 `@ffi` 注解自动类型编组。使用现有的 `.so` 动态链接基础设施（PLT/GOT/符号解析）。
+在 Core 中实现完整的 FFI。支持 `extern fn` 声明外部函数、C ABI 调用，以及多语言 `@ffi` 注解自动类型编组。使用现有的 `.so` 动态链接基础设施（PLT、GOT 和符号解析）。
 
 ## 核心原则
 
 - C ABI 是默认接口：所有语言最终通过 C ABI 对接。
 - `@ffi` 是编译控制：不改变语义，只改变调用方式的生成。
 - 类型编组在 IR gen 时静态插入：`@ffi("Python")` 在每个调用点插入 `PyObject*` 转换代码。
-- `.so` 链接已有基础设施：`ctx_add_plt`/`g_x86_ext_rel` 等直接复用。
+- `.so` 链接已有基础设施：`ctx_add_plt` 和 `g_x86_ext_rel` 等直接复用。
 
 ## 语法
 

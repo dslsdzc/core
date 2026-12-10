@@ -14,7 +14,7 @@
 // the pre-computed offsets, no label table lookup needed.
 
 fn res_labels() {
-    fi : ., mut = 0;
+    fi: mut = 0;
     loop {
         if fi >= g_ir_func_count { break; }
 
@@ -23,8 +23,8 @@ fn res_labels() {
 
         // ── Pass 1: measure instruction sizes, record label positions ──
         g_label_count = 0;
-        off : ., mut = 0;
-        ii : ., mut = 0;
+        off: mut = 0;
+        ii: mut = 0;
         loop {
             if ii >= ic { break; }
             inst_idx := ist + ii;

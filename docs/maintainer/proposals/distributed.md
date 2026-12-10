@@ -1,6 +1,6 @@
 # Core 分布式
 
-> 定位：受众 = 维护者/贡献者；状态 = proposal（核心已备，运行时未实现）。go/await/子图边界已就位；跨机器传输/QUIC/认证/重试未实现。
+> 定位：受众 = 维护者、贡献者；状态 = proposal（核心已备，运行时未实现）。go、await 和子图边界已就位；跨机器传输、QUIC、认证和重试未实现。
 
 ## 设计原则
 
@@ -24,29 +24,26 @@ v := await w1 + await w2;        // 等两边结果
 
 ## 图上的表示
 
-```
-                    ┌── server1 ──┐
-go worker(1) ------>│ compute(1)  │-----> await ─┐
-                    └─────────────┘              │
-                                                 ├──> ADD
-                    ┌── server2 ──┐              │
-go @("server2") --->│ compute(2)  │-----> await ─┘
-  worker(2)         │ (远程节点)   │
-                    └─────────────┘
+```mermaid
+flowchart LR
+    W1["go worker(1)"] --> S1["server1<br/>compute(1)"]
+    W2["go @(#quot;server2#quot;) worker(2)"] --> S2["server2（远程节点）<br/>compute(2)"]
+    S1 --> A1["await"]
+    S2 --> A2["await"]
+    A1 --> ADD["ADD"]
+    A2 --> ADD
 ```
 
 ## 协议
 
 远程节点间使用 QUIC 通信。
 
-```
-go @("server2") fn()
-   |
-   v
-编译器生成的代码：
-   QUIC 连接（0-RTT，自带 TLS）
-   每个远程 go 一条独立 QUIC stream
-   断线重连由 QUIC connection migration 处理
+```mermaid
+flowchart TD
+    GO["go @(#quot;server2#quot;) fn()"] --> GEN["编译器生成的代码"]
+    GEN --> Q["QUIC 连接（0-RTT，自带 TLS）"]
+    GEN --> ST["每个远程 go 一条独立 QUIC stream"]
+    GEN --> MIG["断线重连由 QUIC connection migration 处理"]
 ```
 
 QUIC 提供的能力：
@@ -101,20 +98,12 @@ go @("server2") worker(1);
 
 远程节点断开时：
 
-```
-go @("server2") worker(1)
-      |
-      v
-server2 失效
-      |
-      v
-QUIC 检测连接断开（内置周期信号）
-      |
-      v
-编译时生成的超时重试代码处理超时
-      |
-      v
-部署配置可以指定重试策略
+```mermaid
+flowchart TD
+    GO["go @(#quot;server2#quot;) worker(1)"] --> FAIL["server2 失效"]
+    FAIL --> DETECT["QUIC 检测连接断开（内置周期信号）"]
+    DETECT --> RETRY["编译时生成的超时重试代码处理超时"]
+    RETRY --> CFG["部署配置可以指定重试策略"]
 ```
 
 ```toml

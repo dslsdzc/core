@@ -29,7 +29,7 @@
 | 哪一部分有问题 | 断言 | 探针 / 语料 |
 | 为什么误判通过 | 断言能被坏实现骗过（片段之间无约束） | 缺陷即使存在也必然显示为通过（被测路径从未执行） |
 | 修法 | 改断言（连续序列 / 定长 gap / 定位点窗口） | 改探针（让它确实覆盖那条路径）+ 加覆盖面自校验 |
-| 自检问句 | 「什么坏实现能骗过这条断言？」 | 「如何知道探针覆盖了那条路径？」 |
+| 自检问句 | “什么坏实现能骗过这条断言？” | “如何知道探针覆盖了那条路径？” |
 
 ### 实证（决定性，2026-09-16）：apx 探针的声明形
 
@@ -81,7 +81,7 @@ apx 审计（`2026-09-16-apx-conversion-audit.md`）表 B 的十条探针源统�
 | 哪一部分有问题 | 断言 | 探针 / 语料 |
 | 为什么误判通过 | 断言能被坏实现骗过（片段之间无约束） | 缺陷即使存在也必然显示为通过（被测路径从未执行） |
 | 修法 | 改断言（连续序列 / 定长 gap / 定位点窗口） | 改探针（让它确实覆盖那条路径）+ 加覆盖面自校验 |
-| 自检问句 | 「什么坏实现能骗过这条断言？」 | 「如何知道探针覆盖了那条路径？」 |
+| 自检问句 | “什么坏实现能骗过这条断言？” | “如何知道探针覆盖了那条路径？” |
 
 ### 实证（决定性，2026-09-16）：apx 探针的声明形
 
@@ -177,18 +177,18 @@ apx 审计（`2026-09-16-apx-conversion-audit.md`）表 B 的十条探针源统�
 | A19 | `src/ci/run.sh:159`（原 141）| 自举链 `cmp /tmp/corec2 /tmp/corec3` | 强（仅 `full-bootstrap` job）|
 | A20 | `tools/baseline/rebuild.sh:50-64` | 固定基线三二进制 sha vs 允许清单 | 强（锁基线身份，不锁被测产物）|
 | A21 | `tools/baseline/{parity,probes}_run.sh` · `warm_leg.sh` | 无字节断言（rc + `error[XX]` 码集 + 日志 diff；命中证据 = `stat`）| 非字节级（登记：本检查不提供字节面证据）|
-| A22 | `tools/baseline/canary_check.sh:160-190`（05:58 新增） | ELF canary + `.ccr` 四条：逐条 `sha256sum` + `wc -c` 对 `canary_values.tsv`；F2 值表缺/多条目即失败、F4 缺工具即失败；自测 = `tests/harness/test_canary_carrier.py`（S2 同尺寸改内容，因此失败 / S3 尺寸变，因此失败 / S6 假期望，因此失败）；`run.sh:137,142` 已挂 `selfhost-tests` | 强（原结论「canary/四条无自动化实现方式」已被本次完整验证）|
+| A22 | `tools/baseline/canary_check.sh:160-190`（05:58 新增） | ELF canary + `.ccr` 四条：逐条 `sha256sum` + `wc -c` 对 `canary_values.tsv`；F2 值表缺/多条目即失败、F4 缺工具即失败；自测 = `tests/harness/test_canary_carrier.py`（S2 同尺寸改内容，因此失败 / S3 尺寸变，因此失败 / S6 假期望，因此失败）；`run.sh:137,142` 已挂 `selfhost-tests` | 强（原结论“canary/四条无自动化实现方式”已被本次完整验证）|
 
 ## 2. 表 B：弱检查 + 最小坏实现（6 条；危害序见 4 节）
 
 | # | 检查 | 弱因 | 最小坏实现（能骗过它却真坏）| 回退 |
 |---|---|---|---|---|
-| B1 | `test_mw_task2.py:164`（E8 未检查范围）| `if a[i] == 0xE8: i = i + 5`，因此任一 `0xE8` 字节（disp8 = −24 极常见）之后 4 字节永不比较 | 把恰落该窗内的立即数/位移常量改掉（帧常数低 4B 位于某 `0xE8` 之后），因此通过、退出码不变 | 无（该条检查是「untagged 快路径字节不变」唯一证据）；无提示 SKIP 那半已修（A5），未挂 CI 仍成立（allowlist:31「参照物结构性不可得」）|
+| B1 | `test_mw_task2.py:164`（E8 未检查范围）| `if a[i] == 0xE8: i = i + 5`，因此任一 `0xE8` 字节（disp8 = −24 极常见）之后 4 字节永不比较 | 把恰落该窗内的立即数/位移常量改掉（帧常数低 4B 位于某 `0xE8` 之后），因此通过、退出码不变 | 无（该条检查是“untagged 快路径字节不变”唯一证据）；无提示 SKIP 那半已修（A5），未挂 CI 仍成立（allowlist:31“参照物结构性不可得”）|
 | B2 | `test_hit_table.py:1220`（`stream[:2]`）| 只比 REX+opcode 两字节；整条指令面（modrm/sib/disp 及其后）无字节证据 | 改 `src/arch/x86_64/core-x86.toml`：事件 1（sub）`modrm_reg_role` `"dst" 到 "src1"`，或 `modrm_rm_role` `"src2" 到 "dst"`，或 `opcode = [0x4D,0x29,0x90]` 尾加一字节，因此均通过（walker 只校验角色名 ∈ 允许清单 `:1020-1025` 与 opcode 1..3B）| 无（同文件自注 `:344-346`：sub/nand 事件在现架构对真 IR 不可达，因此注入逐字节对照 A7 与运行完整验证都碰不到事件 1-4）|
 | B3 | `test_hit_table.py:281`（引文定位方式：`bad = [s for s in ("dst=255", "s2=255", "dst=-1", "s2=-1") if s in out]`；`:284` 为 `if bad:` 分支邻域）| 未用标记值字段的检查 = 4 字面量排除清单 | 未用字段写 `1` 或 `0xFE`(−2)，因此不出现 `255/-1` 字面，因此通过 | 无（该字段无使用者，因此危害低）|
 | B4 | `test_cir_warm_path.py:176-197` + `test_ccr_v7.py:1853` | STR 段空缓存/有缓存显式豁免（只登记尺寸）+ 前缀检查 | 冷缓存状态 `str_intern` 把某名字写坏（长度/顺序不变、该串不进发射面），因此七段全等 + ELF 全字节等仍成立，因此通过 | 部分（ELF 全字节等仅在串入发射面时生效）|
 | B5 | `test_ccr_types.py:1777` | `--dump-tk-terms` stdout 剔行后比对 | 多打印一行 `123\t…` 形态数据行，因此被 `stripped` 过滤掉，因此通过 | 产物面有（`:1773` `dot_flag == dot_plain`）；stdout 面无 |
-| B6 | `test_mw_task2.py:242` | 慢路径块只有 2B 定位点 `4D 19`（`sbb r11,r11`，不含 ModRM）| `4D 19` 后插 `90`，或 ModRM 换行为等价编码（块体字节全变），因此定位点命中、行为不变，因此通过 | 有行为回退（A6：t2–t6 的 16B stdout 覆盖全部被语料触发的溢出形态）；漏洞限「未触发形态的块体字节不一致」|
+| B6 | `test_mw_task2.py:242` | 慢路径块只有 2B 定位点 `4D 19`（`sbb r11,r11`，不含 ModRM）| `4D 19` 后插 `90`，或 ModRM 换行为等价编码（块体字节全变），因此定位点命中、行为不变，因此通过 | 有行为回退（A6：t2–t6 的 16B stdout 覆盖全部被语料触发的溢出形态）；漏洞限“未触发形态的块体字节不一致”|
 
 判为“实为强”的条目（不计入弱检查）：`test_mw_task2.py:120-127` 尾声 `find(tail)`（2B needle，模板由 oracle 帧字节构造，因此误配只会截短，因此 jo 数低于 oracle，因此失败）· `test_hit_table.py:1424-1425`（十进制前缀必随掩码不一致）· `test_global_seams.py:230`（残余 = 全文件存在性：命中 ≠ 命中在真实站点，属该形态通用极限）。
 
@@ -197,9 +197,9 @@ apx 审计（`2026-09-16-apx-conversion-audit.md`）表 B 的十条探针源统�
 | # | 回退 | 覆盖不到 |
 |---|---|---|
 | C1 | ELF canary `95084e7b…d475`（> `tests/suite/ptr_arith.cr`），已改机器总开关（canary_check.sh + canary_values.tsv + test_canary_carrier.py；run.sh:137,142）| 非 canary 语料（含全部新写测试点）|
-| C2 | `.ccr` 四条固定值，同上机器总开关（值表 5 条；按「环境归一化（空 HOME）」的约定取值）| 非 pa/gt 语料。注意：值表已换代：旧代 G2 值（`fb4a3b59…`/`592afa31…`/`ddec1ce6…`/`cd2af565…`）自本次起作废，且揭示「固定值跨机不可复现」效力范围（TODO #2026-09-16-20），引用不得沿用旧代 |
+| C2 | `.ccr` 四条固定值，同上机器总开关（值表 5 条；按“环境归一化（空 HOME）”的约定取值）| 非 pa/gt 语料。注意：值表已换代：旧代 G2 值（`fb4a3b59…`/`592afa31…`/`ddec1ce6…`/`cd2af565…`）自本次起作废，且揭示“固定值跨机不可复现”效力范围（TODO #2026-09-16-20），引用不得沿用旧代 |
 | C3 | `test_hit_table.py:465` 注入逐字节等（强）| 事件 1-4（不可达）；未挂 CI（allowlist:25）|
-| C4 | `test_backend_bootstrap.py:106` | 非 corearch 单元；未挂 CI（allowlist:19 自标「最高危」）|
+| C4 | `test_backend_bootstrap.py:106` | 非 corearch 单元；未挂 CI（allowlist:19 自标“最高危”）|
 | C5 | `test_mw_task1..6` 的 ELF 字节检查（A2/A3/A6）| 未入语料形态；全部未挂 CI（allowlist:30-35）|
 | C6 | 空缓存/有缓存 ELF 全字节等（A11）+ `.ccr` 段级契约（A12/A13/A14），真跑（run.sh:98,110）| 非同源二跑面（新测试点字节、跨编译器身份、单跑正确性）|
 | C7 | `cmp corec2/corec3`（A19，run.sh:159，强全文件）| 仅 `full-bootstrap` job；`.github/workflows/core-ci.yml` 该层仅 `merge_group`（等待）或手动 `workflow_dispatch`，因此 PR 层不跑 |

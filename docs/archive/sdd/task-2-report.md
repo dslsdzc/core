@@ -114,7 +114,7 @@ Task 4 的 a/int_val 语义注释原样保留，只把末行“data = 宽度标�
 `ast.cr:101-102`（原 :109-119 注释加 W_I8 到 W_F64 十条）：
 
 ```core
-// W_I8..W_F64（1..10）原为「宽度标注」值域，仅供宽度后缀 token 分支使用。
+// W_I8..W_F64（1..10）原为“宽度标注”值域，仅供宽度后缀 token 分支使用。
 // 2026-09-10 语言面收窄 第2 随死分支一并删除。勿重编号。
 ```
 
@@ -125,7 +125,7 @@ Task 4 的 a/int_val 语义注释原样保留，只把末行“data = 宽度标�
 ```
 $ nice -n 19 grep -rn "T_INT_I8\|...\|W_F64" src/ --include='*.cr'
 src/compiler/ast.cr:84:// 77-86 原为宽度后缀 token kind（T_INT_I8..T_INT_U64 / T_FLOAT_F32 / T_FLOAT_F64）。
-src/compiler/ast.cr:101:// W_I8..W_F64（1..10）原为「宽度标注」值域，仅供宽度后缀 token 分支使用。
+src/compiler/ast.cr:101:// W_I8..W_F64（1..10）原为“宽度标注”值域，仅供宽度后缀 token 分支使用。
 
 $ 上述结果再过滤注释行（grep -v '^[^:]*:[0-9]*: *//'）到 rc=1（代码引用零命中）
 

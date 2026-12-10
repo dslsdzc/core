@@ -119,11 +119,11 @@ def main():
     ok.append(case_ok("pos_str_concat_right",
                       'fn main() -> int:\n    s := 1 + "b"\n    return 0\n'))
     ok.append(case_ok("pos_ptr_add_int",
-                      "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    q := p + 1\n    return 0\n"))
+                      "fn main() -> int:\n    x: mut = 5\n    p := &x\n    q := p + 1\n    return 0\n"))
     ok.append(case_ok("pos_int_add_ptr",
-                      "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    q := 1 + p\n    return 0\n"))
+                      "fn main() -> int:\n    x: mut = 5\n    p := &x\n    q := 1 + p\n    return 0\n"))
     ok.append(case_ok("pos_ptr_diff",
-                      "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    q := &x\n    d := p - q\n    return d\n"))
+                      "fn main() -> int:\n    x: mut = 5\n    p := &x\n    q := &x\n    d := p - q\n    return d\n"))
     ok.append(case_ok("pos_str_index", 'fn main() -> int:\n    s := "ab"\n    c := s[0]\n    return c\n'))
     ok.append(case_ok("pos_tuple_field",
                       "fn main() -> int:\n    t := (1, 2)\n    a := t . 0\n    return a\n"))
@@ -131,14 +131,14 @@ def main():
     ok.append(case_ok("pos_logic_bool", "fn main() -> int:\n    b := true && false\n    return 0\n"))
     ok.append(case_ok("pos_cond_if_bool", "fn main() -> int:\n    if true:\n        return 1\n    return 0\n"))
     ok.append(case_ok("pos_cond_if_not_str_eq",
-                      'fn main() -> int:\n    if !str_eq("a", "b"):\n        return 1\n    return 0\n'))
+                      'fn main() -> int:\n    if !streq("a", "b"):\n        return 1\n    return 0\n'))
     ok.append(case_ok("pos_cond_while_bool",
-                      "fn main() -> int:\n    n : ., mut = 0\n    while n < 3:\n        n = n + 1\n    return n\n"))
+                      "fn main() -> int:\n    n: mut = 0\n    while n < 3:\n        n = n + 1\n    return n\n"))
     ok.append(case_ok("pos_range_int", "fn main() -> int:\n    b := 1..3\n    return 0\n"))
     # ─── 负控（拒绝面，码逐字不变）───
     # **关键守卫 1**：`*T + *T` —— 门集合若含 PTR（ANY 语义）即静默放行
     ok.append(case_reject("neg_ptr_add_ptr",
-                          "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    q := &x\n    r := p + q\n    return 0\n", "TB01"))
+                          "fn main() -> int:\n    x: mut = 5\n    p := &x\n    q := &x\n    r := p + q\n    return 0\n", "TB01"))
     # **关键守卫 2**：`"a" - "b"` —— 串拼接许可在 :1946 早退（只认 OP_ADD），门集合若含 STRING 即放行
     ok.append(case_reject("neg_str_sub_str",
                           'fn main() -> int:\n    s := "a" - "b"\n    return 0\n', "TB01"))
@@ -210,7 +210,7 @@ def main():
     ok.append(case_reject("t5_neg_index_char",
                           "fn main() -> int:\n    c := 'a'[0]\n    return 0\n", "TK01"))
     ok.append(case_reject("t5_neg_index_ptr",
-                          "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    c := p[0]\n    return 0\n", "TK01"))
+                          "fn main() -> int:\n    x: mut = 5\n    p := &x\n    c := p[0]\n    return 0\n", "TK01"))
     ok.append(case_reject("t5_neg_index_named",
                           S5 + "fn main() -> int:\n    s := S { a= 1 }\n    c := s[0]\n    return 0\n", "TK01"))
     # Tuple indexing with a literal subscript is now supported (parity A/B);

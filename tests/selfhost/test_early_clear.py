@@ -49,7 +49,7 @@ def run_program(src, expected):
                 pass
 
 
-BIG_LINES = ["fn main() -> int:", "    a := [1, 2]", "    x := a[0]", "    t : ., mut = x"]
+BIG_LINES = ["fn main() -> int:", "    a := [1, 2]", "    x := a[0]", "    t: mut = x"]
 for _ in range(2100):
     BIG_LINES.append("    t = t + 1")
 BIG_LINES.extend([
@@ -66,7 +66,7 @@ POSITIVE = """fn sink(p: &int) -> int:
 fn main() -> int:
     a := [1, 2]
     x := a[0]
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         z := [3, 4]
         sink(&z[0])
@@ -78,8 +78,8 @@ ESCAPE = """fn sink(p: &int) -> int:
     return *p
 fn main() -> int:
     a := [1, 2]
-    p : ., mut = &a[0]
-    y : ., mut = 1
+    p: mut = &a[0]
+    y: mut = 1
     if y < 2:
         z := [3, 4]
         sink(&z[0])
@@ -93,8 +93,8 @@ NO_REUSE = """fn main() -> int:
 
 BACKEDGE = """fn main() -> int:
     a := [1, 2]
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 1:
         x := a[0]
         if x == 1:
@@ -116,8 +116,8 @@ def test_p1_early_clear_emitted():
 
 CROSS_BRANCH = """fn main() -> int:
     a := [1, 2]
-    y : ., mut = 1
-    x : ., mut = 0
+    y: mut = 1
+    x: mut = 0
     if y < 2:
         x = a[0]
     else:
@@ -128,8 +128,8 @@ CROSS_BRANCH = """fn main() -> int:
 
 BRANCH_RETURN = """fn main() -> int:
     a := [1, 2]
-    y : ., mut = 1
-    x : ., mut = 0
+    y: mut = 1
+    x: mut = 0
     if y < 2:
         return a[0] - 1
     else:
@@ -159,8 +159,8 @@ def test_p1c_branch_return_blocks_merge_clear():
 
 LOOP_EXIT = """fn main() -> int:
     a := [1, 2]
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         total = total + a[0]
         i = i + 1

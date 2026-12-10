@@ -71,21 +71,21 @@ fn analysis_type_name_ti(ti: int) -> string:
     if k == TYP_ARRAY:
         out : string, mut = analysis_type_name_ti(get_type_data(ti))
         out = out + "["
-        out = out + int_str(get_type_extra(ti))
+        out = out + intStr(get_type_extra(ti))
         out = out + "]"
         return out
     if k == TYP_GENERIC_APPLY:
         return analysis_type_name_ti(get_type_data(ti))
     if k == TYP_TUPLE:
-        cnt : ., mut = get_type_data(ti)
+        cnt: mut = get_type_data(ti)
         out : string, mut = "("
-        e : ., mut = 0
+        e: mut = 0
         loop:
             if e >= cnt:
                 break
             if e > 0:
                 out = out + ", "
-            out = out + analysis_type_name_ti(cell_load(g_gen_apply_data, (get_type_extra(ti) + e) * 8))
+            out = out + analysis_type_name_ti(decodeField(g_gen_apply_data, (get_type_extra(ti) + e) * 8, signedLittleEndianField(8)))
             e = e + 1
         out = out + ")"
         return out
@@ -121,14 +121,14 @@ fn analysis_type_node_name(node: int, depth: int) -> string:
         out = out + analysis_type_node_name(ast_a(node), depth + 1)
         if ast_int_val(node) != 0:
             out = out + ";"
-            out = out + int_str(ast_int_val(node))
+            out = out + intStr(ast_int_val(node))
         out = out + "]"
         return out
     if k == EXPR_GENERIC_APPLY:
         out : string, mut = istr_get(ast_a(node))
         out = out + "<"
-        ac : ., mut = 0
-        an : ., mut = ast_b(node)
+        ac: mut = 0
+        an: mut = ast_b(node)
         loop:
             if ac >= ast_c(node):
                 break
@@ -149,22 +149,22 @@ fn analysis_type_node_name(node: int, depth: int) -> string:
 fn analysis_token_at(line: int, col: int) -> int:
     if line < 0 || col < 0:
         return -1
-    tl : ., mut = line + 1
+    tl: mut = line + 1
     line_start := analysis_line_start(line)
     cursor := analysis_pos_of(line, col)
-    tc : ., mut = cursor - line_start + 1
-    i : ., mut = 0
+    tc: mut = cursor - line_start + 1
+    i: mut = 0
     loop:
         if i >= g_token_count:
             return -1
-        if cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_KIND) == T_EOF:
+        if decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) == T_EOF:
             return -1
-        if cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_LINE) == tl:
-            cl := cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_COL)
-            lex := cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_LEXEME)
-            w : ., mut = 1
+        if decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8)) == tl:
+            cl := decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8))
+            lex := decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
+            w: mut = 1
             if lex >= 0:
-                w = str_len(istr_get(lex))
+                w = strlen(istr_get(lex))
             if tc >= cl && tc < cl + w:
                 return i
         i = i + 1
@@ -173,13 +173,13 @@ fn analysis_token_at(line: int, col: int) -> int:
 fn analysis_line_start(line: int) -> int:
     if line <= 0:
         return 0
-    sl := str_len(g_source)
-    current : ., mut = 0
-    i : ., mut = 0
+    sl := strlen(sm_main_text())
+    current: mut = 0
+    i: mut = 0
     loop:
         if i >= sl:
             return sl
-        if load8(g_source, i) == 10:
+        if byteLoad(sm_main_text(), i) == 10:
             current = current + 1
             i = i + 1
             if current >= line:
@@ -188,58 +188,58 @@ fn analysis_line_start(line: int) -> int:
             i = i + 1
     return sl
 
-// Decode one UTF-8 sequence from g_source. Invalid bytes occupy one unit.
+// Decode one UTF-8 sequence from sm_main_text(). Invalid bytes occupy one unit.
 fn analysis_utf8_next_in(text: string, pos: int, sl: int) -> int:
     if pos < 0 || pos >= sl:
         return 1
-    b0 := load8(text, pos)
+    b0 := byteLoad(text, pos)
     if b0 < 128:
         return 1
     if b0 < 224 && pos + 1 < sl:
-        b1 := load8(text, pos + 1)
+        b1 := byteLoad(text, pos + 1)
         if b1 >= 128 && b1 < 192:
             return 2
     if b0 < 240 && pos + 2 < sl:
-        b1 := load8(text, pos + 1)
-        b2 := load8(text, pos + 2)
+        b1 := byteLoad(text, pos + 1)
+        b2 := byteLoad(text, pos + 2)
         if b1 >= 128 && b1 < 192 && b2 >= 128 && b2 < 192:
             return 3
     if b0 >= 240 && b0 < 248 && pos + 3 < sl:
-        b1 := load8(text, pos + 1)
-        b2 := load8(text, pos + 2)
-        b3 := load8(text, pos + 3)
+        b1 := byteLoad(text, pos + 1)
+        b2 := byteLoad(text, pos + 2)
+        b3 := byteLoad(text, pos + 3)
         if b1 >= 128 && b1 < 192 && b2 >= 128 && b2 < 192 && b3 >= 128 && b3 < 192:
             return 4
     return 1
 
 fn analysis_utf8_next(pos: int, sl: int) -> int:
-    return analysis_utf8_next_in(g_source, pos, sl)
+    return analysis_utf8_next_in(sm_main_text(), pos, sl)
 
 // Decode the code point of a UTF-8 sequence whose byte advance came from
 // analysis_utf8_next_in. adv == 1 treats the byte as a single unit.
 fn analysis_utf8_cp_in(text: string, pos: int, adv: int) -> int:
-    b0 := load8(text, pos)
+    b0 := byteLoad(text, pos)
     if adv == 1:
         return b0
     if adv == 2:
-        return (b0 - 192) * 64 + load8(text, pos + 1) - 128
+        return (b0 - 192) * 64 + byteLoad(text, pos + 1) - 128
     if adv == 3:
-        return (b0 - 224) * 4096 + (load8(text, pos + 1) - 128) * 64 + load8(text, pos + 2) - 128
-    return (b0 - 240) * 262144 + (load8(text, pos + 1) - 128) * 4096 + (load8(text, pos + 2) - 128) * 64 + load8(text, pos + 3) - 128
+        return (b0 - 224) * 4096 + (byteLoad(text, pos + 1) - 128) * 64 + byteLoad(text, pos + 2) - 128
+    return (b0 - 240) * 262144 + (byteLoad(text, pos + 1) - 128) * 4096 + (byteLoad(text, pos + 2) - 128) * 64 + byteLoad(text, pos + 3) - 128
 
 fn analysis_utf8_cp(pos: int, adv: int) -> int:
-    return analysis_utf8_cp_in(g_source, pos, adv)
+    return analysis_utf8_cp_in(sm_main_text(), pos, adv)
 
 // Count UTF-16 code units in [start, end). A code point at or above 0x10000
 // counts as two units; a sequence crossing end is treated as one byte.
 fn analysis_utf16_units_in(text: string, start: int, end: int) -> int:
-    sl := str_len(text)
-    p : ., mut = start
-    units : ., mut = 0
+    sl := strlen(text)
+    p: mut = start
+    units: mut = 0
     loop:
         if p >= end || p >= sl:
             break
-        adv : ., mut = analysis_utf8_next_in(text, p, sl)
+        adv: mut = analysis_utf8_next_in(text, p, sl)
         if p + adv > end:
             adv = 1
         cp := analysis_utf8_cp_in(text, p, adv)
@@ -251,12 +251,12 @@ fn analysis_utf16_units_in(text: string, start: int, end: int) -> int:
     return units
 
 fn analysis_utf16_units(start: int, end: int) -> int:
-    return analysis_utf16_units_in(g_source, start, end)
+    return analysis_utf16_units_in(sm_main_text(), start, end)
 
 fn analysis_source_byte(pos: int, sl: int) -> int:
     if pos < 0 || pos >= sl:
         return -1
-    return load8(g_source, pos)
+    return byteLoad(sm_main_text(), pos)
 
 // Function hover.
 
@@ -283,14 +283,14 @@ fn analysis_hover_fn(fi: int) -> string:
     out : string, mut = "fn "
     out = out + istr_get(fi_name(fi))
     out = out + "("
-    first_param : ., mut = -1
-    param_count : ., mut = 0
+    first_param: mut = -1
+    param_count: mut = 0
     fn_node := fi_ast_node(fi)
     if fn_node >= 0 && fn_node < g_ast_count:
         first_param = ast_b(fn_node)
         param_count = ast_c(fn_node)
-    pi : ., mut = 0
-    pn : ., mut = first_param
+    pi: mut = 0
+    pn: mut = first_param
     loop:
         if pi >= param_count:
             break
@@ -318,7 +318,7 @@ fn analysis_hover_struct(si: int) -> string:
     out : string, mut = "struct "
     out = out + istr_get(si_name(si))
     out = out + " {"
-    f : ., mut = 0
+    f: mut = 0
     loop:
         if f >= si_field_count(si):
             break
@@ -340,7 +340,7 @@ fn analysis_hover_enum(ei: int) -> string:
     out : string, mut = "enum "
     out = out + istr_get(ei_name(ei))
     out = out + " {"
-    v : ., mut = 0
+    v: mut = 0
     loop:
         if v >= ei_variant_count(ei):
             break
@@ -357,12 +357,12 @@ fn analysis_hover_enum(ei: int) -> string:
 // EXPR_FOR. Take the nearest one at or before the query position. This is an
 // approximation of block scope. Returns -1 when absent.
 fn analysis_var_decl(name_ni: int, line: int, col: int) -> int:
-    tl : ., mut = line + 1
+    tl: mut = line + 1
     tc := analysis_pos_of(line, col) - analysis_line_start(line) + 1
-    best : ., mut = -1
-    bl : ., mut = -1
-    bc : ., mut = -1
-    i : ., mut = 0
+    best: mut = -1
+    bl: mut = -1
+    bc: mut = -1
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
@@ -370,7 +370,7 @@ fn analysis_var_decl(name_ni: int, line: int, col: int) -> int:
         if k == EXPR_LET || k == EXPR_PARAM || k == EXPR_FOR:
             if ast_a(i) == name_ni:
                 ln := ast_line(i)
-                cl : ., mut = ast_col(i)
+                cl: mut = ast_col(i)
                 if ln < tl || (ln == tl && cl <= tc):
                     if ln > bl || (ln == bl && cl > bc):
                         best = i
@@ -401,7 +401,7 @@ fn analysis_var_type(vd: int, depth: int) -> string:
 fn analysis_type_of_expr(node: int, depth: int) -> string:
     if node < 0 || depth > 8:
         return "?"
-    k : ., mut = ast_kind(node)
+    k: mut = ast_kind(node)
     if k == EXPR_INT:
         return "int"
     if k == EXPR_DEX:
@@ -446,14 +446,14 @@ fn analysis_hover(line: int, col: int) -> string:
     ti := analysis_token_at(line, col)
     if ti < 0:
         return ""
-    if cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND) != T_IDENT:
+    if decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) != T_IDENT:
         return ""
-    name_ni := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME)
+    name_ni := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
     // Locals and parameters shadow functions and type names.
     vd := analysis_var_decl(name_ni, line, col)
     if vd >= 0:
         t := analysis_var_type(vd, 0)
-        if str_len(t) > 0:
+        if strlen(t) > 0:
             return t
     // 函数
     fi := find_func(name_ni)
@@ -477,12 +477,11 @@ fn analysis_hover(line: int, col: int) -> string:
 g_decl_line : int, mut
 g_decl_col : int, mut
 
-// Restore g_source, g_source_file, and the token stream to the main file after
+// Restore sm_main_text(), g_source_file, and the token stream to the main file after
 // analysis_decl_any tokenizes an imported file. Callers rely on this before
 // reading declaration coordinates or returning to the frame loop.
 fn analysis_restore_main_tokens():
-    g_source = sm_file_text(g_main_sm)
-    g_source_len = str_len(g_source)
+    g_source_len = strlen(sm_main_text())
     g_source_file = g_main_sm
     g_line_base = sm_file_line_base(g_main_sm)
     d := parse_diag_new()
@@ -494,20 +493,20 @@ fn analysis_decl_any(kw: int, name_ni: int) -> int:
     pd := parse_diag_new()
     d := analysis_decl_tok(kw, name_ni)
     if d >= 0:
-        g_decl_line = cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE)
-        g_decl_col = cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_COL)
+        g_decl_line = decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
+        g_decl_col = decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8))
         return 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_import_count:
             break
-        sm := cell_load(g_import_sm, i * 8)
+        sm := decodeField(g_import_sm, i * 8, signedLittleEndianField(8))
         if sm != g_main_sm:
             tokenize(pd, sm, 0)
             d2 := analysis_decl_tok(kw, name_ni)
             if d2 >= 0:
-                g_decl_line = cell_load(g_tokens, d2 * ESZ_TOKEN + OFF_TK_LINE)
-                g_decl_col = cell_load(g_tokens, d2 * ESZ_TOKEN + OFF_TK_COL)
+                g_decl_line = decodeField(g_tokens, d2 * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
+                g_decl_col = decodeField(g_tokens, d2 * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8))
                 analysis_restore_main_tokens()
                 return 1
         i = i + 1
@@ -518,30 +517,30 @@ fn analysis_decl_any(kw: int, name_ni: int) -> int:
 // Returns the name token index, or -1. Struct and enum declarations have no AST
 // node; see the file header.
 fn analysis_decl_tok(kw: int, name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i + 1 >= g_token_count:
             return -1
-        if cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_KIND) == kw:
-            if cell_load(g_tokens, (i + 1) * ESZ_TOKEN + OFF_TK_KIND) == T_IDENT && cell_load(g_tokens, (i + 1) * ESZ_TOKEN + OFF_TK_LEXEME) == name_ni:
+        if decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) == kw:
+            if decodeField(g_tokens, (i + 1) * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) == T_IDENT && decodeField(g_tokens, (i + 1) * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8)) == name_ni:
                 return i + 1
         i = i + 1
 
 // 1-based line to the owning file and its path; fall back to the main file.
-fn analysis_path_for_line(ln1: int) -> string:
-    fid : ., mut = -1
+fn analysis_path_for_line(state: &CompilerState, ln1: int) -> string:
+    fid: mut = -1
     if ln1 >= 1 && ln1 - 1 < g_line_count:
         fid = fileid_of_line(ln1)
-    if fid < 0 && g_file_count > 0:
-        fid = cell_load(g_files, 0)
-    i : ., mut = 0
+    if fid < 0 && state.files.fileCount > 0:
+        fid = fileRowName(state, 0)
+    i: mut = 0
     loop:
-        if i >= g_file_count:
+        if i >= state.files.fileCount:
             break
-        if cell_load(g_files, i * 24) == fid:
-            p := load_str_ptr(g_files, i * 24 + 8)
+        if fileRowName(state, i) == fid:
+            p := fileRowPath(state, i)
 
-            if str_len(p) > 0:
+            if strlen(p) > 0:
                 return p
         i = i + 1
     return ""
@@ -558,65 +557,65 @@ fn analysis_line_offset(ln1: int) -> int:
 // Declaration position in 1-based concatenated coordinates to Location JSON.
 // Convert line and column to 0-based and subtract the segment offset. Escape the
 // URI with lsp_json_escape_str.
-fn analysis_def_json(ln1: int, cl1: int) -> string:
+fn analysis_def_json(state: &CompilerState, ln1: int, cl1: int) -> string:
     fid := -1
     if ln1 >= 1 && ln1 - 1 < g_line_count:
         fid = fileid_of_line(ln1)
     sm := file_sm_id(fid)
-    txt : string, mut = g_source
-    local_ln : ., mut = ln1
-    line_start : ., mut = analysis_line_start(ln1 - 1)
+    txt : string, mut = sm_main_text()
+    local_ln: mut = ln1
+    line_start: mut = analysis_line_start(ln1 - 1)
     if sm >= 0:
         txt = sm_file_text(sm)
         local_ln = ln1 - sm_file_line_base(sm)
         line_start = sm_line_start(sm, local_ln)
-    line0 : ., mut = local_ln - 1
+    line0: mut = local_ln - 1
     decl_pos := line_start + cl1 - 1
     col0 := analysis_utf16_units_in(txt, line_start, decl_pos)
     uri : string, mut = "file://"
-    uri = uri + analysis_path_for_line(ln1)
+    uri = uri + analysis_path_for_line(state, ln1)
     out : string, mut = "{\"uri\":"
     out = out + lsp_json_escape_str(uri)
     out = out + ",\"range\":{\"start\":{\"line\":"
-    out = out + int_str(line0)
+    out = out + intStr(line0)
     out = out + ",\"character\":"
-    out = out + int_str(col0)
+    out = out + intStr(col0)
     out = out + "},\"end\":{\"line\":"
-    out = out + int_str(line0)
+    out = out + intStr(line0)
     out = out + ",\"character\":"
-    adv := analysis_utf8_next_in(txt, decl_pos, str_len(txt))
-    out = out + int_str(analysis_utf16_units_in(txt, line_start, decl_pos + adv))
+    adv := analysis_utf8_next_in(txt, decl_pos, strlen(txt))
+    out = out + intStr(analysis_utf16_units_in(txt, line_start, decl_pos + adv))
     out = out + "}}}"
     return out
 
 // Location JSON at a position ({"uri","range"}); empty when absent.
-fn analysis_definition(line: int, col: int) -> string:
+fn analysis_definition(state: &CompilerState, line: int, col: int) -> string:
     g_cur_lib = lib_lookup_path(g_source_name)
     ti := analysis_token_at(line, col)
     if ti < 0:
         return ""
-    if cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND) != T_IDENT:
+    if decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) != T_IDENT:
         return ""
-    name_ni := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME)
+    name_ni := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
     // 局部变量/参数
     vd := analysis_var_decl(name_ni, line, col)
     if vd >= 0:
-        return analysis_def_json(ast_line(vd), ast_col(vd))
+        return analysis_def_json(state, ast_line(vd), ast_col(vd))
     // 函数：AST 节点携带全局行号，导入文件里的声明也能定位。
     fi := find_func(name_ni)
     if fi >= 0:
         fn_node := fi_ast_node(fi)
         if fn_node >= 0:
-            return analysis_def_json(ast_line(fn_node), ast_col(fn_node))
+            return analysis_def_json(state, ast_line(fn_node), ast_col(fn_node))
         return ""
     // 结构体 / 枚举（令牌反查声明；主文件找不到时扫描导入文件）
     if analysis_type_visible(name_ni) != 0:
         if find_struct_by_name(name_ni) >= 0:
             if analysis_decl_any(T_STRUCT, name_ni) != 0:
-                return analysis_def_json(g_decl_line, g_decl_col)
+                return analysis_def_json(state, g_decl_line, g_decl_col)
         if find_enum(name_ni) >= 0:
             if analysis_decl_any(T_ENUM, name_ni) != 0:
-                return analysis_def_json(g_decl_line, g_decl_col)
+                return analysis_def_json(state, g_decl_line, g_decl_col)
     return ""
 
 // Completion: position to prefix, then filter candidates and emit JSON.
@@ -625,28 +624,28 @@ fn analysis_definition(line: int, col: int) -> string:
 // @ builtins in checker's EXPR_AT dispatch plus @ffi, g_syms, g_funcs, g_structs,
 // and g_enums. kind uses LSP CompletionItemKind values: Keyword=14, Function=3,
 // Variable=6, Struct=22, Enum=13.
-// Scan the snapshot g_source directly for the prefix; a partial identifier is not
+// Scan the snapshot sm_main_text() directly for the prefix; a partial identifier is not
 // a token. This uses the same last-successful-check snapshot as hover and
 // definition.
 
-// Convert 0-based (line, col) with UTF-16 col to a byte offset in g_source.
+// Convert 0-based (line, col) with UTF-16 col to a byte offset in sm_main_text().
 // A cursor inside a surrogate pair snaps to the code point start.
 fn analysis_pos_of(line: int, col: int) -> int:
-    sl := str_len(g_source)
+    sl := strlen(sm_main_text())
     if line < 0:
         return 0
     start := analysis_line_start(line)
-    p : ., mut = start
-    units : ., mut = 0
-    want : ., mut = col
+    p: mut = start
+    units: mut = 0
+    want: mut = col
     if want < 0:
         want = 0
     loop:
-        if p >= sl || load8(g_source, p) == 10 || units >= want:
+        if p >= sl || byteLoad(sm_main_text(), p) == 10 || units >= want:
             break
         adv := analysis_utf8_next(p, sl)
         cp := analysis_utf8_cp(p, adv)
-        next_units : ., mut = 1
+        next_units: mut = 1
         if cp >= 65536:
             next_units = 2
         if units + next_units > want:
@@ -657,41 +656,41 @@ fn analysis_pos_of(line: int, col: int) -> int:
 
 // Start offset of the identifier characters immediately before pos.
 fn analysis_prefix_start(pos: int) -> int:
-    s : ., mut = pos
+    s: mut = pos
     loop:
         if s <= 0:
             break
-        if is_ident_char(load8(g_source, s - 1)) == 0:
+        if is_ident_char(byteLoad(sm_main_text(), s - 1)) == 0:
             break
         s = s - 1
     return s
 
-// Copy a byte range of g_source to a stable heap string.
+// Copy a byte range of sm_main_text() to a stable heap string.
 fn analysis_sub_copy(start: int, end: int) -> string:
-    n : ., mut = end - start
+    n: mut = end - start
     s := alloc(n + 1)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        store8(s, i, load8(g_source, start + i))
+        byteStore(s, i, byteLoad(sm_main_text(), start + i))
         i = i + 1
-    store8(s, n, 0)
+    byteStore(s, n, 0)
     return s
 
 // Whether name starts with prefix. An empty prefix matches; comparison is case-insensitive per LSP.
 fn analysis_has_prefix(name: string, prefix: string) -> int:
-    pl := str_len(prefix)
+    pl := strlen(prefix)
     if pl == 0:
         return 1
-    if str_len(name) < pl:
+    if strlen(name) < pl:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= pl:
             break
-        nc : ., mut = load8(name, i)
-        pc : ., mut = load8(prefix, i)
+        nc: mut = byteLoad(name, i)
+        pc: mut = byteLoad(prefix, i)
         if nc >= 65 && nc <= 90:
             nc = nc + 32
         if pc >= 65 && pc <= 90:
@@ -706,7 +705,7 @@ fn analysis_citem(name: string, kind: int) -> string:
     out : string, mut = "{\"label\":"
     out = out + lsp_json_escape_str(name)
     out = out + ",\"kind\":"
-    out = out + int_str(kind)
+    out = out + intStr(kind)
     out = out + "}"
     return out
 
@@ -714,7 +713,7 @@ fn analysis_citem(name: string, kind: int) -> string:
 // with commas; an empty result means no match.
 fn analysis_kw_items(prefix: string) -> string:
     out : string, mut = ""
-    first : ., mut = 1
+    first: mut = 1
     if analysis_has_prefix("fn", prefix) != 0:
         if first == 0:
             out = out + ","
@@ -891,7 +890,7 @@ fn analysis_kw_items(prefix: string) -> string:
 // kind=3 Function. Labels omit the @.
 fn analysis_at_items(prefix: string) -> string:
     out : string, mut = ""
-    first : ., mut = 1
+    first: mut = 1
     if analysis_has_prefix("sizeOf", prefix) != 0:
         if first == 0:
             out = out + ","
@@ -975,7 +974,7 @@ fn analysis_at_items(prefix: string) -> string:
         out = out + analysis_citem("ptr_of", 3)
         first = 0
     if analysis_has_prefix("ptr_add", prefix) != 0:
-        if str_len(out) > 0:
+        if strlen(out) > 0:
             out = out + ","
         out = out + analysis_citem("ptr_add", 3)
     if analysis_has_prefix("str_of", prefix) != 0:
@@ -987,15 +986,15 @@ fn analysis_at_items(prefix: string) -> string:
 
 // Append a candidate, deduplicating by name index; return 0 when already present.
 fn analysis_cand_add(cand: string, count: int, ni: int, kind: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
-        if cell_load(cand, i * 16) == ni:
+        if decodeField(cand, i * 16, signedLittleEndianField(8)) == ni:
             return 0
         i = i + 1
-    cell_store(cand, count * 16, ni)
-    cell_store(cand, count * 16 + 8, kind)
+    encodeField(cand, count * 16, ni, littleEndianField(8))
+    encodeField(cand, count * 16 + 8, kind, littleEndianField(8))
     return 1
 
 // Map SYM_* kinds to CompletionItemKind: functions 3, variables 6, types 22,
@@ -1016,10 +1015,10 @@ fn analysis_completion(line: int, col: int) -> string:
     // whatever imports the analysis pulled in.
     saved_lib := g_cur_lib
     g_cur_lib = lib_lookup_path(g_source_name)
-    pos : ., mut = analysis_pos_of(line, col)
+    pos: mut = analysis_pos_of(line, col)
     pstart := analysis_prefix_start(pos)
-    at_ctx : ., mut = 0
-    if pstart > 0 && load8(g_source, pstart - 1) == 64:
+    at_ctx: mut = 0
+    if pstart > 0 && byteLoad(sm_main_text(), pstart - 1) == 64:
         at_ctx = 1
     prefix := analysis_sub_copy(pstart, pos)
     out : string, mut = "{\"items\":["
@@ -1029,20 +1028,20 @@ fn analysis_completion(line: int, col: int) -> string:
         out = out + analysis_kw_items(prefix)
         // Symbol candidates from g_syms, g_funcs, g_structs, and g_enums. Allocate
         // for the exact total.
-        total : ., mut = g_sym_count + g_func_count + g_struct_count + g_enum_count
+        total: mut = g_sym_count + g_func_count + g_struct_count + g_enum_count
         if total < 1:
             total = 1
         // Avoid alloc(0).
         cand : string, mut = alloc(total * 16)
-        cnt : ., mut = 0
-        i : ., mut = 0
+        cnt: mut = 0
+        i: mut = 0
         loop:
             if i >= g_sym_count:
                 break
             if sym_visible(i) == 0:
                 i = i + 1
                 next
-            kk : ., mut = analysis_sym_item_kind(sym_kind(i))
+            kk: mut = analysis_sym_item_kind(sym_kind(i))
             // SYM_TYPE covers structs, enums, and interfaces. Distinguish enums by
             // name and emit Enum=13; otherwise emit Struct=22.
             if sym_kind(i) == SYM_TYPE && find_enum(sym_name(i)) >= 0:
@@ -1070,15 +1069,15 @@ fn analysis_completion(line: int, col: int) -> string:
                 break
             cnt = cnt + analysis_cand_add(cand, cnt, ei_name(i), 13)   // Enum
             i = i + 1
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= cnt:
                 break
-            ni := cell_load(cand, j * 16)
+            ni := decodeField(cand, j * 16, signedLittleEndianField(8))
             if analysis_has_prefix(istr_get(ni), prefix) != 0:
-                if str_len(out) > 10:
+                if strlen(out) > 10:
                     out = out + ","
-                out = out + analysis_citem(istr_get(ni), cell_load(cand, j * 16 + 8))
+                out = out + analysis_citem(istr_get(ni), decodeField(cand, j * 16 + 8, signedLittleEndianField(8)))
             j = j + 1
     out = out + "]}"
     g_cur_lib = saved_lib
@@ -1096,16 +1095,16 @@ fn analysis_range_json(ln1: int, cl1: int) -> string:
     line_start := analysis_line_start(ln1 - 1)
     start_pos := line_start + cl1 - 1
     start_col := analysis_utf16_units(line_start, start_pos)
-    adv := analysis_utf8_next(start_pos, str_len(g_source))
+    adv := analysis_utf8_next(start_pos, strlen(sm_main_text()))
     end_col := analysis_utf16_units(line_start, start_pos + adv)
     out : string, mut = "{\"start\":{\"line\":"
-    out = out + int_str(ln1 - 1)
+    out = out + intStr(ln1 - 1)
     out = out + ",\"character\":"
-    out = out + int_str(start_col)
+    out = out + intStr(start_col)
     out = out + "},\"end\":{\"line\":"
-    out = out + int_str(ln1 - 1)
+    out = out + intStr(ln1 - 1)
     out = out + ",\"character\":"
-    out = out + int_str(end_col)
+    out = out + intStr(end_col)
     out = out + "}}"
     return out
 
@@ -1116,23 +1115,23 @@ fn analysis_document_symbol() -> string:
         return "[]"
     // Entry buffer: {name_ni, kind, line, col}, 32 bytes each.
     ent : string, mut = alloc(total * 32)
-    cnt : ., mut = 0
-    i : ., mut = 0
+    cnt: mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
         ni := fi_name(i)
         fn_node := fi_ast_node(i)
-        ln : ., mut = 0
-        cl : ., mut = 0
+        ln: mut = 0
+        cl: mut = 0
         if fn_node >= 0 && fn_node < g_ast_count:
             ln = ast_line(fn_node)
             cl = ast_col(fn_node)
         if ln > 0 && analysis_line_offset(ln) == 0:
-            cell_store(ent, cnt * 32, ni)
-            cell_store(ent, cnt * 32 + 8, 12)        // SymbolKind.Function = 12
-            cell_store(ent, cnt * 32 + 16, ln)
-            cell_store(ent, cnt * 32 + 24, cl)
+            encodeField(ent, cnt * 32, ni, littleEndianField(8))
+            encodeField(ent, cnt * 32 + 8, 12, littleEndianField(8))        // SymbolKind.Function = 12
+            encodeField(ent, cnt * 32 + 16, ln, littleEndianField(8))
+            encodeField(ent, cnt * 32 + 24, cl, littleEndianField(8))
             cnt = cnt + 1
         i = i + 1
     i = 0
@@ -1142,12 +1141,12 @@ fn analysis_document_symbol() -> string:
         ni := si_name(i)
         d := analysis_decl_tok(T_STRUCT, ni)
         if d >= 0:
-            ln := cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE)
+            ln := decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
             if analysis_line_offset(ln) == 0:
-                cell_store(ent, cnt * 32, ni)
-                cell_store(ent, cnt * 32 + 8, 23)    // SymbolKind.Struct = 23
-                cell_store(ent, cnt * 32 + 16, ln)
-                cell_store(ent, cnt * 32 + 24, cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_COL))
+                encodeField(ent, cnt * 32, ni, littleEndianField(8))
+                encodeField(ent, cnt * 32 + 8, 23, littleEndianField(8))    // SymbolKind.Struct = 23
+                encodeField(ent, cnt * 32 + 16, ln, littleEndianField(8))
+                encodeField(ent, cnt * 32 + 24, decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8)), littleEndianField(8))
                 cnt = cnt + 1
         i = i + 1
     i = 0
@@ -1157,55 +1156,55 @@ fn analysis_document_symbol() -> string:
         ni := ei_name(i)
         d := analysis_decl_tok(T_ENUM, ni)
         if d >= 0:
-            ln : ., mut = cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE)
+            ln: mut = decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
             if analysis_line_offset(ln) == 0:
-                cell_store(ent, cnt * 32, ni)
-                cell_store(ent, cnt * 32 + 8, 10)    // SymbolKind.Enum = 10
-                cell_store(ent, cnt * 32 + 16, ln)
-                cell_store(ent, cnt * 32 + 24, cell_load(g_tokens, d * ESZ_TOKEN + OFF_TK_COL))
+                encodeField(ent, cnt * 32, ni, littleEndianField(8))
+                encodeField(ent, cnt * 32 + 8, 10, littleEndianField(8))    // SymbolKind.Enum = 10
+                encodeField(ent, cnt * 32 + 16, ln, littleEndianField(8))
+                encodeField(ent, cnt * 32 + 24, decodeField(g_tokens, d * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8)), littleEndianField(8))
                 cnt = cnt + 1
         i = i + 1
     // Insertion-sort by (line, col) for source order.
-    j : ., mut = 1
+    j: mut = 1
     loop:
         if j >= cnt:
             break
-        key_ni := cell_load(ent, j * 32)
-        key_kind := cell_load(ent, j * 32 + 8)
-        key_ln := cell_load(ent, j * 32 + 16)
-        key_cl := cell_load(ent, j * 32 + 24)
-        k : ., mut = j
+        key_ni := decodeField(ent, j * 32, signedLittleEndianField(8))
+        key_kind := decodeField(ent, j * 32 + 8, signedLittleEndianField(8))
+        key_ln := decodeField(ent, j * 32 + 16, signedLittleEndianField(8))
+        key_cl := decodeField(ent, j * 32 + 24, signedLittleEndianField(8))
+        k: mut = j
         loop:
             if k <= 0:
                 break
-            pln := cell_load(ent, (k - 1) * 32 + 16)
-            pcl := cell_load(ent, (k - 1) * 32 + 24)
+            pln := decodeField(ent, (k - 1) * 32 + 16, signedLittleEndianField(8))
+            pcl := decodeField(ent, (k - 1) * 32 + 24, signedLittleEndianField(8))
             if pln < key_ln || (pln == key_ln && pcl <= key_cl):
                 break
-            cell_store(ent, k * 32, cell_load(ent, (k - 1) * 32))
-            cell_store(ent, k * 32 + 8, cell_load(ent, (k - 1) * 32 + 8))
-            cell_store(ent, k * 32 + 16, pln)
-            cell_store(ent, k * 32 + 24, pcl)
+            encodeField(ent, k * 32, decodeField(ent, (k - 1) * 32, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(ent, k * 32 + 8, decodeField(ent, (k - 1) * 32 + 8, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(ent, k * 32 + 16, pln, littleEndianField(8))
+            encodeField(ent, k * 32 + 24, pcl, littleEndianField(8))
             k = k - 1
-        cell_store(ent, k * 32, key_ni)
-        cell_store(ent, k * 32 + 8, key_kind)
-        cell_store(ent, k * 32 + 16, key_ln)
-        cell_store(ent, k * 32 + 24, key_cl)
+        encodeField(ent, k * 32, key_ni, littleEndianField(8))
+        encodeField(ent, k * 32 + 8, key_kind, littleEndianField(8))
+        encodeField(ent, k * 32 + 16, key_ln, littleEndianField(8))
+        encodeField(ent, k * 32 + 24, key_cl, littleEndianField(8))
         j = j + 1
     out : string, mut = "["
-    q : ., mut = 0
+    q: mut = 0
     loop:
         if q >= cnt:
             break
         if q > 0:
             out = out + ","
-        ni := cell_load(ent, q * 32)
-        ln1 := cell_load(ent, q * 32 + 16)
-        cl1 := cell_load(ent, q * 32 + 24)
+        ni := decodeField(ent, q * 32, signedLittleEndianField(8))
+        ln1 := decodeField(ent, q * 32 + 16, signedLittleEndianField(8))
+        cl1 := decodeField(ent, q * 32 + 24, signedLittleEndianField(8))
         out = out + "{\"name\":"
         out = out + lsp_json_escape_str(istr_get(ni))
         out = out + ",\"kind\":"
-        out = out + int_str(cell_load(ent, q * 32 + 8))
+        out = out + intStr(decodeField(ent, q * 32 + 8, signedLittleEndianField(8)))
         out = out + ",\"range\":"
         out = out + analysis_range_json(ln1, cl1)
         out = out + ",\"selectionRange\":"
@@ -1242,16 +1241,16 @@ fn analysis_kind_type(k: int) -> int:
 // Whether a name is a builtin type name from parser parse_type.
 fn analysis_is_builtin_type(ni: int) -> int:
     s := istr_get(ni)
-    if str_eq(s, "int") != 0 || str_eq(s, "dex") != 0 || str_eq(s, "bool") != 0 || str_eq(s, "string") != 0 || str_eq(s, "char") != 0 || str_eq(s, "never") != 0 || str_eq(s, "dyn") != 0:
+    if streq(s, "int") != 0 || streq(s, "dex") != 0 || streq(s, "bool") != 0 || streq(s, "string") != 0 || streq(s, "char") != 0 || streq(s, "never") != 0 || streq(s, "dyn") != 0:
         return 1
     return 0
 
 // Token index to legend index. T_IDENT is classified by symbol table and builtin type names.
 fn analysis_token_type(ti: int) -> int:
-    k := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND)
+    k := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8))
     if k != T_IDENT:
         return analysis_kind_type(k)
-    ni := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME)
+    ni := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
     if analysis_is_builtin_type(ni) != 0:
         return 1
     if find_func(ni) >= 0:
@@ -1264,7 +1263,7 @@ fn analysis_token_type(ti: int) -> int:
 
 // Token index to source byte span. Start at st and mirror the lexer consumption rules for the kind.
 fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
-    k := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND)
+    k := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8))
     // String and char spans mirror the lexer after interpolation splitting:
     // T_STRING is a literal segment, ending at the closing quote, the next `${`,
     // or a newline. T_INTERP is a hole from `${` to its matching }, with nesting.
@@ -1272,7 +1271,7 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
     // never extends the span past the buffer.
     if k == T_STRING || k == T_CHAR:
         q := analysis_source_byte(st, sl)
-        p : ., mut = st + 1
+        p: mut = st + 1
         loop:
             if p >= sl:
                 break
@@ -1295,8 +1294,8 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
         return p - st
     if k == T_INTERP:
         // Hole span: `${` through the matching }, skipping string literals and escapes inside.
-        p : ., mut = st + 2
-        depth : ., mut = 1
+        p: mut = st + 2
+        depth: mut = 1
         loop:
             if p >= sl:
                 break
@@ -1329,7 +1328,7 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
         return p - st
     // Number span mirrors the lexer: leading dot, base prefix, fraction, and letter suffix.
     if k == T_INT || k == T_DEX:
-        p : ., mut = st
+        p: mut = st
         if analysis_source_byte(p, sl) == 46 && is_digit(analysis_source_byte(p + 1, sl)) != 0:
             p = p + 1
         loop:
@@ -1337,7 +1336,7 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
                 p = p + 1
             else:
                 break
-        if p - st == 1 && load8(g_source, st) == 48:
+        if p - st == 1 && byteLoad(sm_main_text(), st) == 48:
             nx := analysis_source_byte(p, sl)
             if nx == 120 || nx == 88:
                 p = p + 1
@@ -1377,9 +1376,9 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
                 break
         return p - st
     // Identifiers, keywords, and type keywords: the lexeme is the source text.
-    lex := cell_load(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME)
+    lex := decodeField(g_tokens, ti * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
     if lex >= 0:
-        return str_len(istr_get(lex))
+        return strlen(istr_get(lex))
     // Operators and separators have lexeme -1; use the fixed length table, defaulting to one byte.
     if k == T_EQEQ || k == T_BANGEQ || k == T_LTEQ || k == T_GTEQ || k == T_ANDAND || k == T_PIPEPIPE || k == T_ARROW || k == T_FATARROW || k == T_COLON_EQ || k == T_PATHSEP || k == T_PLUS_EQ || k == T_MINUS_EQ || k == T_STAR_EQ || k == T_SLASH_EQ || k == T_DOTDOT || k == T_COMPOSE:
         return 2
@@ -1390,34 +1389,34 @@ fn analysis_tok_span(ti: int, st: int, sl: int) -> int:
 // Token stream up to T_EOF to differential JSON {"data":[...]}; empty when there are no tokens.
 fn analysis_semantic_tokens() -> string:
     // Count tokens before T_EOF.
-    n : ., mut = 0
+    n: mut = 0
     loop:
         if n >= g_token_count:
             break
-        if cell_load(g_tokens, n * ESZ_TOKEN + OFF_TK_KIND) == T_EOF:
+        if decodeField(g_tokens, n * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8)) == T_EOF:
             break
         n = n + 1
     if n == 0:
         return "{\"data\":[]}"
-    // Pass 1: token start byte offsets, scanning g_source once with byte columns like the lexer.
+    // Pass 1: token start byte offsets, scanning sm_main_text() once with byte columns like the lexer.
     offs : string, mut = alloc(n * 8)
-    pos : ., mut = 0
-    ln : ., mut = 1
-    cl : ., mut = 1
-    sl := str_len(g_source)
-    i : ., mut = 0
+    pos: mut = 0
+    ln: mut = 1
+    cl: mut = 1
+    sl := strlen(sm_main_text())
+    i: mut = 0
     loop:
         if i >= n:
             break
-        tline := cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_LINE)
-        tcol := cell_load(g_tokens, i * ESZ_TOKEN + OFF_TK_COL)
+        tline := decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
+        tcol := decodeField(g_tokens, i * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8))
         loop:
             // 跨行到 tline
             if ln >= tline:
                 break
             if pos >= sl:
                 break
-            if load8(g_source, pos) == 10:
+            if byteLoad(sm_main_text(), pos) == 10:
                 ln = ln + 1
                 cl = 1
             else:
@@ -1431,23 +1430,23 @@ fn analysis_semantic_tokens() -> string:
                 break
             pos = pos + 1
             cl = cl + 1
-        cell_store(offs, i * 8, pos)
+        encodeField(offs, i * 8, pos, littleEndianField(8))
         i = i + 1
     // Pass 2: differential encoding relative to the previous token; the first is
     // relative to (0, 0), and modifiers are always 0. lsp_check_file restores the
     // main file's token stream before analysis, so every token here is main-file.
-    main_limit : ., mut = sl
+    main_limit: mut = sl
     out : string, mut = "{\"data\":["
-    prev_line : ., mut = 0
-    prev_col : ., mut = 0
-    first : ., mut = 1
-    j : ., mut = 0
+    prev_line: mut = 0
+    prev_col: mut = 0
+    first: mut = 1
+    j: mut = 0
     loop:
         if j >= n:
             break
-        st := cell_load(offs, j * 8)
+        st := decodeField(offs, j * 8, signedLittleEndianField(8))
         if st < main_limit:
-            line0 : ., mut = cell_load(g_tokens, j * ESZ_TOKEN + OFF_TK_LINE) - 1
+            line0: mut = decodeField(g_tokens, j * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8)) - 1
             token_line_start := analysis_line_start(line0)
             col0 := analysis_utf16_units(token_line_start, st)
             if first == 0:
@@ -1456,17 +1455,17 @@ fn analysis_semantic_tokens() -> string:
                 // When deltaLine > 0, deltaStartChar is an absolute column, not a
                 // difference. Emitting col0 - prev_col across lines would produce a
                 // negative delta and an invalid column.
-                out = out + int_str(line0 - prev_line)
+                out = out + intStr(line0 - prev_line)
                 out = out + ","
-                out = out + int_str(col0)
+                out = out + intStr(col0)
             else:
                 out = out + "0"
                 out = out + ","
-                out = out + int_str(col0 - prev_col)
+                out = out + intStr(col0 - prev_col)
             out = out + ","
-            out = out + int_str(analysis_utf16_units(st, st + analysis_tok_span(j, st, sl)))
+            out = out + intStr(analysis_utf16_units(st, st + analysis_tok_span(j, st, sl)))
             out = out + ","
-            out = out + int_str(analysis_token_type(j))
+            out = out + intStr(analysis_token_type(j))
             out = out + ",0"
             prev_line = line0
             prev_col = col0

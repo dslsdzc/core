@@ -40,7 +40,7 @@ fn main() -> int:
     if -x != -1267650600228229401496703205376:
         return 5
 
-    arr : ., mut = [x, y, x + 2]
+    arr: mut = [x, y, x + 2]
     i := 1
     if arr[i] != y:
         return 6
@@ -48,7 +48,7 @@ fn main() -> int:
     if arr[1] != x + 10:
         return 7
 
-    p : ., mut = Pair { a = x, b = y }
+    p: mut = Pair { a = x, b = y }
     if p.a + p.b != x + y:
         return 8
 
@@ -61,7 +61,7 @@ fn main() -> int:
         return 9
 
     s := "hello"
-    if str_len(s) != 5:
+    if strlen(s) != 5:
         return 10
     if s[1] != 101:
         return 11

@@ -21,7 +21,7 @@ type SBox = <
 >
 
 fn box_len(b: SBox) -> int:
-    return str_len(b.val)
+    return strlen(b.val)
 
 fn main() -> int:
     return box_len(<val: "world">) - 5

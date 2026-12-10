@@ -20,11 +20,11 @@ fn main() -> int:
     r2 := chan_recv(c2)
     if r1 != 2:
         print("FAIL r1=")
-        println(int_str(r1))
+        println(intStr(r1))
         return 1
     if r2 != 3:
         print("FAIL r2=")
-        println(int_str(r2))
+        println(intStr(r2))
         return 2
     println("ALL PASS")
     return 0

@@ -366,7 +366,7 @@ class Parser:
     # 其余标签接受语法但不产生语义（语义由自举前端实现）。
     _V6_LABELS = (
         'pub', 'extern', 'flow', 'comptime', 'lazy', 'apx', 'ffi',
-        'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe',
+        'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe', 'builtin',
     )
     # 标签名与关键字共用一个 token 的情形（V6：标签名不占全局关键字，但 v4
     # 前端里这些词仍是关键字 token）。

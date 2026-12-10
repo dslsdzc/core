@@ -48,8 +48,8 @@
 | # | 决定 | 理由定位点 |
 |---|---|---|
 | L1 | 标签是数据，规则是语言：标注以策略/库为源、以图上标注保存；语言内建的是传播规则 + 释放节点 + 义务分级，不加关键字、不做按名字的特殊处理 | 计划 1.2 节原则 1/2；定案 1（类型 = 图标注） |
-| L2 | 格结构是策略参数：语言不固化格；默认实例 = 二元素布尔格 `Public ⊑ Secret` / `Untrusted ⊑ Trusted`；多级（级别 + 类别）与 principal-indexed 是格的实例（数据） | 「规则封闭对象开放」（memory-model-capability-lattice v4）；计划 1.1 节「policy = 数据而非语法」 |
-| L3 | 传播自动、源与释放显式：变量级零标注；标注只出现在1边界声明2库的类型化构造器3可选的签名契约（契约参与接口注册表，调用点判定） | 定案 12/13（自动推导；显式性最小集）；计划 1.1 节「sink/source 模型由领域库提供」 |
+| L2 | 格结构是策略参数：语言不固化格；默认实例 = 二元素布尔格 `Public ⊑ Secret` / `Untrusted ⊑ Trusted`；多级（级别 + 类别）与 principal-indexed 是格的实例（数据） | “规则封闭对象开放”（memory-model-capability-lattice v4）；计划 1.1 节“policy = 数据而非语法” |
+| L3 | 传播自动、源与释放显式：变量级零标注；标注只出现在1边界声明2库的类型化构造器3可选的签名契约（契约参与接口注册表，调用点判定） | 定案 12/13（自动推导；显式性最小集）；计划 1.1 节“sink/source 模型由领域库提供” |
 | L4 | 两轴默认方向相反、且都不会无提示放行（2026-09-11 按决定 决定 D3(c) 更新）：secrecy 源 = 声明式；`trust` 方向 = 已声明的不可信源为 `Untrusted`（纯计算保持，传播不提升）；未声明的边界条目 = `unknown`（决定 D3(c)：保守判定方向，不归入 `Public`，而归入 3 + 报告部分可见，默认档不拒编 / strict 档拒编） | 违例只由已声明/已推导出的高标签触发；规则强度取决于源侧标注（库的构造器）；"忘标"= unknown 面（可见、有记录），不是本族允许的无提示通过（5.3 节、7 节） |
 | L5 | 判定统一走引擎：标签编码为类型项，检查 = `ty_sub(实测, 要求)`；不做独立的 label 推断体系，label 随泛型具体化走 R2 5.2 节 | 计划 1.2 节原则 4；R2 3.2 节判定 API |
 | L6 | 释放唯一，且 `unsafe` 不洗标：降标只有 `declassify` 一条通道；`unsafe` 只是边界标注（memory-model 一规则 4），进出 `unsafe` 不改变任何标签 | 计划 1.1 节 `declassify` 定义；7 节第 2 类不可消 |
@@ -84,7 +84,7 @@
 | | `trust` | `integrity` |
 |---|---|---|
 | 性质 | 可判的传播轴（S-A 1.1 节）：不可信性沿图单调传播，这一程序内传播面可判 | 可篡改性（S-A 1.3 节）：值是否可能被非授权方改写，与 `trust` 对偶但不同轴 |
-| 能否被语言判定 | 能，程序内传播（= `trust` 轴 = 本族 R1–R4）；不能，来源真实性的 attestation（「谁生产 / 签名 / 背书了这个来源」）：属计划 1.3 节第 2 类「恶意/失陷外部实体」，只能靠可复现构建 / 签名 / provenance 缩小 | 本族不单列判定面（首使用方 = S-B2 / S-B5，S-A 1.3 节） |
+| 能否被语言判定 | 能，程序内传播（= `trust` 轴 = 本族 R1–R4）；不能，来源真实性的 attestation（“谁生产 / 签名 / 背书了这个来源”）：属计划 1.3 节第 2 类“恶意/失陷外部实体”，只能靠可复现构建 / 签名 / provenance 缩小 | 本族不单列判定面（首使用方 = S-B2 / S-B5，S-A 1.3 节） |
 | 与谁对接 | S-A 1.1 节轴（本族使用）；治理层 / 供应链 attestation（不可判，只能缩小） | S-B2（授权）· S-B5（check/use 版本） |
 | 关系 | `trust` 的诞生地 = 边界声明（"这个入口不可信"）；其传播形态 = 本族 R1–R4 流规则 | 与 `trust` 对偶的表述；本族不重新定义 |
 
@@ -96,7 +96,7 @@
 
 | 来源 | 形态 | 谁写 | 默认 |
 |---|---|---|---|
-| 1 边界声明 | 图边界入口（无方法条目：MMIO/FFI/输入/测量，memory-model 一规则 4；语法层即 `unsafe` 边界）的标注 | 用户/部署策略 | 未声明的边界条目 = `unknown`（2026-09-11 决定 决定 D3(c)，替换旧稿「secrecy 未声明 = `Public` / integrity 未声明 = `Untrusted`」），保守判定方向：归入 3（登记）+ 报告部分可见；默认档不拒编、strict 档拒编（5.2 节 / 8.2 节 Q9 已确定）。已声明者：secrecy 按声明；`trust` 方向已声明不可信，因此 `Untrusted`（纯计算保持，传播不提升） |
+| 1 边界声明 | 图边界入口（无方法条目：MMIO/FFI/输入/测量，memory-model 一规则 4；语法层即 `unsafe` 边界）的标注 | 用户/部署策略 | 未声明的边界条目 = `unknown`（2026-09-11 决定 决定 D3(c)，替换旧稿“secrecy 未声明 = `Public` / integrity 未声明 = `Untrusted`”），保守判定方向：归入 3（登记）+ 报告部分可见；默认档不拒编、strict 档拒编（5.2 节 / 8.2 节 Q9 已确定）。已声明者：secrecy 按声明；`trust` 方向已声明不可信，因此 `Untrusted`（纯计算保持，传播不提升） |
 | 2 库的类型化构造器 | `Password::read() -> labeled<Secret, string>` 形（构造器即默认出口） | 领域库（计划 1.1 节 sink/source 模型；1.2 节原则 2 策略面归库） | 由库声明 |
 | 3 签名契约（可选） | 函数的 label 契约（`fn verify(p: labeled<Secret,string>, h: labeled<Secret,Hash>) -> labeled<Public,bool>`），契约参与接口注册表，调用点判定 | 库作者/用户 | 缺省 = 由函数体推导（保守取体上界） |
 
@@ -106,7 +106,7 @@
 |---|---|---|
 | 值标签 | 每个值（IR 变量/边）一个 label 类型项 | 与 `irv_type_term`（R2 3.4 节迁移期双槽）同源；label 是类型项的一部分（2.2 节） |
 | region 守卫 | 每个 region（`SG_IF`/`LOOP`/`FOR`/`FLOW`/`UNSAFE`）一个 label | 与 `g_df_node_region` 同结构，region 表加一列 |
-| 条目标签（堆） | 每个分配条目一个 label（`⊔` 所有存入值） | 复用 provenance 的条目标识（memory-model 一规则 6「地址 = (条目标识, 偏移)」） |
+| 条目标签（堆） | 每个分配条目一个 label（`⊔` 所有存入值） | 复用 provenance 的条目标识（memory-model 一规则 6“地址 = (条目标识, 偏移)”） |
 | 释放记录 | `declassify` 节点的四字段（3.1 节） | 图上节点 + `.ccr` 段（6.1 节 S3） |
 
 ### 1.4 序方向（最易错点，实施前必读）
@@ -218,7 +218,7 @@ R2 引擎（P0 已实施：`ty_sub`/`ty_equiv`/`ty_disjoint`/`ty_inhabited`/`tt_
 
 | | `unsafe` | `declassify` |
 |---|---|---|
-| 语义角色 | 边界标注：编译器无法追踪 provenance 的入口（memory-model 一规则 4 / pointer-model「声明是唯一信任点」） | 释放节点：显式降标 |
+| 语义角色 | 边界标注：编译器无法追踪 provenance 的入口（memory-model 一规则 4 / pointer-model“声明是唯一信任点”） | 释放节点：显式降标 |
 | 对标签的作用 | 无，进出 `unsafe` 不改变任何标签；`unsafe` 内产生的值继承其输入的标签 | 唯一合法的降标动作 |
 | 何时是必要的 | 外部地址/FFI/inline asm 等无 provenance 面 | 需要把机密/不可信内容交付给低标签面时 |
 
@@ -284,7 +284,7 @@ R2 引擎（P0 已实施：`ty_sub`/`ty_equiv`/`ty_disjoint`/`ty_inhabited`/`tt_
 | 释放/净化的规则正确性（密码学/验证规则）不可由语言证明 | 3 proof-required | 要求契约/证明工件；`declassify` 节点携带其引用；缺失 = 不通过 |
 | 引擎预算耗尽 / 桥接失败 / 未覆盖面在 `strict` 模式被触发 | 4 reject | 拒编（高安全模式），错误码段 `EC_IF_*`（段号实施阶段定，参照 R2 7 节码段做法） |
 | 未声明的边界条目（源侧 `unknown`，1.3 节1/决定 D3(c)） | 3 登记 + 报告部分可见（默认档不拒编）；strict 档，因此4 | 不得当通过；清单条目 + 未覆盖面清单（5.3 节） |
-| `ty_sub(obs, required)` 判定为假（确定违例，obs 明确超出 required） | 违法（不属于义务梯档，判定结论为假） | 硬编译错（任何档位拒绝）；唯一放行 = `declassify` 节点 / 净化构造器（放行本身登记为义务，3.2 节/3.4 节）；不要写成「reject」（S-A 2.2 节点 1 分栏） |
+| `ty_sub(obs, required)` 判定为假（确定违例，obs 明确超出 required） | 违法（不属于义务梯档，判定结论为假） | 硬编译错（任何档位拒绝）；唯一放行 = `declassify` 节点 / 净化构造器（放行本身登记为义务，3.2 节/3.4 节）；不要写成“reject”（S-A 2.2 节点 1 分栏） |
 
 要点：123 的边界不是"能不能判"，而是"证据从哪来"，prove 靠引擎、enforce 靠运行时、proof-required 靠人/工具。三者都不允许"无提示当通过"（计划 1.2 节原则 3）。
 
@@ -346,7 +346,7 @@ R2 引擎（P0 已实施：`ty_sub`/`ty_equiv`/`ty_disjoint`/`ty_inhabited`/`tt_
 | N2 | `if secret { print("A") } else { print("B") }` | R2：守卫外溢（实参是常量，R1 看不见） |
 | N3 | `arr[0] = secret; ... println(arr[0])` | R3：条目标签 |
 | N4 | `secret 到 unsafe { raw_write(fd, p) }` | R4 + L6：`unsafe` 不洗标 |
-| N5（联合用例，2026-09-11 收敛 M8 + L2） | `untrusted` 经 `concat` 到 `SQL` 语法位 | `trust` 轴传播（本族侧）+ 端口违例（S-B1 侧）。语法位 sink 的 `required` 由 S-B1 声明（policy 数据）、本族只使用，因此断言「恰一条诊断」，两族不得各报一条（这是 决定 D2 统一 schema 的边界后果：同一场景 = 同一 schema 条目下的一次判定） |
+| N5（联合用例，2026-09-11 收敛 M8 + L2） | `untrusted` 经 `concat` 到 `SQL` 语法位 | `trust` 轴传播（本族侧）+ 端口违例（S-B1 侧）。语法位 sink 的 `required` 由 S-B1 声明（policy 数据）、本族只使用，因此断言“恰一条诊断”，两族不得各报一条（这是 决定 D2 统一 schema 的边界后果：同一场景 = 同一 schema 条目下的一次判定） |
 | N6 | `secret 到 encrypt 到 println(ciphertext)` | 加密非自动降密（3.4 节）；缺 `declassify` + 证据 |
 | N7 | `if secret { panic() } else { ok() }` | R2：终止的发生受守卫（`panic` 登记为边界 effect） |
 
@@ -402,7 +402,7 @@ R2 引擎（P0 已实施：`ty_sub`/`ty_equiv`/`ty_disjoint`/`ty_inhabited`/`tt_
 
 | # | 问题 | 影响 | 决定（2026-09-11） |
 |---|---|---|---|
-| Q1 | 依赖完备性：图的边/region 是否真的覆盖全部语义依赖（内存读写地址是否入边、间接调用/间接写如何表达、有无非结构化控制） | 2.4 节的覆盖声明与 6.1 节前置 3 | 已确定（决定 D12）：独立调查项（产出「边 / region 覆盖率报告 + 缺失项清单」）；S1 启动条件 = 报告无缺失项（6.1 节前置 3） |
+| Q1 | 依赖完备性：图的边/region 是否真的覆盖全部语义依赖（内存读写地址是否入边、间接调用/间接写如何表达、有无非结构化控制） | 2.4 节的覆盖声明与 6.1 节前置 3 | 已确定（决定 D12）：独立调查项（产出“边 / region 覆盖率报告 + 缺失项清单”）；S1 启动条件 = 报告无缺失项（6.1 节前置 3） |
 | Q2 | 默认二元素格是否够用，还是应直接给 `level × compartment` 默认实例 | 1.1 节；切片 S1 的格接口面 | 已确定（决定 D30）：默认 = 二元素布尔格（最小且可判）；`level × compartment` 与 principal-indexed = 格的推广实例（数据），不设默认多级 |
 | Q3 | 标签编码：`product` 一维（推荐）vs 新增原子 kind `AK_LABEL` | 2.2 节引擎义务 | 已确定（决定 D30）：`product` 一维（2.2 节编码决定），不新增 `AK_LABEL` |
 | Q4 | `declassify` 的粒度：值级（本文立场）vs 通道级 vs endorsement 形；授权引用与 S-B2 的具体 seam | 3.1 节；跨 S-B2 | 已确定（决定 D2(a) 同源）：值级（保持本文立场）；通道级 / endorsement 形不采用，唯一放行 = S-A 3.1 节的 `kind=declassify` 显式节点（3.1 节形态栏）。与 S-B2 的 seam = 授权字段（交其 `authority` 判定） |

@@ -412,9 +412,9 @@ def test_layout_introspection_is_target_owned():
     compiler must not define its own layout evaluator. Their results are
     program constants, so the same source keeps byte-identical v10 output."""
     introspect = (
-        "target_introspect_size",
-        "target_introspect_align",
-        "target_introspect_field_offset",
+        "targetIntrospectSize",
+        "targetIntrospectAlign",
+        "targetIntrospectFieldOffset",
     )
     desc = (REPO_ROOT / "src/targets/x86_64/linux/elf/frontend_target.cr").read_text(
         encoding="utf-8"
@@ -602,7 +602,7 @@ COREARCH = CORE_BASE / "build" / "corearch"
 # Exercises the target-fact reconstruction paths: ALLOC_ARRAY, BOUNDS_CHECK,
 # DEREF, STORE_PTR, ADDR_INDEX.
 E2E_SOURCE = """fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     i := 1
     arr[i] = 9
     p := &arr[1]
@@ -752,7 +752,7 @@ def test_alloc_stride_is_element_type_driven():
 
         ccr = tmp / "allocstride.ccr"
         ccr.write_bytes(data)
-        r = _run([COREARCH, ccr, "--dump-alloc-strides"])
+        r = _run([COREARCH, ccr, "--debug", "alloc-strides"])
         assert r.returncode == 0, r.stdout + r.stderr
         rows = [ln for ln in r.stdout.splitlines() if ln.startswith("alloc ")]
         assert rows, f"no alloc-stride rows:\n{r.stdout}"

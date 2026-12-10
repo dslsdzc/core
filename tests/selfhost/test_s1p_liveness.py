@@ -112,7 +112,7 @@ fn main() -> int:
 #   （**先于刀 2 存在**的既有缺陷：`g(f("hi"))` ⇒ ['f','f']，平铺 `g("hi")` ⇒ ['g']；pre/post 二进制同形 ⇒ 已登记）。
 MODULE_GAP = """import fmt
 fn main() -> int:
-    x := fmt.int_str("hi")
+    x := fmt.intStr("hi")
     return 0
 """
 ENUM_GAP = """enum E:
@@ -128,7 +128,7 @@ impl S:
         return x
 fn main() -> int:
     b := true
-    s : ., mut = S { f = 0 }
+    s: mut = S { f = 0 }
     return s.m(b)
 """
 
@@ -232,8 +232,8 @@ def main():
     rc_mo, hits_mo = run_check(MODULE_GAP, "1")
     print(f"[覆盖面]        模块限定 rc={rc_mo} · 打点 {len(hits_mo)}（刀 2 后应恰 1）")
     expect("module_call_covered",
-           len(hits_mo) == 1 and hits_mo[0][6] == "int_str",
-           f"模块限定面应恰 1 条、被调名=int_str；得 {hits_mo}")
+           len(hits_mo) == 1 and hits_mo[0][6] == "intStr",
+           f"模块限定面应恰 1 条、被调名=intStr；得 {hits_mo}")
     rc_e, hits_e = run_check(ENUM_GAP, "1")
     print(f"[覆盖面]        枚举构造 rc={rc_e} · 打点 {len(hits_e)}（刀 2 后应恰 1）")
     expect("enum_ctor_covered",

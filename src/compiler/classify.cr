@@ -171,27 +171,27 @@ g_cls_last_nodes : int, mut
 fn cls_grow_prof(needed: int):
     if needed < g_cls_prof_cap:
         return
-    nc : ., mut = g_cls_prof_cap * 2
+    nc: mut = g_cls_prof_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * ESZ_CLS_PROFILE)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc * ESZ_CLS_PROFILE:
             break
-        cell_store(nb, i, 0)
+        encodeField(nb, i, 0, littleEndianField(8))
         i = i + 8
     if g_cls_prof_cap > 0:
-        cell_copy(g_cls_prof, g_cls_prof_cap * ESZ_CLS_PROFILE, nb)
+        byteCopy(g_cls_prof, 0, nb, 0, g_cls_prof_cap * ESZ_CLS_PROFILE)
     g_cls_prof = nb
     g_cls_prof_cap = nc
 
 fn cls_grow_indeg(needed: int):
     if needed < g_cls_indeg_cap:
         return
-    nc : ., mut = g_cls_indeg_cap * 2
+    nc: mut = g_cls_indeg_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -203,7 +203,7 @@ fn cls_grow_indeg(needed: int):
 fn cls_grow_queue(needed: int):
     if needed < g_cls_queue_cap:
         return
-    nc : ., mut = g_cls_queue_cap * 2
+    nc: mut = g_cls_queue_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -215,7 +215,7 @@ fn cls_grow_queue(needed: int):
 fn cls_grow_var(needed: int):
     if needed < g_cls_var_cap:
         return
-    nc : ., mut = g_cls_var_cap * 2
+    nc: mut = g_cls_var_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -224,20 +224,20 @@ fn cls_grow_var(needed: int):
     ni := alloc(nc * 8)
     nst := alloc(nc * 8)
     nis := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nr, i * 8, 0)
-        cell_store(ni, i * 8, 0)
-        cell_store(nst, i * 8, 0)
-        cell_store(nis, i * 8, 0)
+        encodeField(nr, i * 8, 0, littleEndianField(8))
+        encodeField(ni, i * 8, 0, littleEndianField(8))
+        encodeField(nst, i * 8, 0, littleEndianField(8))
+        encodeField(nis, i * 8, 0, littleEndianField(8))
         i = i + 1
     if g_cls_var_cap > 0:
-        cell_copy(g_cls_read_stamp, g_cls_var_cap * 8, nr)
-        cell_copy(g_cls_is_read, g_cls_var_cap * 8, ni)
-        cell_copy(g_cls_store_stamp, g_cls_var_cap * 8, nst)
-        cell_copy(g_cls_is_stored, g_cls_var_cap * 8, nis)
+        byteCopy(g_cls_read_stamp, 0, nr, 0, g_cls_var_cap * 8)
+        byteCopy(g_cls_is_read, 0, ni, 0, g_cls_var_cap * 8)
+        byteCopy(g_cls_store_stamp, 0, nst, 0, g_cls_var_cap * 8)
+        byteCopy(g_cls_is_stored, 0, nis, 0, g_cls_var_cap * 8)
     g_cls_read_stamp = nr
     g_cls_is_read = ni
     g_cls_store_stamp = nst
@@ -247,24 +247,24 @@ fn cls_grow_var(needed: int):
 fn cls_grow_stored(needed: int):
     if needed < g_cls_stored_cap:
         return
-    nc : ., mut = g_cls_stored_cap * 2
+    nc: mut = g_cls_stored_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
     if g_cls_stored_cap > 0:
-        cell_copy(g_cls_stored, g_cls_stored_cap * 8, nb)
+        byteCopy(g_cls_stored, 0, nb, 0, g_cls_stored_cap * 8)
     g_cls_stored = nb
     g_cls_stored_cap = nc
 
 // --- Profile accessors ---
 
 fn cls_prof_set(si: int, foff: int, val: int):
-    cell_store(g_cls_prof, si * ESZ_CLS_PROFILE + foff, val)
+    encodeField(g_cls_prof, si * ESZ_CLS_PROFILE + foff, val, littleEndianField(8))
 
 fn cls_prof_get(si: int, foff: int) -> int:
-    return cell_load(g_cls_prof, si * ESZ_CLS_PROFILE + foff)
+    return decodeField(g_cls_prof, si * ESZ_CLS_PROFILE + foff, signedLittleEndianField(8))
 
 fn classification_region_count() -> int:
     return g_cls_region_count
@@ -297,77 +297,77 @@ fn classification_region_knowledge(si: int) -> int:
 // each function gets a linked list of its own labels. The index requires the
 // node->function map, so cls_build_node_func must run first.
 fn cls_build_label_index():
-    nf : ., mut = g_ir_func_count
+    nf: mut = g_ir_func_count
     if nf < 1:
         nf = 1
     g_cls_label_head = alloc(nf * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nf:
             break
-        cell_store(g_cls_label_head, i * 8, -1)
+        encodeField(g_cls_label_head, i * 8, -1, littleEndianField(8))
         i = i + 1
-    ni : ., mut = g_ir_instr_count
+    ni: mut = g_ir_instr_count
     if ni < 1:
         ni = 1
     g_cls_label_next = alloc(ni * 8)
     g_cls_label_id = alloc(ni * 8)
     g_cls_label_node = alloc(ni * 8)
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= g_ir_instr_count:
             break
         if iri_op(k) == IR_LABEL:
             f := cls_owner_of_node(k)
             if f >= 0 && f < nf:
-                old := cell_load(g_cls_label_head, f * 8)
-                cell_store(g_cls_label_next, k * 8, old)
-                cell_store(g_cls_label_id, k * 8, iri_s1(k))
-                cell_store(g_cls_label_node, k * 8, k)
-                cell_store(g_cls_label_head, f * 8, k)
+                old := decodeField(g_cls_label_head, f * 8, signedLittleEndianField(8))
+                encodeField(g_cls_label_next, k * 8, old, littleEndianField(8))
+                encodeField(g_cls_label_id, k * 8, iri_s1(k), littleEndianField(8))
+                encodeField(g_cls_label_node, k * 8, k, littleEndianField(8))
+                encodeField(g_cls_label_head, f * 8, k, littleEndianField(8))
         k = k + 1
 
 fn cls_label_lookup(f: int, lbl: int) -> int:
     if f < 0 || f >= g_ir_func_count:
         return -1
-    x : ., mut = cell_load(g_cls_label_head, f * 8)
+    x: mut = decodeField(g_cls_label_head, f * 8, signedLittleEndianField(8))
     loop:
         if x < 0:
             break
-        if cell_load(g_cls_label_id, x * 8) == lbl:
-            return cell_load(g_cls_label_node, x * 8)
-        x = cell_load(g_cls_label_next, x * 8)
+        if decodeField(g_cls_label_id, x * 8, signedLittleEndianField(8)) == lbl:
+            return decodeField(g_cls_label_node, x * 8, signedLittleEndianField(8))
+        x = decodeField(g_cls_label_next, x * 8, signedLittleEndianField(8))
     return -1
 
 fn cls_build_node_func():
     n := g_df_node_count
     g_cls_node_func = alloc((n + 1) * 8)
     g_cls_node_func_cap = n + 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i > n:
             break
-        cell_store(g_cls_node_func, i * 8, -1)
+        encodeField(g_cls_node_func, i * 8, -1, littleEndianField(8))
         i = i + 1
-    f : ., mut = 0
+    f: mut = 0
     loop:
         if f >= g_ir_func_count:
             break
-        start := cell_load(g_ir_func_instr_start, f * 8)
-        cnt := cell_load(g_ir_func_instr_count, f * 8)
-        j : ., mut = start
+        start := decodeField(g_ir_func_instr_start, f * 8, signedLittleEndianField(8))
+        cnt := decodeField(g_ir_func_instr_count, f * 8, signedLittleEndianField(8))
+        j: mut = start
         loop:
             if j >= start + cnt:
                 break
             if j >= 0 && j < n:
-                cell_store(g_cls_node_func, j * 8, f)
+                encodeField(g_cls_node_func, j * 8, f, littleEndianField(8))
             j = j + 1
         f = f + 1
 
 fn cls_owner_of_node(n: int) -> int:
     if n < 0 || n >= g_cls_node_func_cap:
         return -1
-    return cell_load(g_cls_node_func, n * 8)
+    return decodeField(g_cls_node_func, n * 8, signedLittleEndianField(8))
 
 // --- Control edges ---
 //
@@ -402,7 +402,7 @@ fn cls_control_label(n: int, k: int) -> int:
         idx := base + k
         if idx < 0 || idx >= g_lat_case_count:
             return -1
-        return cell_load_i32(g_lat_case, idx * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
+        return decodeField(g_lat_case, idx * CCR_V12_CASE_DISK + CCR_CASE_TARGET, signedLittleEndianField(4))
     return -1
 
 fn cls_control_target(n: int, k: int) -> int:
@@ -428,76 +428,76 @@ fn cls_region_cyclic(start: int, end: int) -> int:
     if nr <= 0:
         return 0
     // Reset indegrees for this range only.
-    i : ., mut = start
+    i: mut = start
     loop:
         if i >= end:
             break
-        cell_store(g_cls_indeg, i * 8, 0)
+        encodeField(g_cls_indeg, i * 8, 0, littleEndianField(8))
         i = i + 1
     // Indegree pass.
     i = start
     loop:
         if i >= end:
             break
-        e : ., mut = cell_load(g_df_nodes, i * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
+        e: mut = decodeField(g_df_nodes, i * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
         loop:
             if e < 0:
                 break
-            to := cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO)
+            to := decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             if to >= start && to < end:
-                cell_store(g_cls_indeg, to * 8, cell_load(g_cls_indeg, to * 8) + 1)
-            e = cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT)
+                encodeField(g_cls_indeg, to * 8, decodeField(g_cls_indeg, to * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
+            e = decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT, signedLittleEndianField(8))
         cc := cls_control_count(i)
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= cc:
                 break
             t := cls_control_target(i, k)
             if t >= start && t < end:
-                cell_store(g_cls_indeg, t * 8, cell_load(g_cls_indeg, t * 8) + 1)
+                encodeField(g_cls_indeg, t * 8, decodeField(g_cls_indeg, t * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
             k = k + 1
         i = i + 1
     // Seed queue with indegree-zero nodes.
-    head : ., mut = 0
-    tail : ., mut = 0
+    head: mut = 0
+    tail: mut = 0
     i = start
     loop:
         if i >= end:
             break
-        if cell_load(g_cls_indeg, i * 8) == 0:
-            cell_store(g_cls_queue, tail * 8, i)
+        if decodeField(g_cls_indeg, i * 8, signedLittleEndianField(8)) == 0:
+            encodeField(g_cls_queue, tail * 8, i, littleEndianField(8))
             tail = tail + 1
         i = i + 1
-    processed : ., mut = 0
+    processed: mut = 0
     loop:
         if head >= tail:
             break
-        n := cell_load(g_cls_queue, head * 8)
+        n := decodeField(g_cls_queue, head * 8, signedLittleEndianField(8))
         head = head + 1
         processed = processed + 1
-        e : ., mut = cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
+        e: mut = decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
         loop:
             if e < 0:
                 break
-            to := cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO)
+            to := decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             if to >= start && to < end:
-                d := cell_load(g_cls_indeg, to * 8) - 1
-                cell_store(g_cls_indeg, to * 8, d)
+                d := decodeField(g_cls_indeg, to * 8, signedLittleEndianField(8)) - 1
+                encodeField(g_cls_indeg, to * 8, d, littleEndianField(8))
                 if d == 0:
-                    cell_store(g_cls_queue, tail * 8, to)
+                    encodeField(g_cls_queue, tail * 8, to, littleEndianField(8))
                     tail = tail + 1
-            e = cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT)
+            e = decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT, signedLittleEndianField(8))
         cc := cls_control_count(n)
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= cc:
                 break
             t := cls_control_target(n, k)
             if t >= start && t < end:
-                d := cell_load(g_cls_indeg, t * 8) - 1
-                cell_store(g_cls_indeg, t * 8, d)
+                d := decodeField(g_cls_indeg, t * 8, signedLittleEndianField(8)) - 1
+                encodeField(g_cls_indeg, t * 8, d, littleEndianField(8))
                 if d == 0:
-                    cell_store(g_cls_queue, tail * 8, t)
+                    encodeField(g_cls_queue, tail * 8, t, littleEndianField(8))
                     tail = tail + 1
             k = k + 1
     if processed < nr:
@@ -513,23 +513,23 @@ fn cls_mark_read(v: int):
         return
     if v >= g_cls_var_cap:
         cls_grow_var(v + 1)
-    if cell_load(g_cls_read_stamp, v * 8) != g_cls_stamp:
-        cell_store(g_cls_read_stamp, v * 8, g_cls_stamp)
-        cell_store(g_cls_is_read, v * 8, 0)
-    cell_store(g_cls_is_read, v * 8, 1)
+    if decodeField(g_cls_read_stamp, v * 8, signedLittleEndianField(8)) != g_cls_stamp:
+        encodeField(g_cls_read_stamp, v * 8, g_cls_stamp, littleEndianField(8))
+        encodeField(g_cls_is_read, v * 8, 0, littleEndianField(8))
+    encodeField(g_cls_is_read, v * 8, 1, littleEndianField(8))
 
 fn cls_mark_store(v: int):
     if v < 0:
         return
     if v >= g_cls_var_cap:
         cls_grow_var(v + 1)
-    if cell_load(g_cls_store_stamp, v * 8) != g_cls_stamp:
-        cell_store(g_cls_store_stamp, v * 8, g_cls_stamp)
-        cell_store(g_cls_is_stored, v * 8, 0)
+    if decodeField(g_cls_store_stamp, v * 8, signedLittleEndianField(8)) != g_cls_stamp:
+        encodeField(g_cls_store_stamp, v * 8, g_cls_stamp, littleEndianField(8))
+        encodeField(g_cls_is_stored, v * 8, 0, littleEndianField(8))
         cls_grow_stored(g_cls_stored_count + 1)
-        cell_store(g_cls_stored, g_cls_stored_count * 8, v)
+        encodeField(g_cls_stored, g_cls_stored_count * 8, v, littleEndianField(8))
         g_cls_stored_count = g_cls_stored_count + 1
-    cell_store(g_cls_is_stored, v * 8, 1)
+    encodeField(g_cls_is_stored, v * 8, 1, littleEndianField(8))
 
 // Mark every variable value read by one instruction. The operand table mirrors
 // df_connect_srcs in dataflow.cr: STORE's first operand is a write location, not
@@ -548,7 +548,7 @@ fn cls_mark_reads(n: int):
         cls_mark_read(s1)
         return
     if op == IR_CALL:
-        ac : ., mut = 0
+        ac: mut = 0
         loop:
             if ac >= s2:
                 break
@@ -595,7 +595,7 @@ fn cls_mark_reads(n: int):
         return
     if op == IR_BOUNDS_CHECK:
         cls_mark_read(s1)
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX) != 0:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8)) != 0:
             cls_mark_read(s2)
         return
     if op == IR_REF:
@@ -667,7 +667,7 @@ fn cls_instr_reads_var(n: int, v: int) -> int:
     if op == IR_UNARY:
         return cls_eq(s1, v)
     if op == IR_CALL:
-        ac : ., mut = 0
+        ac: mut = 0
         loop:
             if ac >= s2:
                 break
@@ -708,7 +708,7 @@ fn cls_instr_reads_var(n: int, v: int) -> int:
     if op == IR_BOUNDS_CHECK:
         if s1 == v:
             return 1
-        if cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX) != 0 && s2 == v:
+        if decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8)) != 0 && s2 == v:
             return 1
         return 0
     if op == IR_REF:
@@ -757,13 +757,13 @@ fn cls_eq(a: int, b: int) -> int:
 fn cls_is_feedback_var(v: int) -> int:
     if v < 0 || v >= g_cls_var_cap:
         return 0
-    if cell_load(g_cls_read_stamp, v * 8) != g_cls_stamp:
+    if decodeField(g_cls_read_stamp, v * 8, signedLittleEndianField(8)) != g_cls_stamp:
         return 0
-    if cell_load(g_cls_is_read, v * 8) == 0:
+    if decodeField(g_cls_is_read, v * 8, signedLittleEndianField(8)) == 0:
         return 0
-    if cell_load(g_cls_store_stamp, v * 8) != g_cls_stamp:
+    if decodeField(g_cls_store_stamp, v * 8, signedLittleEndianField(8)) != g_cls_stamp:
         return 0
-    if cell_load(g_cls_is_stored, v * 8) == 0:
+    if decodeField(g_cls_is_stored, v * 8, signedLittleEndianField(8)) == 0:
         return 0
     return 1
 
@@ -772,9 +772,9 @@ fn cls_is_feedback_var(v: int) -> int:
 // M1 graph has no joint constraint predicate node, so the relation form stays
 // UNKNOWN.
 fn cls_cross_couple(start: int, end: int, a: int, b: int) -> int:
-    a_reads_b : ., mut = 0
-    b_reads_a : ., mut = 0
-    i : ., mut = start
+    a_reads_b: mut = 0
+    b_reads_a: mut = 0
+    i: mut = start
     loop:
         if i >= end:
             break
@@ -785,14 +785,14 @@ fn cls_cross_couple(start: int, end: int, a: int, b: int) -> int:
                 if val == b:
                     a_reads_b = 1
                 else if val >= 0:
-                    p := cell_load(g_df_var_producer, val * 8)
+                    p := decodeField(g_df_var_producer, val * 8, signedLittleEndianField(8))
                     if p >= start && p < end && cls_instr_reads_var(p, b) != 0:
                         a_reads_b = 1
             if target == b:
                 if val == a:
                     b_reads_a = 1
                 else if val >= 0:
-                    p := cell_load(g_df_var_producer, val * 8)
+                    p := decodeField(g_df_var_producer, val * 8, signedLittleEndianField(8))
                     if p >= start && p < end && cls_instr_reads_var(p, a) != 0:
                         b_reads_a = 1
         i = i + 1
@@ -803,10 +803,10 @@ fn cls_cross_couple(start: int, end: int, a: int, b: int) -> int:
 // --- One region ---
 
 fn cls_classify_region(si: int):
-    kind := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
-    start := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
-    end := cell_load(g_sgs, si * ESZ_SG + OFF_SG_EXIT)
-    parent := cell_load(g_sgs, si * ESZ_SG + OFF_SG_PARENT)
+    kind := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+    start := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+    end := decodeField(g_sgs, si * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
+    parent := decodeField(g_sgs, si * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     owner := cls_owner_of_node(start)
     cls_prof_set(si, CLS_P_REGION, si)
     cls_prof_set(si, CLS_P_OWNER_FUNC, owner)
@@ -838,39 +838,39 @@ fn cls_classify_region(si: int):
 
     // Dependency structure and edge evidence.
     cyclic := cls_region_cyclic(start, end)
-    dep : ., mut = CLS_DEP_DAG
-    dep_reason : ., mut = CLS_R_DEP_ACYCLIC
+    dep: mut = CLS_DEP_DAG
+    dep_reason: mut = CLS_R_DEP_ACYCLIC
     if cyclic != 0:
         dep = CLS_DEP_CYCLIC
         dep_reason = CLS_R_DEP_CYCLE
 
-    data_edges : ., mut = 0
-    state_edges : ., mut = 0
-    control_edges : ., mut = 0
-    control_back : ., mut = 0
-    stores : ., mut = 0
+    data_edges: mut = 0
+    state_edges: mut = 0
+    control_edges: mut = 0
+    control_back: mut = 0
+    stores: mut = 0
     g_cls_stamp = g_cls_stamp + 1
     g_cls_stored_count = 0
-    i : ., mut = start
+    i: mut = start
     loop:
         if i >= end:
             break
         // Outgoing data/state edges that stay inside the region.
-        e : ., mut = cell_load(g_df_nodes, i * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
+        e: mut = decodeField(g_df_nodes, i * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
         loop:
             if e < 0:
                 break
-            to := cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO)
+            to := decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             if to >= start && to < end:
-                ek := cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND)
+                ek := decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8))
                 if ek == 0:
                     data_edges = data_edges + 1
                 else:
                     state_edges = state_edges + 1
-            e = cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT)
+            e = decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_NEXT, signedLittleEndianField(8))
         // Control targets inside the region.
         cc := cls_control_count(i)
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= cc:
                 break
@@ -889,12 +889,12 @@ fn cls_classify_region(si: int):
         cls_mark_reads(i)
         i = i + 1
 
-    feedback : ., mut = 0
-    j : ., mut = 0
+    feedback: mut = 0
+    j: mut = 0
     loop:
         if j >= g_cls_stored_count:
             break
-        v := cell_load(g_cls_stored, j * 8)
+        v := decodeField(g_cls_stored, j * 8, signedLittleEndianField(8))
         if cls_is_feedback_var(v) != 0:
             feedback = feedback + 1
         j = j + 1
@@ -902,8 +902,8 @@ fn cls_classify_region(si: int):
     // Loop semantics. A loop/for shape is a candidate, not a conclusion: ITER
     // additionally requires state progression inside the region (a variable
     // both stored and read). FIXPT is never emitted in M1.
-    loop_sem : ., mut = CLS_LOOP_UNKNOWN
-    loop_reason : ., mut = CLS_R_LOOP_NO_CYCLE
+    loop_sem: mut = CLS_LOOP_UNKNOWN
+    loop_reason: mut = CLS_R_LOOP_NO_CYCLE
     if dep == CLS_DEP_DAG:
         loop_sem = CLS_LOOP_NA
         loop_reason = CLS_R_LOOP_NO_CYCLE
@@ -921,23 +921,23 @@ fn cls_classify_region(si: int):
     // Relation form. M1 has no joint constraint predicate node, so a mutable
     // state feedback stays UNKNOWN. A cross-coupled two-variable update is
     // reported as a candidate (S23 structural hint), never as MUTUAL.
-    relation : ., mut = CLS_REL_NA
-    relation_reason : ., mut = CLS_R_REL_NO_DEP
-    mutual_candidate : ., mut = 0
+    relation: mut = CLS_REL_NA
+    relation_reason: mut = CLS_R_REL_NO_DEP
+    mutual_candidate: mut = 0
     if feedback >= 2:
         relation = CLS_REL_UNKNOWN
         relation_reason = CLS_R_REL_STATE_FEEDBACK
-        fb : ., mut = 0
+        fb: mut = 0
         loop:
             if fb >= g_cls_stored_count:
                 break
-            v := cell_load(g_cls_stored, fb * 8)
+            v := decodeField(g_cls_stored, fb * 8, signedLittleEndianField(8))
             if cls_is_feedback_var(v) != 0:
-                f2 : ., mut = fb + 1
+                f2: mut = fb + 1
                 loop:
                     if f2 >= g_cls_stored_count:
                         break
-                    w := cell_load(g_cls_stored, f2 * 8)
+                    w := decodeField(g_cls_stored, f2 * 8, signedLittleEndianField(8))
                     if w != v && cls_is_feedback_var(w) != 0:
                         if cls_cross_couple(start, end, v, w) != 0:
                             mutual_candidate = 1
@@ -970,7 +970,7 @@ fn cls_classify_region(si: int):
     // Knowledge state = coverage of this region and its subregions for the M1
     // graph-fact subset. A definite dimension is one that is not UNKNOWN; N/A
     // counts as definite (the dimension does not apply), never as unanalyzed.
-    know : ., mut = CLS_KNOW_FULL
+    know: mut = CLS_KNOW_FULL
     if dep == CLS_DEP_UNKNOWN || loop_sem == CLS_LOOP_UNKNOWN || relation == CLS_REL_UNKNOWN:
         know = CLS_KNOW_PARTIAL
 
@@ -1009,15 +1009,15 @@ fn classification_analyze():
     // the same process (proof-carrying self-test re-analysis) would keep stale
     // read/store bits and report a different feedback count.
     if g_cls_var_cap > 0:
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= g_cls_var_cap:
                 break
-            cell_store(g_cls_read_stamp, vi * 8, -1)
-            cell_store(g_cls_store_stamp, vi * 8, -1)
+            encodeField(g_cls_read_stamp, vi * 8, -1, littleEndianField(8))
+            encodeField(g_cls_store_stamp, vi * 8, -1, littleEndianField(8))
             vi = vi + 1
     g_cls_stamp = 0
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
@@ -1189,7 +1189,7 @@ fn cls_relation_reason_name(v: int) -> string:
 fn cls_owner_name(owner: int) -> string:
     if owner < 0 || owner >= g_ir_func_count:
         return "-"
-    return istr_get(cell_load(g_ir_func_name_idx, owner * 8))
+    return istr_get(decodeField(g_ir_func_name_idx, owner * 8, signedLittleEndianField(8)))
 
 // Stable text channel. One header line, one values line, then one line per
 // region in ascending SG order. The channel is read-only and produces no
@@ -1199,31 +1199,31 @@ fn classification_dump() -> string:
     classification_analyze()
     dump_buf_reset()
     dump_buf_append("[classification] schema=1 regions=")
-    dump_buf_append(int_str(g_sg_count))
+    dump_buf_append(intStr(g_sg_count))
     dump_buf_append(" funcs=")
-    dump_buf_append(int_str(g_ir_func_count))
+    dump_buf_append(intStr(g_ir_func_count))
     dump_buf_append(" nodes=")
-    dump_buf_append(int_str(g_df_node_count))
+    dump_buf_append(intStr(g_df_node_count))
     dump_buf_append(" edges=")
-    dump_buf_append(int_str(g_df_edge_count))
+    dump_buf_append(intStr(g_df_edge_count))
     dump_buf_append(" scope=m1-graph-facts\n")
     dump_buf_append("[classification] values dep=DAG|CYCLIC|UNKNOWN loop=ITER|FIXPT|UNKNOWN|N/A relation=MUTUAL|NONMUTUAL|UNKNOWN|N/A knowledge=FULL|PARTIAL|UNKNOWN\n")
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_cls_region_count:
             break
         dump_buf_append("[classification] sg=")
-        dump_buf_append(int_str(si))
+        dump_buf_append(intStr(si))
         dump_buf_append(" fn=")
         dump_buf_append(cls_owner_name(cls_prof_get(si, CLS_P_OWNER_FUNC)))
         dump_buf_append(" kind=")
         dump_buf_append(cls_kind_name(cls_prof_get(si, CLS_P_REGION_KIND)))
         dump_buf_append(" nodes=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_NODE_START)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_NODE_START)))
         dump_buf_append("..")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_NODE_END)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_NODE_END)))
         dump_buf_append(" parent=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_PARENT)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_PARENT)))
         dump_buf_append(" dep=")
         dump_buf_append(cls_dep_name(cls_prof_get(si, CLS_P_DEP)))
         dump_buf_append(" loop=")
@@ -1233,23 +1233,23 @@ fn classification_dump() -> string:
         dump_buf_append(" knowledge=")
         dump_buf_append(cls_knowledge_name(cls_prof_get(si, CLS_P_KNOWLEDGE)))
         dump_buf_append(" data_edges=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_DATA_EDGES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_DATA_EDGES)))
         dump_buf_append(" state_edges=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_STATE_EDGES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_STATE_EDGES)))
         dump_buf_append(" control_edges=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_CONTROL_EDGES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_CONTROL_EDGES)))
         dump_buf_append(" stores=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_STORES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_STORES)))
         dump_buf_append(" feedback_vars=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_FEEDBACK_VARS)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_FEEDBACK_VARS)))
         dump_buf_append(" mutual_candidates=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_MUTUAL_CANDIDATES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_MUTUAL_CANDIDATES)))
         dump_buf_append(" control_back_edges=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_CONTROL_BACK)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_CONTROL_BACK)))
         dump_buf_append(" cycle_processed=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_CYCLE_PROCESSED)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_CYCLE_PROCESSED)))
         dump_buf_append(" cycle_nodes=")
-        dump_buf_append(int_str(cls_prof_get(si, CLS_P_CYCLE_NODES)))
+        dump_buf_append(intStr(cls_prof_get(si, CLS_P_CYCLE_NODES)))
         dump_buf_append(" reason=dep:")
         dump_buf_append(cls_dep_reason_name(cls_prof_get(si, CLS_P_DEP_REASON)))
         dump_buf_append(",loop:")

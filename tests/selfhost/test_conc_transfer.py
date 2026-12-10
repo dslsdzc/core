@@ -310,7 +310,7 @@ fn main() -> int:
     if conc_region_reset(r0) != 0:
         return 2
     got := conc_recv_ref(ch)
-    if str_len(got) != 0:
+    if strlen(got) != 0:
         return 3
     if conc_send_ref(ch, ref) != -1:
         return 4

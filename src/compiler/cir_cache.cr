@@ -129,22 +129,22 @@ fn cir_hash_running_binary() -> int:
     if fd < 0:
         return 0
     buf := alloc(65536)
-    h : ., mut = -3750763034362895579  // FNV-1 64 offset basis（signed i64）
-    total : ., mut = 0
+    h: mut = -3750763034362895579  // FNV-1 64 offset basis（signed i64）
+    total: mut = 0
     loop:
         n := syscall3(0, fd, buf, 65536)  // read(fd, buf, 65536)
         if n <= 0:
             break
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i + 8 > n:
                 break
-            h = h * 1099511628211 + cell_load64(buf, i)
+            h = h * 1099511628211 + decodeField(buf, i, signedLittleEndianField(8))
             i = i + 8
         loop:
             if i >= n:
                 break
-            h = h * 1099511628211 + cell_load_byte(buf, i)
+            h = h * 1099511628211 + byteLoad(buf, i)
             i = i + 1
         total = total + n
     r1 := syscall3(3, fd, 0, 0)  // close(fd)
@@ -156,13 +156,13 @@ fn cir_hash_running_binary() -> int:
 // Count non-function regions belonging to one function. The function SG is
 // recreated by df_begin_func on a cache hit, so only nested records are stored.
 fn cir_cache_sg_count(node_start: int, node_count: int) -> int:
-    count : ., mut = 0
-    si : ., mut = 0
+    count: mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        kind := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
-        nstart := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
+        kind := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+        nstart := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if kind != SG_FUNC && nstart >= node_start && nstart < node_start + node_count:
             count = count + 1
         si = si + 1
@@ -171,21 +171,21 @@ fn cir_cache_sg_count(node_start: int, node_count: int) -> int:
 // Encode a region parent as an index within the serialized nested-region
 // list. -1 denotes the function SG recreated by df_begin_func.
 fn cir_cache_sg_parent(sg_idx: int, node_start: int, node_count: int) -> int:
-    parent := cell_load(g_sgs, sg_idx * ESZ_SG + OFF_SG_PARENT)
+    parent := decodeField(g_sgs, sg_idx * ESZ_SG + OFF_SG_PARENT, signedLittleEndianField(8))
     if parent < 0:
         return -1
-    parent_kind := cell_load(g_sgs, parent * ESZ_SG + OFF_SG_KIND)
-    parent_start := cell_load(g_sgs, parent * ESZ_SG + OFF_SG_NSTART)
+    parent_kind := decodeField(g_sgs, parent * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+    parent_start := decodeField(g_sgs, parent * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
     if parent_kind == SG_FUNC && parent_start == node_start:
         return -1
 
-    local : ., mut = 0
-    si : ., mut = 0
+    local: mut = 0
+    si: mut = 0
     loop:
         if si >= sg_idx:
             break
-        kind := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
-        nstart := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
+        kind := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+        nstart := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if kind != SG_FUNC && nstart >= node_start && nstart < node_start + node_count:
             if si == parent:
                 return local
@@ -203,7 +203,7 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // ir_gen. That association is not part of the .cir snapshot, so a warm
     // restore would silently lose region placement. Disable the cache for
     // sources with region labels instead of caching a different result.
-    if g_region_label_count > 0:
+    if state.regionLabels.regionLabelCount > 0:
         return -1
     // If the compiler identity is unavailable, do not write a snapshot. An entry
     // with identity 0 could be accepted by another compiler that also lacks an
@@ -216,26 +216,26 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     fn_node := fi_ast_node(source_fi)
     fp := func_fingerprint(fn_node)
     sig := sig_fingerprint(fn_node)
-    name_ni := cell_load(g_ir_func_name_idx, ir_fi * 8)
+    name_ni := decodeField(g_ir_func_name_idx, ir_fi * 8, signedLittleEndianField(8))
     name := istr_get(name_ni)
-    name_len := str_len(name)
+    name_len := strlen(name)
 
-    var_start := cell_load(g_ir_func_var_start, ir_fi * 8)
-    var_count := cell_load(g_ir_func_var_count, ir_fi * 8)
-    node_start := cell_load(g_df_func_node_start, ir_fi * 8)
-    node_count := cell_load(g_df_func_node_count, ir_fi * 8)
-    instr_start := cell_load(g_ir_func_instr_start, ir_fi * 8)
-    instr_count := cell_load(g_ir_func_instr_count, ir_fi * 8)
+    var_start := decodeField(g_ir_func_var_start, ir_fi * 8, signedLittleEndianField(8))
+    var_count := decodeField(g_ir_func_var_count, ir_fi * 8, signedLittleEndianField(8))
+    node_start := decodeField(g_df_func_node_start, ir_fi * 8, signedLittleEndianField(8))
+    node_count := decodeField(g_df_func_node_count, ir_fi * 8, signedLittleEndianField(8))
+    instr_start := decodeField(g_ir_func_instr_start, ir_fi * 8, signedLittleEndianField(8))
+    instr_count := decodeField(g_ir_func_instr_count, ir_fi * 8, signedLittleEndianField(8))
 
     // Validate and size the MATCH CASE section before touching the file. Every
     // IR_MATCH owns a contiguous range of semantic model rows (g_lat_case);
     // nested matches append after their enclosing range, which is also
     // instruction order. A mismatch would produce a snapshot the loader must
     // reject, so refuse to write it.
-    match_count : ., mut = 0
-    match_size : ., mut = 8
-    expected_case : ., mut = -1
-    ms_i : ., mut = 0
+    match_count: mut = 0
+    match_size: mut = 8
+    expected_case: mut = -1
+    ms_i: mut = 0
     loop:
         if ms_i >= instr_count:
             break
@@ -256,7 +256,7 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
 
     // Serialize in memory and issue one write. The previous per-field writes
     // made a full self-host build perform millions of syscalls on its cache.
-    total_size : ., mut = 48 + name_len  // v17 头部 = magic/ver/identity/fp/sig/name_len
+    total_size: mut = 48 + name_len  // v17 头部 = magic/ver/identity/fp/sig/name_len
     total_size = total_size + 8 + var_count * 24
     // Node records are 8 fields of 8 bytes: {opcode, dest, s1, s2, s3, derived
     // code, first_edge, edge_count}. The term-reference and auxiliary slots are
@@ -266,8 +266,8 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // Each record is 24 bytes: {rel_from, rel_to, kind}, with signed offsets
     // relative to node_start. The next pointers are not stored; the loader
     // rebuilds them through df_add_edge_kind in the cold-path insertion order.
-    edge_start := cell_load(g_df_func_edge_start, ir_fi * 8)
-    own_edge_count : ., mut = g_df_edge_count - edge_start
+    edge_start := decodeField(g_df_func_edge_start, ir_fi * 8, signedLittleEndianField(8))
+    own_edge_count: mut = g_df_edge_count - edge_start
     if own_edge_count < 0:
         own_edge_count = 0
     total_size = total_size + 8 + own_edge_count * 24
@@ -276,28 +276,28 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // so the reader can parse every v25 snapshot with one layout.
     total_size = total_size + match_size
     total_size = total_size + 8
-    size_si : ., mut = 0
+    size_si: mut = 0
     loop:
         if size_si >= g_ir_str_const_count:
             break
-        size_ni := cell_load(g_ir_str_consts, size_si * 8)
-        total_size = total_size + 8 + str_len(istr_get(size_ni))
+        size_ni := decodeField(g_ir_str_consts, size_si * 8, signedLittleEndianField(8))
+        total_size = total_size + 8 + strlen(istr_get(size_ni))
         size_si = size_si + 1
     // v13: nested SG records (kind/enter/exit/parent/nstart/ncount).
     sg_count := cir_cache_sg_count(node_start, node_count)
     total_size = total_size + 8 + sg_count * 48
     // Intern journal: {base count, record count, then {length, bytes}}.
     total_size = total_size + 16
-    size_ri : ., mut = 0
+    size_ri: mut = 0
     loop:
         if size_ri >= g_cir_rec_count:
             break
-        total_size = total_size + 8 + str_len(istr_get(cell_load(g_cir_rec_ids, size_ri * 8)))
+        total_size = total_size + 8 + strlen(istr_get(decodeField(g_cir_rec_ids, size_ri * 8, signedLittleEndianField(8))))
         size_ri = size_ri + 1
     // Trailer: {var_start, node_start}. Both are validated before restore.
     total_size = total_size + 16
     if total_size > g_cir_write_cap:
-        new_cap : ., mut = g_cir_write_cap * 2
+        new_cap: mut = g_cir_write_cap * 2
         if new_cap < 4096:
             new_cap = 4096
         if new_cap < total_size:
@@ -321,7 +321,7 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
 
     // Determine var range for this function
     cir_store_cell(fd, var_count)
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= var_count:
             break
@@ -333,22 +333,22 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
 
     // Write function's node range
     cir_store_cell(fd, node_count)
-    ni2 : ., mut = 0
+    ni2: mut = 0
     loop:
         if ni2 >= node_count:
             break
         n := node_start + ni2
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S1))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S2))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8)))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8)))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8)))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8)))
         // Store the derived code only. The term-reference slot is a process-local
         // type-term index and cannot cross processes or resets. The auxiliary code
         // is derived from the same pair and is not stored either.
-        cir_store_cell(fd, sh_dfn_code_of_slots(cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX)))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE))
-        cir_store_cell(fd, cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_EDGE_COUNT))
+        cir_store_cell(fd, sh_dfn_code_of_slots(decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8)), decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8))))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8)))
+        cir_store_cell(fd, decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_EDGE_COUNT, signedLittleEndianField(8)))
         // The term and auxiliary slots are pure functions of the opcode and derived
         // code. The loader rederives them at the same point in the node sequence as
         // the cold path, keeping term indexes aligned.
@@ -357,37 +357,37 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // Persist nested SG metadata with offsets relative to this function's
     // node range. Parent indices are local to this serialized section.
     cir_store_cell(fd, sg_count)
-    sg_i : ., mut = 0
+    sg_i: mut = 0
     loop:
         if sg_i >= g_sg_count:
             break
-        kind := cell_load(g_sgs, sg_i * ESZ_SG + OFF_SG_KIND)
-        nstart := cell_load(g_sgs, sg_i * ESZ_SG + OFF_SG_NSTART)
+        kind := decodeField(g_sgs, sg_i * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+        nstart := decodeField(g_sgs, sg_i * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
         if kind != SG_FUNC && nstart >= node_start && nstart < node_start + node_count:
             cir_store_cell(fd, kind)
-            cir_store_cell(fd, cell_load(g_sgs, sg_i * ESZ_SG + OFF_SG_ENTER) - node_start)
-            cir_store_cell(fd, cell_load(g_sgs, sg_i * ESZ_SG + OFF_SG_EXIT) - node_start)
+            cir_store_cell(fd, decodeField(g_sgs, sg_i * ESZ_SG + OFF_SG_ENTER, signedLittleEndianField(8)) - node_start)
+            cir_store_cell(fd, decodeField(g_sgs, sg_i * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8)) - node_start)
             cir_store_cell(fd, cir_cache_sg_parent(sg_i, node_start, node_count))
             cir_store_cell(fd, nstart - node_start)
-            cir_store_cell(fd, cell_load(g_sgs, sg_i * ESZ_SG + OFF_SG_NCOUNT))
+            cir_store_cell(fd, decodeField(g_sgs, sg_i * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8)))
         sg_i = sg_i + 1
 
     // Write only this function's edges. Endpoints are signed offsets relative to
     // node_start; the next pointers are rebuilt during load.
     cir_store_cell(fd, own_edge_count)
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= own_edge_count:
             break
         e := edge_start + ei
-        cir_store_cell(fd, cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_FROM) - node_start)
-        cir_store_cell(fd, cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO) - node_start)
-        cir_store_cell(fd, cell_load(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND))
+        cir_store_cell(fd, decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8)) - node_start)
+        cir_store_cell(fd, decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8)) - node_start)
+        cir_store_cell(fd, decodeField(g_df_edges, e * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)))
         ei = ei + 1
 
     // Write function's instruction range
     cir_store_cell(fd, instr_count)
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= instr_count:
             break
@@ -403,7 +403,7 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // Write the MATCH CASE section. Matches are stored in instruction order so
     // the loader can pair each group with its IR_MATCH without storing an index.
     cir_store_cell(fd, match_count)
-    cs_i : ., mut = 0
+    cs_i: mut = 0
     loop:
         if cs_i >= instr_count:
             break
@@ -412,37 +412,37 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
             cs_start := iri_s2(cs_inst)
             cs_n := iri_s3(cs_inst)
             cir_store_cell(fd, cs_n)
-            cj : ., mut = 0
+            cj: mut = 0
             loop:
                 if cj >= cs_n:
                     break
                 cbase := (cs_start + cj) * 24
-                cir_store_cell(fd, cell_load(g_lat_case, cbase + CCR_CASE_VALUE))
-                cir_store_cell32(fd, cell_load32(g_lat_case, cbase + CCR_CASE_KIND))
-                cir_store_cell32(fd, cell_load_i32(g_lat_case, cbase + CCR_CASE_STR))
+                cir_store_cell(fd, decodeField(g_lat_case, cbase + CCR_CASE_VALUE, signedLittleEndianField(8)))
+                cir_store_cell32(fd, decodeField(g_lat_case, cbase + CCR_CASE_KIND, littleEndianField(4)))
+                cir_store_cell32(fd, decodeField(g_lat_case, cbase + CCR_CASE_STR, signedLittleEndianField(4)))
                 // Persist the semantic target label, not a node-relative wire
                 // target. Labels are restored verbatim, so no baseline rebase
                 // is needed on load.
-                cir_store_cell32(fd, cell_load_i32(g_lat_case, cbase + CCR_CASE_TARGET))
-                cir_store_cell32(fd, cell_load32(g_lat_case, cbase + CCR_CASE_FLAGS))
+                cir_store_cell32(fd, decodeField(g_lat_case, cbase + CCR_CASE_TARGET, signedLittleEndianField(4)))
+                cir_store_cell32(fd, decodeField(g_lat_case, cbase + CCR_CASE_FLAGS, littleEndianField(4)))
                 cj = cj + 1
         cs_i = cs_i + 1
 
     // Write string constants used by this function
     cir_store_cell(fd, g_ir_str_const_count)
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_ir_str_const_count:
             break
-        ni3 := cell_load(g_ir_str_consts, si * 8)
+        ni3 := decodeField(g_ir_str_consts, si * 8, signedLittleEndianField(8))
         s := istr_get(ni3)
-        sl := str_len(s)
+        sl := strlen(s)
         cir_store_cell(fd, sl)
         vi = 0
         loop:
             if vi >= sl:
                 break
-            cir_store_byte(fd, cell_load_byte(s, vi))
+            cir_store_byte(fd, byteLoad(s, vi))
             vi = vi + 1
         si = si + 1
 
@@ -453,18 +453,18 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
     // the two sides diverged earlier, so the snapshot is rejected.
     cir_store_cell(fd, g_cir_rec_base)
     cir_store_cell(fd, g_cir_rec_count)
-    ri : ., mut = 0
+    ri: mut = 0
     loop:
         if ri >= g_cir_rec_count:
             break
-        rs := istr_get(cell_load(g_cir_rec_ids, ri * 8))
-        rl := str_len(rs)
+        rs := istr_get(decodeField(g_cir_rec_ids, ri * 8, signedLittleEndianField(8)))
+        rl := strlen(rs)
         cir_store_cell(fd, rl)
-        rj : ., mut = 0
+        rj: mut = 0
         loop:
             if rj >= rl:
                 break
-            cir_store_byte(fd, cell_load_byte(rs, rj))
+            cir_store_byte(fd, byteLoad(rs, rj))
             rj = rj + 1
         ri = ri + 1
 
@@ -482,25 +482,25 @@ fn save_cir_cache(path: string, source_fi: int, ir_fi: int) -> int:
 
 // Write helpers for the in-memory cache serializer.
 fn cir_store_cell(fd: int, val: int):
-    cell_store(g_cir_write_buf, g_cir_write_pos, val)
+    encodeField(g_cir_write_buf, g_cir_write_pos, val, littleEndianField(8))
     g_cir_write_pos = g_cir_write_pos + 8
 
 // CASE records pack 32-bit fields after the 64-bit value. Keep them at their
 // wire widths; widening them to 8 bytes would break the shared 24B row.
 fn cir_store_cell32(fd: int, val: int):
-    cell_store32(g_cir_write_buf, g_cir_write_pos, val)
+    encodeField(g_cir_write_buf, g_cir_write_pos, val, littleEndianField(4))
     g_cir_write_pos = g_cir_write_pos + 4
 
 fn cir_store_byte(fd: int, val: int):
-    cell_store_byte(g_cir_write_buf, g_cir_write_pos, val)
+    byteStore(g_cir_write_buf, g_cir_write_pos, val)
     g_cir_write_pos = g_cir_write_pos + 1
 
 fn write_fd(fd: int, data: string, len: int):
-    write_pos : ., mut = 0
+    write_pos: mut = 0
     loop:
         if write_pos >= len:
             break
-        cell_store_byte(g_cir_write_buf, g_cir_write_pos, cell_load_byte(data, write_pos))
+        byteStore(g_cir_write_buf, g_cir_write_pos, byteLoad(data, write_pos))
         g_cir_write_pos = g_cir_write_pos + 1
         write_pos = write_pos + 1
 
@@ -509,13 +509,13 @@ fn write_fd(fd: int, data: string, len: int):
 // kept. Variable names and strings are interned, and node and instruction fields
 // are copied into global arrays. The old reader allocated a new buffer per
 // function. The bump allocator never frees, so the buffers accumulated and could
-// exhaust the heap; when allocation returned 0, the reader passed it to str_len
+// exhaust the heap; when allocation returned 0, the reader passed it to strlen
 // and crashed.
 //
 // A single reusable buffer grows to the largest snapshot, not the sum of all
-// snapshots. It has the same string layout as read_file: an 8-byte length header
-// at buf-8, rewritten to fsize+1 after each read, so str_len(buf) == fsize and
-// existing r64/str_sub consumers work unchanged.
+// snapshots. It has the same string layout as readFile: an 8-byte length header
+// at buf-8, rewritten to fsize+1 after each read, so strlen(buf) == fsize and
+// existing r64/substr consumers work unchanged.
 g_cir_read_buf : string, mut
 g_cir_read_cap : int, mut   // 数据区容量（不含 -8 处的 8B 长度头）
 
@@ -533,7 +533,7 @@ fn cir_read_snapshot(path: string) -> int:
         r0 := syscall3(3, fd, 0, 0)  // close
         return -1
     if fsize + 1 > g_cir_read_cap:
-        new_cap : ., mut = g_cir_read_cap
+        new_cap: mut = g_cir_read_cap
         if new_cap < 4096:
             new_cap = 4096
         loop:
@@ -548,11 +548,11 @@ fn cir_read_snapshot(path: string) -> int:
     // A missing buffer (allocation exhausted, so g_cir_read_buf is 0 and read
     // returns EFAULT) or a short read is unusable: return a miss instead of parsing
     // half a snapshot. Do not add a `buf == 0` check: the bootstrap backend compiles
-    // a string/int comparison through str_eq and str_len(0), which dereferences
+    // a string/int comparison through streq and strlen(0), which dereferences
     // NULL-8. The read EFAULT result is the safer guard.
     if nread != fsize:
         return -1
-    cell_store(g_cir_read_buf, -8, fsize + 1)  // 长度头 = fsize（str_len 计算方式与 read_file 相同）
+    encodeField(g_cir_read_buf, -8, fsize + 1, littleEndianField(8))  // 长度头 = fsize（strlen 计算方式与 readFile 相同）
     return fsize
 
 // Load a .cir cache file and restore DFG state.
@@ -560,7 +560,7 @@ fn cir_read_snapshot(path: string) -> int:
 // against the current AST. Returns 0 on success, -1 on failure (cache miss).
 fn load_cir_cache(path: string, func_idx: int) -> int:
     // See save_cir_cache: region labels require a cold IR build.
-    if g_region_label_count > 0:
+    if state.regionLabels.regionLabelCount > 0:
         return -1
     // Load through the reusable buffer; see cir_read_snapshot.
     dlen := cir_read_snapshot(path)
@@ -570,14 +570,14 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // Header is 48 bytes plus the function name, then at least one 8-byte section count.
     if dlen < 56:
         return -1
-    pos : ., mut = 0
+    pos: mut = 0
 
     // Validate header
-    magic := cell_load(data, pos)
+    magic := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     if magic != CIR_CACHE_MAGIC:
         return -1
-    ver := cell_load(data, pos)
+    ver := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     if ver != CIR_CACHE_VER:
         return -1
@@ -587,14 +587,14 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // target source. Reject it here. Identity 0 is also rejected; save does not
     // write such entries.
     cid := cir_compiler_identity()
-    entry_cid := cell_load(data, pos)
+    entry_cid := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     if cid == 0 || entry_cid != cid:
         return -1
 
-    fp := cell_load(data, pos)
+    fp := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
-    sig := cell_load(data, pos)
+    sig := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
 
     // Verify fingerprints against current AST.
@@ -608,7 +608,7 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         return -1
 
     // Verify function identity (name)
-    name_len := cell_load(data, pos)
+    name_len := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     // Skip name string (we already know which function we tried to load)
     pos = pos + name_len
@@ -624,29 +624,29 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // later rebuild would add to that state. Every range check must pass before the
     // first write. Truncation or an out-of-range field is a cache miss, never a
     // crash or a partial restore.
-    p : ., mut = pos
+    p: mut = pos
     var_p := p
-    p_var_count := cell_load(data, p)
+    p_var_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8 + p_var_count * 24
     if p > dlen:
         return -1
     node_p := p
-    p_node_count := cell_load(data, p)
+    p_node_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8 + p_node_count * 64
     if p > dlen:
         return -1
     sg_p := p
-    p_sg_count := cell_load(data, p)
+    p_sg_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8 + p_sg_count * 48
     if p > dlen:
         return -1
     edge_p := p
-    p_edge_count := cell_load(data, p)
+    p_edge_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8 + p_edge_count * 24
     if p > dlen:
         return -1
     instr_p := p
-    p_instr_count := cell_load(data, p)
+    p_instr_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8 + p_instr_count * 48
     if p > dlen:
         return -1
@@ -657,12 +657,12 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         return -1
     // Count IR_MATCH instructions. The CASE section stores one group per MATCH
     // in instruction order, so this count must match the section header exactly.
-    p_match_count : ., mut = 0
-    p_mi : ., mut = 0
+    p_match_count: mut = 0
+    p_mi: mut = 0
     loop:
         if p_mi >= p_instr_count:
             break
-        if cell_load(data, instr_p + 8 + p_mi * 48) == IR_MATCH:
+        if decodeField(data, instr_p + 8 + p_mi * 48, signedLittleEndianField(8)) == IR_MATCH:
             p_match_count = p_match_count + 1
         p_mi = p_mi + 1
 
@@ -673,13 +673,13 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     case_p := p
     if p + 8 > dlen:
         return -1
-    p_case_matches := cell_load(data, p)
+    p_case_matches := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8
     if p_case_matches != p_match_count:
         return -1
-    p_ci : ., mut = 0
+    p_ci: mut = 0
     p_mi = 0
-    p_expected_case : ., mut = -1
+    p_expected_case: mut = -1
     loop:
         if p_ci >= p_case_matches:
             break
@@ -687,15 +687,15 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         loop:
             if p_mi >= p_instr_count:
                 return -1
-            if cell_load(data, instr_p + 8 + p_mi * 48) == IR_MATCH:
+            if decodeField(data, instr_p + 8 + p_mi * 48, signedLittleEndianField(8)) == IR_MATCH:
                 break
             p_mi = p_mi + 1
         p_inst := instr_p + 8 + p_mi * 48
-        p_ms := cell_load(data, p_inst + 24)
-        p_mn := cell_load(data, p_inst + 32)
+        p_ms := decodeField(data, p_inst + 24, signedLittleEndianField(8))
+        p_mn := decodeField(data, p_inst + 32, signedLittleEndianField(8))
         if p + 8 > dlen:
             return -1
-        p_cn := cell_load(data, p)
+        p_cn := decodeField(data, p, signedLittleEndianField(8))
         p = p + 8
         if p_cn != p_mn || p_cn < 0 || p_ms < 0:
             return -1
@@ -703,11 +703,11 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         // mirror the instruction exactly. A tampered NOD would otherwise hit and
         // change the warm CASE range after lower_to_ccr rebuilds from NOD.
         p_nod := node_p + 8 + p_mi * 64
-        if cell_load(data, p_nod) != IR_MATCH:
+        if decodeField(data, p_nod, signedLittleEndianField(8)) != IR_MATCH:
             return -1
-        if cell_load(data, p_nod + 24) != p_ms:
+        if decodeField(data, p_nod + 24, signedLittleEndianField(8)) != p_ms:
             return -1
-        if cell_load(data, p_nod + 32) != p_mn:
+        if decodeField(data, p_nod + 32, signedLittleEndianField(8)) != p_mn:
             return -1
         // Matches in one function own contiguous ranges in increasing order.
         if p_expected_case >= 0 && p_ms != p_expected_case:
@@ -715,17 +715,17 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         p_expected_case = p_ms + p_cn
         if p_cn > (dlen - p) / 24:
             return -1
-        p_rj : ., mut = 0
+        p_rj: mut = 0
         loop:
             if p_rj >= p_cn:
                 break
-            p_kind := cell_load32(data, p + 8)
-            p_flags := cell_load32(data, p + 20)
+            p_kind := decodeField(data, p + 8, littleEndianField(4))
+            p_flags := decodeField(data, p + 20, littleEndianField(4))
             if p_kind < CCR_CASE_KIND_VALUE || p_kind > CCR_CASE_KIND_DEFAULT:
                 return -1
             if p_flags != 0:
                 return -1
-            p_tl := cell_load_i32(data, p + 16)
+            p_tl := decodeField(data, p + 16, signedLittleEndianField(4))
             if p_tl < -1:
                 return -1
             // A non-negative model target must name an IR_LABEL node in this
@@ -733,13 +733,13 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
             // rejected by ccr_lower's wire validation instead of restoring a
             // bogus label.
             if p_tl >= 0:
-                p_lf : ., mut = 0
-                p_ln : ., mut = 0
+                p_lf: mut = 0
+                p_ln: mut = 0
                 loop:
                     if p_ln >= p_node_count:
                         break
                     p_loff := node_p + 8 + p_ln * 64
-                    if cell_load(data, p_loff) == IR_LABEL && cell_load(data, p_loff + 16) == p_tl:
+                    if decodeField(data, p_loff, signedLittleEndianField(8)) == IR_LABEL && decodeField(data, p_loff + 16, signedLittleEndianField(8)) == p_tl:
                         p_lf = 1
                         break
                     p_ln = p_ln + 1
@@ -753,35 +753,35 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     loop:
         if p_mi >= p_instr_count:
             break
-        if cell_load(data, instr_p + 8 + p_mi * 48) == IR_MATCH:
+        if decodeField(data, instr_p + 8 + p_mi * 48, signedLittleEndianField(8)) == IR_MATCH:
             return -1
         p_mi = p_mi + 1
 
     str_p := p
     if p + 8 > dlen:
         return -1
-    p_str_count := cell_load(data, p)
+    p_str_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8
-    p_si : ., mut = 0
+    p_si: mut = 0
     loop:
         if p_si >= p_str_count:
             break
-        sl_p := cell_load(data, p)
+        sl_p := decodeField(data, p, signedLittleEndianField(8))
         p = p + 8 + sl_p
         if p > dlen:
             return -1
         p_si = p_si + 1
     // Intern journal section during the read-only scan: {base count, record count, records}.
     j_p := p
-    p_j_base := cell_load(data, p)
+    p_j_base := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8
-    p_j_count := cell_load(data, p)
+    p_j_count := decodeField(data, p, signedLittleEndianField(8))
     p = p + 8
-    p_ji : ., mut = 0
+    p_ji: mut = 0
     loop:
         if p_ji >= p_j_count:
             break
-        jl_p := cell_load(data, p)
+        jl_p := decodeField(data, p, signedLittleEndianField(8))
         p = p + 8 + jl_p
         if p > dlen:
             return -1
@@ -792,8 +792,8 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // returns a miss.
     if p + 16 > dlen:
         return -1
-    var_start_w := cell_load(data, p)
-    node_start_w := cell_load(data, p + 8)
+    var_start_w := decodeField(data, p, signedLittleEndianField(8))
+    node_start_w := decodeField(data, p + 8, signedLittleEndianField(8))
     // The var range is the only mirror domain that cannot be remapped cheaply:
     // var indexes appear in node dest/s1..s3 and instruction s1..s3. Always
     // validate it. A mismatch means the reader and writer are in different states,
@@ -807,14 +807,14 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // invalidate all later functions. If an endpoint is negative, it points to an
     // earlier function or a global node, and node_start must match.
     base_node_v := g_df_node_count
-    need_node_witness : ., mut = 0
-    ei_v : ., mut = 0
+    need_node_witness: mut = 0
+    ei_v: mut = 0
     loop:
         if ei_v >= p_edge_count:
             break
         eo_v := edge_p + 8 + ei_v * 24
-        rf_v := cell_load(data, eo_v)
-        rt_v := cell_load(data, eo_v + 8)
+        rf_v := decodeField(data, eo_v, signedLittleEndianField(8))
+        rt_v := decodeField(data, eo_v + 8, signedLittleEndianField(8))
         if rf_v >= p_node_count:
             return -1
         // An endpoint at or past node_count is invalid.
@@ -838,26 +838,26 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // The tally buffer is small relative to the graph.
     if p_node_count > 0:
         tally := alloc(p_node_count * 8)
-        tz : ., mut = 0
+        tz: mut = 0
         loop:
             if tz >= p_node_count:
                 break
-            cell_store(tally, tz * 8, 0)
+            encodeField(tally, tz * 8, 0, littleEndianField(8))
             tz = tz + 1
-        ei_t : ., mut = 0
+        ei_t: mut = 0
         loop:
             if ei_t >= p_edge_count:
                 break
-            rf_t := cell_load(data, edge_p + 8 + ei_t * 24)
+            rf_t := decodeField(data, edge_p + 8 + ei_t * 24, signedLittleEndianField(8))
             if rf_t >= 0:
-                cell_store(tally, rf_t * 8, cell_load(tally, rf_t * 8) + 1)
+                encodeField(tally, rf_t * 8, decodeField(tally, rf_t * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
             ei_t = ei_t + 1
-        nj : ., mut = 0
+        nj: mut = 0
         loop:
             if nj >= p_node_count:
                 break
-            ec_disk := cell_load(data, node_p + 8 + nj * 64 + 56)
-            if ec_disk != cell_load(tally, nj * 8):
+            ec_disk := decodeField(data, node_p + 8 + nj * 64 + 56, signedLittleEndianField(8))
+            if ec_disk != decodeField(tally, nj * 8, signedLittleEndianField(8)):
                 return -1
             nj = nj + 1
 
@@ -872,14 +872,14 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     if g_cir_skip_journal == 0:
         if g_str_count != p_j_base:
             return -1
-        jp : ., mut = j_p + 16
-        ji : ., mut = 0
+        jp: mut = j_p + 16
+        ji: mut = 0
         loop:
             if ji >= p_j_count:
                 break
-            jl2 := cell_load(data, jp)
+            jl2 := decodeField(data, jp, signedLittleEndianField(8))
             jp = jp + 8
-            js := str_sub(data, jp, jl2)
+            js := substr(data, jp, jl2)
             jp = jp + jl2
             str_intern(js)
             ji = ji + 1
@@ -888,19 +888,19 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // journal replay above. Range-check them before the destructive array restore;
     // do not call istr_get here because a malformed id must stay a cache miss.
     if p_case_matches > 0:
-        csp : ., mut = case_p + 8
-        csi : ., mut = 0
+        csp: mut = case_p + 8
+        csi: mut = 0
         loop:
             if csi >= p_case_matches:
                 break
-            csn := cell_load(data, csp)
+            csn := decodeField(data, csp, signedLittleEndianField(8))
             csp = csp + 8
-            csr : ., mut = 0
+            csr: mut = 0
             loop:
                 if csr >= csn:
                     break
-                csidx := cell_load_i32(data, csp + 12)
-                cskind := cell_load32(data, csp + 8)
+                csidx := decodeField(data, csp + 12, signedLittleEndianField(4))
+                cskind := decodeField(data, csp + 8, littleEndianField(4))
                 if csidx < -1 || csidx >= g_str_count:
                     return -1
                 if cskind == CCR_CASE_KIND_STRING && csidx < 0:
@@ -910,17 +910,17 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
             csi = csi + 1
 
     // Restore vars
-    var_count := cell_load(data, pos)
+    var_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= var_count:
             break
-        name_ni := cell_load(data, pos)
+        name_ni := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        v_id := cell_load(data, pos)
+        v_id := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        v_type := cell_load(data, pos)
+        v_type := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
         // Ensure var array is large enough
         if v_id >= g_ir_var_count:
@@ -932,7 +932,7 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         vi = vi + 1
 
     // Restore nodes
-    node_count := cell_load(data, pos)
+    node_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     base_node := g_df_node_count
     grow_df_nodes(g_df_node_count + node_count)
@@ -942,21 +942,21 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // regions; the current function region opened by df_begin_func owns them,
     // which matches what the old linear g_sgs scan produced.
     grow_df_node_region(base_node + node_count)
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= node_count:
             break
         n := base_node + ni
-        cell_store(g_df_node_region, n * 8, g_cur_sg)
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, cell_load(data, pos))
+        encodeField(g_df_node_region, n * 8, g_cur_sg, littleEndianField(8))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, decodeField(data, pos, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST, cell_load(data, pos))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST, decodeField(data, pos, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S1, cell_load(data, pos))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S1, decodeField(data, pos, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S2, cell_load(data, pos))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S2, decodeField(data, pos, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, cell_load(data, pos))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_S3, decodeField(data, pos, signedLittleEndianField(8)), littleEndianField(8))
         pos = pos + 8
         // The snapshot stores one tk field, the derived code. Both slots are
         // rederived from it at the same point in the node sequence as the cold
@@ -964,74 +964,74 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         // grows in the same order and cold and warm runs get the same term
         // indexes. Term references are not read from disk because they are
         // process-local indexes.
-        tk_disk := cell_load(data, pos)
+        tk_disk := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
         // The load variant does not set the build-failure bit. A stored code may
         // fall outside the warm process's smaller type table; a cache hit must not
         // turn that into a compile failure. See sh_tk_split_load in ty_shadow.cr.
-        sh_tk_split_load(cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE), tk_disk)
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK, g_sh_slot_term)
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, g_sh_slot_aux)
+        sh_tk_split_load(decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8)), tk_disk)
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK, g_sh_slot_term, littleEndianField(8))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, g_sh_slot_aux, littleEndianField(8))
         // The stored first_edge and edge_count are not trusted because edge indexes
         // shift with the new node baseline. Zero both and let df_add_edge_kind
         // rebuild them. The stored values were already checked by the per-node
         // witness during the pre-scan.
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE, -1)
-        cell_store(g_df_nodes, n * ESZ_DFNODE + OFF_DF_EDGE_COUNT, 0)
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_FIRST_EDGE, -1, littleEndianField(8))
+        encodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_EDGE_COUNT, 0, littleEndianField(8))
         pos = pos + 16   // 跳过盘上两字段
         // Record the producer for variables defined by this node. grow_df_arrays
         // fills new slots with -1, so a variable with no producer in the snapshot
         // stays -1. Only overwrite variables that the snapshot actually defines.
         // The old zero-filled slots read as node 0 and kept ghost edges.
-        dest := cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST)
+        dest := decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if dest >= 0:
             grow_df_arrays(dest + 1)
-            cell_store(g_df_var_producer, dest * 8, n)
+            encodeField(g_df_var_producer, dest * 8, n, littleEndianField(8))
         ni = ni + 1
     g_df_node_count = base_node + node_count
 
     // Restore nested SG metadata (v13). The current function SG was opened by
     // df_begin_func; cached parent=-1 refers to that SG.
-    sg_count := cell_load(data, pos)
+    sg_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     sg_base := g_sg_count
-    sg_i : ., mut = 0
+    sg_i: mut = 0
     loop:
         if sg_i >= sg_count:
             break
         new_sg := g_sg_count
         grow_sg(new_sg + 1)
-        kind := cell_load(data, pos)
+        kind := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        enter_rel := cell_load(data, pos)
+        enter_rel := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        exit_rel := cell_load(data, pos)
+        exit_rel := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        parent_rel := cell_load(data, pos)
+        parent_rel := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        nstart_rel := cell_load(data, pos)
+        nstart_rel := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        ncount := cell_load(data, pos)
+        ncount := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        parent : ., mut = g_cur_sg
+        parent: mut = g_cur_sg
         if parent_rel >= 0:
             parent = sg_base + parent_rel
         f := new_sg * ESZ_SG
-        cell_store(g_sgs, f + OFF_SG_KIND, kind)
-        cell_store(g_sgs, f + OFF_SG_ENTER, base_node + enter_rel)
-        cell_store(g_sgs, f + OFF_SG_EXIT, base_node + exit_rel)
-        cell_store(g_sgs, f + OFF_SG_PARENT, parent)
-        cell_store(g_sgs, f + OFF_SG_NSTART, base_node + nstart_rel)
-        cell_store(g_sgs, f + OFF_SG_NCOUNT, ncount)
+        encodeField(g_sgs, f + OFF_SG_KIND, kind, littleEndianField(8))
+        encodeField(g_sgs, f + OFF_SG_ENTER, base_node + enter_rel, littleEndianField(8))
+        encodeField(g_sgs, f + OFF_SG_EXIT, base_node + exit_rel, littleEndianField(8))
+        encodeField(g_sgs, f + OFF_SG_PARENT, parent, littleEndianField(8))
+        encodeField(g_sgs, f + OFF_SG_NSTART, base_node + nstart_rel, littleEndianField(8))
+        encodeField(g_sgs, f + OFF_SG_NCOUNT, ncount, littleEndianField(8))
         g_sg_count = new_sg + 1
 
         // Later (inner) records overwrite the enclosing region mapping.
-        rn : ., mut = base_node + nstart_rel
+        rn: mut = base_node + nstart_rel
         rend := rn + ncount
         loop:
             if rn >= rend:
                 break
-            cell_store(g_df_node_region, rn * 8, new_sg)
+            encodeField(g_df_node_region, rn * 8, new_sg, littleEndianField(8))
             rn = rn + 1
         sg_i = sg_i + 1
 
@@ -1040,17 +1040,17 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // and insertion order as the cold path, so each node's list and edge_count match
     // the writer. Relative endpoints remain correct when a partial rebuild shifts
     // the node baseline.
-    own_edge_count := cell_load(data, pos)
+    own_edge_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= own_edge_count:
             break
-        rel_from := cell_load(data, pos)
+        rel_from := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        rel_to := cell_load(data, pos)
+        rel_to := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        e_kind := cell_load(data, pos)
+        e_kind := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
         // Signed mapping: a negative endpoint points to an earlier function or a
         // global node. Bounds and the baseline witness were checked in the pre-scan.
@@ -1058,26 +1058,26 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         ei = ei + 1
 
     // Restore instructions
-    instr_count := cell_load(data, pos)
+    instr_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
     base_instr := g_ir_instr_count
     grow_ir_instrs(g_ir_instr_count + instr_count)
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= instr_count:
             break
         inst := base_instr + ii
-        iri_set_op(inst, cell_load(data, pos))
+        iri_set_op(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
-        iri_set_dest(inst, cell_load(data, pos))
+        iri_set_dest(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
-        iri_set_s1(inst, cell_load(data, pos))
+        iri_set_s1(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
-        iri_set_s2(inst, cell_load(data, pos))
+        iri_set_s2(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
-        iri_set_s3(inst, cell_load(data, pos))
+        iri_set_s3(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
-        iri_set_tk(inst, cell_load(data, pos))
+        iri_set_tk(inst, decodeField(data, pos, signedLittleEndianField(8)))
         pos = pos + 8
         ii = ii + 1
     g_ir_instr_count = base_instr + instr_count
@@ -1090,10 +1090,10 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
     // model, not the wire; ccr_lower derives g_ccr_case afterwards. The pre-scan
     // already validated counts, ordering, target labels, and row domains, so
     // this phase cannot fail halfway.
-    restored_matches := cell_load(data, pos)
+    restored_matches := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
-    rm_i : ., mut = 0
-    rm_scan : ., mut = base_instr
+    rm_i: mut = 0
+    rm_scan: mut = base_instr
     loop:
         if rm_i >= restored_matches:
             break
@@ -1103,23 +1103,23 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
             if iri_op(rm_scan) == IR_MATCH:
                 break
             rm_scan = rm_scan + 1
-        rm_count := cell_load(data, pos)
+        rm_count := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
         rm_case_start := g_lat_case_count
         iri_set_s2(rm_scan, rm_case_start)
         // lower_to_ccr rebuilds instructions from NOD, so the mirror must get the
         // same model start. Node/instr local indexes are 1:1 (checked above).
         rm_nod := base_node + (rm_scan - base_instr)
-        cell_store(g_df_nodes, rm_nod * ESZ_DFNODE + OFF_DF_S2, rm_case_start)
-        rm_j : ., mut = 0
+        encodeField(g_df_nodes, rm_nod * ESZ_DFNODE + OFF_DF_S2, rm_case_start, littleEndianField(8))
+        rm_j: mut = 0
         loop:
             if rm_j >= rm_count:
                 break
-            rm_value := cell_load(data, pos)
-            rm_kind := cell_load32(data, pos + 8)
-            rm_str := cell_load_i32(data, pos + 12)
-            rm_label := cell_load_i32(data, pos + 16)
-            rm_flags := cell_load32(data, pos + 20)
+            rm_value := decodeField(data, pos, signedLittleEndianField(8))
+            rm_kind := decodeField(data, pos + 8, littleEndianField(4))
+            rm_str := decodeField(data, pos + 12, signedLittleEndianField(4))
+            rm_label := decodeField(data, pos + 16, signedLittleEndianField(4))
+            rm_flags := decodeField(data, pos + 20, littleEndianField(4))
             pos = pos + 24
             lat_case_append(rm_value, rm_kind, rm_str, rm_label, rm_flags)
             rm_j = rm_j + 1
@@ -1127,15 +1127,15 @@ fn load_cir_cache(path: string, func_idx: int) -> int:
         rm_i = rm_i + 1
 
     // Restore string constants (used by nodes/instrs)
-    str_count := cell_load(data, pos)
+    str_count := decodeField(data, pos, signedLittleEndianField(8))
     pos = pos + 8
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= str_count:
             break
-        sl := cell_load(data, pos)
+        sl := decodeField(data, pos, signedLittleEndianField(8))
         pos = pos + 8
-        s := str_sub(data, pos, sl)
+        s := substr(data, pos, sl)
         pos = pos + sl
         track_str(str_intern(s))
         si = si + 1

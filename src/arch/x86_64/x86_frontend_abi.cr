@@ -13,23 +13,8 @@
 // semantic checker does not own them; it consumes the target composition table
 // through prelude_builtin_*.
 
+
 fn x86_frontend_builtin_register():
-    prelude_builtin_add("load8", TI_INT, 1)
-    prelude_builtin_add("store8", TI_INT, 1)
-    prelude_builtin_add("load64", TI_INT, 1)
-    prelude_builtin_add("cell_load", TI_INT, 0)
-    prelude_builtin_add("w32", TI_UNIT, 1)
-    prelude_builtin_add("cell_store", TI_UNIT, 0)
-    prelude_builtin_add("_dyncpy", TI_UNIT, 1)
-    prelude_builtin_add("load_str_ptr", TI_STR, 1)
-    prelude_builtin_add("store_str_ptr", TI_INT, 1)
-
-fn x86_frontend_builtin_is_str_ptr_load(name: string) -> int:
-    if name == "load_str_ptr":
-        return 1
-    return 0
-
-fn x86_frontend_builtin_is_str_ptr_store(name: string) -> int:
-    if name == "store_str_ptr":
-        return 1
-    return 0
+    // The raw-width and raw-memory builtins are deleted from the compiler
+    // surface. Definitions go first so every caller is forced into the open.
+    return

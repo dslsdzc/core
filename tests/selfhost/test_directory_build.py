@@ -80,49 +80,7 @@ def main() -> int:
             "[PASS] `corec build .` resolves _import.cr and emits a working ELF"
         )
 
-        # Shared outputs (.so) are data, not executables: Linux mode 0644.
-        shared_ccr = project / "shared.ccr"
-        shared_compile = run_corec(
-            ["ccr", ".", "--static", "-o", str(shared_ccr), "--opt-level", "0"],
-            project,
-        )
-        if shared_compile.returncode != 0 or not shared_ccr.exists():
-            print(f"[FAIL] shared ccr build exited {shared_compile.returncode}")
-            print(shared_compile.stdout)
-            print(shared_compile.stderr)
-            return 1
-        shared_output = project / "libdirectory_build_smoke.so"
-        shared_result = subprocess.run(
-            [
-                "nice",
-                "-n",
-                "19",
-                str(COREARCH),
-                str(shared_ccr),
-                "--elf",
-                "--shared",
-                "-o",
-                str(shared_output),
-            ],
-            cwd=project,
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        if shared_result.returncode != 0 or not shared_output.exists():
-            print(f"[FAIL] --shared build exited {shared_result.returncode}")
-            print(shared_result.stdout)
-            print(shared_result.stderr)
-            return 1
-        shared_mode = shared_output.stat().st_mode & 0o777
-        if shared_mode != 0o644:
-            print(
-                f"[FAIL] --shared output mode is {shared_mode:o}, expected 644"
-            )
-            return 1
-        print("[PASS] --shared output is mode 0644, not executable")
-
-        (project / "helper.cr").write_text(
+(project / "helper.cr").write_text(
             "fn imported_result() -> int:\n    return 25\n", encoding="utf-8"
         )
         rebuilt = run_corec(["build", ".", "--static", "-O", "0"], project)

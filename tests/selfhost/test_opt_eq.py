@@ -195,7 +195,7 @@ fn main() -> int:
     a := "hi"
     b := "hi"
     return b2i(a == b)
-""", 1, "⑤ 非可选字符串相等（走 str_eq 原路径）"),
+""", 1, "⑤ 非可选字符串相等（走 streq 原路径）"),
     # ── 已登记未覆盖面（**记录现状**，不是判定依据：字符串载荷的装箱比较仍按指针）──
     ("known_uncovered_str_payload", B2I + """
 fn main() -> int:

@@ -50,7 +50,7 @@ def concat_stdlib():
     """Concatenate runtime + stdlib into a single compilation unit."""
     parts = []
     files = [
-        'src/runtime/rt.cr',
+        'src/os/linux/runtime/rt.cr',
         'src/stdlib/io.cr',
         'src/stdlib/math.cr',
     ]

@@ -28,23 +28,23 @@ g_exact : dex, mut = scaled7()
 fn main() -> int:
     // 1. 方法调用实参（TODO #2026-09-16-17 原形）
     d : dex, apx = 7.0
-    s : ., mut = <f: 0.0>
+    s: mut = <f: 0.0>
     if s.m(d) != 7:
         return 1
 
     // 2. 模块限定调用（apx 阶段 T2 新增活点；与直调同值对拍）
-    //    警告：**必须先绑定到变量**：模块限定调用**直接作实参**（`str_eq(m.f(x), "y")`）在
+    //    警告：**必须先绑定到变量**：模块限定调用**直接作实参**（`streq(m.f(x), "y")`）在
     //    本次起点即 **SIGSEGV 139**——**既有缺陷，非本次引入**（T3/T5 实测：T3 二进制、
     //    预变更二进制、**冻结基线 97f4394f** 三者同崩）⇒ 见 TODO #2026-09-16-31；本档走绑定形。
     ma := dex.dex_str(d)
     me := dex_str(d)
-    if !str_eq(ma, me):
+    if !streq(ma, me):
         return 2
-    if !str_eq(ma, "7"):
+    if !streq(ma, "7"):
         return 3
 
     // 3. 结构体字面量字段 + 字段赋值
-    f1 : ., mut = <f: d>
+    f1: mut = <f: d>
     if @raw_int(f1.f) / 1000000 != 7:
         return 4
     f1.f = d
@@ -55,7 +55,7 @@ fn main() -> int:
     a : [dex; 2] = [d, 1.0]
     if @raw_int(a[0]) / 1000000 != 7:
         return 6
-    i : ., mut = 1
+    i: mut = 1
     a[i] = d
     if @raw_int(a[i]) / 1000000 != 7:
         return 7
@@ -84,7 +84,7 @@ fn main() -> int:
 
     // 9. 比较点声明面查表（L10）：聚合读 vs 精确值
     e : dex = 7.0
-    s9 : ., mut = <f: 7.0>
+    s9: mut = <f: 7.0>
     if s9.f != e:
         return 13
 

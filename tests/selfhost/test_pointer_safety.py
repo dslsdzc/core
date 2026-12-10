@@ -192,7 +192,7 @@ def test_dynamic_out_of_bounds_store_traps():
 
 def test_dynamic_multi_target_pointer_is_rejected():
     assert_rejected(
-        "fn main() -> int:\n    left := [10, 20]\n    right := [30, 40]\n    i := 1\n    p : ., mut = &left[i]\n    p = &right[i]\n    return *p\n",
+        "fn main() -> int:\n    left := [10, 20]\n    right := [30, 40]\n    i := 1\n    p: mut = &left[i]\n    p = &right[i]\n    return *p\n",
         "multiple allocation targets",
     )
 

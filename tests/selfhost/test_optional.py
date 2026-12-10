@@ -429,7 +429,7 @@ BOXED_WILDCARD = """fn main() -> int:
 UNCOVERED_FIELD_BARE = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= 5 }
+    s: mut = S { a= 5 }
     return match s.a:
         Some(v) =>:
             return v
@@ -440,7 +440,7 @@ fn main() -> int:
 UNCOVERED_FIELD_BOXED = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= Some(5) }
+    s: mut = S { a= Some(5) }
     return match s.a:
         Some(v) =>:
             return v
@@ -471,7 +471,7 @@ fn main() -> int:
 CAP_FIELD_ASSIGN = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= Some(0) }
+    s: mut = S { a= Some(0) }
     s.a = 5
     return match s.a:
         Some(v) =>:
@@ -482,7 +482,7 @@ fn main() -> int:
 CAP_FIELD_LITERAL = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= 6 }
+    s: mut = S { a= 6 }
     return match s.a:
         Some(v) =>:
             return v
@@ -492,7 +492,7 @@ fn main() -> int:
 CAP_FIELD_NONE = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= none }
+    s: mut = S { a= none }
     return match s.a:
         Some(v) =>:
             return v
@@ -595,7 +595,7 @@ fn f(s: S) -> int:
         none =>:
             return 0
 fn main() -> int:
-    s : ., mut = S { a= Some(0) }
+    s: mut = S { a= Some(0) }
     s.a = 14
     return f(s)
 """
@@ -603,7 +603,7 @@ fn main() -> int:
 CAP_NONOPT_FIELD = """struct S:
     a: int
 fn main() -> int:
-    s : ., mut = S { a= 15 }
+    s: mut = S { a= 15 }
     s.a = 16
     return s.a
 """
@@ -734,7 +734,7 @@ fn main() -> int:
 A_FIELD_ADDR = """struct S:
     a: int?
 fn main() -> int:
-    s : ., mut = S { a= Some(0) }
+    s: mut = S { a= Some(0) }
     p := &s.a
     *p = 5
     return match s.a:

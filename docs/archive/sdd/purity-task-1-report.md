@@ -2,7 +2,7 @@
 
 状态：完成（实现 + 红态 + 判据 + 证据链）。提交：`mkztxuuuortn` / `762bd4293871ac5949ba332009c4ea4425c38f93`（提交信息见 第6；提交后复验 ELF 仍 `95084e7b…d475` IDENTICAL）。
 
-一行结论：`fi_ispure` 由「乐观常量 1」改为全程序 IR 面真计算（store 族/效应 opcode/传递闭包/SCC 保守 + 泛型实例到源合取），
+一行结论：`fi_ispure` 由“乐观常量 1”改为全程序 IR 面真计算（store 族/效应 opcode/传递闭包/SCC 保守 + 泛型实例到源合取），
 state 链相随后移到 IR 生成结束点重建；`selftest-purity` 17/17、`selftest-types` 95/95、全回归 37/37 rc=0、
 ELF 逐字节 `95084e7b…d475` IDENTICAL、自举 `corec2`/`corec3` CMP_IDENTICAL + N06=0/0 + 冒烟 rc=42。
 
@@ -10,10 +10,10 @@ ELF 逐字节 `95084e7b…d475` IDENTICAL、自举 `corec2`/`corec3` CMP_IDENTIC
 
 ## 0. 头号发现：计划给的时点不可执行；且 `fi_ispure` 有第二个（发射面）消费者
 
-发现 1（计划自相矛盾）：Task 1 brief 要求「扫描每个函数的 IR 体（`g_ir_func_instr_start/instr_count`），时点 = `check_all()` 尾部」
+发现 1（计划自相矛盾）：Task 1 brief 要求“扫描每个函数的 IR 体（`g_ir_func_instr_start/instr_count`），时点 = `check_all()` 尾部”
 ，但 IR 体在 check_all 期并不存在：IR 生成是独立的后续阶段（`ir_gen_all()`：`ir_gen.cr:2694`；文件路径主循环：`main.cr:434+`），
 `g_ir_func_instr_start/count` 在 `ir_gen_func`（`ir_gen.cr:2240/2299`）与文件路径缓存分支（`main.cr:497`）里才被写。
-实测：check_all 尾部 `g_ir_func_count == 0`。因此 「IR 体扫描」与「check_all 尾部」二者不可兼得。
+实测：check_all 尾部 `g_ir_func_count == 0`。因此 “IR 体扫描”与“check_all 尾部”二者不可兼得。
 
 发现 2（更关键：纯度不是只有链一个消费者）：`fi_ispure` 的第二个读取点 `ir_gen.cr:1590` 是 lazy thunk 判定，
 而 `IR_LAZY_THUNK` 是真实发射的 11 字节代码（`src/arch/x86_64/instr.cr:1362`：load+store，非空操作）。今日值恒 1 因此 几乎每个可解析调用都被包 thunk。
@@ -21,7 +21,7 @@ ELF 逐字节 `95084e7b…d475` IDENTICAL、自举 `corec2`/`corec3` CMP_IDENTIC
 实测取证（旧编译器 `cir` 语料 `tests/suite/ptr_arith.cr` 单元，16 函数）：按 store 族判据，`str_len/chr/get_char/str_sub/str_eq/str_cmp/concat/int_str/str_int/format/format_int/fpow2i/float_str_bits`
 13 个函数不纯；该单元 21 个 `lazy_thunk` 中相当一部分挂在 `int_str/format/str_sub/fpow2i/str_len` 的调用点上。
 
-因此 「真纯度 + 生成期可见」与「ELF 逐字节不变 + 禁止动 lazy」不可兼得。本实现取二者交集：
+因此 “真纯度 + 生成期可见”与“ELF 逐字节不变 + 禁止动 lazy”不可兼得。本实现取二者交集：
 
 | 约束 | 落法 |
 |---|---|
@@ -29,7 +29,7 @@ ELF 逐字节 `95084e7b…d475` IDENTICAL、自举 `corec2`/`corec3` CMP_IDENTIC
 | ELF 逐字节不变（硬判据） | IR 生成期 `fi_ispure` 仍持 checker 的乐观默认值 = lazy 判定输入逐位不变 因此 发射面零改动 |
 | 禁止动 lazy（硬约束） | `ir_gen.cr` 一行未改（lazy 代码、判定输入、thunk 发射全部原样） |
 
-对 brief「时点由你定，但须说明为何安全」的回答：纯度必须在 `df_connect_state` 可读到真值之前就绪。
+对 brief“时点由你定，但须说明为何安全”的回答：纯度必须在 `df_connect_state` 可读到真值之前就绪。
 两条路，(a) 把纯度来源提前到 IR 之前（AST/checker 面），(b) 把链的连接后移到纯度之后。
 选 (b) 的理由：纯度的权威面是 IR opcode（计划自己指定；dataflow 的分类表也按 opcode 说话），
 AST 面缺少表达式类型（例如 `a+b` 与 `s+t` 的 store 触发差异要靠类型才知道）因此 (a) 会引入第三套效应判据且易与 IR 发散；
@@ -54,7 +54,7 @@ fn fi_ispure_of(name_ni) -> int       // 自测辅助（-1 = 无此函数）
 1. 体无 store 族：`IR_STORE / IR_STORE_FIELD / IR_STORE_INDEX / IR_STORE_INDEX_VAR` + `IR_STORE_PTR`（原始指针写同为效应，brief 未列 = 保守加面）；无 unsafe 区（IR 无 unsafe 专用 opcode，按 `SG_UNSAFE` 区的归属函数判定，归属 = 区起始节点落在哪个函数的节点区间）。
 2. 体无 IO/FFI/并发效应 opcode：`IR_CALL_EXTERN / IR_HOTPATCH_ROUTE / IR_DYN_DISPATCH / IR_SPAWN / IR_YIELD / IR_AWAIT`（brief 只点名 extern；其余 5 个按 Task 2 的链分类表对齐，保守方向）。
 3. 传递闭包内被调者全纯：`IR_CALL` 的 s3 = 名 ni 经 `find_func` 解析，不可解析（runtime builtin）因此 不纯；`IR_INLINE` 的 s1 同为名 ni（同样不可解析 因此 不纯，内联提示不复制被调者体，其效应在调用者指令里看不见）。
-4. 递归/SCC 因此 保守不纯：不动点从「全不纯」起点升纯，自环/互环永远等不到「被调者已纯」因此 自动留在不纯，无需显式 SCC 检测（这也是为什么不需要 Tarjan）。
+4. 递归/SCC 因此 保守不纯：不动点从“全不纯”起点升纯，自环/互环永远等不到“被调者已纯”因此 自动留在不纯，无需显式 SCC 检测（这也是为什么不需要 Tarjan）。
 
 不动点实现（保守单调、无 worklist）：
 
@@ -70,7 +70,7 @@ loop changed:
 `alloc` 不保证清零（rt.s bump 分配器）因此 `local/pure/callee` 三表逐项显式初始化。
 
 泛型（偏差，见 第7.2）：实例有自己的 IR 体 因此 纯度由自身体计算（型替换后效应结构可能不同：`T=string` 的 `+` 走 concat + store）；
-源函数（无 IR 体、永不被调用）纯度 = 实例的合取（无实例 = 0）。二者合起来使「实例与源同值」恒成立，
+源函数（无 IR 体、永不被调用）纯度 = 实例的合取（无实例 = 0）。二者合起来使“实例与源同值”恒成立，
 取代 brief 的 `monomorph` 继承写入，该写入在本时点是错的：它抄的是乐观默认值 1，
 会把有效应泛型（`fn gid[T](x:T)->T{ gst:.,mut=0; gst=1; return x; }`）的实例错标为纯（红态 第3 实测两例）。
 
@@ -115,7 +115,7 @@ df_state_finalize()                        // = compute_all_purity() + df_replay
 
 `test_ccr_v7` 实话实说：未红（24/24 全 PASS，期望表 41/13 未动）。
 原因：该 fixture 里唯一的可解析调用是 `pure_add`（本批判为纯 因此 无调用边，与旧一致），其余调用全是 runtime builtin（`find_func < 0`，新旧都入链）；
-故其 EDG 期望天然不变。但本批的 `.ccr` 变化面是真实的（见 第5 实测），Task 3 的更新基准值若需要，应针对「含可解析不纯调用」的语料。
+故其 EDG 期望天然不变。但本批的 `.ccr` 变化面是真实的（见 第5 实测），Task 3 的更新基准值若需要，应针对“含可解析不纯调用”的语料。
 
 ---
 
@@ -123,7 +123,7 @@ df_state_finalize()                        // = compute_all_purity() + df_replay
 
 红态复现法（不触碰本工作区文件）：用 `jj workspace add -r @- /tmp/purity-recon/base` 取改动前源树，
 只把测试脚手架（`purity_selftest.cr` 原样 + `fi_ispure_of` 十行 + CLI 两行 + 清单两条）放进去，
-不放任何实现（无 `compute_all_purity`、无链迁移、`ir_gen.cr`/`dataflow.cr` 零改动）因此 即 brief 的「Step 1 写用例」状态。
+不放任何实现（无 `compute_all_purity`、无链迁移、`ir_gen.cr`/`dataflow.cr` 零改动）因此 即 brief 的“Step 1 写用例”状态。
 
 ```
 $ nice -n 19 ./build/corec selftest-purity           # 红态树（@- 源 + 仅脚手架）
@@ -170,7 +170,7 @@ $ cmp /tmp/purity-recon/pa_final /tmp/r1t4_base_bin && echo ELF_IDENTICAL
 ELF_IDENTICAL
 ```
 
-链变了、发射面仍不动的正面证据（比「无变化语料」更强的实验）：`chain_probe.cr`（含 loop + 不纯调用 + 纯调用）
+链变了、发射面仍不动的正面证据（比“无变化语料”更强的实验）：`chain_probe.cr`（含 loop + 不纯调用 + 纯调用）
 在本批下链 +26 边，与基线编译器产物逐字节相同：
 
 ```
@@ -212,7 +212,7 @@ chain_probe NEW: nod=1360 edg=1165 kinds={0:841, 1:324} size=93155     ← +26
 ```
 
 因此 变化面 = 仅 `EDG` 段的 kind=1 边（数量与文件长度）；NOD/数据边（kind=0）/其余段零变化。Task 3 更新基准值时的期望面即此。
-> [批终审订正 2026-09-11] 上两处「NOD 逐字节不动 / 零变化」作为断言是错的，NOD 的邻接域字段（first_edge/edge_count）随 kind=1 边增删必变。终审独立 A/B 的订正版口径 = NOD 语义字段 (op,dest,s1,s2,s3,tk) 差异 = 0、kind=0 边逐集合相同，kind=1 边 303到329（与 T4 报告逐数吻合）。代码无涉，仅本报告措辞失实（树内 TODO #26/#27 已是订正版）。
+> [批终审订正 2026-09-11] 上两处“NOD 逐字节不动 / 零变化”作为断言是错的，NOD 的邻接域字段（first_edge/edge_count）随 kind=1 边增删必变。终审独立 A/B 的订正版口径 = NOD 语义字段 (op,dest,s1,s2,s3,tk) 差异 = 0、kind=0 边逐集合相同，kind=1 边 303到329（与 T4 报告逐数吻合）。代码无涉，仅本报告措辞失实（树内 TODO #26/#27 已是订正版）。
 
 
 ### 4.4 自举链（原始输出）
@@ -240,7 +240,7 @@ $ nice -n 19 /tmp/purity-recon/corec2f selftest-purity  到 17/17 purity cases p
 
 37 套件顺序跑（`nice -n 19`，逐套件 rc 记录）：37/37 rc=0。
 （首轮唯一红 = `tests/selfhost/test_compile.py`，根因 = 该文件的编译器源清单未含新文件 因此 resolver `Undefined name: purity_selftest_run`；
-按该文件自身约定的「与 build_selfhost_native.py 的 corec 清单同位」补一条后 rc=0。属清单同步，非实现缺陷。）
+按该文件自身约定的“与 build_selfhost_native.py 的 corec 清单同位”补一条后 rc=0。属清单同步，非实现缺陷。）
 
 ---
 
@@ -256,7 +256,7 @@ $ nice -n 19 /tmp/purity-recon/corec2f selftest-purity  到 17/17 purity cases p
 
 `feat: 效应纯度修正 Task 1，真纯度计算（全程序 IR 面 + 调用图不动点 + SCC 保守）替换乐观常量；state 链迁至 IR 生成后重建（lazy 判定冻结保发射面）`
 
-> brief 原拟提交信息含「monomorph 继承源纯度」，本实现未用该写法（第7 偏差 3：该时点抄的是乐观默认值），改为实例到源映射侧表 + 源=实例合取；提交信息按实际改动改写。
+> brief 原拟提交信息含“monomorph 继承源纯度”，本实现未用该写法（第7 偏差 3：该时点抄的是乐观默认值），改为实例到源映射侧表 + 源=实例合取；提交信息按实际改动改写。
 （工作区内 `docs/superpowers/specs/2026-09-11-merge-semantics-design.md` 的改动属其他 agent，不在本提交内。）
 
 ---
@@ -265,9 +265,9 @@ $ nice -n 19 /tmp/purity-recon/corec2f selftest-purity  到 17/17 purity cases p
 
 | # | 计划原文 | 本实现 | 理由 |
 |---|---|---|---|
-| 1 | 时点 = `check_all()` 尾部（IR 体就绪） | 时点 = IR 生成结束后（`df_state_finalize`） | 第0 发现 1：IR 体在 check_all 期不存在（实测 `g_ir_func_count == 0`）；brief 明示「具体落点由你按实际代码定，须说明为何安全」 |
-| 2 | 删除 `checker.cr:1107/1142` 两处 `fi_set_ispure(...,1)` | 保留（并加注为「lazy 冻结输入」） | 第0 发现 2：删除 因此 生成期 `fi_ispure == 0` 因此 全部 thunk 消失 因此 发射面变、ELF 判据破。真值在同一字段上由 `compute_all_purity` 于 IR 生成后覆盖写回 |
-| 3 | `monomorph` 实例继承源纯度 `fi_set_ispure(new, fi_ispure(src))` | 实例由自身体算；源 = 实例合取；`monomorph` 改为登记实例到源侧表 | 第1.1 末段：该时点抄的是乐观默认值（会把有效应泛型错标纯，红态 ⑥ 两例即此）。合取规则使「实例与源同值」仍恒成立且更精确 |
+| 1 | 时点 = `check_all()` 尾部（IR 体就绪） | 时点 = IR 生成结束后（`df_state_finalize`） | 第0 发现 1：IR 体在 check_all 期不存在（实测 `g_ir_func_count == 0`）；brief 明示“具体落点由你按实际代码定，须说明为何安全” |
+| 2 | 删除 `checker.cr:1107/1142` 两处 `fi_set_ispure(...,1)` | 保留（并加注为“lazy 冻结输入”） | 第0 发现 2：删除 因此 生成期 `fi_ispure == 0` 因此 全部 thunk 消失 因此 发射面变、ELF 判据破。真值在同一字段上由 `compute_all_purity` 于 IR 生成后覆盖写回 |
+| 3 | `monomorph` 实例继承源纯度 `fi_set_ispure(new, fi_ispure(src))` | 实例由自身体算；源 = 实例合取；`monomorph` 改为登记实例到源侧表 | 第1.1 末段：该时点抄的是乐观默认值（会把有效应泛型错标纯，红态 ⑥ 两例即此）。合取规则使“实例与源同值”仍恒成立且更精确 |
 | 4 | 效应面 = store 族 4 + extern | 加 `IR_STORE_PTR`、`IR_AWAIT`、`IR_INLINE`、`SG_UNSAFE` 区 | 保守方向加面（少判纯 = 多入链 = 语义安全）；`IR_INLINE` 不复制被调者体 因此 必须按调用边算 |
 | 5 | （未提） | cir 缓存版本 14到15；`test_compile.py` 源清单补条目；新增 `selftest-purity` CLI 与自测文件 | 缓存快照内容变更（不再含链边）因此 必须失效；源清单变化 = resolver 报错（红过一次）；自测通道 = brief Step 1 授权 |
 
@@ -281,7 +281,7 @@ $ nice -n 19 /tmp/purity-recon/corec2f selftest-purity  到 17/17 purity cases p
    签名 `(node_id, opcode, s3)` 未变；`s1` 需从节点读：`r64(g_df_nodes, node_id * ESZ_DFNODE + OFF_DF_S1)`。
 2. Task 2 的验收例已可复现：`fn effect(){st=1;}` 被 main 调两次 因此 main 链出现两个 CALL（本任务 第4.2 的 `probe_seq` 是单次版：`store 到 call 到 store` 已在自测里钉住）。
 3. 改动只在分类表内：加 `IR_CALL_EXTERN`（恒入链）/ `IR_SPAWN`/`IR_YIELD`/`IR_HOTPATCH_ROUTE`/`IR_DYN_DISPATCH` 分支即可；
-   「可解析调用按真纯度」一条已生效（`fi_ispure` 现在是真值）。
+   “可解析调用按真纯度”一条已生效（`fi_ispure` 现在是真值）。
 4. 若 Task 2 要加边集断言：`purity_selftest.cr` 里的 `ps_call_node / ps_state_touch / ps_has_label_state_target` 三个探针可直接复用（已入自测面）。
 5. `.ccr` 期望：只动 EDG 的 kind=1 边（第4.3）；含可解析不纯调用的语料才会有差异，`test_ccr_v7` 的 fixture 不在其列（第2 末）。
 
@@ -289,9 +289,9 @@ $ nice -n 19 /tmp/purity-recon/corec2f selftest-purity  到 17/17 purity cases p
 
 ## 9. Concerns（如实）
 
-1. lazy 冻结是刻意的：本批不动它 因此 「不纯调用的 thunk 包裹」这一既有行为保留（thunk 在解释器/后端均为 eager 值转移，语义无害）。
-   真纯度已就位后，lazy 批可以「按真纯度 + 修 use_count 时序」一次做完；届时 ELF 判据必须重定（本批已把该决策的依据实测留档）。
-2. 泛型映射的不报错地防线：`src_func_of_ir` 是「按源序跳过泛型」的重放，调用方逐函数用 `g_ir_func_name_idx` 复核名字，复核失败即判不纯（防映射变化不报错地错标）；实测自举/自指语料零变化。
+1. lazy 冻结是刻意的：本批不动它 因此 “不纯调用的 thunk 包裹”这一既有行为保留（thunk 在解释器/后端均为 eager 值转移，语义无害）。
+   真纯度已就位后，lazy 批可以“按真纯度 + 修 use_count 时序”一次做完；届时 ELF 判据必须重定（本批已把该决策的依据实测留档）。
+2. 泛型映射的不报错地防线：`src_func_of_ir` 是“按源序跳过泛型”的重放，调用方逐函数用 `g_ir_func_name_idx` 复核名字，复核失败即判不纯（防映射变化不报错地错标）；实测自举/自指语料零变化。
 3. 保守面代价：`IR_STORE` 在本地变量赋值上也发射 因此 几乎任何带局部变量的函数都判不纯（`str_len` 亦然）。
    这是 brief 的规则本身（"体无 store 族"）而非实现选择；收益是 P0 缺陷（效应调用丢失顺序）在最宽面上被消除。
 4. 编译期：未发现显著劣化（第5），但 `find_func` 线性扫是计划已记的风险点，大工程若触发阈值需换索引。

@@ -56,7 +56,7 @@ KERNEL_SLOT_BYTES : int = 2097152
 
 // Flat arena.
 g_kernel_nodes : string, mut          // 64 KiB byte buffer with 8192 int slots, allocated lazily
-g_kernel_buf_ready : int, mut = 0     // buffer allocation flag; str_len cannot detect a null pointer
+g_kernel_buf_ready : int, mut = 0     // buffer allocation flag; strlen cannot detect a null pointer
 g_kernel_count : int, mut = 0         // allocated node count; each node uses five slots
 
 fn kern_ensure_buf():
@@ -69,12 +69,12 @@ fn kern_new(k: int) -> int:
     kern_ensure_buf()
     if g_kernel_count * 5 + 5 > KERNEL_SLOTS:
         return -1
-    i : ., mut = g_kernel_count * 5
-    cell_store(g_kernel_nodes, i * 8, k)
-    cell_store(g_kernel_nodes, (i + 1) * 8, 0)
-    cell_store(g_kernel_nodes, (i + 2) * 8, 0)
-    cell_store(g_kernel_nodes, (i + 3) * 8, 0)
-    cell_store(g_kernel_nodes, (i + 4) * 8, 0)
+    i: mut = g_kernel_count * 5
+    encodeField(g_kernel_nodes, i * 8, k, littleEndianField(8))
+    encodeField(g_kernel_nodes, (i + 1) * 8, 0, littleEndianField(8))
+    encodeField(g_kernel_nodes, (i + 2) * 8, 0, littleEndianField(8))
+    encodeField(g_kernel_nodes, (i + 3) * 8, 0, littleEndianField(8))
+    encodeField(g_kernel_nodes, (i + 4) * 8, 0, littleEndianField(8))
     g_kernel_count = g_kernel_count + 1
     return i
 
@@ -82,25 +82,25 @@ fn kern_set(n: int, slot: int, v: int):
     if n < 0:
         return
     // Return early for a failed allocation; writing would overwrite node 0.
-    cell_store(g_kernel_nodes, (n + slot) * 8, v)
+    encodeField(g_kernel_nodes, (n + slot) * 8, v, littleEndianField(8))
 
 fn kern_get(n: int, slot: int) -> int:
     if n < 0:
         return -1
-    return cell_load(g_kernel_nodes, (n + slot) * 8)
+    return decodeField(g_kernel_nodes, (n + slot) * 8, signedLittleEndianField(8))
 
 // Parse state.
 g_kernel_parse_pos : int, mut = 0
 g_kernel_parse_text : string, mut
 
 fn kp_len() -> int:
-    return str_len(g_kernel_parse_text)
+    return strlen(g_kernel_parse_text)
 
 fn kp_skip_ws():
     loop:
         if g_kernel_parse_pos >= kp_len():
             break
-        c := load8(g_kernel_parse_text, g_kernel_parse_pos)
+        c := byteLoad(g_kernel_parse_text, g_kernel_parse_pos)
         if c == 32 || c == 9 || c == 10 || c == 13:
             g_kernel_parse_pos = g_kernel_parse_pos + 1
         else:
@@ -108,20 +108,20 @@ fn kp_skip_ws():
 
 // Compare the token at the current position with name without moving.
 fn kp_name_is(name: string) -> int:
-    nl := str_len(name)
+    nl := strlen(name)
     if g_kernel_parse_pos + nl > kp_len():
         return 0
     i : int, mut = 0
     loop:
         if i >= nl:
             break
-        if load8(g_kernel_parse_text, g_kernel_parse_pos + i) != load8(name, i):
+        if byteLoad(g_kernel_parse_text, g_kernel_parse_pos + i) != byteLoad(name, i):
             return 0
         i = i + 1
     // The name must be followed by whitespace, a parenthesis, or end of input, so (natx) does not match (nat).
     if g_kernel_parse_pos + nl >= kp_len():
         return 1
-    c := load8(g_kernel_parse_text, g_kernel_parse_pos + nl)
+    c := byteLoad(g_kernel_parse_text, g_kernel_parse_pos + nl)
     if c == 32 || c == 9 || c == 10 || c == 13 || c == 40 || c == 41:
         return 1
     return 0
@@ -132,7 +132,7 @@ fn kp_num() -> int:
     loop:
         if g_kernel_parse_pos >= kp_len():
             break
-        c := load8(g_kernel_parse_text, g_kernel_parse_pos)
+        c := byteLoad(g_kernel_parse_text, g_kernel_parse_pos)
         if c >= 48 && c <= 57:
             g_kernel_parse_pos = g_kernel_parse_pos + 1
         else:
@@ -144,13 +144,13 @@ fn kp_num() -> int:
     loop:
         if i >= g_kernel_parse_pos:
             break
-        v = v * 10 + (load8(g_kernel_parse_text, i) - 48)
+        v = v * 10 + (byteLoad(g_kernel_parse_text, i) - 48)
         i = i + 1
     return v
 
 // Consume byte c when present; otherwise return 0.
 fn kp_expect(c: int) -> int:
-    if g_kernel_parse_pos < kp_len() && load8(g_kernel_parse_text, g_kernel_parse_pos) == c:
+    if g_kernel_parse_pos < kp_len() && byteLoad(g_kernel_parse_text, g_kernel_parse_pos) == c:
         g_kernel_parse_pos = g_kernel_parse_pos + 1
         return 1
     return 0
@@ -159,7 +159,7 @@ fn kp_expect(c: int) -> int:
 fn kp_take_name(name: string) -> int:
     if kp_name_is(name) == 0:
         return 0
-    g_kernel_parse_pos = g_kernel_parse_pos + str_len(name)
+    g_kernel_parse_pos = g_kernel_parse_pos + strlen(name)
     return 1
 
 // Parse one expression. Each branch ends with an assignment so the if-else chain
@@ -325,7 +325,7 @@ fn print_sub(n: int) -> string:
 fn kern_print_rec(idx: int) -> string:
     k := kern_get(idx, 0)
     if k == K_TYP:
-        return "(typ " + int_str(kern_get(idx, 1)) + ")"
+        return "(typ " + intStr(kern_get(idx, 1)) + ")"
     if k == K_NAT:
         return "(nat)"
     if k == K_ZERO:
@@ -341,7 +341,7 @@ fn kern_print_rec(idx: int) -> string:
     if k == K_APP:
         return "(app " + kern_print_rec(kern_get(idx, 1)) + " " + kern_print_rec(kern_get(idx, 2)) + ")"
     if k == K_VAR:
-        return "(var " + int_str(kern_get(idx, 1)) + ")"
+        return "(var " + intStr(kern_get(idx, 1)) + ")"
     if k == K_SUB:
         return "(sub " + kern_print_rec(kern_get(idx, 1)) + " " + print_sub(kern_get(idx, 2)) + ")"
     return "(?)"

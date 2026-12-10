@@ -195,7 +195,7 @@ fn iface_of_term(t: int) -> int           // 类型项 对应 AK_*（单一原�
   total = total + 1; fails = fails + ts_check("iface.lit_bool", iface_lit_ti(EXPR_BOOL), TI_BOOL);
   total = total + 1; fails = fails + ts_check("iface.lit_char", iface_lit_ti(EXPR_CHAR), TI_CHAR);
   total = total + 1; fails = fails + ts_check("iface.lit_none", iface_lit_ti(EXPR_IDENT), -1);
-  // 未知原子 对应 空许可集（不得给「看起来有许可」的位）
+  // 未知原子 对应 空许可集（不得给“看起来有许可”的位）
   total = total + 1; fails = fails + ts_check("iface.ops_unknown", iface_ops(-1), 0);
   total = total + 1; fails = fails + ts_check("iface.ops_unknown_ak", iface_ops(9999), 0);
 ```
@@ -220,7 +220,7 @@ sha256sum /tmp/p2b_t1_bin             # 必须 == 95084e7b…d475
 # .ccr 面（预期逐字节不变，须实测报告）：
 nice -n 19 ./build/corec clean-cache && nice -n 19 ./build/corec ccr tests/suite/ptr_arith.cr -o /tmp/t1.ccr
 # 与基线比 sha 并记录（基线 = 本批第一个提交前用同一构造路径 + clean-cache 取；若未取，
-# 则以「同源两次构建产出一致」替代并在报告显式记录该替代，照 P0 计划先例）
+# 则以“同源两次构建产出一致”替代并在报告显式记录该替代，照 P0 计划先例）
 nice -n 19 python3 tests/selfhost/test_ccr_v7.py  # 结构检查全部通过
 ```
  - `iface.count != 13` 或 `iface_*.ti` 对不上 则停下上报（AK/TI 下标事故的实例）。
@@ -323,7 +323,7 @@ fn sh_base_ak(ty: int) -> int:
 //  新族  25.. 对应  IP_INDEX=25 / IP_INDEX_RANGE=26 / IP_FIELD=27 / IP_METHOD=28 / IP_AS=29
 //          / IP_COND=30（真值性，`if` 现状收 bool|int）
 //          / IP_COND_BOOL=31（严格 bool，`while` 现状只收 bool，两条规则现状不同，
-//           不得合并为一个「更统一」的位：合并 = 收紧 `if` 或放宽 `while`）
+//           不得合并为一个“更统一”的位：合并 = 收紧 `if` 或放宽 `while`）
 IP_UOP_BIAS : int = 20
 IP_INDEX : int = 25
 IP_INDEX_RANGE : int = 26

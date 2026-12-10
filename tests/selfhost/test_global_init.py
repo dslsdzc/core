@@ -79,7 +79,7 @@ CASES = [
     ),
     (
         "string_global",
-        'g : string = "hello"\nfn main()->int:\n    if str_len(g) == 5:\n        return 7\n    return 1\n',
+        'g : string = "hello"\nfn main()->int:\n    if strlen(g) == 5:\n        return 7\n    return 1\n',
         7,
     ),
     (

@@ -22,7 +22,7 @@ fn check_roundtrip(s: string) -> int:
         println("FAIL parse(-1): " + s)
         return 1
     out := kernel_print(idx)
-    if str_eq(out, s) == 0:
+    if streq(out, s) == 0:
         g_fail_count = g_fail_count + 1
         println("FAIL roundtrip: [" + s + "] -> [" + out + "]")
         return 1
@@ -36,7 +36,7 @@ fn check_roundtrip_compact(s: string, canonical: string) -> int:
         println("FAIL parse(-1): " + s)
         return 1
     out := kernel_print(idx)
-    if str_eq(out, canonical) == 0:
+    if streq(out, canonical) == 0:
         g_fail_count = g_fail_count + 1
         println("FAIL compact: [" + s + "] -> [" + out + "]")
         return 1
@@ -55,11 +55,11 @@ fn check_parse_fail(s: string) -> int:
 fn exp_end_at(text: string, start: int) -> int:
     depth : int, mut = 0
     i : int, mut = start
-    len := str_len(text)
+    len := strlen(text)
     loop:
         if i >= len:
             break
-        c := load8(text, i)
+        c := byteLoad(text, i)
         if c == 40:
             depth = depth + 1
         else if c == 41:
@@ -73,14 +73,14 @@ fn exp_end_at(text: string, start: int) -> int:
 fn check_line_exps(line: string) -> int:
     // 跳过 # 注释行
     l0 : int, mut = 0
-    ln := str_len(line)
+    ln := strlen(line)
     loop:
         if l0 >= ln:
             break
-        if load8(line, l0) != 32:
+        if byteLoad(line, l0) != 32:
             break
         l0 = l0 + 1
-    if l0 < ln && load8(line, l0) == 35:
+    if l0 < ln && byteLoad(line, l0) == 35:
         return 0
     // '#'
     // 找 ctx 起点（第一个 '('）与其结束位置
@@ -89,14 +89,14 @@ fn check_line_exps(line: string) -> int:
     loop:
         if p >= ln:
             break
-        if load8(line, p) == 40:
+        if byteLoad(line, p) == 40:
             ctx_start = p
             break
         p = p + 1
     if ctx_start < 0:
         return 0
     // 无 exp，跳过
-    rest : ., mut = exp_end_at(line, ctx_start)
+    rest: mut = exp_end_at(line, ctx_start)
     if rest < 0:
         return 0
     // 逐个解析剩余 exp
@@ -107,28 +107,28 @@ fn check_line_exps(line: string) -> int:
         loop:
             if rest >= ln:
                 break
-            c := load8(line, rest)
+            c := byteLoad(line, rest)
             if c == 32 || c == 9 || c == 10 || c == 13:
                 rest = rest + 1
             else:
                 break
         if rest >= ln:
             break
-        if load8(line, rest) != 40:
+        if byteLoad(line, rest) != 40:
             break
         e_end := exp_end_at(line, rest)
         if e_end < 0:
             g_fail_count = g_fail_count + 1
             println("FAIL unclosed exp in line: " + line)
             return 1
-        exp_text := str_sub(line, rest, e_end - rest)
+        exp_text := substr(line, rest, e_end - rest)
         idx := kernel_parse(exp_text)
         if idx < 0:
             g_fail_count = g_fail_count + 1
             println("FAIL corpus exp: " + exp_text)
             return 1
         out := kernel_print(idx)
-        if str_eq(out, exp_text) == 0:
+        if streq(out, exp_text) == 0:
             g_fail_count = g_fail_count + 1
             println("FAIL corpus roundtrip: [" + exp_text + "] -> [" + out + "]")
             return 1
@@ -210,8 +210,8 @@ fn main() -> int:
         println("  ^ var nonnum")
 
     // Corpus: the first three lines and infer case 16 (1-based).
-    data := read_file("tests/kernel/cases/corpus_manual.txt")
-    if str_len(data) == 0:
+    data := readFile("tests/kernel/cases/corpus_manual.txt")
+    if strlen(data) == 0:
         g_fail_count = g_fail_count + 1
         println("FAIL cannot read corpus_manual.txt (run from repo root)")
     else:
@@ -219,7 +219,7 @@ fn main() -> int:
         // acceptance points, and the remaining lines are checked as well.
         line_no : int, mut = 0
         pos : int, mut = 0
-        dlen := str_len(data)
+        dlen := strlen(data)
         loop:
             if pos >= dlen:
                 break
@@ -230,20 +230,20 @@ fn main() -> int:
             loop:
                 if eol >= dlen:
                     break
-                if load8(data, eol) == 10:
+                if byteLoad(data, eol) == 10:
                     break
                 eol = eol + 1
-            line := str_sub(data, pos, eol - pos)
+            line := substr(data, pos, eol - pos)
             if line_no < 3 || line_no == 15:
-                println("line " + int_str(line_no + 1) + ": " + line)
+                println("line " + intStr(line_no + 1) + ": " + line)
             if check_line_exps(line) != 0:
-                println("  ^ corpus line " + int_str(line_no + 1))
+                println("  ^ corpus line " + intStr(line_no + 1))
             line_no = line_no + 1
             pos = eol + 1
-        println("corpus lines checked: " + int_str(line_no))
+        println("corpus lines checked: " + intStr(line_no))
 
     if g_fail_count == 0:
         println("ALL PASS")
         return 0
-    println("FAILURES: " + int_str(g_fail_count))
+    println("FAILURES: " + intStr(g_fail_count))
     return 1

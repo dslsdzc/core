@@ -8,6 +8,7 @@ fn lsp_main() -> int:
     g_silent_stdout = 1
     // M0 strict gate: historical test/project corpora may opt into the legacy
     // reader through the same CORE_LEGACY switch as corec.
-    if str_eq(get_env("CORE_LEGACY"), "1") != 0:
+    if streq(getEnv("CORE_LEGACY"), "1") != 0:
         g_legacy_mode = 1
-    return rpc_loop()
+    state: CompilerState, mut = emptyCompilerState()
+    return rpc_loop(&mut state)

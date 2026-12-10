@@ -34,7 +34,7 @@
 | 判定面回归检查 | 检查组1 本次隔离零差异（75 档）· 探针 29 本次隔离零差异 · 暖缓存检查组两侧 FAIL=0（见 5 节 bis） | 通过 |
 | 自举链 | `corec2 == corec3` IDENTICAL（`c0f1cbf528c066db860428830227a1e727daf2cedfac6b5590c0d637f13d8a5a`）· `[GUARD] build log clean（error[ = 0）` ×3（corec/corearch/corelsp）· 快速验证 42 | 通过 |
 | 类型引擎自测 / 自源 check | `selftest-types` 415/415 · `check src/compiler` rc=0 | 通过 |
-| apx 阶段套件（跨阶段核对） | 23 例 + 自校验 + 双形对照全部通过（标记值更新基准值后无变为失败 = 无「真发现」） | 通过 |
+| apx 阶段套件（跨阶段核对） | 23 例 + 自校验 + 双形对照全部通过（标记值更新基准值后无变为失败 = 无“真发现”） | 通过 |
 | J3 检查标准换代（跨阶段决定） | J3 PASS（旧号 100 / `—` 1 / 新 id 103 / 标题 103）+ M-a/M-b/M-c 三条突变全部失败 | 通过 |
 
 ---
@@ -76,7 +76,7 @@
 
 | 阶段 | 矩阵读数 | 结论 |
 |---|---|---|
-| 改前（起点树 `dbadb8d649ba`） | `{15, 7, 7, 7}` | 互等失败（「裸+bits」离群） |
+| 改前（起点树 `dbadb8d649ba`） | `{15, 7, 7, 7}` | 互等失败（“裸+bits”离群） |
 | R2 后 | `{15, 7, 7, 7}` | 未收敛，因此 R2 单独不够 |
 | R1 后 | `{7, 7, 7, 7}` | 收敛（四格互等 = 7，含绑定格） |
 
@@ -91,7 +91,7 @@
 | `tests/selfhost/test_opt_dex.py`（新档，挂 `selfhost-tests`） | 四态对照 + 家族 12 条 + 断言 13 条 + G2 判别 ×2 + M1 行为固定 ×2 + 非 dex 对照 ×4 + 编译期拒绝面 | 四态对照（关系式）+ 禁第三态 + 不许单条检查通过（G10 三条规则全部写进断言） |
 | `tests/suite/opt_dex_test.cr`（新档，suite 自动枚举） | 14 面正例 + 返回码 1..14 定位 | 常规检查（改前 rc=1 到改后 rc=0） |
 | `tests/selfhost/test_apx_conversion.py`（改） | 标记值 `SENTINEL_optional_dex_pinch` 15，得到 `relocked_optional_dex_pinch` 7 | 三件套：显式归因 + 同阶段更新基准值 + 旧值留痕；`test_sentinel_annotation_present` 改两态约定（无 15 行 = 退役断言，因此抄回 15 时断言 + 读数两项失败） |
-| M1 tag 对行为检查（新） | 同函数共置「走 M1 tag 编码的多字 int 链」与 `dex?` 值（形参 + 局部），断言两侧往返一致（int 侧精确 `4000000000`、dex 侧绑定 7） | 行为往返（不是「不再编码」）；改前 `1/1` 到改后 `0/255`；精确形对照 `0/0` |
+| M1 tag 对行为检查（新） | 同函数共置“走 M1 tag 编码的多字 int 链”与 `dex?` 值（形参 + 局部），断言两侧往返一致（int 侧精确 `4000000000`、dex 侧绑定 7） | 行为往返（不是“不再编码”）；改前 `1/1` 到改后 `0/255`；精确形对照 `0/0` |
 | G2 判别检查（新） | match 载荷 + dex 算术（`v + 1.0`） | 改前 193 到改后 8（判别力自校验见 2 节要点） |
 | `tests/harness/test_todo_id_migration.py`（改，J3 约定） | 见 7 节 | 三条突变自校验（M-a/M-b/M-c 全部失败） |
 
@@ -129,11 +129,11 @@
 | 检查 | 命令（`cwd=仓库根`） | 读数 | 判定 |
 |---|---|---|---|
 | 1-A 本次隔离（决定性） | `parity_run.sh /tmp/optdex-pre/corec /tmp/parity_pre` vs `… ./build/corec /tmp/parity_post`；`diff -rq …/logs` | 零差异（75 档 rc + 日志） | 本次判定面零变化 |
-| 1-B 固定基线对照（累积面） | `parity_run.sh /tmp/optdex-baseline/corec /tmp/parity_frozen` vs post；`diff -rq` | 11 档不同（`t3` 后端/OS/格式/格核 9 档 + `t4` hotpatch 1 档 + …） | 归因为自 pin 起的累积演进（由 1-A 零差异反证非本次），逐条不入本次清单，按本仓惯例归「固定基线与当前树的历史差」 |
+| 1-B 固定基线对照（累积面） | `parity_run.sh /tmp/optdex-baseline/corec /tmp/parity_frozen` vs post；`diff -rq` | 11 档不同（`t3` 后端/OS/格式/格核 9 档 + `t4` hotpatch 1 档 + …） | 归因为自 pin 起的累积演进（由 1-A 零差异反证非本次），逐条不入本次清单，按本仓惯例归“固定基线与当前树的历史差” |
 | 探针 29-A 本次隔离（决定性） | `probes_run.sh /tmp/optdex-pre/corec /tmp/probes_pre` vs `… ./build/corec /tmp/probes_post`；冷缓存状态 `diff` | 0 处冷缓存状态日志差异（29 档） | 本次对探针面零变化 |
 | 探针 29-B 固定基线对照 | `probes_base` vs `probes_post` | 1 档：`n05_recursive.cr` 多一行 `[5/5] frontend done`（新编译器打印流程行） | 累积/日志面差异（非语义），由 29-A 反证非本次 |
 | 暖缓存检查组（广度层） | `warm_leg.sh`（由 runner 内嵌调用） | pre 侧 DONE：75 档 · 真命中档数 39 · FAIL=0；post 侧 DONE：75 档 · 38 · FAIL=0；探针侧 23 / 15 · FAIL=0 | 两侧自判均 FAIL=0；档数差（39与38 · 23与15）= 缓存命中计数（`stats.tsv` 的 hits 列），非语义（warm 日志差异实测 = 临时目录名 + 命中计数） |
-| 暖缓存检查组（固定基线侧） | 同上 | 运行中无响应（21:30 elapsed / CPU 0.0% / I/O 冻结），因此按无响应规则终止 | 注意：如实登记：该侧判定行「WARM LEG FAILED」是「被 kill」的产物，不是检测到空缓存/有缓存分歧（不得读成分歧） |
+| 暖缓存检查组（固定基线侧） | 同上 | 运行中无响应（21:30 elapsed / CPU 0.0% / I/O 冻结），因此按无响应规则终止 | 注意：如实登记：该侧判定行“WARM LEG FAILED”是“被 kill”的产物，不是检测到空缓存/有缓存分歧（不得读成分歧） |
 
 固定基线可复现性复核：`rebuild.sh` 重跑，因此三 sha 与允许清单逐条同（`corec ae01de75…` · `corearch 228f82e9…` · `corelsp 90eb19c6…`）+ 快速验证 42，因此方法可复现是。
 runner 计数同步：本次新增 suite 语料，因此 `parity_run.sh` 硬失败报“CORPUS COUNT 75 != 74”，因此已显式更新 `CORPUS_TOTAL=75` + 层清单注（t1 33 改为 34）后重跑通过（该硬失败本身即“语料构成不能无提示不一致”的正面证据）。

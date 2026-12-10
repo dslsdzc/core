@@ -1,272 +1,183 @@
 // === frame.cr ===
-// x86-64 function frame: size calculation, prologue, and epilogue.
+// x86-64 function frames: exact byte size, prologue and epilogue.
 //
-// Frame size has one source: pf_frame_size(vc). Phase 2 dry-run and the Phase 3
-// sub rsp immediate both call it. pf_frame_overhead(ss) is only for the dry-run
-// byte count and must agree with the actual emission from pf_prologue and
-// pf_epilogue. Encoding sizes come from sizes.cr.
+// Frame size has one source: frameSize(variableCount, optLevel). The Phase 2
+// dry run and the Phase 3 sub rsp immediate both call it. frameOverhead is the
+// exact prologue+epilogue byte count; Phase 3 recomputes positions from the
+// emitted bytes.
 //
-// pf_prologue saves callee-saved registers, sets rbp, reserves the frame, stores
-// parameters, and loads register-allocated parameters. pf_epilogue patches
-// returns, fills the sub rsp immediate, and emits the epilogue.
-//
-// buf is the byte buffer, pos is the absolute buffer position, and cp is the
-// number of bytes already emitted. Returns the new cp.
-//
-// Depends on instr.cr for encoding primitives, sizes.cr for byte sizes, and the
-// shared x86 globals.
+// Every instruction is emitted through a named helper. The prologue and
+// epilogue express intent (save callee registers, reserve the frame, restore)
+// without naming opcodes or displacements.
 
-// Total frame bytes, shared by Phase 2 dry-run and Phase 3.
-fn pf_frame_size(vc: int) -> int:
-    // Frame bytes = vc*8 for var slots, padded to 16-byte alignment. With
-    // opt >= 1 (6 pushes) the frame is 8 mod 16; with opt < 1 (1 push) it is
-    // 0 mod 16.
-    sz : ., mut = vc * 8
-    r := sz % 16
-    if g_opt_level >= 1:
-        if r != 8:
-            pad : ., mut = 8 - r
-            if pad < 0:
-                pad = pad + 16
-            sz = sz + pad
+// Registers the frame addresses.
+frameRsp : int = 4
+frameRbp : int = 5
+frameRbx : int = 3
+frameRdi : int = 7
+frameRsi : int = 6
+frameRdx : int = 2
+frameRcx : int = 1
+frameR8 : int = 8
+frameR9 : int = 9
+frameR10 : int = 10
+frameR11 : int = 11
+frameR12 : int = 12
+frameR13 : int = 13
+frameR14 : int = 14
+frameR15 : int = 15
+
+// The ABI register sequences. The two classes are independent: integer-like
+// arguments take the next general register, floating-point arguments the next
+// XMM register.
+frameIntegerArgumentRegisters : [int] = [frameRdi, frameRsi, frameRdx, frameRcx, frameR8, frameR9]
+frameFloatingArgumentRegisters : [int] = [0, 1, 2, 3, 4, 5, 6, 7]
+
+// Saved before the frame pointer is set up, restored after it is dropped.
+frameCalleeSavedRegisters : [int] = [frameRbx, frameR12, frameR13, frameR14, frameR15]
+frameCalleeSavedRestore : [int] = [frameRbp, frameR15, frameR14, frameR13, frameR12, frameRbx]
+
+// ── Instruction emitters ──
+
+fn framePush(buf: string, pos: int, register: int) -> int:
+    #ensure(match result: | Ok(value) => value == 1)
+    #check(register >= 0)
+    #check(register <= 15)
+    written := emitRex(buf, pos, 0, 0, 0, register / 8)
+    byteStore(buf, pos + written, 80 + register % 8)
+    return written + 1
+
+fn framePop(buf: string, pos: int, register: int) -> int:
+    #check(register >= 0)
+    #check(register <= 15)
+    written := emitRex(buf, pos, 0, 0, 0, register / 8)
+    byteStore(buf, pos + written, 88 + register % 8)
+    return written + 1
+
+// A whole register sequence in one call: the prologue and epilogue name the
+// sequence, not each push/pop.
+fn framePushAll(buf: string, pos: int, registers: [int]) -> int:
+    writePos: mut = pos
+    for register in registers:
+        writePos = writePos + framePush(buf, writePos, register)
+    return writePos
+
+fn framePopAll(buf: string, pos: int, registers: [int]) -> int:
+    writePos: mut = pos
+    for register in registers:
+        writePos = writePos + framePop(buf, writePos, register)
+    return writePos
+
+fn frameMovRegReg(buf: string, pos: int, destination: int, source: int) -> int:
+    written: mut = emitRex(buf, pos, 1, source / 8, 0, destination / 8)
+    byteStore(buf, pos + written, 137)  // 89 /r
+    written += 1
+    written += emitModrm(buf, pos + written, 3, source % 8, destination % 8)
+    return written
+
+// Adjust rsp by size: 83 /digit ib when the immediate fits, else 81 /digit id.
+fn frameAdjustRsp(buf: string, pos: int, digit: int, size: int) -> int:
+    written: mut = emitRex(buf, pos, 1, 0, 0, 0)
+    if size > 0 && size <= 127:
+        byteStore(buf, pos + written, 131)  // 83
+        written += 1
+        written += emitModrm(buf, pos + written, 3, digit, frameRsp)
+        byteStore(buf, pos + written, size)
+        return written + 1
+    byteStore(buf, pos + written, 129)      // 81
+    written += 1
+    written += emitModrm(buf, pos + written, 3, digit, frameRsp)
+    encodeField(buf, pos + written, size, littleEndianField(4))
+    return written + 4
+
+fn frameSubRsp(buf: string, pos: int, size: int) -> int: frameAdjustRsp(buf, pos, 5, size)
+
+fn frameAddRsp(buf: string, pos: int, size: int) -> int: frameAdjustRsp(buf, pos, 0, size)
+
+// mov [rbp+disp], register (0x89) or mov register, [rbp+disp] (0x8B).
+fn frameRbpMemory(buf: string, pos: int, opcode: int, register: int, displacement: int) -> int:
+    #check(register >= 0)
+    #check(register <= 15)
+    written: mut = emitRex(buf, pos, 1, register / 8, 0, 0)
+    byteStore(buf, pos + written, opcode)
+    written += 1
+    if displacement >= -128 && displacement <= 127:
+        written += emitModrm(buf, pos + written, 1, register % 8, frameRbp)
+        byteStore(buf, pos + written, displacement)
+        return written + 1
+    written += emitModrm(buf, pos + written, 2, register % 8, frameRbp)
+    encodeField(buf, pos + written, displacement, littleEndianField(4))
+    return written + 4
+
+fn frameStoreRbp(buf: string, pos: int, register: int, displacement: int) -> int:
+    return frameRbpMemory(buf, pos, 137, register, displacement)
+
+fn frameLoadRbp(buf: string, pos: int, register: int, displacement: int) -> int:
+    return frameRbpMemory(buf, pos, 139, register, displacement)
+
+fn frameRet(buf: string, pos: int) -> int:
+    #ensure(match result: | Ok(value) => value == 1)
+    byteStore(buf, pos, 195)
+    return 1
+
+// ── Frame size ──
+
+fn frameSize(variableCount: int, optLevel: int) -> int:
+    #check(variableCount >= 0)
+    #ensure(match result: | Ok(value) => value % 16 == 0 || value % 16 == 8)
+    size: mut = variableCount * 8
+    remainder := size % 16
+    if optLevel >= 1:
+        if remainder != 8:
+            padding: mut = 8 - remainder
+            if padding < 0:
+                padding = padding + 16
+            size = size + padding
     else:
-        if r != 0:
-            sz = sz + (16 - r)
-    return sz
+        if remainder != 0:
+            size = size + (16 - remainder)
+    return size
 
-// Phase 2 dry-run: frame-related byte count for prologue and epilogue, excluding
-// parameter stores and the function body.
-// This is the accounting side of the frame. It must agree with the actual
-// emission from pf_prologue and pf_epilogue; encoding sizes come from sizes.cr.
-// Callee-saved bytes use sz_callee_saved_push and sz_callee_saved_pop.
-//
-// For opt >= 1 this function counts one extra sz_callee_saved_pop (9 bytes per
-// function) beyond the push/pop pair. Phase 2 total_code is temporary: Phase 3
-// recomputes total_code from the actual cp before fixing rodata, bss, and
-// function offsets. The extra count does not change emitted bytes and is
-// conservative.
-fn pf_frame_overhead(ss: int) -> int:
-    sz : ., mut = sz_push_rbp() + sz_mov_rbp_rsp()
-    if g_opt_level >= 1:
-        sz = sz + sz_callee_saved_push() + sz_callee_saved_pop()
-    // push rbx,r12-r15(9) + pop r15-r12,rbx(9)
-    sz = sz + sz_sub_rsp(ss)
-    sz = sz + sz_add_rsp(ss) + sz_pop_rbp() + sz_ret()
-    if g_opt_level >= 1:
-        sz = sz + sz_callee_saved_pop()
-    // pop r15,r14,r13,r12,rbx
-    return sz
+fn frameOverhead(stackSize: int, optLevel: int) -> int:
+    size: mut = szPushRbp() + szMovRbpRsp()
+    if optLevel >= 1:
+        size = size + szCalleeSavedPush() + szCalleeSavedPop()
+    size = size + szSubRsp(stackSize)
+    size = size + szAddRsp(stackSize) + szPopRbp() + szRet()
+    return size
 
-// Phase 3 prologue: frame setup, parameter stores, and register parameter loads.
-// Emission order with opt >= 1: save six callee-saved registers, push rbp, mov
-// rbp,rsp, reserve the frame with a placeholder sub rsp immediate, store
-// parameters (XMM, int, stack), clear tags on parameter rows, then load
-// register-allocated parameters. Returns the new cp.
-// pf_epilogue fills the sub rsp immediate with the actual frame size.
-// g_x86_sub_rsp_pos records the immediate field. ss is passed in explicitly and
-// equals pf_frame_size(vc).
-fn pf_prologue(vs: int, pc: int, ss: int, buf: string, pos: int) -> int:
-    cp : ., mut = pos
-    // Save callee-saved registers before rbp setup. They are at [rbp+8..48].
-    if g_opt_level >= 1:
-        w8(buf, cp, 83)
-        cp = cp + 1  // push rbx
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 84)
-        cp = cp + 2  // push r12
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 85)
-        cp = cp + 2  // push r13
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 86)
-        cp = cp + 2  // push r14
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 87)
-        cp = cp + 2  // push r15
-    // frame
-    w8(buf, cp, 85)
-    cp = cp + 1  // push rbp
-    w8(buf, cp, 72)
-    w8(buf, cp+1, 137)
-    w8(buf, cp+2, 229)
-    cp = cp + 3  // mov rbp, rsp
-    g_x86_sub_rsp_pos = cp
-    if ss > 0:
-        if ss > 127:
-            w8(buf, cp, 72)
-            w8(buf, cp+1, 129)
-            w8(buf, cp+2, 236)
-            e2_w32(buf, cp+3, 0)
-            cp = cp + 7
-        else:
-            w8(buf, cp, 72)
-            w8(buf, cp+1, 131)
-            w8(buf, cp+2, 236)
-            w8(buf, cp+3, 0)
-            cp = cp + 4
-    // Save register and caller-stack params into this function's slots.
-    pi : ., mut = 0
-    loop:
-        if pi >= pc:
-            break
-        po2 := -(vs + pi + 1 - g_current_func_var_start) * 8  // force stack slot, ignore reg alloc
-        pty := irv_type(vs + pi)
-        if pty == TI_DEX && pi < 6:
-            // float 参数在 XMM：movsd [rbp+po2], xmm{frn}（SysV）
-            // frn = 第 pi 个参数前的 float 参数数
-            frn : ., mut = 0
-            fj : ., mut = 0
-            loop:
-                if fj >= pi:
-                    break
-                if irv_type(vs + fj) == TI_DEX:
-                    frn = frn + 1
-                fj = fj + 1
-            if frn < 8:
-                // movsd [rbp+po2], xmm{frn}, F2 0F 11 /rn（mod=01, rm=5）
-                w8(buf, cp, 242)
-                w8(buf, cp+1, 15)
-                w8(buf, cp+2, 17)
-                w8(buf, cp+3, 64 + frn * 8 + 5)
-                w8(buf, cp+4, po2)
-                cp = cp + 5
+// ── Prologue ──
+
+fn framePrologue(backend: &mut X86Backend, stackSize: int, buf: string, pos: int) -> int:
+    savedRegisters := if backend.optLevel >= 1 => frameCalleeSavedRegisters else => []
+    writePos: mut = framePushAll(buf, pos, savedRegisters)
+    writePos = writePos + framePush(buf, writePos, frameRbp)
+    writePos = writePos + frameMovRegReg(buf, writePos, frameRbp, frameRsp)
+    backend.subRspPos = writePos
+    if stackSize > 0:
+        writePos = writePos + frameSubRsp(buf, writePos, stackSize)
+    return writePos
+
+// ── Epilogue ──
+
+fn frameEpilogue(stackSize: int, buf: string, pos: int, backend: &mut X86Backend) -> int:
+    writePos: mut = pos
+    epiloguePosition := writePos
+    for patchPosition in backend.retPatches:
+        encodeField(buf, patchPosition + 1, epiloguePosition - (patchPosition + 5), littleEndianField(4))
+    backend.retPatches = []
+
+    if stackSize > 0:
+        if backend.subRspPos != none:
+            patchPosition := x86RequiredVar(backend.subRspPos)
+            if stackSize > 127:
+                encodeField(buf, patchPosition + 3, stackSize, littleEndianField(4))
             else:
-                // 9+ binary64 参数在栈上（边缘场景，位置布局简化处理）
-                caller_off : ., mut = 16 + (pi - 6) * 8
-                if g_opt_level >= 1:
-                    caller_off = caller_off + 40
-                cp = cp + e2_sd_load(buf, cp, caller_off)
-                cp = cp + e2_sd_store(buf, cp, po2)
-        else if pi >= 6:
-            caller_off : ., mut = 16 + (pi - 6) * 8
-            if g_opt_level >= 1:
-                caller_off = caller_off + 40
-            if pty == TI_DEX:
-                cp = cp + e2_sd_load(buf, cp, caller_off)
-                cp = cp + e2_sd_store(buf, cp, po2)
-            else:
-                cp = cp + e2_ld(buf, cp, 10, caller_off)
-                cp = cp + e2_st(buf, cp, 10, po2)
-        else:
-            if pi == 0:
-                cp = cp + e2_st(buf, cp, 7, po2)
-            if pi == 1:
-                w8(buf, cp, 72)
-                w8(buf, cp+1, 137)
-                w8(buf, cp+2, 117)
-                w8(buf, cp+3, po2)
-                cp = cp + 4
-            if pi == 2:
-                w8(buf, cp, 72)
-                w8(buf, cp+1, 137)
-                w8(buf, cp+2, 85)
-                w8(buf, cp+3, po2)
-                cp = cp + 4
-            if pi == 3:
-                w8(buf, cp, 72)
-                w8(buf, cp+1, 137)
-                w8(buf, cp+2, 77)
-                w8(buf, cp+3, po2)
-                cp = cp + 4
-            if pi == 4:
-                w8(buf, cp, 76)
-                w8(buf, cp+1, 137)
-                w8(buf, cp+2, 69)
-                w8(buf, cp+3, po2)
-                cp = cp + 4
-            if pi == 5:
-                w8(buf, cp, 76)
-                w8(buf, cp+1, 137)
-                w8(buf, cp+2, 77)
-                w8(buf, cp+3, po2)
-                cp = cp + 4
-        pi = pi + 1
+                byteStore(buf, patchPosition + 3, stackSize)
+        writePos = writePos + frameAddRsp(buf, writePos, stackSize)
 
-    // Load register-allocated parameters from stack to callee-saved regs
-    if g_opt_level >= 1:
-        pi2 : ., mut = 0
-        loop:
-            if pi2 >= pc || pi2 >= 6:
-                break
-            pri := get_reg_for_var(vs + pi2)
-            if pri >= 0:
-                pso2 := -(vs + pi2 + 1 - g_current_func_var_start) * 8  // force stack slot
-                // mov reg, [rbp+offset], load from stack to allocated register
-                cp = cp + emit_rex(buf, cp, 1, pri/8, 0, 0)
-                e2_w8(buf, cp, 139)
-                cp = cp + 1  // 0x8B MOV r64, r/m64
-                cp = cp + emit_modrm(buf, cp, 1, pri%8, 5)  // [rbp+disp8]
-                e2_w8(buf, cp, pso2)
-                cp = cp + 1
-            pi2 = pi2 + 1
-    return cp
-
-
-// Phase 3 epilogue.
-// Patch returns to the epilogue start, fill the sub rsp immediate with the actual
-// frame size, emit the epilogue (add rsp, reverse callee-saved pops, pop rbp,
-// ret). Returns the new cp.
-// ss is the frame size used by the prologue.
-fn pf_epilogue(ss: int, buf: string, pos: int) -> int:
-    cp : ., mut = pos
-    // patch RETURNs to epilogue
-    epi_pos := cp
-    print("  rets: ")
-    print(int_str(g_x86_ret_patch_count))
-    println("")
-    rpi : ., mut = 0
-    loop:
-        if rpi >= g_x86_ret_patch_count:
-            break
-        jmp_pos := cell_load(g_x86_ret_patch_pos, rpi * 8)
-        rel := epi_pos - (jmp_pos + 5)
-        w32(buf, jmp_pos + 1, rel)
-        rpi = rpi + 1
-    g_x86_ret_patch_count = 0
-
-    // Patch prologue sub rsp with actual stack size
-    if ss > 0:
-        ss3 := ss
-        if ss3 > 127:
-            e2_w32(buf, g_x86_sub_rsp_pos + 3, ss3)
-        else:
-            w8(buf, g_x86_sub_rsp_pos + 3, ss3)
-
-    // epilogue (emit with correct stack size, no placeholder)
-    if ss > 0:
-        if ss > 127:
-            w8(buf, cp, 72)
-            w8(buf, cp+1, 129)
-            w8(buf, cp+2, 196)
-            e2_w32(buf, cp+3, ss)
-            cp = cp + 7
-        else:
-            w8(buf, cp, 72)
-            w8(buf, cp+1, 131)
-            w8(buf, cp+2, 196)
-            w8(buf, cp+3, ss)
-            cp = cp + 4
-    if g_opt_level >= 1:
-        // Pops in REVERSE order: rbp, r15, r14, r13, r12, rbx
-        w8(buf, cp, 93)
-        cp = cp + 1  // pop rbp
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 95)
-        cp = cp + 2  // pop r15
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 94)
-        cp = cp + 2  // pop r14
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 93)
-        cp = cp + 2  // pop r13
-        w8(buf, cp, 65)
-        w8(buf, cp+1, 92)
-        cp = cp + 2  // pop r12
-        w8(buf, cp, 91)
-        cp = cp + 1  // pop rbx
-    else:
-        w8(buf, cp, 93)
-        cp = cp + 1  // pop rbp
-    w8(buf, cp, 195)
-    cp = cp + 1  // ret
-    return cp
+    restoredRegisters := if backend.optLevel >= 1 => frameCalleeSavedRestore else => [frameRbp]
+    // framePopAll returns the absolute write position, not a byte count.
+    writePos = framePopAll(buf, writePos, restoredRegisters)
+    writePos = writePos + frameRet(buf, writePos)
+    return writePos

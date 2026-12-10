@@ -31,15 +31,17 @@ TT_CONS : int = 10
 
 // ─── 访问器（i = 类型项行号；调用方保证 0 ≤ i < tt_count()）───
 fn tt_tag(i: int) -> int:
-    return cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_TAG)
+    if i < 0 || i >= g_type_term_count:
+        return TT_BOT
+    return decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_TAG, signedLittleEndianField(8))
 fn tt_a(i: int) -> int:
-    return cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_A)
+    return decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_A, signedLittleEndianField(8))
 fn tt_b(i: int) -> int:
-    return cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_B)
+    return decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_B, signedLittleEndianField(8))
 fn tt_c(i: int) -> int:
-    return cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_C)
+    return decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_C, signedLittleEndianField(8))
 fn tt_d(i: int) -> int:
-    return cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_D)
+    return decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_D, signedLittleEndianField(8))
 fn tt_count() -> int:
     return g_type_term_count
 
@@ -57,12 +59,12 @@ fn tt_atom_of_term(term: int) -> int:
 
 // ─── 结构哈希（DAG 去重的键：五字段 fold，与插入顺序无关）───
 fn tt_hash5(tag: int, a: int, b: int, c: int, d: int) -> int:
-    h : ., mut = 1469598103934665603
-    slot : ., mut = 0
+    h: mut = 1469598103934665603
+    slot: mut = 0
     loop:
         if slot >= 5:
             break
-        v : ., mut = tag
+        v: mut = tag
         if slot == 1:
             v = a
         else if slot == 2:
@@ -71,11 +73,11 @@ fn tt_hash5(tag: int, a: int, b: int, c: int, d: int) -> int:
             v = c
         else if slot == 4:
             v = d
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k >= 8:
                 break
-            byte : ., mut = v % 256
+            byte: mut = v % 256
             if byte < 0:
                 byte = -byte
             h = h * 1099511628211 + byte
@@ -90,7 +92,7 @@ fn tt_hash5(tag: int, a: int, b: int, c: int, d: int) -> int:
 // power of two (see grow_tt_index), so |h % cap| < cap <= 2^63 and negation does
 // not overflow.
 fn tt_mod(h: int, cap: int) -> int:
-    m : ., mut = h % cap
+    m: mut = h % cap
     if m < 0:
         m = 0 - m
     return m
@@ -102,13 +104,13 @@ fn tt_mod(h: int, cap: int) -> int:
 fn grow_type_terms(needed: int):
     if needed < g_type_term_cap:
         return
-    nc : ., mut = g_type_term_cap * 2
+    nc: mut = g_type_term_cap * 2
     if nc < 256:
         nc = 256
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * ESZ_TYPE_TERM)
-    cell_copy(g_type_terms, g_type_term_cap * ESZ_TYPE_TERM, nb)
+    byteCopy(g_type_terms, 0, nb, 0, g_type_term_cap * ESZ_TYPE_TERM)
     g_type_terms = nb
     g_type_term_cap = nc
 
@@ -119,8 +121,8 @@ fn grow_tt_index(needed: int):
     // forever when replaying a table that is already too full.
     if needed < g_tt_index_cap:
         return
-    nc : ., mut = 1024
-    need2 : ., mut = needed
+    nc: mut = 1024
+    need2: mut = needed
     if (g_type_term_count + 1) * 2 > need2:
         need2 = (g_type_term_count + 1) * 2
     loop:
@@ -128,11 +130,11 @@ fn grow_tt_index(needed: int):
             break
         nc = nc * 2
     nb := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
     g_tt_index = nb
     g_tt_index_cap = nc
@@ -141,20 +143,20 @@ fn grow_tt_index(needed: int):
 
 // ─── 索引重建（grow_tt_index 扩容后调用：清表 + 重放全部项的开放寻址插入）───
 fn tt_reindex():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_term_count:
             break
-        h := cell_load(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_HASH)
+        h := decodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_HASH, signedLittleEndianField(8))
         cap := g_tt_index_cap
-        p : ., mut = tt_mod(h, cap)
+        p: mut = tt_mod(h, cap)
         loop:
-            if cell_load(g_tt_index, p * 8) < 0:
+            if decodeField(g_tt_index, p * 8, signedLittleEndianField(8)) < 0:
                 break
             p = p + 1
             if p >= cap:
                 p = 0
-        cell_store(g_tt_index, p * 8, i)
+        encodeField(g_tt_index, p * 8, i, littleEndianField(8))
         g_tt_index_count = g_tt_index_count + 1
         i = i + 1
 
@@ -208,16 +210,16 @@ fn tt_term(tag: int, a: int, b: int, c: int, d: int) -> int:
     if g_tt_index_cap <= 0:
         grow_tt_index(2)
     h := tt_hash5(tag, a, b, c, d)
-    ret : ., mut = -1
+    ret: mut = -1
     loop:
         // 装填因子检查：探测前扩容（扩容 = 重建索引，故探测位置不会中途失配）；
         // 扩容后重试同一轮（loop 而非递归，避免深递归与重复增长）。
         if (g_type_term_count + 1) * 2 >= g_tt_index_cap:
             grow_tt_index((g_type_term_count + 1) * 2)
         cap := g_tt_index_cap
-        p : ., mut = tt_mod(h, cap)
+        p: mut = tt_mod(h, cap)
         loop:
-            idx := cell_load(g_tt_index, p * 8)
+            idx := decodeField(g_tt_index, p * 8, signedLittleEndianField(8))
             if idx < 0:
                 break
             // Key comparison uses all five fields. The stored hash is not part of
@@ -234,14 +236,14 @@ fn tt_term(tag: int, a: int, b: int, c: int, d: int) -> int:
         // 未命中：追加新项，写入本轮探测到的空槽（轮内索引未被改动）
         grow_type_terms(g_type_term_count + 1)
         i := g_type_term_count
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_TAG, tag)
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_A, a)
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_B, b)
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_C, c)
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_D, d)
-        cell_store(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_HASH, h)
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_TAG, tag, littleEndianField(8))
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_A, a, littleEndianField(8))
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_B, b, littleEndianField(8))
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_C, c, littleEndianField(8))
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_D, d, littleEndianField(8))
+        encodeField(g_type_terms, i * ESZ_TYPE_TERM + OFF_TT_HASH, h, littleEndianField(8))
         g_type_term_count = i + 1
-        cell_store(g_tt_index, p * 8, i)
+        encodeField(g_tt_index, p * 8, i, littleEndianField(8))
         g_tt_index_count = g_tt_index_count + 1
         ret = i
         break

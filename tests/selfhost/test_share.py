@@ -70,18 +70,18 @@ TWO_READERS = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
-    j : ., mut = 0
+    j: mut = 0
     while j < 2:
         total = total + arr[1]
         j = j + 1
@@ -95,14 +95,14 @@ FALSE_PATH = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 3
-    total : ., mut = 0
+    y: mut = 3
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
@@ -113,14 +113,14 @@ ONE_LOOP = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
@@ -131,8 +131,8 @@ FOR_READER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -147,14 +147,14 @@ BREAK_READER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         if i == 0:
@@ -167,16 +167,16 @@ NESTED_CONSUMER_LOOP = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
-        j : ., mut = 0
+        j: mut = 0
         while j < 2:
             total = total + arr[0]
             j = j + 1
@@ -188,14 +188,14 @@ READ_AFTER_LOOP = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
@@ -210,14 +210,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + id(arr[0])
         i = i + 1
@@ -228,15 +228,15 @@ NESTED_SPLIT_CONSUMER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         if z < 2:
             a := [1, 2]
@@ -250,17 +250,17 @@ SIBLING_BREAK_WINDOW = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         break
-    j : ., mut = 0
+    j: mut = 0
     while j < 2:
         total = total + arr[0]
         j = j + 1
@@ -271,19 +271,19 @@ LATER_UNRELATED_LOOP = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
-    other : ., mut = 0
-    j : ., mut = 0
+    other: mut = 0
+    j: mut = 0
     while j < 2:
         other = other + j
         j = j + 1
@@ -294,16 +294,16 @@ NESTED_BREAK_CONSUMER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
-        j : ., mut = 0
+        j: mut = 0
         while j < 2:
             total = total + arr[0]
             break
@@ -315,9 +315,9 @@ IF_CONSUMER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -335,9 +335,9 @@ WIDER_LABEL = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -356,14 +356,14 @@ MULTI_SHARE = """fn main() -> int:
     b : [int; 2], mut
     b[0] = 5
     b[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         ba : [int; 2], mut
         ba[0] = 7
         ba[1] = 8
         a = ba
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + a[0]
         i = i + 1
@@ -372,7 +372,7 @@ MULTI_SHARE = """fn main() -> int:
         bb[0] = 9
         bb[1] = 10
         b = bb
-    j : ., mut = 0
+    j: mut = 0
     while j < 2:
         total = total + b[0]
         j = j + 1
@@ -386,14 +386,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + sum(arr)
         i = i + 1
@@ -408,14 +408,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + bad(arr)
         i = i + 1
@@ -431,14 +431,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + save(arr)
         i = i + 1
@@ -458,14 +458,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + touch()
         i = i + 1
@@ -479,14 +479,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + one()
         i = i + 1
@@ -503,14 +503,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + sum(arr)
         i = i + 1
@@ -528,14 +528,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + sum(arr)
         i = i + 1
@@ -558,14 +558,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + sum()
         i = i + 1
@@ -587,14 +587,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + sum()
         i = i + 1
@@ -608,8 +608,8 @@ OVERLAP_SHARE = """fn main() -> int:
     b : [int; 2], mut
     b[0] = 5
     b[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         ba : [int; 2], mut
         ba[0] = 7
@@ -620,11 +620,11 @@ OVERLAP_SHARE = """fn main() -> int:
         bb[0] = 9
         bb[1] = 10
         b = bb
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + a[0]
         i = i + 1
-    j : ., mut = 0
+    j: mut = 0
     while j < 2:
         total = total + b[0]
         j = j + 1
@@ -637,14 +637,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + getchar()
         i = i + 1
@@ -660,14 +660,14 @@ fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    s : ., mut = ""
+    y: mut = 1
+    s: mut = ""
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         s = mk()
         i = i + 1
@@ -677,15 +677,15 @@ fn main() -> int:
 """
 
 WRITE_CONSUMER = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         arr[0] = 9
         total = total + arr[0]
@@ -694,16 +694,16 @@ WRITE_CONSUMER = """fn main() -> int:
 """
 
 WRITE_ALIAS = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
     q := arr
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         q[0] = 9
         total = total + arr[0]
@@ -712,14 +712,14 @@ WRITE_ALIAS = """fn main() -> int:
 """
 
 WRITE_ONLY = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         arr[0] = 9
         i = i + 1
@@ -727,15 +727,15 @@ WRITE_ONLY = """fn main() -> int:
 """
 
 COW_FALSE_WRITE = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 3
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 3
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         arr[0] = 9
         total = total + arr[0]
@@ -744,15 +744,15 @@ COW_FALSE_WRITE = """fn main() -> int:
 """
 
 COW_READ_WRITE = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         arr[0] = 9
@@ -773,8 +773,8 @@ COW_LONG_ARRAY = """fn main() -> int:
     arr[7] = 8
     arr[8] = 9
     arr[9] = 10
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 10], mut
         b[0] = 11
@@ -788,7 +788,7 @@ COW_LONG_ARRAY = """fn main() -> int:
         b[8] = 19
         b[9] = 20
         arr = b
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         arr[0] = 30
         total = total + arr[9]
@@ -797,8 +797,8 @@ COW_LONG_ARRAY = """fn main() -> int:
 """
 
 STRAIGHT_READ = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -809,16 +809,16 @@ STRAIGHT_READ = """fn main() -> int:
 """
 
 ALLOC_IN_WINDOW = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
     tmp := [1, 2]
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0] + tmp[0]
         i = i + 1
@@ -826,14 +826,14 @@ ALLOC_IN_WINDOW = """fn main() -> int:
 """
 
 NESTED_IF = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
     if y < 2:
         if z < 2:
             arr = [7, 8]
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
@@ -841,16 +841,16 @@ NESTED_IF = """fn main() -> int:
 """
 
 UNSAFE_CONSUMER = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
         b[1] = 8
         arr = b
     unsafe:
-        i : ., mut = 0
+        i: mut = 0
         while i < 2:
             total = total + arr[0]
             i = i + 1

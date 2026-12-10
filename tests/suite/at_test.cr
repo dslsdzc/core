@@ -63,7 +63,7 @@ fn test_inline_hint() -> int:
 
 fn test_fields_basic() -> int:
     flds := @fields(Point)
-    if str_len(flds) < 3:
+    if strlen(flds) < 3:
         return 1
     // "x,y"
     return 0
@@ -72,42 +72,42 @@ fn main() -> int:
     r1 := test_sizeof_int()
     if r1 != 0:
         print("FAIL sizeof_int: ")
-        println(int_str(r1))
+        println(intStr(r1))
         return r1
     r2 := test_sizeof_bool()
     if r2 != 0:
         print("FAIL sizeof_bool: ")
-        println(int_str(r2))
+        println(intStr(r2))
         return r2
     r3 := test_alignof_int()
     if r3 != 0:
         print("FAIL alignof_int: ")
-        println(int_str(r3))
+        println(intStr(r3))
         return r3
     r4 := test_sizeof_struct()
     if r4 != 0:
         print("FAIL sizeof_struct: ")
-        println(int_str(r4))
+        println(intStr(r4))
         return r4
     r8 := test_sizeof_3field_struct()
     if r8 != 0:
         print("FAIL sizeof_3field: ")
-        println(int_str(r8))
+        println(intStr(r8))
         return r8
     r5 := test_no_bounds_check()
     if r5 != 0:
         print("FAIL no_bounds_check: ")
-        println(int_str(r5))
+        println(intStr(r5))
         return r5
     r6 := test_inline_hint()
     if r6 != 0:
         print("FAIL inline: ")
-        println(int_str(r6))
+        println(intStr(r6))
         return r6
     r7 := test_fields_basic()
     if r7 != 0:
         print("FAIL fields: ")
-        println(int_str(r7))
+        println(intStr(r7))
         return r7
     println("ALL PASS")
     return 0

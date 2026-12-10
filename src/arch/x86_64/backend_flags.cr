@@ -1,40 +1,81 @@
-// 后端 CLI 旗标注册单源。
-// concat 入口（corearch.cr）与组合根 project-mode 入口
-// （src/targets/x86_64/linux/elf/main.cr）共用本函数，避免两处注册表漂移。
-fn register_backend_flags():
-    cli_flag_bool("elf", "", "Output ELF binary (default)")
-    cli_flag_bool("shared", "", "Output shared library (.so)")
+// === backend_flags.cr ===
+// Backend CLI surface.
+//
+// Product options stay small: output, link, opt level, static, raw-int.
+// Developer diagnostics are one unstable option, `--debug <channels>`, whose
+// value is a comma-separated channel list. The backend pipeline never reads the
+// parser; the composition root passes a BackendDiagnostics record down.
+
+fn backendFlagsRegister():
     cli_flag_bool("static", "", "Static linking (embed runtime)")
     cli_flag("link", "l", "Comma-sep .so files, or 'auto' for ~/.core/lib/")
     cli_flag("output", "o", "Output path")
     cli_flag("opt-level", "O", "Optimization level (0-3, default=0)")
-    cli_flag_bool("big-int", "", "Arbitrary precision int semantics for user programs")
     cli_flag_bool("raw-int", "", "Force raw machine-int semantics (compiler/self-host builds)")
-    cli_flag("table", "", "HIT table file (load & emit mapped ops through it)")
-    cli_flag_debug("hit-events-file", "", "Debug: inject text event stream file")
-    cli_flag_bool("dump-events", "", "Dump lowered HIT event stream + const pool")
-    cli_flag_bool_debug("dump-table", "", "Debug: dump loaded HIT table state")
-    cli_flag_bool_debug("dump-entries", "", "Debug: dump versioned entries summary")
-    cli_flag_bool_debug("dump-existence", "", "Debug: dump ENT existence-structure fields")
-    cli_flag_bool_debug("dump-coexist", "", "Debug: dump coexistence summary")
-    cli_flag_bool_debug("dump-regassign", "", "Debug: dump var-to-reg after O2")
-    cli_flag_bool_debug("check-regalloc", "", "Debug: O2 regalloc consistency check")
-    cli_flag_bool_debug("inject-home-conflict", "", "Debug hook: inject home-slot conflict")
-    cli_flag_bool_debug("inject-reg-conflict", "", "Debug hook: inject register conflict")
-    cli_flag_bool_debug("inject-read-gap", "", "Debug hook: truncate last version interval")
-    cli_flag_bool_debug("inject-coexist-oob", "", "Debug hook: probe entries_coexist out of bounds")
-    cli_flag_bool_debug("dump-objects", "", "Debug: dump NOD/EDG objects")
-    cli_flag_bool_debug("dump-match-plan", "", "Debug: dump MATCH dispatch strategy")
-    cli_flag_bool_debug("dump-nod-types", "", "Debug: dump NOD type_id/flags")
-    cli_flag_bool_debug("dump-alloc-strides", "", "Debug: dump ALLOC_ARRAY element type/stride")
-    cli_flag_bool_debug("dump-types", "", "Debug: dump TYPE segment")
-    cli_flag_bool_debug("dump-ifaces", "", "Debug: dump IFACE segment")
+    cli_flag_debug("debug", "", "Unstable backend diagnostics: comma-separated channel names")
+// The debug channels the backend understands. Names are external spellings;
+// they are not identifiers.
+fn backendDebugChannels() -> [string]:
+    return [
+        "entries",
+        "existence",
+        "coexist",
+        "regassign",
+        "check-regalloc",
+        "inject-home-conflict",
+        "inject-reg-conflict",
+        "inject-read-gap",
+        "inject-coexist-oob",
+        "objects",
+        "nod-types",
+        "alloc-strides",
+        "types",
+        "ifaces",
+    ]
+
+fn backendDebugChannelKnown(name: string) -> bool:
+    for known in backendDebugChannels():
+        if streq(known, name) != 0:
+            return true
+    return false
+
+type BackendDiagnostics = <
+    channels: [string]
+    valid: bool
+>
+
+// Read the diagnostics configuration at the driver boundary. Unknown channels are
+// rejected before loading; `valid == false` means the caller exits with a usage
+// error.
+fn backendDiagnosticsFromCli() -> BackendDiagnostics:
+    channels: [string], mut = []
+    text := cli_get("debug")
+    length := strlen(text)
+    start: mut = 0
+    position: mut = 0
+    while position <= length:
+        atEnd := position == length
+        atComma := atEnd == false && streq(get_char(text, position), ",") != 0
+        if atEnd || atComma:
+            name := substr(text, start, position - start)
+            if strlen(name) > 0:
+                if backendDebugChannelKnown(name) == false:
+                    printStr("unknown debug channel: ")
+                    printlnStr(name)
+                    return <channels: [], valid: false>
+                channels = [...channels, name]
+            start = position + 1
+        position = position + 1
+    return <channels: channels, valid: true>
+
+fn backendDiagnosticsHas(diagnostics: &BackendDiagnostics, channel: string) -> bool:
+    for name in diagnostics.channels:
+        if streq(name, channel) != 0:
+            return true
+    return false
 
 // Select the int representation. The .ccr header carries no raw-int bit (only
 // program flags); the frontend passes --raw-int explicitly for compiler and
 // self-host artifacts. Ordinary user programs use tagged mathematical ints.
-fn backend_select_int_mode():
-    if cli_has("raw-int") != 0:
-        g_x86_big_enabled = 0
-    else:
-        g_x86_big_enabled = 1
+fn backendBigIntEnabled() -> bool:
+    return cli_has("raw-int") == 0

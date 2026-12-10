@@ -26,15 +26,13 @@ Core 编译器使用三种中间表示：
 
 ## 一、核心设计：在图上验证
 
-```
-.cir = 程序的HDFG + 规约约束
-         |
-         v
-验证工具消费 .cir：
-  1. 编译器已证明的约束（自动推导标签）标注为已证明
-  2. 用户写的约束标注为 pending
-  3. 验证工具尝试证明 pending 约束
-  4. 输出：每个约束的状态，分为已证明、待证明和失败
+```mermaid
+flowchart TD
+    A[".cir = 程序的HDFG + 规约约束"] --> B["验证工具消费 .cir"]
+    B --> C["1. 编译器已证明的约束（自动推导标签）标注为已证明"]
+    C --> D["2. 用户写的约束标注为 pending"]
+    D --> E["3. 验证工具尝试证明 pending 约束"]
+    E --> F["4. 输出：每个约束的状态，分为已证明、待证明和失败"]
 ```
 
 规约约束是图的一等结构。`#check`、`#ensure`、`#invariant` 和 `spec fn` 的身体都编译为 `.cir` 图上的节点，与普通指令节点并列。验证工具遍历图时，普通节点描述“程序做什么”，规约节点描述“程序应该做什么”，两者在同一张图上。
@@ -138,6 +136,69 @@ v12 的字节布局以 `src/compiler/ccr_io.cr` 头注释为准。与 v11 的差
 ENT `flags` 的 bit0 在 v12 退役（`recipe` 已是一等字段），loader 要求该位为 0。
 REG 不在 v12 落盘。`g_sgs` 仍是前端 region 表和 `.cir` 缓存的结构，但不再由
 `.ccr` loader 重建。v11 及更早版本整类拒收；没有自动迁移。
+
+#### 字节序与 v13 计划
+
+v12 的全部整数是**小端**。这是从历史目标继承来的约定，不是数字的性质：一个数只有一种规范展开（幂次递增），
+先写哪一端是格式的选择。
+
+**v13 采用大端**。理由是大端与人类读写、网络字节序一致，且不再把某个目标机器的偏好固化成格式事实。
+
+版本与字节序是绑定的：读者必须先看版本号，再决定按哪个方向解码；没有"猜"，也没有"试两种"。旧管线写 v12（小端），
+新前端写 v13（大端）。v12 对新读者等同于"不认识的版本"，按既有策略整类拒收——旧缓存从源码重建，不做隐式转换。
+
+转换代价很小，因为两端只是同一数字序列的方向不同：
+
+- 读时按反方向取数字（相当于倒着读），不需要中间缓冲；
+- 写时按反方向输出，同样一次完成；
+- "把大端当小端处理"与"倒着读"是同一次操作的两种说法，不会产生额外的遍历。
+
+真正需要改的只有版本号：v12 与 v13 的读方各自知道自己说的是哪一种，没有隐式转换，也没有"猜"的余地。
+转换层位于读文件的那一侧（具体机器），不在数据模型里：模型只记录 `FieldSpec` 的 `leastSignificantFirst`。
+
+#### v13 的范围
+
+`.ccr` 是**分发文件**：它承载程序，不承载所有元数据。只有"后端生成代码时必须知道、且无法从别处得到"的东西才进二进制；
+其余进 TOML 声明或独立文件。按这个判据，v12 到 v13 的进化项如下。
+
+进二进制的：
+
+| 项 | 理由 |
+|---|---|
+| 字节序改为大端 | 已定：v13 写大端 |
+| 偏移表（变长记录的 O(1) 定位，SYM + IFACE） | 变长记录无法直接跳到第 k 条。写入侧在写每条记录时顺手记下它的起点（就是当时的段内长度），在段末写一张 `[count][offset…]`；读者先读这张表再跳转。**不增加遍历遍数**：记录起点本来就已知，量级是每记录 4B。超大程序上编译时间与产物大小的权衡可预估，因此默认写入 |
+| 方法参数变长 | v13 的接口方法记录改为 `{name, param_count, self_mode, return_term}` + `parameter_terms[param_count]` + `parameter_codes[param_count]`。v12 每个方法固定 8 个槽，空槽填 -1：第九个参数写不下，短方法则携带填充。变长记录同时去掉这两个问题，并与 SYM 函数记录的参数列表形式一致 |
+| 操作码 58 归 `Resolved` | v12 让 `Resolved` 与 `Const` 共用码 1，写出的节点读回来只能解释为常量。v13 给 `Resolved` 分配 58，两个方向的映射成为真正的互逆 |
+| TYPE 行种类 | 除既有 `TYP_*` 外，新前端用 `TYP_RELATION`（14，字段名与类型成对存入 typeItems）和 `TYP_FUNCTION`（15，参数类型加结果类型）表达关系类型与函数类型；`TypeRow.data` 是成员数、`extra` 是 typeItems 起点 |
+| 枚举构造 | `MakeEnum`：操作数 1 = 变体序号，操作数 2 = 第一个载荷变量，操作数 3 = 载荷个数，辅助槽 = 声明枚举的名字索引。可选值的 `MakeEnum` 辅助槽为空，tag 0/1 表示 none/present |
+| 错误处理 | 可失败函数的运行时返回是 `Outcome`：`MakeOutcome`，tag 0 = `Ok`、tag 1 = `Err`，操作数 2 是载荷。调用可失败函数后，`LoadEnumTag` + 比较分派：Ok 路径取载荷继续，Err 路径跳当前错误汇（函数错误返回或 `catch` 处理器）。函数错误返回由 `Phi` 合并各错误值后用 `MakeOutcome(1)` + `Return` 完成；`catch` 的处理器按模式顺序匹配错误值，未匹配则重新以 `Err` 完成当前函数。效果摘要先于 lowering 计算，lowering 用它判断哪些调用需要 Outcome 检查。边界：动态调用（目标非 `Fnaddr`）不做 Outcome 解包，因为目标是否可失败在 lowering 不可知；`await` 的传播语义依赖并发模型，当前按普通值处理；Lambda 的错误按 §8.12 的效果并集进入**外层函数**的错误汇，Lambda 自身不是错误边界 |
+| 完成状态 | `Return` 的辅助槽记录完成形式：1 = `return Err …`（错误完成），0 = 正常完成 |
+| 规约指令 | `Directive` 节点：操作数 1 是 `#check`/`#ensure` 等指令的表达式，辅助槽是指令种类码（0..6） |
+| 效果边文件（续） | 每条 `[[function]]` 还带 `labels`（源码拼写，如 `"pub"`、`"!-apx"`）；文件末尾的 `[[call]]` 记录调用边：`caller`、`target`（静态目标记录或 -1）、`targetName`、`method`（动态方法名或空）、`dynamic` |
+| 源位置文件 | 节点源位置不写入 `.ccr`，而是写成 `.sources.toml`：`format = "core-sources"`、`version = 1`，每条 `[[node]]` 记录 `index`、`line`、`column`（一基）。没有位置的节点不出现；写盘前同样在内存里读回比对 |
+| 方法调用与函数值 | `receiver.method(args)` = `DynDispatch`：操作数 1 是接收者，操作数 2 是方法名索引，操作数 3 是第一个实参变量，辅助槽是实参个数；目标在运行期按接收者的方法表解析（interface 方法因此能落到 impl）。`fn.name` = `Fnaddr`，操作数 1 是函数记录索引；函数记录在 lowering 任何函数体之前统一登记，所以前向引用成立 |
+| 字符串与插值 | 字符串字面量 = `ConstString`（值槽为驻留文本索引），与整数 `Const` 分开；插值 `"...${e:spec}..."` = 各文本部分 `ConstString` + 各洞 `Format` 节点，再用 `Concat` 连接。`Format` 的辅助槽是格式码（默认文本 / d / x / b / .Nf / 左中右对齐），第二操作数是宽度或小数位；默认文本表示由内建转换或 `Printable.render` 契约提供 |
+| 表达式构造 | 序列与元组 = `AllocArray(count)` + 逐元素 `StoreIndex(array, index, value)`；记录字面量 = `AllocStruct(count)` + `StoreField(object, value, field)`；`base... { ... }` = `RecordUpdate(base)` + 覆盖字段的 `StoreField`；序列展开 `[...xs, x]` = `Concat` 链；范围表达式 = 三元序列 `(start, end, inclusive)`。字段/索引读取 = `LoadField`/`LoadIndex`；`?.`/`?[ ]`/`??` 用可选值 tag 测试 + Phi |
+| 效果边文件 | 效果行不写入 `.ccr`，而是作为同名的 `.effects.toml` 独立产物：`format = "core-effects"`、`version = 1`，每条 `[[function]]` 记录 `record`（函数记录索引，消除同名歧义）、`name`、`pure`、`effect`（行文本，未知时 `"unknown"`）。写盘前先在内存里读回并逐条比对，不匹配就不创建文件；读取时校验格式、版本、重复 `record` 与字段种类。程序文件不因效果文件缺失而失效，效果也可以单独重算 |
+| 迭代协议 | `IterStart(source) -> iterator`、`IterNext(iterator) -> bool`、`IterValue(iterator) -> element` 三个操作码表达 `for in`。协议由迭代源自己定义：范围产出整数，序列产出元素，字符串产出单个 Unicode Scalars 对应的 `string`，动态映射产出 `(key, value)` 元组，用户 `Iterable` 通过 `iter(this)` 提供序列。这样 `for` 不依赖静态类型选择循环形态 |
+| 可选值 `T?` 的表示 | 与枚举同形：`tag + payload`。tag 0 = `none` 单例，tag 1 = 有值形态，有值部分在 payload 槽 0。`LoadEnumTag` 读取这个 tag，`LoadField(subject, 0)` 读取有值部分；条件绑定 `if x := e` 先测 tag != 0，再对解包后的值做模式匹配；match 中先排除 `none` 的 `none` 分支之后，普通绑定分支绑定解包后的值 |
+| CASE 的 Predicate 行 | v13 增加 `kind = 4`：行的 `value` 槽放一个布尔变量 id，变量为真时该行命中。它让范围/元组/关系/映射这类无法与 scrutinee 直接比较的模式仍以"一行一分支"的形式留在表里，match 的结构因此不因模式复杂而丢失 |
+| 枚举载荷种类 | v13 在 enum 变体中增加 `payload_kind`（0 = 无载荷 / 1 = 单值 / 2 = 记录），写在类型列表之前。仅有类型 id 列表无法区分 `V()`、`V(int)`、`V(<x: int>)`；读者靠长度猜会读错其中两种 |
+| 参数类型表 | v13 在函数记录中增加 `param_types[param_count]`（TYPE 索引）：`{name, param_count, ret_type, instr_start, instr_count, first_ent, last_ent}` 之后先 `param_ents`，再 `param_types`，然后 `var_count` + `var_decls`。v12 没有这一段，参数类型只能从条目表或指令反推，而后端在生成代码前做不到这一点 |
+| 字符串表去重（可选一层） | 待实现：同一文本在 STR 里只出现一次，写入侧做内容驻留即可，读方仍按槽位索引，不需要知道是否去重。不牺牲性能的前提下缩小产物 |
+
+不进二进制的（改由 TOML 声明或独立文件承载）：
+
+| 项 | 归属 | 理由 |
+|---|---|---|
+| 错误效果行与约束 | TOML | 是接口契约的一部分，随项目/库声明走；放进每个 `.ccr` 会让同一函数的摘要随产物重复 |
+| 可见性（pub 端口） | TOML | 同上：端口是项目级声明，不是单个产物的事实 |
+| 源位置（span） | 独立文件（源映射） | 调试与诊断才需要，后端生成代码不需要；独立文件可以按需携带 |
+| 跨项目类型身份 | TOML | 模块限定属于项目布局，不属于单个产物 |
+
+区域（HDFG subgraph）**不进 `.ccr`**：它是验证与转储的视图，`.cir` 已经承载。`.ccr` 作为分发文件只携带后端需要的图。
+
+CASE 的 `flags` 保留位仍待定：只有穷尽性或分支证据需要随产物传递时才加位，否则维持恒 0。
 
 ---
 

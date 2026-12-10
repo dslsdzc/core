@@ -15,42 +15,42 @@ fn dump_buf_reset():
 fn dump_buf_grow(needed: int):
     if needed < g_dump_cap:
         return
-    nc : ., mut = g_dump_cap * 2
+    nc: mut = g_dump_cap * 2
     loop:
         if nc > needed:
             break
         nc = nc * 2
     nb := alloc(nc)
     if g_dump_pos > 0:
-        cell_copy(g_dump_buf, g_dump_pos, nb)
+        byteCopy(g_dump_buf, 0, nb, 0, g_dump_pos)
     g_dump_buf = nb
     g_dump_cap = nc
 
 fn dump_buf_append(s: string):
-    sl := str_len(s)
+    sl := strlen(s)
     dump_buf_grow(g_dump_pos + sl + 1)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= sl:
             break
-        cell_store_byte(g_dump_buf, g_dump_pos + i, cell_load_byte(s, i))
+        byteStore(g_dump_buf, g_dump_pos + i, byteLoad(s, i))
         i = i + 1
     g_dump_pos = g_dump_pos + sl
 
 fn dump_buf_finish() -> string:
     out := alloc(g_dump_pos + 1)
     if g_dump_pos > 0:
-        cell_copy(g_dump_buf, g_dump_pos, out)
-    cell_store_byte(out, g_dump_pos, 0)
+        byteCopy(g_dump_buf, 0, out, 0, g_dump_pos)
+    byteStore(out, g_dump_pos, 0)
     return out
 
 fn ir_var_str(var_idx: int) -> string:
     if var_idx < 0:
         return ""
-    n : ., mut = get_ir_var_name(var_idx)
-    if str_len(n) > 0:
+    n: mut = get_ir_var_name(var_idx)
+    if strlen(n) > 0:
         return n
-    return int_str(var_idx)
+    return intStr(var_idx)
 
 fn type_kind_name(tk: int) -> string:
     return match tk:
@@ -61,7 +61,7 @@ fn type_kind_name(tk: int) -> string:
         | 4 => "unit"
         | 5 => "never"
         | 6 => "char"
-        | 8 => "dex"   // TI_DEX_S: fixed-point exact form.
+        | 8 => "dex"   // TI_DEX_S => fixed-point exact form.
         | _ => "?"
 
 fn binop_name(op: int) -> string:
@@ -90,9 +90,9 @@ fn binop_name(op: int) -> string:
 // to raw slot values.
 fn ir_instr_str(instr_idx: int) -> string:
     opname := df_opcode_name(iri_op(instr_idx), iri_s3(instr_idx))
-    s : ., mut = "  "
+    s: mut = "  "
     s = s + opname
-    pa : ., mut = str_len(opname)
+    pa: mut = strlen(opname)
     loop:
         if pa >= 18:
             break
@@ -100,7 +100,7 @@ fn ir_instr_str(instr_idx: int) -> string:
         pa = pa + 1
 
     if iri_op(instr_idx) == IR_CONST:
-        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + int_str(iri_s1(instr_idx))
+        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + intStr(iri_s1(instr_idx))
         return s
     if iri_op(instr_idx) == IR_BINARY:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + " " + binop_name(iri_s3(instr_idx)) + " " + ir_var_str(iri_s2(instr_idx))
@@ -110,8 +110,8 @@ fn ir_instr_str(instr_idx: int) -> string:
         return s
     if iri_op(instr_idx) == IR_CALL:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = call " + istr_get(iri_s3(instr_idx)) + "("
-        ai : ., mut = 0
-        a_first : ., mut = 1
+        ai: mut = 0
+        a_first: mut = 1
         loop:
             if ai >= iri_s2(instr_idx):
                 break
@@ -135,13 +135,13 @@ fn ir_instr_str(instr_idx: int) -> string:
         s = s + ir_var_str(iri_dest(instr_idx)) + " : struct " + istr_get(iri_s3(instr_idx))
         return s
     if iri_op(instr_idx) == IR_ALLOC_ARRAY:
-        s = s + ir_var_str(iri_dest(instr_idx)) + "[" + int_str(iri_s1(instr_idx)) + "]"
+        s = s + ir_var_str(iri_dest(instr_idx)) + "[" + intStr(iri_s1(instr_idx)) + "]"
         return s
     if iri_op(instr_idx) == IR_ARENA_CLEAR:
         s = s + "arena_clear " + ir_var_str(iri_s1(instr_idx))
         return s
     if iri_op(instr_idx) == IR_ALLOC_AT:
-        s = s + ir_var_str(iri_dest(instr_idx)) + " = alloc_at(" + int_str(iri_s1(instr_idx)) + ", " + int_str(iri_s2(instr_idx)) + ", " + int_str(iri_s3(instr_idx)) + ")"
+        s = s + ir_var_str(iri_dest(instr_idx)) + " = alloc_at(" + intStr(iri_s1(instr_idx)) + ", " + intStr(iri_s2(instr_idx)) + ", " + intStr(iri_s3(instr_idx)) + ")"
         return s
     if iri_op(instr_idx) == IR_STORE:
         s = s + ir_var_str(iri_s1(instr_idx)) + " <- " + ir_var_str(iri_s2(instr_idx))
@@ -150,16 +150,16 @@ fn ir_instr_str(instr_idx: int) -> string:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx))
         return s
     if iri_op(instr_idx) == IR_LOAD_FIELD:
-        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + "." + int_str(iri_s3(instr_idx))
+        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + "." + intStr(iri_s3(instr_idx))
         return s
     if iri_op(instr_idx) == IR_STORE_FIELD:
-        s = s + ir_var_str(iri_s1(instr_idx)) + "." + int_str(iri_s3(instr_idx)) + " <- " + ir_var_str(iri_s2(instr_idx))
+        s = s + ir_var_str(iri_s1(instr_idx)) + "." + intStr(iri_s3(instr_idx)) + " <- " + ir_var_str(iri_s2(instr_idx))
         return s
     if iri_op(instr_idx) == IR_LOAD_INDEX:
-        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + "[" + int_str(iri_s3(instr_idx)) + "]"
+        s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + "[" + intStr(iri_s3(instr_idx)) + "]"
         return s
     if iri_op(instr_idx) == IR_STORE_INDEX:
-        s = s + ir_var_str(iri_s1(instr_idx)) + "[" + int_str(iri_s3(instr_idx)) + "] <- " + ir_var_str(iri_s2(instr_idx))
+        s = s + ir_var_str(iri_s1(instr_idx)) + "[" + intStr(iri_s3(instr_idx)) + "] <- " + ir_var_str(iri_s2(instr_idx))
         return s
     if iri_op(instr_idx) == IR_LOAD_INDEX_VAR:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = " + ir_var_str(iri_s1(instr_idx)) + "[" + ir_var_str(iri_s2(instr_idx)) + "]"
@@ -182,18 +182,18 @@ fn ir_instr_str(instr_idx: int) -> string:
     if iri_op(instr_idx) == IR_MATCH:
         // CASE rows live in the global table; print the range so the cir dump
         // and --dump-objects agree on which rows belong to this node.
-        s = s + "match " + ir_var_str(iri_s1(instr_idx)) + " cases " + int_str(iri_s2(instr_idx)) + ".." + int_str(iri_s2(instr_idx) + iri_s3(instr_idx))
+        s = s + "match " + ir_var_str(iri_s1(instr_idx)) + " cases " + intStr(iri_s2(instr_idx)) + ".." + intStr(iri_s2(instr_idx) + iri_s3(instr_idx))
         return s
     if iri_op(instr_idx) == IR_JUMP:
-        s = s + "goto label" + int_str(iri_s1(instr_idx))
+        s = s + "goto label" + intStr(iri_s1(instr_idx))
         return s
     if iri_op(instr_idx) == IR_LABEL:
-        s = s + "label" + int_str(iri_s1(instr_idx)) + ":"
+        s = s + "label" + intStr(iri_s1(instr_idx)) + ":"
         return s
     if iri_op(instr_idx) == IR_PHI:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = phi("
-        pi : ., mut = 0
-        p_first : ., mut = 1
+        pi: mut = 0
+        p_first: mut = 1
         loop:
             if pi >= iri_s2(instr_idx):
                 break
@@ -211,15 +211,15 @@ fn ir_instr_str(instr_idx: int) -> string:
         s = s + ir_var_str(iri_dest(instr_idx)) + " = slice " + ir_var_str(iri_s1(instr_idx)) + "[" + ir_var_str(iri_s2(instr_idx)) + ":" + ir_var_str(iri_s3(instr_idx)) + "]"
         return s
 
-    s = s + "dest=" + ir_var_str(iri_dest(instr_idx)) + " s1=" + int_str(iri_s1(instr_idx)) + " s2=" + int_str(iri_s2(instr_idx)) + " s3=" + int_str(iri_s3(instr_idx))
+    s = s + "dest=" + ir_var_str(iri_dest(instr_idx)) + " s1=" + intStr(iri_s1(instr_idx)) + " s2=" + intStr(iri_s2(instr_idx)) + " s3=" + intStr(iri_s3(instr_idx))
     return s
 
 // `corec ir` command: run the frontend, build the DF graph as DOT, and write it
 // beside the source (replacing a `.cr` suffix with `.cir`). Returns 1 on read,
 // parse, check, or write failure.
 fn cmd_ir(src_path: string) -> int:
-    g_source = read_file(src_path)
-    if str_len(g_source) == 0:
+    source := readFile(src_path)
+    if strlen(source) == 0:
         print("error: cannot read ")
         println(src_path)
         return 1
@@ -227,7 +227,8 @@ fn cmd_ir(src_path: string) -> int:
     d := parse_diag_new()  // fresh handle per tokenize pass
     sm_reset()
     g_source_path = src_path
-    source_file := sm_add_file(src_path, g_source)
+    source_file := sm_add_file(src_path, source)
+    g_main_sm = source_file
     tokenize(d, source_file, 0)
     g_str_count = 0
     res_imports(d)
@@ -242,14 +243,14 @@ fn cmd_ir(src_path: string) -> int:
     ir_gen_all()
     dot := df_graph_to_dot()
 
-    cir_path : ., mut = src_path
-    slen := str_len(src_path)
+    cir_path: mut = src_path
+    slen := strlen(src_path)
     if slen > 3:
-        ext := str_sub(src_path, slen - 3, 3)
-        if str_eq(ext, ".cr") != 0:
-            cir_path = str_sub(src_path, 0, slen - 3) + ".cir"
+        ext := substr(src_path, slen - 3, 3)
+        if streq(ext, ".cr") != 0:
+            cir_path = substr(src_path, 0, slen - 3) + ".cir"
 
-    written := write_file(cir_path, dot)
+    written := writeFile(cir_path, dot)
     if written < 0:
         print("error: could not write ")
         println(cir_path)
@@ -257,9 +258,9 @@ fn cmd_ir(src_path: string) -> int:
     print(" -> ")
     print(cir_path)
     print(" (")
-    print(int_str(g_df_node_count))
+    print(intStr(g_df_node_count))
     print(" nodes, ")
-    print(int_str(g_df_edge_count))
+    print(intStr(g_df_edge_count))
     println(" edges)")
     return 0
 
@@ -268,30 +269,30 @@ fn cmd_ir(src_path: string) -> int:
 // main.cr's cir command, which writes stdout.
 fn cir_text_dump() -> string:
     dump_buf_reset()
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        name_ni := cell_load(g_ir_func_name_idx, fi * 8)
+        name_ni := decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))
         dump_buf_append("Function: ")
         dump_buf_append(istr_get(name_ni))
         dump_buf_append("\n")
-        start := cell_load(g_ir_func_instr_start, fi * 8)
-        count := cell_load(g_ir_func_instr_count, fi * 8)
+        start := decodeField(g_ir_func_instr_start, fi * 8, signedLittleEndianField(8))
+        count := decodeField(g_ir_func_instr_count, fi * 8, signedLittleEndianField(8))
         // Region list for this function (regions whose DFNode start falls in
         // this function's instruction range)
-        ri : ., mut = 0
+        ri: mut = 0
         loop:
             if ri >= g_sg_count:
                 break
-            rkind := cell_load(g_sgs, ri * ESZ_SG + OFF_SG_KIND)
-            rstart := cell_load(g_sgs, ri * ESZ_SG + OFF_SG_NSTART)
-            rend := cell_load(g_sgs, ri * ESZ_SG + OFF_SG_EXIT)
+            rkind := decodeField(g_sgs, ri * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
+            rstart := decodeField(g_sgs, ri * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            rend := decodeField(g_sgs, ri * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
             if rstart >= start && rstart < start + count:
-                rend := cell_load(g_sgs, ri * ESZ_SG + OFF_SG_EXIT)
+                rend := decodeField(g_sgs, ri * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
                 if rend >= 0:
                     // skip unclosed (EXIT<0) regions
-                    rname : ., mut = "?"
+                    rname: mut = "?"
                     if rkind == SG_FUNC:
                         rname = "func"
                     if rkind == SG_IF:
@@ -307,13 +308,13 @@ fn cir_text_dump() -> string:
                     dump_buf_append("  Region: ")
                     dump_buf_append(rname)
                     dump_buf_append(" nodes ")
-                    dump_buf_append(int_str(rstart))
+                    dump_buf_append(intStr(rstart))
                     dump_buf_append("..")
-                    dump_buf_append(int_str(rend))
+                    dump_buf_append(intStr(rend))
                     dump_buf_append("\n")
             ri = ri + 1
-        in_block : ., mut = 0
-        ii : ., mut = 0
+        in_block: mut = 0
+        ii: mut = 0
         loop:
             if ii >= count:
                 break
@@ -321,7 +322,7 @@ fn cir_text_dump() -> string:
                 if in_block != 0:
                     dump_buf_append("\n")
                 dump_buf_append("  Block: label")
-                dump_buf_append(int_str(iri_s1(start + ii)))
+                dump_buf_append(intStr(iri_s1(start + ii)))
                 dump_buf_append("\n")
                 in_block = 1
             else:
@@ -334,17 +335,17 @@ fn cir_text_dump() -> string:
 
     // VSDG state edges: side-effect chain + loop termination dependencies
     dump_buf_append("State edges:\n")
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_df_edge_count:
             break
-        if cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND) != 0:
-            e_from := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM)
-            e_to := cell_load(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_TO)
+        if decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) != 0:
+            e_from := decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8))
+            e_to := decodeField(g_df_edges, ei * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             dump_buf_append("  state: n")
-            dump_buf_append(int_str(e_from))
+            dump_buf_append(intStr(e_from))
             dump_buf_append(" -> n")
-            dump_buf_append(int_str(e_to))
+            dump_buf_append(intStr(e_to))
             dump_buf_append("\n")
         ei = ei + 1
     return dump_buf_finish()
@@ -367,78 +368,78 @@ fn cir_text_dump() -> string:
 fn df_tk_term_dump() -> string:
     dump_buf_reset()
     total := g_df_node_count
-    with_term : ., mut = 0
-    bad_term : ., mut = 0
-    auxn : ., mut = 0
-    n0 : ., mut = 0
+    with_term: mut = 0
+    bad_term: mut = 0
+    auxn: mut = 0
+    n0: mut = 0
     loop:
         if n0 >= total:
             break
-        t0 := cell_load(g_df_nodes, n0 * ESZ_DFNODE + OFF_DF_TK)
+        t0 := decodeField(g_df_nodes, n0 * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8))
         if t0 >= 0:
             with_term = with_term + 1
         if t0 >= tt_count():
             bad_term = bad_term + 1
-        if cell_load(g_df_nodes, n0 * ESZ_DFNODE + OFF_DF_AUX) != 0:
+        if decodeField(g_df_nodes, n0 * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8)) != 0:
             auxn = auxn + 1
         n0 = n0 + 1
     dump_buf_append("[df-tk-terms] nodes=")
-    dump_buf_append(int_str(total))
+    dump_buf_append(intStr(total))
     dump_buf_append(" with_term=")
-    dump_buf_append(int_str(with_term))
+    dump_buf_append(intStr(with_term))
     dump_buf_append(" bad_term=")
-    dump_buf_append(int_str(bad_term))
+    dump_buf_append(intStr(bad_term))
     dump_buf_append(" aux_nonzero=")
-    dump_buf_append(int_str(auxn))
+    dump_buf_append(intStr(auxn))
     dump_buf_append(" face_fail=")
-    dump_buf_append(int_str(g_tk_face_fail))
+    dump_buf_append(intStr(g_tk_face_fail))
     dump_buf_append(" terms=")
-    dump_buf_append(int_str(tt_count()))
+    dump_buf_append(intStr(tt_count()))
     dump_buf_append(" rows=")
-    dump_buf_append(int_str(g_type_count))
+    dump_buf_append(intStr(g_type_count))
     dump_buf_append(" mint=")
-    dump_buf_append(int_str(IR_CONST))
+    dump_buf_append(intStr(IR_CONST))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_BINARY))
+    dump_buf_append(intStr(IR_BINARY))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_ALLOC))
+    dump_buf_append(intStr(IR_ALLOC))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_CALL))
+    dump_buf_append(intStr(IR_CALL))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_LOAD))
+    dump_buf_append(intStr(IR_LOAD))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_I2F))
+    dump_buf_append(intStr(IR_I2F))
     dump_buf_append(",")
-    dump_buf_append(int_str(IR_F2I))
+    dump_buf_append(intStr(IR_F2I))
     dump_buf_append("\n")
-    n : ., mut = 0
+    n: mut = 0
     loop:
         if n >= total:
             break
-        op := cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE)
-        t := cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK)
-        ax := cell_load(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX)
+        op := decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        t := decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8))
+        ax := decodeField(g_df_nodes, n * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8))
         tk := sh_dfn_code_of_slots(t, ax)
-        dump_buf_append(int_str(n))
+        dump_buf_append(intStr(n))
         dump_buf_append("\t")
-        dump_buf_append(int_str(op))
+        dump_buf_append(intStr(op))
         dump_buf_append("\t")
-        dump_buf_append(int_str(tk))
+        dump_buf_append(intStr(tk))
         dump_buf_append("\t")
-        dump_buf_append(int_str(t))
+        dump_buf_append(intStr(t))
         dump_buf_append("\t")
         if t >= 0 && t < tt_count():
-            dump_buf_append(int_str(tt_tag(t)))
+            dump_buf_append(intStr(tt_tag(t)))
             dump_buf_append("\t")
-            dump_buf_append(int_str(tt_a(t)))
+            dump_buf_append(intStr(tt_a(t)))
             dump_buf_append("\t")
-            dump_buf_append(int_str(tt_b(t)))
+            dump_buf_append(intStr(tt_b(t)))
             dump_buf_append("\t")
-            dump_buf_append(int_str(tt_c(t)))
+            dump_buf_append(intStr(tt_c(t)))
         else:
             dump_buf_append("-1\t-1\t-1\t-1")
         dump_buf_append("\t")
-        dump_buf_append(int_str(ax))
+        dump_buf_append(intStr(ax))
         dump_buf_append("\n")
         n = n + 1
     return dump_buf_finish()
@@ -455,7 +456,7 @@ fn spec_expr_text(e: int) -> string:
         return "?"
     k := ast_kind(e)
     if k == EXPR_INT:
-        return int_str(ast_int_val(e))
+        return intStr(ast_int_val(e))
     if k == EXPR_BOOL:
         if ast_int_val(e) != 0:
             return "true"
@@ -469,9 +470,9 @@ fn spec_expr_text(e: int) -> string:
     if k == EXPR_FIELD:
         return spec_expr_text(ast_a(e)) + "." + istr_get(ast_int_val(e))
     if k == EXPR_CALL:
-        out : ., mut = spec_expr_text(ast_a(e)) + "("
-        arg : ., mut = ast_b(e)
-        first : ., mut = 1
+        out: mut = spec_expr_text(ast_a(e)) + "("
+        arg: mut = ast_b(e)
+        first: mut = 1
         loop:
             if arg < 0:
                 break
@@ -482,9 +483,9 @@ fn spec_expr_text(e: int) -> string:
             arg = ast_b(arg)
         return out + ")"
     if k == EXPR_ENUM_CONSTRUCTOR:
-        out2 : ., mut = istr_get(ast_a(e)) + "("
-        arg2 : ., mut = ast_b(e)
-        first2 : ., mut = 1
+        out2: mut = istr_get(ast_a(e)) + "("
+        arg2: mut = ast_b(e)
+        first2: mut = 1
         loop:
             if arg2 < 0:
                 break
@@ -506,7 +507,7 @@ fn spec_expr_text(e: int) -> string:
     if k == EXPR_BINARY:
         return "(" + spec_expr_text(ast_a(e)) + " " + binop_name(ast_c(e)) + " " + spec_expr_text(ast_b(e)) + ")"
     if k == EXPR_QUANT:
-        qn : ., mut = "forall"
+        qn: mut = "forall"
         if ast_int_val(e) != 0:
             qn = "exists"
         return "(" + qn + " " + istr_get(ast_a(e)) + ":" + vc_type_text(ast_b(e)) + ". " + spec_expr_text(ast_c(e)) + ")"
@@ -669,15 +670,15 @@ fn vc_kind_name(k: int) -> string:
 // Read-only SMT stage-0 stats. Exit code follows diagnostics: 1 if the normal
 // frontend produced errors, 0 otherwise.
 fn vc_stats_run() -> int:
-    n_prop : ., mut = 0
-    n_euf : ., mut = 0
-    n_lia : ., mut = 0
-    n_lra : ., mut = 0
-    n_bv : ., mut = 0
-    n_array : ., mut = 0
-    n_quant : ., mut = 0
-    n_unsup : ., mut = 0
-    i : ., mut = 0
+    n_prop: mut = 0
+    n_euf: mut = 0
+    n_lia: mut = 0
+    n_lra: mut = 0
+    n_bv: mut = 0
+    n_array: mut = 0
+    n_quant: mut = 0
+    n_unsup: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -699,7 +700,7 @@ fn vc_stats_run() -> int:
         else:
             n_unsup = n_unsup + 1
         print("[vc-stats] vc ")
-        print(int_str(i))
+        print(intStr(i))
         print(" fn=")
         print(istr_get(spec_fn(i)))
         print(" kind=")
@@ -710,23 +711,23 @@ fn vc_stats_run() -> int:
         println(vc_theory_reason(t))
         i = i + 1
     print("[vc-stats] total=")
-    print(int_str(g_spec_count))
+    print(intStr(g_spec_count))
     print(" prop=")
-    print(int_str(n_prop))
+    print(intStr(n_prop))
     print(" euf=")
-    print(int_str(n_euf))
+    print(intStr(n_euf))
     print(" lia=")
-    print(int_str(n_lia))
+    print(intStr(n_lia))
     print(" lra=")
-    print(int_str(n_lra))
+    print(intStr(n_lra))
     print(" bv=")
-    print(int_str(n_bv))
+    print(intStr(n_bv))
     print(" array=")
-    print(int_str(n_array))
+    print(intStr(n_array))
     print(" quantifier=")
-    print(int_str(n_quant))
+    print(intStr(n_quant))
     print(" unsupported=")
-    println(int_str(n_unsup))
+    println(intStr(n_unsup))
     if g_diag_count > 0:
         return 1
     return 0
@@ -736,13 +737,13 @@ fn vc_stats_run() -> int:
 // unsupported comments for now. No solver is invoked and nothing but OUT.smt2
 // is written.
 fn smt_sanitize(s: string) -> string:
-    out : ., mut = ""
-    i : ., mut = 0
+    out: mut = ""
+    i: mut = 0
     loop:
-        if i >= str_len(s):
+        if i >= strlen(s):
             break
-        c := load8(s, i)
-        is_ok : ., mut = 0
+        c := byteLoad(s, i)
+        is_ok: mut = 0
         if c >= 48 && c <= 57:
             is_ok = 1
         else if c >= 65 && c <= 90:
@@ -752,11 +753,11 @@ fn smt_sanitize(s: string) -> string:
         else if c == 95:
             is_ok = 1
         if is_ok != 0:
-            out = out + str_sub(s, i, 1)
+            out = out + substr(s, i, 1)
         else:
             out = out + "_"
         i = i + 1
-    if str_len(out) == 0:
+    if strlen(out) == 0:
         return "x"
     return out
 
@@ -772,11 +773,11 @@ fn smt_sort_of_type(tn: int) -> string:
         return "Real"
     if ast_kind(tn) == EXPR_IDENT:
         nm := istr_get(ast_int_val(tn))
-        if str_eq(nm, "int") != 0:
+        if streq(nm, "int") != 0:
             return "Int"
-        if str_eq(nm, "bool") != 0:
+        if streq(nm, "bool") != 0:
             return "Bool"
-        if str_eq(nm, "dex") != 0:
+        if streq(nm, "dex") != 0:
             return "Real"
     return ""
 
@@ -788,14 +789,14 @@ fn smt_param_sort(fn_ni: int, p_ni: int) -> string:
     if fi < 0:
         return ""
     pc := fi_param_count(fi)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= pc:
             break
         pn := fnval_param_node(fi, i)
         if pn >= 0 && ast_a(pn) == p_ni:
-            st : ., mut = smt_sort_of_type(ast_data(pn))
-            if str_len(st) == 0:
+            st: mut = smt_sort_of_type(ast_data(pn))
+            if strlen(st) == 0:
                 ti := ast_type_val(pn)
                 if ti == TY_INT:
                     st = "Int"
@@ -808,12 +809,12 @@ fn smt_param_sort(fn_ni: int, p_ni: int) -> string:
     return ""
 
 fn smt_bound_find(name_ni: int) -> string:
-    j : ., mut = g_smt_bound_count - 1
+    j: mut = g_smt_bound_count - 1
     loop:
         if j < 0:
             return ""
-        if cell_load(g_smt_bound_name, j * 8) == name_ni:
-            return cell_load_str(g_smt_bound_text, j * 8)
+        if decodeField(g_smt_bound_name, j * 8, signedLittleEndianField(8)) == name_ni:
+            return handleFromWord(decodeField(g_smt_bound_text, j * 8, signedLittleEndianField(8)))
         j = j - 1
     return ""
 
@@ -825,14 +826,14 @@ fn smt_bound_push(name_ni: int, text: string):
     if g_smt_bound_count >= g_smt_bound_cap:
         nc := g_smt_bound_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_smt_bound_name, g_smt_bound_cap * 8, nn)
+        byteCopy(g_smt_bound_name, 0, nn, 0, g_smt_bound_cap * 8)
         g_smt_bound_name = nn
         nt := alloc(nc * 8)
-        cell_copy(g_smt_bound_text, g_smt_bound_cap * 8, nt)
+        byteCopy(g_smt_bound_text, 0, nt, 0, g_smt_bound_cap * 8)
         g_smt_bound_text = nt
         g_smt_bound_cap = nc
-    cell_store(g_smt_bound_name, g_smt_bound_count * 8, name_ni)
-    cell_store_str(g_smt_bound_text, g_smt_bound_count * 8, text)
+    encodeField(g_smt_bound_name, g_smt_bound_count * 8, name_ni, littleEndianField(8))
+    encodeField(g_smt_bound_text, g_smt_bound_count * 8, handleWordOf(text), littleEndianField(8))
     g_smt_bound_count = g_smt_bound_count + 1
 
 fn smt_is_int_lit(e: int) -> int:
@@ -856,15 +857,15 @@ fn smt_expr(e: int, fn_ni: int) -> string:
     if k == EXPR_INT:
         v := ast_int_val(e)
         if v < 0:
-            return "(- " + int_str(0 - v) + ")"
-        return int_str(v)
+            return "(- " + intStr(0 - v) + ")"
+        return intStr(v)
     if k == EXPR_IDENT:
         ni := ast_int_val(e)
         bnd := smt_bound_find(ni)
-        if str_len(bnd) > 0:
+        if strlen(bnd) > 0:
             return bnd
         ps := smt_param_sort(fn_ni, ni)
-        if str_len(ps) == 0:
+        if strlen(ps) == 0:
             g_smt_ok = 0
             return ""
         return smt_param_symbol(fn_ni, ni)
@@ -919,7 +920,7 @@ fn smt_expr(e: int, fn_ni: int) -> string:
         return ""
     if k == EXPR_QUANT:
         st := smt_sort_of_type(ast_b(e))
-        if str_len(st) == 0:
+        if strlen(st) == 0:
             g_smt_ok = 0
             return ""
         vn := ast_a(e)
@@ -941,38 +942,38 @@ fn smt_vc_supported_theory(t: int) -> int:
     return 0
 
 fn vc_smt_run(out_path: string) -> int:
-    if str_len(out_path) == 0:
+    if strlen(out_path) == 0:
         println("error: vc-smt requires -o OUT.smt2")
         return 1
     total := g_spec_count
-    text : ., mut = "; core-vc-smt v1 (SMT-LIB 2.7 subset)\n"
+    text: mut = "; core-vc-smt v1 (SMT-LIB 2.7 subset)\n"
     text = text + "; Prop/EUF/LIA/quantifier exported; LRA/BV/array reported unsupported\n"
     text = text + "(set-logic ALL)\n"
     // Declarations: one per (function, parameter), only for functions that own a
     // VC. Unsupported parameter sorts are reported explicitly.
     seen := alloc(total * 8 + 8)
-    nseen : ., mut = 0
-    i : ., mut = 0
+    nseen: mut = 0
+    i: mut = 0
     loop:
         if i >= total:
             break
         fni := spec_fn(i)
-        known : ., mut = 0
-        j : ., mut = 0
+        known: mut = 0
+        j: mut = 0
         loop:
             if j >= nseen:
                 break
-            if cell_load(seen, j * 8) == fni:
+            if decodeField(seen, j * 8, signedLittleEndianField(8)) == fni:
                 known = 1
             j = j + 1
         if known == 0:
-            cell_store(seen, nseen * 8, fni)
+            encodeField(seen, nseen * 8, fni, littleEndianField(8))
             nseen = nseen + 1
             text = text + "; fn " + istr_get(fni) + "\n"
             fi := find_func(fni)
             if fi >= 0:
                 pc := fi_param_count(fi)
-                pi : ., mut = 0
+                pi: mut = 0
                 loop:
                     if pi >= pc:
                         break
@@ -980,14 +981,14 @@ fn vc_smt_run(out_path: string) -> int:
                     if pn >= 0:
                         pni := ast_a(pn)
                         ps := smt_param_sort(fni, pni)
-                        if str_len(ps) == 0:
+                        if strlen(ps) == 0:
                             text = text + "; unsupported parameter " + istr_get(pni) + " (no faithful SMT sort)\n"
                         else:
                             text = text + "(declare-const " + smt_param_symbol(fni, pni) + " " + ps + ")\n"
                     pi = pi + 1
         i = i + 1
-    exported : ., mut = 0
-    unsupported : ., mut = 0
+    exported: mut = 0
+    unsupported: mut = 0
     i = 0
     loop:
         if i >= total:
@@ -997,28 +998,28 @@ fn vc_smt_run(out_path: string) -> int:
         kindn := vc_kind_name(spec_kind(i))
         if smt_vc_supported_theory(t) == 0:
             unsupported = unsupported + 1
-            text = text + "; unsupported vc " + int_str(i) + " fn=" + istr_get(fni2)
+            text = text + "; unsupported vc " + intStr(i) + " fn=" + istr_get(fni2)
             text = text + " kind=" + kindn + " theory=" + vc_theory_name(t)
             text = text + " reason=theory-not-exported\n"
         else:
             g_smt_ok = 1
             g_smt_bound_count = 0
             e := smt_expr(spec_expr(i), fni2)
-            if g_smt_ok == 0 || str_len(e) == 0:
+            if g_smt_ok == 0 || strlen(e) == 0:
                 unsupported = unsupported + 1
-                text = text + "; unsupported vc " + int_str(i) + " fn=" + istr_get(fni2)
+                text = text + "; unsupported vc " + intStr(i) + " fn=" + istr_get(fni2)
                 text = text + " kind=" + kindn + " theory=" + vc_theory_name(t)
                 text = text + " reason=not-exportable\n"
             else:
                 exported = exported + 1
-                text = text + "; vc " + int_str(i) + " fn=" + istr_get(fni2)
+                text = text + "; vc " + intStr(i) + " fn=" + istr_get(fni2)
                 text = text + " kind=" + kindn + " theory=" + vc_theory_name(t) + "\n"
-                text = text + "(assert (! (not " + e + ") :named vc" + int_str(i) + "))\n"
+                text = text + "(assert (! (not " + e + ") :named vc" + intStr(i) + "))\n"
                 text = text + "(check-sat)\n"
         i = i + 1
-    text = text + "; vcs=" + int_str(total) + " exported=" + int_str(exported)
-    text = text + " unsupported=" + int_str(unsupported) + "\n"
-    written := write_file(out_path, text)
+    text = text + "; vcs=" + intStr(total) + " exported=" + intStr(exported)
+    text = text + " unsupported=" + intStr(unsupported) + "\n"
+    written := writeFile(out_path, text)
     if written < 0:
         print("error: could not write ")
         println(out_path)
@@ -1028,12 +1029,12 @@ fn vc_smt_run(out_path: string) -> int:
     return 0
 
 fn smt_decls_for_fn(fn_ni: int) -> string:
-    out : ., mut = ""
+    out: mut = ""
     fi := find_func(fn_ni)
     if fi < 0:
         return out
     pc := fi_param_count(fi)
-    pi : ., mut = 0
+    pi: mut = 0
     loop:
         if pi >= pc:
             break
@@ -1041,7 +1042,7 @@ fn smt_decls_for_fn(fn_ni: int) -> string:
         if pn >= 0:
             pni := ast_a(pn)
             ps := smt_param_sort(fn_ni, pni)
-            if str_len(ps) > 0:
+            if strlen(ps) > 0:
                 out = out + "(declare-const " + smt_param_symbol(fn_ni, pni) + " " + ps + ")\n"
         pi = pi + 1
     return out
@@ -1049,7 +1050,7 @@ fn smt_decls_for_fn(fn_ni: int) -> string:
 // Default vc-smt mode: one self-contained vc-<i>.smt2 per exported VC plus a
 // deterministic manifest.tsv. Unsupported VCs appear only in the manifest.
 fn vc_smt_dir_run(out_dir: string) -> int:
-    if str_len(out_dir) == 0:
+    if strlen(out_dir) == 0:
         println("error: vc-smt requires -o OUTDIR (or --single FILE)")
         return 1
     mk := system("mkdir -p \"" + out_dir + "\"")
@@ -1060,40 +1061,40 @@ fn vc_smt_dir_run(out_dir: string) -> int:
     // Drop only this command's previous outputs so a rerun cannot leave stale
     // vc-*.smt2 files from an older source.
     system("rm -f \"" + out_dir + "\"/vc-*.smt2 \"" + out_dir + "\"/manifest.tsv")
-    manifest : ., mut = "vc\tfn\tkind\ttheory\tfile\tstatus\n"
+    manifest: mut = "vc\tfn\tkind\ttheory\tfile\tstatus\n"
     total := g_spec_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= total:
             break
         t := vc_classify(spec_expr(i))
         fni := spec_fn(i)
         kindn := vc_kind_name(spec_kind(i))
-        fname : ., mut = "-"
-        status : ., mut = "unsupported"
+        fname: mut = "-"
+        status: mut = "unsupported"
         if smt_vc_supported_theory(t) != 0:
             g_smt_ok = 1
             g_smt_bound_count = 0
             e := smt_expr(spec_expr(i), fni)
-            if g_smt_ok != 0 && str_len(e) > 0:
-                fname = "vc-" + int_str(i) + ".smt2"
+            if g_smt_ok != 0 && strlen(e) > 0:
+                fname = "vc-" + intStr(i) + ".smt2"
                 status = "exported"
-                ftxt : ., mut = "; core-vc-smt v1 (SMT-LIB 2.7 subset)\n"
-                ftxt = ftxt + "; vc " + int_str(i) + " fn=" + istr_get(fni)
+                ftxt: mut = "; core-vc-smt v1 (SMT-LIB 2.7 subset)\n"
+                ftxt = ftxt + "; vc " + intStr(i) + " fn=" + istr_get(fni)
                 ftxt = ftxt + " kind=" + kindn + " theory=" + vc_theory_name(t) + "\n"
                 ftxt = ftxt + "(set-logic ALL)\n"
                 ftxt = ftxt + smt_decls_for_fn(fni)
-                ftxt = ftxt + "(assert (! (not " + e + ") :named vc" + int_str(i) + "))\n"
+                ftxt = ftxt + "(assert (! (not " + e + ") :named vc" + intStr(i) + "))\n"
                 ftxt = ftxt + "(check-sat)\n"
-                written := write_file(out_dir + "/" + fname, ftxt)
+                written := writeFile(out_dir + "/" + fname, ftxt)
                 if written < 0:
                     print("error: could not write ")
                     println(out_dir + "/" + fname)
                     return 1
-        manifest = manifest + int_str(i) + "\t" + istr_get(fni) + "\t" + kindn
+        manifest = manifest + intStr(i) + "\t" + istr_get(fni) + "\t" + kindn
         manifest = manifest + "\t" + vc_theory_name(t) + "\t" + fname + "\t" + status + "\n"
         i = i + 1
-    mw := write_file(out_dir + "/manifest.tsv", manifest)
+    mw := writeFile(out_dir + "/manifest.tsv", manifest)
     if mw < 0:
         print("error: could not write ")
         println(out_dir + "/manifest.tsv")
@@ -1109,8 +1110,8 @@ fn vc_smt_dir_run(out_dir: string) -> int:
 fn vc_param_node(fnode: int, i: int) -> int:
     if fnode < 0 || i < 0:
         return -1
-    pn : ., mut = ast_b(fnode)
-    k : ., mut = 0
+    pn: mut = ast_b(fnode)
+    k: mut = 0
     loop:
         if k >= i:
             break
@@ -1151,8 +1152,8 @@ fn vc_ctx_text(fnode: int) -> string:
     if fnode < 0:
         return "()"
     pc := ast_c(fnode)
-    out : ., mut = "("
-    i : ., mut = 0
+    out: mut = "("
+    i: mut = 0
     loop:
         if i >= pc:
             break
@@ -1175,11 +1176,11 @@ fn vc_ctx_text_idx(idx: int) -> string:
     lv := spec_loop_var(idx)
     if lv < 0:
         return base
-    inner : ., mut = ""
-    bl := str_len(base)
+    inner: mut = ""
+    bl := strlen(base)
     if bl >= 2:
-        inner = str_sub(base, 1, bl - 2)
-    if str_len(inner) == 0:
+        inner = substr(base, 1, bl - 2)
+    if strlen(inner) == 0:
         return "(" + istr_get(lv) + ":dyn)"
     return "(" + inner + "," + istr_get(lv) + ":dyn)"
 
@@ -1189,7 +1190,7 @@ fn vc_ctx_text_idx(idx: int) -> string:
 fn vc_fi_of(fnode: int) -> int:
     if fnode < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             return -1
@@ -1203,17 +1204,17 @@ fn vc_fi_of(fnode: int) -> int:
 // cannot be assumed. #check rows have no assumptions.
 fn vc_assumes_text(idx: int) -> string:
     fnode := spec_fnode(idx)
-    out : ., mut = ""
-    j : ., mut = 0
+    out: mut = ""
+    j: mut = 0
     loop:
         if j >= idx:
             break
         if spec_fnode(j) == fnode && spec_kind(j) == 0 && spec_callsite(j) == 0 && spec_status(j) != SPEC_ST_RED:
-            if str_len(out) > 0:
+            if strlen(out) > 0:
                 out = out + ","
-            out = out + "vc-" + int_str(j)
+            out = out + "vc-" + intStr(j)
         j = j + 1
-    if str_len(out) == 0:
+    if strlen(out) == 0:
         return "-"
     return out
 
@@ -1246,22 +1247,22 @@ fn vc_deps_text(e: int) -> string:
 fn vcs_dump() -> string:
     dump_buf_reset()
     dump_buf_append("[vcs] count=")
-    dump_buf_append(int_str(g_spec_count))
+    dump_buf_append(intStr(g_spec_count))
     dump_buf_append("\n")
     dump_buf_append("[vcs] schema=")
     dump_buf_append(vc_schema())
     dump_buf_append("\n")
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        st : ., mut = "yellow"
+        st: mut = "yellow"
         s := spec_status(i)
         if s == SPEC_ST_GREEN:
             st = "green"
         else if s == SPEC_ST_RED:
             st = "red"
-        kn : ., mut = "check"
+        kn: mut = "check"
         if spec_kind(i) == 1:
             kn = "ensure"
         else if spec_kind(i) == 2:
@@ -1275,7 +1276,7 @@ fn vcs_dump() -> string:
         else if spec_kind(i) == 6:
             kn = "variant_decrease"
         dump_buf_append("[vcs] vc ")
-        dump_buf_append(int_str(i))
+        dump_buf_append(intStr(i))
         dump_buf_append(" fn=")
         dump_buf_append(istr_get(spec_fn(i)))
         dump_buf_append(" kind=")
@@ -1283,15 +1284,15 @@ fn vcs_dump() -> string:
         dump_buf_append(" status=")
         dump_buf_append(st)
         dump_buf_append(" line=")
-        dump_buf_append(int_str(spec_line(i)))
+        dump_buf_append(intStr(spec_line(i)))
         dump_buf_append(" col=")
-        dump_buf_append(int_str(spec_col(i)))
+        dump_buf_append(intStr(spec_col(i)))
         dump_buf_append(" expr=")
         dump_buf_append(spec_expr_text(spec_expr(i)))
         fnode := spec_fnode(i)
         fi := vc_fi_of(fnode)
         dump_buf_append(" id=vc-")
-        dump_buf_append(int_str(i))
+        dump_buf_append(intStr(i))
         dump_buf_append(" ctx=")
         dump_buf_append(vc_ctx_text_idx(i))
         dump_buf_append(" assumes=")
@@ -1301,15 +1302,15 @@ fn vcs_dump() -> string:
         dump_buf_append(" source=")
         dump_buf_append(vc_source_text(i))
         dump_buf_append(" graph=fn#")
-        dump_buf_append(int_str(fnode))
+        dump_buf_append(intStr(fnode))
         dump_buf_append("/fi#")
-        dump_buf_append(int_str(fi))
+        dump_buf_append(intStr(fi))
         dump_buf_append(" site=")
         if spec_kind(i) >= 2:
             dump_buf_append("loop@")
-            dump_buf_append(int_str(spec_site_line(i)))
+            dump_buf_append(intStr(spec_site_line(i)))
             dump_buf_append(":")
-            dump_buf_append(int_str(spec_site_col(i)))
+            dump_buf_append(intStr(spec_site_col(i)))
         else:
             dump_buf_append("fn")
         dump_buf_append(" hdfg=pending")
@@ -1353,8 +1354,8 @@ fn vc_mult_term() -> string:
 
 // Non-negative decimal numeral as a unary Nat term.
 fn vc_succ_term(v: int) -> string:
-    out : ., mut = "(zero)"
-    i : ., mut = 0
+    out: mut = "(zero)"
+    i: mut = 0
     loop:
         if i >= v:
             break
@@ -1382,7 +1383,7 @@ fn vc_bool_term(e: int) -> string:
     if k == EXPR_UNARY:
         if ast_c(e) == UOP_NOT:
             a := vc_bool_term(ast_a(e))
-            if str_len(a) == 0:
+            if strlen(a) == 0:
                 return ""
             return "(app " + csr1_mctt_iszero() + " " + a + ")"
         return vc_tr_fail("not-a-proposition")
@@ -1390,20 +1391,20 @@ fn vc_bool_term(e: int) -> string:
         op := ast_c(e)
         if op == OP_AND || op == OP_OR:
             a := vc_bool_term(ast_a(e))
-            if str_len(a) == 0:
+            if strlen(a) == 0:
                 return ""
             b := vc_bool_term(ast_b(e))
-            if str_len(b) == 0:
+            if strlen(b) == 0:
                 return ""
             if op == OP_AND:
                 return csr1_app2(csr1_mctt_and(), a, b)
             return csr1_app2(csr1_mctt_or(), a, b)
         if op == OP_EQ || op == OP_NE || op == OP_LT || op == OP_LE || op == OP_GT || op == OP_GE:
             a := vc_nat_term(ast_a(e))
-            if str_len(a) == 0:
+            if strlen(a) == 0:
                 return ""
             b := vc_nat_term(ast_b(e))
-            if str_len(b) == 0:
+            if strlen(b) == 0:
                 return ""
             if op == OP_EQ:
                 return csr1_app2(csr1_mctt_eq(), a, b)
@@ -1441,18 +1442,18 @@ fn vc_nat_term(e: int) -> string:
         op := ast_c(e)
         if op == OP_ADD:
             l := vc_nat_term(ast_a(e))
-            if str_len(l) == 0:
+            if strlen(l) == 0:
                 return ""
             r := vc_nat_term(ast_b(e))
-            if str_len(r) == 0:
+            if strlen(r) == 0:
                 return ""
             return "(app (app " + vc_plus_term() + " " + l + ") " + r + ")"
         if op == OP_MUL:
             l := vc_nat_term(ast_a(e))
-            if str_len(l) == 0:
+            if strlen(l) == 0:
                 return ""
             r := vc_nat_term(ast_b(e))
-            if str_len(r) == 0:
+            if strlen(r) == 0:
                 return ""
             return "(app (app " + vc_mult_term() + " " + l + ") " + r + ")"
         if op == OP_SUB:
@@ -1471,7 +1472,7 @@ fn vc_closed_query(e: int) -> string:
         return vc_tr_fail("unsupported-node")
     if csr1_is_bool_expr(e) != 0:
         bt := vc_bool_term(e)
-        if str_len(bt) == 0:
+        if strlen(bt) == 0:
             return ""
         return "convert (ctx) " + bt + " (succ (zero)) (nat)"
     if ast_kind(e) == EXPR_BINARY:
@@ -1493,8 +1494,8 @@ fn vc_mctt_query(idx: int) -> string:
         g_vc_tr_reason = "unsupported-node"
         return ""
     q := vc_closed_query(spec_expr(idx))
-    if str_len(q) == 0:
-        if str_len(g_vc_tr_reason) == 0:
+    if strlen(q) == 0:
+        if strlen(g_vc_tr_reason) == 0:
             g_vc_tr_reason = "unsupported-node"
         return ""
     st := spec_status(idx)
@@ -1512,9 +1513,9 @@ fn vc_expected(idx: int) -> string:
 // Translation fields appended to a `[vcs]` row (check-phase channel).
 fn vc_tr_dump_fields(idx: int) -> string:
     q := vc_mctt_query(idx)
-    if str_len(q) == 0:
-        reason : ., mut = g_vc_tr_reason
-        if str_len(reason) == 0:
+    if strlen(q) == 0:
+        reason: mut = g_vc_tr_reason
+        if strlen(reason) == 0:
             reason = "unsupported-node"
         return "trans=untranslatable reason=" + reason
     return "trans=encoded cert=convert expected=" + vc_expected(idx)
@@ -1523,42 +1524,42 @@ fn vc_tr_dump_fields(idx: int) -> string:
 // g_source_name is only the entry file; an annotation in an imported module
 // must not be attributed to the entry file. Shared by --dump-vcs and .csr.
 fn vc_source_text(idx: int) -> string:
-    src_path : ., mut = ""
+    src_path: mut = ""
     src_file := sm_for_line(spec_line(idx))
     if src_file >= 0:
         src_path = sm_file_path(src_file)
-    if str_len(src_path) == 0:
+    if strlen(src_path) == 0:
         src_path = g_source_name
-    return src_path + ":" + int_str(spec_line(idx)) + ":" + int_str(spec_col(idx))
+    return src_path + ":" + intStr(spec_line(idx)) + ":" + intStr(spec_col(idx))
 
 // HDFG identity for one VC. The check-phase channel has no graph yet and says
 // pending; the build path records the owning function's HDFG node interval.
 fn vc_hdfg_identity(idx: int) -> string:
-    if str_len(g_vc_df_start) == 0:
+    if strlen(g_vc_df_start) == 0:
         return "pending"
-    start := cell_load(g_vc_df_start, idx * 8)
+    start := decodeField(g_vc_df_start, idx * 8, signedLittleEndianField(8))
     if start < 0:
         return "none"
-    cnt := cell_load(g_vc_df_count, idx * 8)
-    return "nodes#" + int_str(start) + "+" + int_str(cnt)
+    cnt := decodeField(g_vc_df_count, idx * 8, signedLittleEndianField(8))
+    return "nodes#" + intStr(start) + "+" + intStr(cnt)
 
 // Record the HDFG node interval of source function row `fi` for the VCs that
 // belong to it. Called after df_end_func, so start/count are final; the .cir
 // cache restores the same node sequence, so cold and warm builds agree.
 fn vc_record_hdfg(fi: int, irf: int):
-    if str_len(g_vc_df_start) == 0:
+    if strlen(g_vc_df_start) == 0:
         return
     if fi < 0 || irf < 0:
         return
-    start := cell_load(g_df_func_node_start, irf * 8)
-    cnt := cell_load(g_df_func_node_count, irf * 8)
-    j : ., mut = 0
+    start := decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_df_func_node_count, irf * 8, signedLittleEndianField(8))
+    j: mut = 0
     loop:
         if j >= g_spec_count:
             break
         if vc_fi_of(spec_fnode(j)) == fi:
-            cell_store(g_vc_df_start, j * 8, start)
-            cell_store(g_vc_df_count, j * 8, cnt)
+            encodeField(g_vc_df_start, j * 8, start, littleEndianField(8))
+            encodeField(g_vc_df_count, j * 8, cnt, littleEndianField(8))
         j = j + 1
 
 // ─── CSR1 binary `.csr` writer（docs/verifier/csr-format.md，CSR1/1.0）──────
@@ -1574,10 +1575,10 @@ fn vc_record_hdfg(fi: int, irf: int):
 //
 // 身份公式与 tests/kernel/csr_check.py 的实现保持一致；行号/路径不进入 VC 身份。
 
-// ── 小整数工具 / SHA-256（stdlib/hash.cr 不在 corec 清单，故自带实现）──────
+// ── 小整数工具 / SHA-256（stdlib/crypto.cr 不在 corec 清单，故自带实现）──────
 fn csr1_two_pow(bits: int) -> int:
-    r : ., mut = 1
-    i : ., mut = 0
+    r: mut = 1
+    i: mut = 0
     loop:
         if i >= bits:
             break
@@ -1589,7 +1590,7 @@ fn csr1_word_norm(value: int, bits: int) -> int:
     if bits <= 0:
         return 0
     m := csr1_two_pow(bits)
-    r : ., mut = value % m
+    r: mut = value % m
     if r < 0:
         r = r + m
     return r
@@ -1600,11 +1601,11 @@ fn csr1_word_mask(bits: int) -> int:
     return csr1_two_pow(bits) - 1
 
 fn csr1_word_and(a: int, b: int, bits: int) -> int:
-    x : ., mut = csr1_word_norm(a, bits)
-    y : ., mut = csr1_word_norm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
+    x: mut = csr1_word_norm(a, bits)
+    y: mut = csr1_word_norm(b, bits)
+    r: mut = 0
+    p: mut = 1
+    i: mut = 0
     loop:
         if i >= bits:
             break
@@ -1617,11 +1618,11 @@ fn csr1_word_and(a: int, b: int, bits: int) -> int:
     return r
 
 fn csr1_word_or(a: int, b: int, bits: int) -> int:
-    x : ., mut = csr1_word_norm(a, bits)
-    y : ., mut = csr1_word_norm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
+    x: mut = csr1_word_norm(a, bits)
+    y: mut = csr1_word_norm(b, bits)
+    r: mut = 0
+    p: mut = 1
+    i: mut = 0
     loop:
         if i >= bits:
             break
@@ -1634,11 +1635,11 @@ fn csr1_word_or(a: int, b: int, bits: int) -> int:
     return r
 
 fn csr1_word_xor(a: int, b: int, bits: int) -> int:
-    x : ., mut = csr1_word_norm(a, bits)
-    y : ., mut = csr1_word_norm(b, bits)
-    r : ., mut = 0
-    p : ., mut = 1
-    i : ., mut = 0
+    x: mut = csr1_word_norm(a, bits)
+    y: mut = csr1_word_norm(b, bits)
+    r: mut = 0
+    p: mut = 1
+    i: mut = 0
     loop:
         if i >= bits:
             break
@@ -1654,8 +1655,8 @@ fn csr1_word_shl(a: int, n: int, bits: int) -> int:
     if bits <= 0:
         return 0
     k := n % bits
-    r : ., mut = csr1_word_norm(a, bits)
-    i : ., mut = 0
+    r: mut = csr1_word_norm(a, bits)
+    i: mut = 0
     loop:
         if i >= k:
             break
@@ -1667,8 +1668,8 @@ fn csr1_word_shr(a: int, n: int, bits: int) -> int:
     if bits <= 0:
         return 0
     k := n % bits
-    r : ., mut = csr1_word_norm(a, bits)
-    i : ., mut = 0
+    r: mut = csr1_word_norm(a, bits)
+    i: mut = 0
     loop:
         if i >= k:
             break
@@ -1692,10 +1693,10 @@ fn csr1_word_not(a: int, bits: int) -> int:
 
 // Byte helpers on plain strings.
 fn csr1_bu32be(buf: string, off: int, v: int):
-    store8(buf, off, (v / 16777216) % 256)
-    store8(buf, off + 1, (v / 65536) % 256)
-    store8(buf, off + 2, (v / 256) % 256)
-    store8(buf, off + 3, v % 256)
+    byteStore(buf, off, (v / 16777216) % 256)
+    byteStore(buf, off + 1, (v / 65536) % 256)
+    byteStore(buf, off + 2, (v / 256) % 256)
+    byteStore(buf, off + 3, v % 256)
 
 fn csr1_bu64be(buf: string, off: int, v: int):
     hi := v / 4294967296
@@ -1704,17 +1705,17 @@ fn csr1_bu64be(buf: string, off: int, v: int):
     csr1_bu32be(buf, off + 4, lo)
 
 fn csr1_bl32be(buf: string, off: int) -> int:
-    b0 := load8(buf, off)
-    b1 := load8(buf, off + 1)
-    b2 := load8(buf, off + 2)
-    b3 := load8(buf, off + 3)
+    b0 := byteLoad(buf, off)
+    b1 := byteLoad(buf, off + 1)
+    b2 := byteLoad(buf, off + 2)
+    b3 := byteLoad(buf, off + 3)
     return b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
 
-// SHA-256; returns a 32-byte digest plus a NUL terminator (str_len is 32).
+// SHA-256; returns a 32-byte digest plus a NUL terminator (strlen is 32).
 fn csr1_sha_compress(state: [int; 8], block: string, off: int):
     k : [int; 64], mut = [1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]
     w : [int; 64] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 16:
             break
@@ -1727,14 +1728,14 @@ fn csr1_sha_compress(state: [int; 8], block: string, off: int):
         s1 := csr1_word_xor(csr1_word_xor(csr1_word_rotr(w[i - 2], 17, 32), csr1_word_rotr(w[i - 2], 19, 32), 32), csr1_word_shr(w[i - 2], 10, 32), 32)
         w[i] = csr1_word_add(csr1_word_add(w[i - 16], s0, 32), csr1_word_add(w[i - 7], s1, 32), 32)
         i = i + 1
-    a : ., mut = state[0]
-    b : ., mut = state[1]
-    c : ., mut = state[2]
-    d : ., mut = state[3]
-    e : ., mut = state[4]
-    f : ., mut = state[5]
-    g : ., mut = state[6]
-    h : ., mut = state[7]
+    a: mut = state[0]
+    b: mut = state[1]
+    c: mut = state[2]
+    d: mut = state[3]
+    e: mut = state[4]
+    f: mut = state[5]
+    g: mut = state[6]
+    h: mut = state[7]
     i = 0
     loop:
         if i >= 64:
@@ -1765,39 +1766,39 @@ fn csr1_sha_compress(state: [int; 8], block: string, off: int):
 
 fn csr1_sha256(data: string) -> string:
     state : [int; 8] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
-    slen := str_len(data)
+    slen := strlen(data)
     full := slen / 64
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= full:
             break
         csr1_sha_compress(state, data, i * 64)
         i = i + 1
     rem := slen - full * 64
-    tail_len : ., mut = 64
+    tail_len: mut = 64
     if rem + 9 > 64:
         tail_len = 128
     tail := alloc(tail_len + 1)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= tail_len:
             break
-        store8(tail, j, 0)
+        byteStore(tail, j, 0)
         j = j + 1
-    cell_copy(str_sub(data, full * 64, rem), rem, tail)
-    store8(tail, rem, 128)
+    byteCopy(substr(data, full * 64, rem), 0, tail, 0, rem)
+    byteStore(tail, rem, 128)
     csr1_bu64be(tail, tail_len - 8, slen * 8)
     csr1_sha_compress(state, tail, 0)
     if tail_len == 128:
         csr1_sha_compress(state, tail, 64)
     out := alloc(33)
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= 8:
             break
         csr1_bu32be(out, k * 4, state[k])
         k = k + 1
-    store8(out, 32, 0)
+    byteStore(out, 32, 0)
     return out
 
 // ── 缓冲区（固定容量；VC 规模远小于容量）──────────────────────────────
@@ -1826,23 +1827,23 @@ fn csr1_init():
 
 fn csr1_put8(v: int) -> int:
     at := g_csr1_len
-    store8(g_csr1_buf, at, v % 256)
+    byteStore(g_csr1_buf, at, v % 256)
     g_csr1_len = at + 1
     return at
 
 fn csr1_put16(v: int) -> int:
     at := g_csr1_len
-    store8(g_csr1_buf, at, v % 256)
-    store8(g_csr1_buf, at + 1, (v / 256) % 256)
+    byteStore(g_csr1_buf, at, v % 256)
+    byteStore(g_csr1_buf, at + 1, (v / 256) % 256)
     g_csr1_len = at + 2
     return at
 
 fn csr1_put32(v: int) -> int:
     at := g_csr1_len
-    store8(g_csr1_buf, at, v % 256)
-    store8(g_csr1_buf, at + 1, (v / 256) % 256)
-    store8(g_csr1_buf, at + 2, (v / 65536) % 256)
-    store8(g_csr1_buf, at + 3, (v / 16777216) % 256)
+    byteStore(g_csr1_buf, at, v % 256)
+    byteStore(g_csr1_buf, at + 1, (v / 256) % 256)
+    byteStore(g_csr1_buf, at + 2, (v / 65536) % 256)
+    byteStore(g_csr1_buf, at + 3, (v / 16777216) % 256)
     g_csr1_len = at + 4
     return at
 
@@ -1854,23 +1855,23 @@ fn csr1_put64(v: int) -> int:
 
 fn csr1_put_bytes(s: string) -> int:
     at := g_csr1_len
-    sl := str_len(s)
-    i : ., mut = 0
+    sl := strlen(s)
+    i: mut = 0
     loop:
         if i >= sl:
             break
-        store8(g_csr1_buf, at + i, load8(s, i))
+        byteStore(g_csr1_buf, at + i, byteLoad(s, i))
         i = i + 1
     g_csr1_len = at + sl
     return at
 
 fn csr1_put_zeros(n: int) -> int:
     at := g_csr1_len
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        store8(g_csr1_buf, at + i, 0)
+        byteStore(g_csr1_buf, at + i, 0)
         i = i + 1
     g_csr1_len = at + n
     return at
@@ -1879,14 +1880,14 @@ fn csr1_finish() -> string:
     n := g_csr1_len
     out := alloc(n + 1)
     if n > 0:
-        cell_copy(g_csr1_buf, n, out)
-    store8(out, n, 0)
+        byteCopy(g_csr1_buf, 0, out, 0, n)
+    byteStore(out, n, 0)
     g_csr1_len = 0
     return out
 
 // TERM buffer writers.
 fn csr1_tput8(v: int):
-    store8(g_csr1_term, g_csr1_term_len, v % 256)
+    byteStore(g_csr1_term, g_csr1_term_len, v % 256)
     g_csr1_term_len = g_csr1_term_len + 1
 
 fn csr1_tput16(v: int):
@@ -1904,18 +1905,18 @@ fn csr1_tput64(v: int):
     csr1_tput32(v / 4294967296)
 
 fn csr1_tput_bytes(s: string):
-    sl := str_len(s)
+    sl := strlen(s)
     at := g_csr1_term_len
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= sl:
             break
-        store8(g_csr1_term, at + i, load8(s, i))
+        byteStore(g_csr1_term, at + i, byteLoad(s, i))
         i = i + 1
     g_csr1_term_len = at + sl
 
 fn csr1_mcput8(v: int):
-    store8(g_csr1_mc, g_csr1_mc_len, v % 256)
+    byteStore(g_csr1_mc, g_csr1_mc_len, v % 256)
     g_csr1_mc_len = g_csr1_mc_len + 1
 
 fn csr1_mcput32(v: int):
@@ -2023,17 +2024,17 @@ fn csr1_arrays_init():
     g_csr1_sec_count_trst = 0
 
 fn csr1_str_cmp(a: string, b: string) -> int:
-    la := str_len(a)
-    lb := str_len(b)
-    n : ., mut = la
+    la := strlen(a)
+    lb := strlen(b)
+    n: mut = la
     if lb < n:
         n = lb
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        ca := load8(a, i)
-        cb := load8(b, i)
+        ca := byteLoad(a, i)
+        cb := byteLoad(b, i)
         if ca < cb:
             return -1
         if ca > cb:
@@ -2046,44 +2047,44 @@ fn csr1_str_cmp(a: string, b: string) -> int:
     return 0
 
 fn csr1_str_add(s: string):
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_str_n:
             break
-        if csr1_str_cmp(cell_load_str(g_csr1_strs, i * 8), s) == 0:
+        if csr1_str_cmp(handleFromWord(decodeField(g_csr1_strs, i * 8, signedLittleEndianField(8))), s) == 0:
             return
         i = i + 1
     if g_csr1_str_n >= 4000:
         return
-    cell_store_str(g_csr1_strs, g_csr1_str_n * 8, s)
+    encodeField(g_csr1_strs, g_csr1_str_n * 8, handleWordOf(s), littleEndianField(8))
     g_csr1_str_n = g_csr1_str_n + 1
 
 fn csr1_str_sort():
-    i : ., mut = 1
+    i: mut = 1
     loop:
         if i >= g_csr1_str_n:
             break
-        j : ., mut = i
+        j: mut = i
         loop:
             if j <= 0:
                 break
-            a := cell_load_str(g_csr1_strs, (j - 1) * 8)
-            b := cell_load_str(g_csr1_strs, j * 8)
+            a := handleFromWord(decodeField(g_csr1_strs, (j - 1) * 8, signedLittleEndianField(8)))
+            b := handleFromWord(decodeField(g_csr1_strs, j * 8, signedLittleEndianField(8)))
             if csr1_str_cmp(a, b) <= 0:
                 break
-            cell_store_str(g_csr1_strs, (j - 1) * 8, b)
-            cell_store_str(g_csr1_strs, j * 8, a)
+            encodeField(g_csr1_strs, (j - 1) * 8, handleWordOf(b), littleEndianField(8))
+            encodeField(g_csr1_strs, j * 8, handleWordOf(a), littleEndianField(8))
             j = j - 1
         i = i + 1
 
 fn csr1_str_index(s: string) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_str_n:
             break
-        if csr1_str_cmp(cell_load_str(g_csr1_strs, i * 8), s) == 0:
+        if csr1_str_cmp(handleFromWord(decodeField(g_csr1_strs, i * 8, signedLittleEndianField(8))), s) == 0:
             return i
         i = i + 1
     return 0
@@ -2091,34 +2092,34 @@ fn csr1_str_index(s: string) -> int:
 fn csr1_str_at(i: int) -> string:
     if i < 0 || i >= g_csr1_str_n:
         return ""
-    return cell_load_str(g_csr1_strs, i * 8)
+    return handleFromWord(decodeField(g_csr1_strs, i * 8, signedLittleEndianField(8)))
 
 // ── 路径 / 模块名 ───────────────────────────────────────────────────────
 fn csr1_basename(p: string) -> string:
-    n := str_len(p)
-    last : ., mut = -1
-    i : ., mut = 0
+    n := strlen(p)
+    last: mut = -1
+    i: mut = 0
     loop:
         if i >= n:
             break
-        if load8(p, i) == 47:
+        if byteLoad(p, i) == 47:
             last = i
         i = i + 1
-    return str_sub(p, last + 1, n - last - 1)
+    return substr(p, last + 1, n - last - 1)
 
 fn csr1_strip_cr(p: string) -> string:
-    n := str_len(p)
-    if n >= 3 && load8(p, n - 3) == 46 && load8(p, n - 2) == 99 && load8(p, n - 1) == 114:
-        return str_sub(p, 0, n - 3)
+    n := strlen(p)
+    if n >= 3 && byteLoad(p, n - 3) == 46 && byteLoad(p, n - 2) == 99 && byteLoad(p, n - 1) == 114:
+        return substr(p, 0, n - 3)
     return p
 
 fn csr1_rel_path(p: string) -> string:
-    if str_len(p) == 0:
+    if strlen(p) == 0:
         return "<source>"
-    if load8(p, 0) == 47:
+    if byteLoad(p, 0) == 47:
         return csr1_basename(p)
-    if str_len(p) > 1 && load8(p, 0) == 46 && load8(p, 1) == 47:
-        return str_sub(p, 2, str_len(p) - 2)
+    if strlen(p) > 1 && byteLoad(p, 0) == 46 && byteLoad(p, 1) == 47:
+        return substr(p, 2, strlen(p) - 2)
     return p
 
 fn csr1_source_path(idx: int) -> string:
@@ -2131,15 +2132,15 @@ fn csr1_source_text_of(idx: int) -> string:
     src_file := sm_for_line(spec_line(idx))
     if src_file >= 0:
         return sm_file_text(src_file)
-    return g_source
+    return sm_main_text()
 
 // ── TYPE（本实现只用到 BOOL/INT/NAT/UNIT/OPAQUE 叶子）──────────────────
 fn csr1_type_find(kind: int, p1: int, p2: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_t_n:
             break
-        if cell_load(g_csr1_t_kind, i * 8) == kind && cell_load(g_csr1_t_p1, i * 8) == p1 && cell_load(g_csr1_t_p2, i * 8) == p2:
+        if decodeField(g_csr1_t_kind, i * 8, signedLittleEndianField(8)) == kind && decodeField(g_csr1_t_p1, i * 8, signedLittleEndianField(8)) == p1 && decodeField(g_csr1_t_p2, i * 8, signedLittleEndianField(8)) == p2:
             return i
         i = i + 1
     return -1
@@ -2149,9 +2150,9 @@ fn csr1_type_add(kind: int, p1: int, p2: int) -> int:
     if ex >= 0:
         return ex
     id := g_csr1_t_n
-    cell_store(g_csr1_t_kind, id * 8, kind)
-    cell_store(g_csr1_t_p1, id * 8, p1)
-    cell_store(g_csr1_t_p2, id * 8, p2)
+    encodeField(g_csr1_t_kind, id * 8, kind, littleEndianField(8))
+    encodeField(g_csr1_t_p1, id * 8, p1, littleEndianField(8))
+    encodeField(g_csr1_t_p2, id * 8, p2, littleEndianField(8))
     g_csr1_t_n = id + 1
     return id
 
@@ -2184,13 +2185,13 @@ fn csr1_t_opaque(reason: string) -> int:
     return csr1_type_add(10, 4294967295, csr1_str_index(reason))
 
 fn csr1_type_from_text(t: string) -> int:
-    if str_eq(t, "int") != 0:
+    if streq(t, "int") != 0:
         return csr1_t_int()
-    if str_eq(t, "bool") != 0:
+    if streq(t, "bool") != 0:
         return csr1_t_bool()
-    if str_eq(t, "unit") != 0:
+    if streq(t, "unit") != 0:
         return csr1_t_unit()
-    if str_eq(t, "nat") != 0:
+    if streq(t, "nat") != 0:
         return csr1_t_nat()
     return csr1_t_opaque(t)
 
@@ -2207,7 +2208,7 @@ fn csr1_type_from_node(tn: int) -> int:
     return csr1_t_opaque(vc_type_text(tn))
 
 fn csr1_type_canon(tid: int) -> string:
-    k := cell_load(g_csr1_t_kind, tid * 8)
+    k := decodeField(g_csr1_t_kind, tid * 8, signedLittleEndianField(8))
     if k == 0:
         return "bool"
     if k == 1:
@@ -2217,8 +2218,8 @@ fn csr1_type_canon(tid: int) -> string:
     if k == 3:
         return "unit"
     // OPAQUE
-    reason := csr1_str_at(cell_load(g_csr1_t_p2, tid * 8))
-    return "opaque(" + int_str(cell_load(g_csr1_t_p1, tid * 8)) + ";" + reason + ")"
+    reason := csr1_str_at(decodeField(g_csr1_t_p2, tid * 8, signedLittleEndianField(8)))
+    return "opaque(" + intStr(decodeField(g_csr1_t_p1, tid * 8, signedLittleEndianField(8))) + ";" + reason + ")"
 
 // ── 参数 / binder ──────────────────────────────────────────────────────
 fn csr1_param_count(fnode: int) -> int:
@@ -2239,7 +2240,7 @@ fn csr1_return_type(fnode: int) -> int:
 
 fn csr1_binder_count(idx: int) -> int:
     fnode := spec_fnode(idx)
-    n : ., mut = csr1_param_count(fnode)
+    n: mut = csr1_param_count(fnode)
     if spec_kind(idx) == 1:
         n = n + 1
     return n
@@ -2257,7 +2258,7 @@ fn csr1_binder_type(idx: int, b: int) -> int:
 fn csr1_binder_name(idx: int, b: int) -> string:
     fnode := spec_fnode(idx)
     pc := csr1_param_count(fnode)
-    j : ., mut = 0
+    j: mut = 0
     if spec_kind(idx) == 1:
         if b == 0:
             return "result"
@@ -2271,7 +2272,7 @@ fn csr1_binder_name(idx: int, b: int) -> string:
 
 fn csr1_binder_of(idx: int, name: string) -> int:
     n := csr1_binder_count(idx)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -2295,13 +2296,13 @@ fn csr1_term_begin(kind: int, tid: int, cc: int, plen: int) -> int:
     return id
 
 fn csr1_term_leaf(kind: int, tid: int, payload: string) -> int:
-    plen := str_len(payload)
+    plen := strlen(payload)
     id := csr1_term_begin(kind, tid, 0, plen)
     csr1_tput_bytes(payload)
     return id
 
 fn csr1_term_op1(kind: int, tid: int, c0: int, payload: string) -> int:
-    plen := str_len(payload)
+    plen := strlen(payload)
     id := csr1_term_begin(kind, tid, 1, plen)
     csr1_tput32(c0)
     csr1_tput_bytes(payload)
@@ -2322,104 +2323,104 @@ fn csr1_term_op3(kind: int, tid: int, c0: int, c1: int, c2: int) -> int:
 
 fn csr1_ntos_u32(v: int) -> string:
     b := alloc(5)
-    store8(b, 0, v % 256)
-    store8(b, 1, (v / 256) % 256)
-    store8(b, 2, (v / 65536) % 256)
-    store8(b, 3, (v / 16777216) % 256)
-    store8(b, 4, 0)
+    byteStore(b, 0, v % 256)
+    byteStore(b, 1, (v / 256) % 256)
+    byteStore(b, 2, (v / 65536) % 256)
+    byteStore(b, 3, (v / 16777216) % 256)
+    byteStore(b, 4, 0)
     return b
 
 fn csr1_u32s2(a: int, b: int) -> string:
     out := alloc(9)
-    store8(out, 0, a % 256)
-    store8(out, 1, (a / 256) % 256)
-    store8(out, 2, (a / 65536) % 256)
-    store8(out, 3, (a / 16777216) % 256)
-    store8(out, 4, b % 256)
-    store8(out, 5, (b / 256) % 256)
-    store8(out, 6, (b / 65536) % 256)
-    store8(out, 7, (b / 16777216) % 256)
-    store8(out, 8, 0)
+    byteStore(out, 0, a % 256)
+    byteStore(out, 1, (a / 256) % 256)
+    byteStore(out, 2, (a / 65536) % 256)
+    byteStore(out, 3, (a / 16777216) % 256)
+    byteStore(out, 4, b % 256)
+    byteStore(out, 5, (b / 256) % 256)
+    byteStore(out, 6, (b / 65536) % 256)
+    byteStore(out, 7, (b / 16777216) % 256)
+    byteStore(out, 8, 0)
     return out
 
 fn csr1_bigint_payload(v: int) -> string:
-    sign : ., mut = 1
-    mag : ., mut = v
+    sign: mut = 1
+    mag: mut = v
     if v == 0:
         sign = 0
     else if v < 0:
         sign = 2
         mag = 0 - v
-    n : ., mut = 0
+    n: mut = 0
     tmp := alloc(16)
     loop:
         if mag == 0:
             break
-        store8(tmp, n, mag % 256)
+        byteStore(tmp, n, mag % 256)
         mag = mag / 256
         n = n + 1
     out := alloc(8 + n + 1)
-    store8(out, 0, sign)
-    store8(out, 1, 0)
-    store8(out, 2, 0)
-    store8(out, 3, 0)
-    store8(out, 4, n % 256)
-    store8(out, 5, (n / 256) % 256)
-    store8(out, 6, 0)
-    store8(out, 7, 0)
-    i : ., mut = 0
+    byteStore(out, 0, sign)
+    byteStore(out, 1, 0)
+    byteStore(out, 2, 0)
+    byteStore(out, 3, 0)
+    byteStore(out, 4, n % 256)
+    byteStore(out, 5, (n / 256) % 256)
+    byteStore(out, 6, 0)
+    byteStore(out, 7, 0)
+    i: mut = 0
     loop:
         if i >= n:
             break
-        store8(out, 8 + i, load8(tmp, i))
+        byteStore(out, 8 + i, byteLoad(tmp, i))
         i = i + 1
-    store8(out, 8 + n, 0)
+    byteStore(out, 8 + n, 0)
     return out
 
 fn csr1_nat_payload(v: int) -> string:
-    n : ., mut = 0
+    n: mut = 0
     tmp := alloc(16)
-    m : ., mut = v
+    m: mut = v
     loop:
         if m == 0:
             break
-        store8(tmp, n, m % 256)
+        byteStore(tmp, n, m % 256)
         m = m / 256
         n = n + 1
     out := alloc(4 + n + 1)
-    store8(out, 0, n % 256)
-    store8(out, 1, (n / 256) % 256)
-    store8(out, 2, 0)
-    store8(out, 3, 0)
-    i : ., mut = 0
+    byteStore(out, 0, n % 256)
+    byteStore(out, 1, (n / 256) % 256)
+    byteStore(out, 2, 0)
+    byteStore(out, 3, 0)
+    i: mut = 0
     loop:
         if i >= n:
             break
-        store8(out, 4 + i, load8(tmp, i))
+        byteStore(out, 4 + i, byteLoad(tmp, i))
         i = i + 1
-    store8(out, 4 + n, 0)
+    byteStore(out, 4 + n, 0)
     return out
 
 fn csr1_hex(s: string) -> string:
-    n := str_len(s)
+    n := strlen(s)
     out := alloc(n * 2 + 1)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        b := load8(s, i)
+        b := byteLoad(s, i)
         hi := b / 16
         lo := b % 16
         if hi < 10:
-            store8(out, i * 2, 48 + hi)
+            byteStore(out, i * 2, 48 + hi)
         else:
-            store8(out, i * 2, 87 + hi)
+            byteStore(out, i * 2, 87 + hi)
         if lo < 10:
-            store8(out, i * 2 + 1, 48 + lo)
+            byteStore(out, i * 2 + 1, 48 + lo)
         else:
-            store8(out, i * 2 + 1, 87 + lo)
+            byteStore(out, i * 2 + 1, 87 + lo)
         i = i + 1
-    store8(out, n * 2, 0)
+    byteStore(out, n * 2, 0)
     return out
 
 fn csr1_term_type(e: int, idx: int) -> int:
@@ -2455,8 +2456,8 @@ fn csr1_enc_expr(e: int, idx: int) -> int:
         return csr1_term_leaf(1, csr1_t_int(), csr1_bigint_payload(ast_int_val(e)))
     if k == EXPR_BOOL:
         payload := alloc(2)
-        store8(payload, 0, ast_int_val(e) % 2)
-        store8(payload, 1, 0)
+        byteStore(payload, 0, ast_int_val(e) % 2)
+        byteStore(payload, 1, 0)
         return csr1_term_leaf(0, csr1_t_bool(), payload)
     if k == EXPR_IDENT:
         name := istr_get(ast_int_val(e))
@@ -2490,7 +2491,7 @@ fn csr1_enc_expr(e: int, idx: int) -> int:
         op := ast_c(e)
         c0 := csr1_enc_expr(ast_a(e), idx)
         c1 := csr1_enc_expr(ast_b(e), idx)
-        tag : ., mut = 40
+        tag: mut = 40
         if op == OP_EQ:
             tag = 13
         else if op == OP_NE:
@@ -2526,27 +2527,27 @@ fn csr1_enc_expr(e: int, idx: int) -> int:
 
 fn csr1_term_canon(tid: int) -> string:
     // decode record at term_id by walking the TERM buffer sequentially
-    off : ., mut = 0
-    cur : ., mut = 0
+    off: mut = 0
+    cur: mut = 0
     loop:
         if cur >= tid:
             break
-        rsize : ., mut = load8(g_csr1_term, off) + load8(g_csr1_term, off + 1) * 256
-        rsize = rsize + load8(g_csr1_term, off + 2) * 65536 + load8(g_csr1_term, off + 3) * 16777216
+        rsize: mut = byteLoad(g_csr1_term, off) + byteLoad(g_csr1_term, off + 1) * 256
+        rsize = rsize + byteLoad(g_csr1_term, off + 2) * 65536 + byteLoad(g_csr1_term, off + 3) * 16777216
         off = off + rsize
         cur = cur + 1
-    kind := load8(g_csr1_term, off + 8) + load8(g_csr1_term, off + 9) * 256
-    tidx := load8(g_csr1_term, off + 12) + load8(g_csr1_term, off + 13) * 256 + load8(g_csr1_term, off + 14) * 65536 + load8(g_csr1_term, off + 15) * 16777216
-    cc := load8(g_csr1_term, off + 16) + load8(g_csr1_term, off + 17) * 256 + load8(g_csr1_term, off + 18) * 65536 + load8(g_csr1_term, off + 19) * 16777216
-    plen := load8(g_csr1_term, off + 20) + load8(g_csr1_term, off + 21) * 256 + load8(g_csr1_term, off + 22) * 65536 + load8(g_csr1_term, off + 23) * 16777216
+    kind := byteLoad(g_csr1_term, off + 8) + byteLoad(g_csr1_term, off + 9) * 256
+    tidx := byteLoad(g_csr1_term, off + 12) + byteLoad(g_csr1_term, off + 13) * 256 + byteLoad(g_csr1_term, off + 14) * 65536 + byteLoad(g_csr1_term, off + 15) * 16777216
+    cc := byteLoad(g_csr1_term, off + 16) + byteLoad(g_csr1_term, off + 17) * 256 + byteLoad(g_csr1_term, off + 18) * 65536 + byteLoad(g_csr1_term, off + 19) * 16777216
+    plen := byteLoad(g_csr1_term, off + 20) + byteLoad(g_csr1_term, off + 21) * 256 + byteLoad(g_csr1_term, off + 22) * 65536 + byteLoad(g_csr1_term, off + 23) * 16777216
     ty := csr1_type_canon(tidx)
-    kids : ., mut = ""
-    i : ., mut = 0
-    co : ., mut = off + 24
+    kids: mut = ""
+    i: mut = 0
+    co: mut = off + 24
     loop:
         if i >= cc:
             break
-        cid := load8(g_csr1_term, co) + load8(g_csr1_term, co + 1) * 256 + load8(g_csr1_term, co + 2) * 65536 + load8(g_csr1_term, co + 3) * 16777216
+        cid := byteLoad(g_csr1_term, co) + byteLoad(g_csr1_term, co + 1) * 256 + byteLoad(g_csr1_term, co + 2) * 65536 + byteLoad(g_csr1_term, co + 3) * 16777216
         if i > 0:
             kids = kids + ","
         kids = kids + csr1_term_canon(cid)
@@ -2554,44 +2555,44 @@ fn csr1_term_canon(tid: int) -> string:
         i = i + 1
     po := off + 24 + 4 * cc
     if kind == 0:
-        return "b:" + int_str(load8(g_csr1_term, po)) + ":" + ty
+        return "b:" + intStr(byteLoad(g_csr1_term, po)) + ":" + ty
     if kind == 1:
-        sign := load8(g_csr1_term, po)
-        n := load8(g_csr1_term, po + 4) + load8(g_csr1_term, po + 5) * 256 + load8(g_csr1_term, po + 6) * 65536 + load8(g_csr1_term, po + 7) * 16777216
-        val : ., mut = 0
-        p : ., mut = 1
-        idx2 : ., mut = 0
+        sign := byteLoad(g_csr1_term, po)
+        n := byteLoad(g_csr1_term, po + 4) + byteLoad(g_csr1_term, po + 5) * 256 + byteLoad(g_csr1_term, po + 6) * 65536 + byteLoad(g_csr1_term, po + 7) * 16777216
+        val: mut = 0
+        p: mut = 1
+        idx2: mut = 0
         loop:
             if idx2 >= n:
                 break
-            val = val + load8(g_csr1_term, po + 8 + idx2) * p
+            val = val + byteLoad(g_csr1_term, po + 8 + idx2) * p
             p = p * 256
             idx2 = idx2 + 1
         if sign == 2:
             val = 0 - val
-        return "i:" + int_str(val) + ":" + ty
+        return "i:" + intStr(val) + ":" + ty
     if kind == 2:
-        n := load8(g_csr1_term, po) + load8(g_csr1_term, po + 1) * 256
-        mag := str_sub(g_csr1_term, po + 4, n)
+        n := byteLoad(g_csr1_term, po) + byteLoad(g_csr1_term, po + 1) * 256
+        mag := substr(g_csr1_term, po + 4, n)
         return "n:" + csr1_hex(mag) + ":" + ty
     if kind == 3:
-        v := load8(g_csr1_term, po) + load8(g_csr1_term, po + 1) * 256 + load8(g_csr1_term, po + 2) * 65536 + load8(g_csr1_term, po + 3) * 16777216
-        return "#" + int_str(v) + ":" + ty
+        v := byteLoad(g_csr1_term, po) + byteLoad(g_csr1_term, po + 1) * 256 + byteLoad(g_csr1_term, po + 2) * 65536 + byteLoad(g_csr1_term, po + 3) * 16777216
+        return "#" + intStr(v) + ":" + ty
     if kind == 4:
-        v := load8(g_csr1_term, po) + load8(g_csr1_term, po + 1) * 256 + load8(g_csr1_term, po + 2) * 65536 + load8(g_csr1_term, po + 3) * 16777216
-        return "s" + int_str(v) + ":" + ty
+        v := byteLoad(g_csr1_term, po) + byteLoad(g_csr1_term, po + 1) * 256 + byteLoad(g_csr1_term, po + 2) * 65536 + byteLoad(g_csr1_term, po + 3) * 16777216
+        return "s" + intStr(v) + ":" + ty
     if kind == 6:
-        v := load8(g_csr1_term, po) + load8(g_csr1_term, po + 1) * 256 + load8(g_csr1_term, po + 2) * 65536 + load8(g_csr1_term, po + 3) * 16777216
-        return "r" + int_str(v) + ":" + ty
+        v := byteLoad(g_csr1_term, po) + byteLoad(g_csr1_term, po + 1) * 256 + byteLoad(g_csr1_term, po + 2) * 65536 + byteLoad(g_csr1_term, po + 3) * 16777216
+        return "r" + intStr(v) + ":" + ty
     if kind == 40:
-        pl := str_sub(g_csr1_term, po, plen)
+        pl := substr(g_csr1_term, po, plen)
         return "opaque:" + ty + ":" + csr1_hex(pl)
-    return "op" + int_str(kind) + ":" + ty + "(" + kids + ")"
+    return "op" + intStr(kind) + ":" + ty + "(" + kids + ")"
 
 fn csr1_ctx_canon(idx: int) -> string:
     n := csr1_binder_count(idx)
-    out : ., mut = "ctx("
-    i : ., mut = 0
+    out: mut = "ctx("
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -2625,7 +2626,7 @@ fn csr1_collect(idx: int):
     csr1_str_add(csr1_source_path(idx))
     fnode := spec_fnode(idx)
     pc := csr1_param_count(fnode)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= pc:
             break
@@ -2658,7 +2659,7 @@ fn csr1_collect_all():
     csr1_str_add("pc-verify")
     csr1_str_add("pc-verify-source")
     m4_csr_collect_strings()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -2694,7 +2695,7 @@ fn csr1_compute_module_id():
     g_csr1_len = 0
     csr1_put_bytes("CORE-MODULE-1")
     csr1_put_bytes(pkg)
-    csr1_put32(str_len(name))
+    csr1_put32(strlen(name))
     csr1_put_bytes(name)
     g_csr1_module_id = csr1_sha256(csr1_finish())
 
@@ -2704,43 +2705,43 @@ fn csr1_compute_ids():
 
 fn csr1_graph_text(i: int) -> string:
     mg := m4_vc_graph_text(i)
-    if str_len(mg) > 0:
+    if strlen(mg) > 0:
         return mg
     fnode := spec_fnode(i)
     fi := vc_fi_of(fnode)
-    return "fn#" + int_str(fnode) + "/fi#" + int_str(fi) + "/hdfg=" + vc_hdfg_identity(i)
+    return "fn#" + intStr(fnode) + "/fi#" + intStr(fi) + "/hdfg=" + vc_hdfg_identity(i)
 
 fn csr1_sym_index(fnode: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_fn_n:
             break
-        if cell_load(g_csr1_fn_node, i * 8) == fnode:
+        if decodeField(g_csr1_fn_node, i * 8, signedLittleEndianField(8)) == fnode:
             return i
         i = i + 1
     return -1
 
 fn csr1_build_fns():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         fnode := spec_fnode(i)
         if fnode >= 0 && csr1_sym_index(fnode) < 0:
             k := g_csr1_fn_n
-            cell_store(g_csr1_fn_node, k * 8, fnode)
-            cell_store(g_csr1_fn_prov, k * 8, i)
+            encodeField(g_csr1_fn_node, k * 8, fnode, littleEndianField(8))
+            encodeField(g_csr1_fn_prov, k * 8, i, littleEndianField(8))
             g_csr1_fn_n = k + 1
         i = i + 1
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= g_csr1_fn_n:
             break
-        fnode := cell_load(g_csr1_fn_node, k * 8)
+        fnode := decodeField(g_csr1_fn_node, k * 8, signedLittleEndianField(8))
         name := istr_get(ast_a(fnode))
         decl := "fn:" + name + "|"
         sym := csr1_hash_parts("CORE-SYMBOL-1", g_csr1_module_id, decl)
-        cell_store_str(g_csr1_fn_sym, k * 8, sym)
+        encodeField(g_csr1_fn_sym, k * 8, handleWordOf(sym), littleEndianField(8))
         k = k + 1
 
 fn csr1_mctt_plus() -> string:
@@ -2861,8 +2862,8 @@ fn csr1_mctt_bool(e: int) -> string:
     return ""
 
 fn csr1_numeral(n: int) -> string:
-    out : ., mut = "(zero)"
-    i : ., mut = 0
+    out: mut = "(zero)"
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -2882,7 +2883,7 @@ fn csr1_variant_code_ni(ni: int) -> int:
     eni := find_enum(owner)
     if eni < 0:
         return -1
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= ei_variant_count(eni):
             return -1
@@ -2941,7 +2942,7 @@ fn csr1_mctt_prop(e: int) -> string:
         g_csr1_tr_ok = 0
         return ""
     bt := csr1_mctt_bool(e)
-    if g_csr1_tr_ok == 0 || str_len(bt) == 0:
+    if g_csr1_tr_ok == 0 || strlen(bt) == 0:
         return ""
     return "(app (app " + csr1_mctt_eqnat() + " " + bt + ") (succ (zero)))"
 
@@ -2951,7 +2952,7 @@ fn csr1_kernel_translatable(i: int) -> int:
         return 0
     g_csr1_tr_ok = 1
     q := csr1_mctt_prop(e)
-    if g_csr1_tr_ok == 0 || str_len(q) == 0:
+    if g_csr1_tr_ok == 0 || strlen(q) == 0:
         return 0
     return 1
 
@@ -3010,7 +3011,7 @@ fn csr1_mcput_nat(e: int):
         if v < 0 || v > 4096:
             g_csr1_tr_ok = 0
             return
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= v:
                 break
@@ -3040,9 +3041,9 @@ g_csr1_w_ok : int, mut
 
 fn csr1_w_skip():
     loop:
-        if g_csr1_wpos >= str_len(g_csr1_wtext):
+        if g_csr1_wpos >= strlen(g_csr1_wtext):
             break
-        c := load8(g_csr1_wtext, g_csr1_wpos)
+        c := byteLoad(g_csr1_wtext, g_csr1_wpos)
         if c == 32 || c == 9 || c == 10 || c == 13:
             g_csr1_wpos = g_csr1_wpos + 1
         else:
@@ -3050,10 +3051,10 @@ fn csr1_w_skip():
 
 fn csr1_w_expect(ch: int):
     csr1_w_skip()
-    if g_csr1_wpos >= str_len(g_csr1_wtext):
+    if g_csr1_wpos >= strlen(g_csr1_wtext):
         g_csr1_w_ok = 0
         return
-    if load8(g_csr1_wtext, g_csr1_wpos) != ch:
+    if byteLoad(g_csr1_wtext, g_csr1_wpos) != ch:
         g_csr1_w_ok = 0
         return
     g_csr1_wpos = g_csr1_wpos + 1
@@ -3062,22 +3063,22 @@ fn csr1_w_name() -> string:
     csr1_w_skip()
     start := g_csr1_wpos
     loop:
-        if g_csr1_wpos >= str_len(g_csr1_wtext):
+        if g_csr1_wpos >= strlen(g_csr1_wtext):
             break
-        c := load8(g_csr1_wtext, g_csr1_wpos)
+        c := byteLoad(g_csr1_wtext, g_csr1_wpos)
         if c == 32 || c == 9 || c == 10 || c == 13 || c == 40 || c == 41:
             break
         g_csr1_wpos = g_csr1_wpos + 1
-    return str_sub(g_csr1_wtext, start, g_csr1_wpos - start)
+    return substr(g_csr1_wtext, start, g_csr1_wpos - start)
 
 fn csr1_w_num() -> int:
     csr1_w_skip()
-    v : ., mut = 0
-    got : ., mut = 0
+    v: mut = 0
+    got: mut = 0
     loop:
-        if g_csr1_wpos >= str_len(g_csr1_wtext):
+        if g_csr1_wpos >= strlen(g_csr1_wtext):
             break
-        c := load8(g_csr1_wtext, g_csr1_wpos)
+        c := byteLoad(g_csr1_wtext, g_csr1_wpos)
         if c < 48 || c > 57:
             break
         v = v * 10 + (c - 48)
@@ -3095,10 +3096,10 @@ fn csr1_w_term():
     if g_csr1_w_ok == 0:
         return
     csr1_w_skip()
-    if g_csr1_wpos >= str_len(g_csr1_wtext):
+    if g_csr1_wpos >= strlen(g_csr1_wtext):
         g_csr1_w_ok = 0
         return
-    if load8(g_csr1_wtext, g_csr1_wpos) != 40:
+    if byteLoad(g_csr1_wtext, g_csr1_wpos) != 40:
         g_csr1_w_ok = 0
         return
     g_csr1_wpos = g_csr1_wpos + 1
@@ -3162,134 +3163,134 @@ fn csr1_wire_from_text(text: string) -> string:
     g_csr1_mc_len = 0
     csr1_w_term()
     csr1_w_skip()
-    if g_csr1_w_ok == 0 || g_csr1_wpos < str_len(g_csr1_wtext):
+    if g_csr1_w_ok == 0 || g_csr1_wpos < strlen(g_csr1_wtext):
         return ""
-    return str_sub(g_csr1_mc, 0, g_csr1_mc_len)
+    return substr(g_csr1_mc, 0, g_csr1_mc_len)
 
 fn csr1_make_proof_text(e: int) -> string:
     g_csr1_tr_ok = 1
     bt := csr1_mctt_bool(e)
-    if g_csr1_tr_ok == 0 || str_len(bt) == 0:
+    if g_csr1_tr_ok == 0 || strlen(bt) == 0:
         return ""
     return "(app " + csr1_mctt_refl() + " " + bt + ")"
 
 fn csr1_make_proof(e: int) -> string:
     text := csr1_make_proof_text(e)
-    if str_len(text) == 0:
+    if strlen(text) == 0:
         return ""
     return csr1_wire_from_text(text)
 
 // ── 编译期内核检查（build/kernel 就是信任根）────────────────────────────
 fn csr1_dirname(p: string) -> string:
-    n := str_len(p)
-    last : ., mut = -1
-    i : ., mut = 0
+    n := strlen(p)
+    last: mut = -1
+    i: mut = 0
     loop:
         if i >= n:
             break
-        if load8(p, i) == 47:
+        if byteLoad(p, i) == 47:
             last = i
         i = i + 1
-    return str_sub(p, 0, last + 1)
+    return substr(p, 0, last + 1)
 
 fn csr1_find_kernel() -> string:
     exe := get_arg(0)
-    if str_len(exe) > 0:
+    if strlen(exe) > 0:
         cand := csr1_dirname(exe) + "kernel"
-        if str_len(read_file(cand)) > 0:
+        if strlen(readFile(cand)) > 0:
             return cand
-    if str_len(read_file("build/kernel")) > 0:
+    if strlen(readFile("build/kernel")) > 0:
         return "build/kernel"
     return ""
 
 fn csr1_kernel_check(path: string):
     g_csr1_kernel_ok = 0
     g_csr1_kernel_build = ""
-    qn : ., mut = 0
-    i : ., mut = 0
+    qn: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        if str_len(cell_load_str(g_csr1_vc_proof, i * 8)) > 0:
+        if strlen(handleFromWord(decodeField(g_csr1_vc_proof, i * 8, signedLittleEndianField(8)))) > 0:
             qn = qn + 1
         i = i + 1
     if qn == 0:
         return
     kpath := csr1_find_kernel()
-    if str_len(kpath) == 0:
+    if strlen(kpath) == 0:
         return
-    kb := read_file(kpath)
-    if str_len(kb) == 0:
+    kb := readFile(kpath)
+    if strlen(kb) == 0:
         return
     // Exact build identity comes from build/kernel.buildid (raw SHA-256), written
     // by build_kernel.py. Hashing the whole binary here would make every -s build
     // take minutes in pure-arithmetic SHA-256.
-    idb := read_file(kpath + ".buildid")
-    if str_len(idb) != 32:
+    idb := readFile(kpath + ".buildid")
+    if strlen(idb) != 32:
         return
     g_csr1_kernel_build = idb
-    qtext : ., mut = ""
+    qtext: mut = ""
     i = 0
     loop:
         if i >= g_spec_count:
             break
-        p := cell_load_str(g_csr1_vc_proof, i * 8)
-        if str_len(p) > 0:
+        p := handleFromWord(decodeField(g_csr1_vc_proof, i * 8, signedLittleEndianField(8)))
+        if strlen(p) > 0:
             g_csr1_tr_ok = 1
             bt := csr1_mctt_bool(spec_expr(i))
-            if g_csr1_tr_ok == 0 || str_len(bt) == 0:
+            if g_csr1_tr_ok == 0 || strlen(bt) == 0:
                 return
             pt := "(app (app " + csr1_mctt_eqnat() + " " + bt + ") (succ (zero)))"
             // task-22: the compiler uses kernel convert to decide the Nat 0/1
             // proposition, then checks the refl proof term as the certificate.
             qtext = qtext + "convert (ctx) " + bt + " (succ (zero)) (nat)\n"
-            qtext = qtext + "check (ctx) " + cell_load_str(g_csr1_vc_ptext, i * 8) + " " + pt + "\n"
+            qtext = qtext + "check (ctx) " + handleFromWord(decodeField(g_csr1_vc_ptext, i * 8, signedLittleEndianField(8))) + " " + pt + "\n"
         i = i + 1
     qp := path + ".q"
     op := path + ".o"
-    write_file(qp, qtext)
+    writeFile(qp, qtext)
     cmd := "\"" + kpath + "\" \"" + qp + "\" > \"" + op + "\" 2>/dev/null"
     rc := system(cmd)
-    out := read_file(op)
+    out := readFile(op)
     system("rm -f \"" + qp + "\" \"" + op + "\"")
     if rc != 0:
         return
     // map output lines to candidates in VC order
-    pos : ., mut = 0
-    got : ., mut = 0
+    pos: mut = 0
+    got: mut = 0
     i = 0
     loop:
         if i >= g_spec_count:
             break
-        if str_len(cell_load_str(g_csr1_vc_proof, i * 8)) > 0:
-            end : ., mut = pos
+        if strlen(handleFromWord(decodeField(g_csr1_vc_proof, i * 8, signedLittleEndianField(8)))) > 0:
+            end: mut = pos
             loop:
-                if end >= str_len(out):
+                if end >= strlen(out):
                     break
-                if load8(out, end) == 10:
+                if byteLoad(out, end) == 10:
                     break
                 end = end + 1
-            line1 := str_sub(out, pos, end - pos)
-            if end < str_len(out):
+            line1 := substr(out, pos, end - pos)
+            if end < strlen(out):
                 pos = end + 1
             else:
                 pos = end
             end = pos
             loop:
-                if end >= str_len(out):
+                if end >= strlen(out):
                     break
-                if load8(out, end) == 10:
+                if byteLoad(out, end) == 10:
                     break
                 end = end + 1
-            line2 := str_sub(out, pos, end - pos)
-            if end < str_len(out):
+            line2 := substr(out, pos, end - pos)
+            if end < strlen(out):
                 pos = end + 1
             else:
                 pos = end
-            if str_eq(line1, "convert: yes") != 0 && str_eq(line2, "check: accept") != 0:
-                cell_store(g_csr1_vc_kern, i * 8, 1)
+            if streq(line1, "convert: yes") != 0 && streq(line2, "check: accept") != 0:
+                encodeField(g_csr1_vc_kern, i * 8, 1, littleEndianField(8))
             else:
-                cell_store(g_csr1_vc_kern, i * 8, 0)
+                encodeField(g_csr1_vc_kern, i * 8, 0, littleEndianField(8))
             got = got + 2
         i = i + 1
     if got == 2 * qn:
@@ -3310,7 +3311,7 @@ fn csr1_kind_of(idx: int) -> int:
     return 16
 
 fn csr1_put_u64_max():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 8:
             break
@@ -3320,12 +3321,12 @@ fn csr1_put_u64_max():
 fn csr1_build_strs():
     csr1_init()
     g_csr1_len = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_str_n:
             break
-        s := cell_load_str(g_csr1_strs, i * 8)
-        csr1_put32(str_len(s))
+        s := handleFromWord(decodeField(g_csr1_strs, i * 8, signedLittleEndianField(8)))
+        csr1_put32(strlen(s))
         csr1_put_bytes(s)
         i = i + 1
     g_csr1_sec_strs = csr1_finish()
@@ -3334,12 +3335,12 @@ fn csr1_build_strs():
 fn csr1_build_type():
     csr1_init()
     g_csr1_len = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_csr1_t_n:
             break
-        kind := cell_load(g_csr1_t_kind, i * 8)
-        plen : ., mut = 0
+        kind := decodeField(g_csr1_t_kind, i * 8, signedLittleEndianField(8))
+        plen: mut = 0
         if kind == 10:
             plen = 8
         csr1_put32(20 + plen)
@@ -3349,8 +3350,8 @@ fn csr1_build_type():
         csr1_put32(0)
         csr1_put32(plen)
         if kind == 10:
-            csr1_put32(cell_load(g_csr1_t_p1, i * 8))
-            csr1_put32(cell_load(g_csr1_t_p2, i * 8))
+            csr1_put32(decodeField(g_csr1_t_p1, i * 8, signedLittleEndianField(8)))
+            csr1_put32(decodeField(g_csr1_t_p2, i * 8, signedLittleEndianField(8)))
         i = i + 1
     g_csr1_sec_type = csr1_finish()
     g_csr1_sec_count_type = g_csr1_t_n
@@ -3362,15 +3363,15 @@ fn csr1_build_meta():
     g_csr1_len = 0
     csr1_put_bytes("CORE-CSR-SOURCES-1")
     csr1_put32(sm_file_count())
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= sm_file_count():
             break
         p := csr1_rel_path(sm_file_path(fi))
         t := sm_file_text(fi)
-        csr1_put32(str_len(p))
+        csr1_put32(strlen(p))
         csr1_put_bytes(p)
-        csr1_put32(str_len(t))
+        csr1_put32(strlen(t))
         csr1_put_bytes(t)
         fi = fi + 1
     src_dig := csr1_sha256(csr1_finish())
@@ -3378,29 +3379,29 @@ fn csr1_build_meta():
     csr1_put_bytes("CORE-CSR-GRAPHS-1")
     csr1_put32(g_spec_count)
     ids := alloc(32768)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        cell_store_str(ids, i * 8, cell_load_str(g_csr1_vc_graphdig, i * 8))
+        encodeField(ids, i * 8, handleWordOf(handleFromWord(decodeField(g_csr1_vc_graphdig, i * 8, signedLittleEndianField(8)))), littleEndianField(8))
         i = i + 1
     i = 1
     loop:
         if i >= g_spec_count:
             break
-        j : ., mut = i
+        j: mut = i
         loop:
             if j <= 0:
                 break
-            a := cell_load_str(ids, (j - 1) * 8)
-            b := cell_load_str(ids, j * 8)
-            cmp : ., mut = 0
-            x : ., mut = 0
+            a := handleFromWord(decodeField(ids, (j - 1) * 8, signedLittleEndianField(8)))
+            b := handleFromWord(decodeField(ids, j * 8, signedLittleEndianField(8)))
+            cmp: mut = 0
+            x: mut = 0
             loop:
                 if x >= 32:
                     break
-                ca := load8(a, x)
-                cb := load8(b, x)
+                ca := byteLoad(a, x)
+                cb := byteLoad(b, x)
                 if ca < cb:
                     cmp = -1
                     break
@@ -3410,18 +3411,18 @@ fn csr1_build_meta():
                 x = x + 1
             if cmp <= 0:
                 break
-            cell_store_str(ids, (j - 1) * 8, b)
-            cell_store_str(ids, j * 8, a)
+            encodeField(ids, (j - 1) * 8, handleWordOf(b), littleEndianField(8))
+            encodeField(ids, j * 8, handleWordOf(a), littleEndianField(8))
             j = j - 1
         i = i + 1
     i = 0
     loop:
         if i >= g_spec_count:
             break
-        csr1_put_bytes(cell_load_str(ids, i * 8))
+        csr1_put_bytes(handleFromWord(decodeField(ids, i * 8, signedLittleEndianField(8))))
         i = i + 1
     graph_dig := csr1_sha256(csr1_finish())
-    comp_dig := csr1_hash3("CORE-COMPILER-SEMANTICS-1", "corec-v6-m3", "ccr", int_str(CCR_V12_VERSION))
+    comp_dig := csr1_hash3("CORE-COMPILER-SEMANTICS-1", "corec-v6-m3", "ccr", intStr(CCR_V12_VERSION))
     g_csr1_len = 0
     csr1_put_bytes(g_csr1_module_id)
     csr1_put_bytes(src_dig)
@@ -3443,7 +3444,7 @@ fn csr1_build_meta():
 fn csr1_build_ctxt():
     csr1_init()
     g_csr1_len = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -3452,7 +3453,7 @@ fn csr1_build_ctxt():
         csr1_put32(i)
         csr1_put32(bc)
         csr1_put32(0)
-        b : ., mut = 0
+        b: mut = 0
         loop:
             if b >= bc:
                 break
@@ -3468,19 +3469,19 @@ fn csr1_build_ctxt():
 fn csr1_build_symb():
     csr1_init()
     g_csr1_len = 0
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= g_csr1_fn_n:
             break
-        fnode := cell_load(g_csr1_fn_node, k * 8)
+        fnode := decodeField(g_csr1_fn_node, k * 8, signedLittleEndianField(8))
         csr1_put32(88)
-        csr1_put_bytes(cell_load_str(g_csr1_fn_sym, k * 8))
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_fn_sym, k * 8, signedLittleEndianField(8))))
         csr1_put_bytes(g_csr1_module_id)
         csr1_put16(0)
         csr1_put16(0)
         csr1_put32(csr1_str_index(istr_get(ast_a(fnode))))
         csr1_put32(4294967295)
-        csr1_put32(cell_load(g_csr1_fn_prov, k * 8))
+        csr1_put32(decodeField(g_csr1_fn_prov, k * 8, signedLittleEndianField(8)))
         csr1_put32(0)
         k = k + 1
     g_csr1_sec_symb = csr1_finish()
@@ -3488,11 +3489,11 @@ fn csr1_build_symb():
 
 fn csr1_build_prov():
     sdigs := alloc(32768)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        cell_store_str(sdigs, i * 8, csr1_hash_parts("CORE-CSR-SOURCE-1", csr1_source_text_of(i), ""))
+        encodeField(sdigs, i * 8, handleWordOf(csr1_hash_parts("CORE-CSR-SOURCE-1", csr1_source_text_of(i), "")), littleEndianField(8))
         i = i + 1
     csr1_init()
     g_csr1_len = 0
@@ -3501,9 +3502,9 @@ fn csr1_build_prov():
         if i >= g_spec_count:
             break
         fnode := spec_fnode(i)
-        origin : ., mut = 0
-        scope : ., mut = 1
-        region_id : ., mut = -1
+        origin: mut = 0
+        scope: mut = 1
+        region_id: mut = -1
         mo := m4_vc_origin(i)
         if mo >= 0:
             origin = mo
@@ -3514,20 +3515,20 @@ fn csr1_build_prov():
         csr1_put16(origin)
         csr1_put16(scope)
         csr1_put32(csr1_str_index(csr1_source_path(i)))
-        gen : ., mut = "spec"
+        gen: mut = "spec"
         mg := m4_vc_generator_name(i)
-        if str_len(mg) > 0:
+        if strlen(mg) > 0:
             gen = mg
         csr1_put32(csr1_str_index(gen))
-        csr1_put_bytes(cell_load_str(sdigs, i * 8))
+        csr1_put_bytes(handleFromWord(decodeField(sdigs, i * 8, signedLittleEndianField(8))))
         csr1_put64(0)
         csr1_put64(0)
         csr1_put32(spec_line(i))
         csr1_put32(spec_col(i))
         csr1_put32(spec_line(i))
         csr1_put32(spec_col(i))
-        csr1_put_bytes(cell_load_str(g_csr1_vc_graphdig, i * 8))
-        si : ., mut = csr1_sym_index(fnode)
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_graphdig, i * 8, signedLittleEndianField(8))))
+        si: mut = csr1_sym_index(fnode)
         if si < 0:
             si = 4294967295
         csr1_put32(si)
@@ -3544,15 +3545,15 @@ fn csr1_build_prov():
 fn csr1_build_deps():
     csr1_init()
     g_csr1_len = 0
-    n : ., mut = 0
-    i : ., mut = 0
+    n: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         start := n
         if spec_kind(i) == 1:
             fnode := spec_fnode(i)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= i:
                     break
@@ -3589,8 +3590,8 @@ fn csr1_build_deps():
             csr1_put32(0)
             csr1_put32(0)
             n = n + 1
-        cell_store(g_csr1_vc_depstart, i * 8, start)
-        cell_store(g_csr1_vc_depcount, i * 8, n - start)
+        encodeField(g_csr1_vc_depstart, i * 8, start, littleEndianField(8))
+        encodeField(g_csr1_vc_depcount, i * 8, n - start, littleEndianField(8))
         i = i + 1
     g_csr1_sec_deps = csr1_finish()
     g_csr1_sec_count_deps = n
@@ -3600,29 +3601,29 @@ fn csr1_build_cert():
     // buffer, so it must not run while a CERT record is partially built.
     eids := alloc(32768)
     pdigs := alloc(32768)
-    i0 : ., mut = 0
+    i0: mut = 0
     loop:
         if i0 >= g_spec_count:
             break
-        if cell_load(g_csr1_vc_res, i0 * 8) == 1:
-            proof0 := cell_load_str(g_csr1_vc_proof, i0 * 8)
+        if decodeField(g_csr1_vc_res, i0 * 8, signedLittleEndianField(8)) == 1:
+            proof0 := handleFromWord(decodeField(g_csr1_vc_proof, i0 * 8, signedLittleEndianField(8)))
             pdig0 := csr1_sha256(proof0)
-            eid0 := csr1_evidence_id(cell_load_str(g_csr1_vc_oblig, i0 * 8), cell_load_str(g_csr1_vc_ptext, i0 * 8), pdig0)
-            cell_store_str(eids, i0 * 8, eid0)
-            cell_store_str(pdigs, i0 * 8, pdig0)
+            eid0 := csr1_evidence_id(handleFromWord(decodeField(g_csr1_vc_oblig, i0 * 8, signedLittleEndianField(8))), handleFromWord(decodeField(g_csr1_vc_ptext, i0 * 8, signedLittleEndianField(8))), pdig0)
+            encodeField(eids, i0 * 8, handleWordOf(eid0), littleEndianField(8))
+            encodeField(pdigs, i0 * 8, handleWordOf(pdig0), littleEndianField(8))
         i0 = i0 + 1
     csr1_init()
     g_csr1_len = 0
-    n : ., mut = 0
-    i : ., mut = 0
+    n: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
-        if cell_load(g_csr1_vc_res, i * 8) == 1:
-            proof := cell_load_str(g_csr1_vc_proof, i * 8)
-            plen := str_len(proof)
-            pdig := cell_load_str(pdigs, i * 8)
-            eid := cell_load_str(eids, i * 8)
+        if decodeField(g_csr1_vc_res, i * 8, signedLittleEndianField(8)) == 1:
+            proof := handleFromWord(decodeField(g_csr1_vc_proof, i * 8, signedLittleEndianField(8)))
+            plen := strlen(proof)
+            pdig := handleFromWord(decodeField(pdigs, i * 8, signedLittleEndianField(8)))
+            eid := handleFromWord(decodeField(eids, i * 8, signedLittleEndianField(8)))
             csr1_put32(252 + plen)
             csr1_put_bytes(eid)
             csr1_put32(i)
@@ -3632,9 +3633,9 @@ fn csr1_build_cert():
             csr1_put32(1)
             csr1_put_bytes(g_csr1_kernel_build)
             csr1_put_bytes(g_csr1_spec_encoder)
-            csr1_put_bytes(cell_load_str(g_csr1_vc_pdig, i * 8))
-            csr1_put_bytes(cell_load_str(g_csr1_vc_cdig, i * 8))
-            csr1_put_bytes(cell_load_str(g_csr1_vc_adig, i * 8))
+            csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_pdig, i * 8, signedLittleEndianField(8))))
+            csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_cdig, i * 8, signedLittleEndianField(8))))
+            csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_adig, i * 8, signedLittleEndianField(8))))
             csr1_put_bytes(pdig)
             csr1_put64(plen)
             csr1_put_bytes(proof)
@@ -3657,28 +3658,28 @@ fn csr1_evidence_id(oid: string, prop_text: string, proof_digest: string) -> str
 fn csr1_build_oblg():
     csr1_init()
     g_csr1_len = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         csr1_put32(112)
-        csr1_put_bytes(cell_load_str(g_csr1_vc_oblig, i * 8))
-        knd : ., mut = csr1_kind_of(i)
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_oblig, i * 8, signedLittleEndianField(8))))
+        knd: mut = csr1_kind_of(i)
         ov := m4_vc_kind_override(i)
         if ov >= 0:
             knd = ov
         csr1_put16(knd)
-        csr1_put8(cell_load(g_csr1_vc_res, i * 8))
+        csr1_put8(decodeField(g_csr1_vc_res, i * 8, signedLittleEndianField(8)))
         csr1_put8(0)
-        csr1_put8(cell_load(g_csr1_vc_enc, i * 8))
+        csr1_put8(decodeField(g_csr1_vc_enc, i * 8, signedLittleEndianField(8)))
         csr1_put8(0)
         csr1_put16(0)
-        csr1_put32(cell_load(g_csr1_vc_term, i * 8))
+        csr1_put32(decodeField(g_csr1_vc_term, i * 8, signedLittleEndianField(8)))
         csr1_put32(i)
         csr1_put32(i)
-        csr1_put32(cell_load(g_csr1_vc_depstart, i * 8))
-        csr1_put32(cell_load(g_csr1_vc_depcount, i * 8))
-        csr1_put32(cell_load(g_csr1_vc_cert, i * 8))
+        csr1_put32(decodeField(g_csr1_vc_depstart, i * 8, signedLittleEndianField(8)))
+        csr1_put32(decodeField(g_csr1_vc_depcount, i * 8, signedLittleEndianField(8)))
+        csr1_put32(decodeField(g_csr1_vc_cert, i * 8, signedLittleEndianField(8)))
         csr1_put_zeros(32)
         csr1_put_zeros(12)
         i = i + 1
@@ -3713,14 +3714,14 @@ fn csr1_build_trst():
 fn csr1_build_diag():
     csr1_init()
     g_csr1_len = 0
-    n : ., mut = 0
-    i : ., mut = 0
+    n: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         if m4_vc_has_diag(i) != 0:
             st := m4_vc_placement(i)
-            sev : ., mut = 1
+            sev: mut = 1
             if st == NC_PLACE_NON_EXECUTABLE:
                 sev = 2
             csr1_put32(28)
@@ -3741,48 +3742,48 @@ fn csr1_build_diag():
 
 fn csr1_assemble() -> string:
     csr1_init()
-    nsec : ., mut = 11
+    nsec: mut = 11
     if g_csr1_has_diag != 0:
         nsec = 12
     base := 80 + nsec * 32
-    s0 := str_len(g_csr1_sec_cert)
+    s0 := strlen(g_csr1_sec_cert)
     p0 := (8 - s0 % 8) % 8
     o0 := base
     o1 := o0 + s0 + p0
-    s1 := str_len(g_csr1_sec_ctxt)
+    s1 := strlen(g_csr1_sec_ctxt)
     p1 := (8 - s1 % 8) % 8
     o2 := o1 + s1 + p1
-    s2 := str_len(g_csr1_sec_deps)
+    s2 := strlen(g_csr1_sec_deps)
     p2 := (8 - s2 % 8) % 8
     o3 := o2 + s2 + p2
-    sdiag : ., mut = 0
-    pdiag : ., mut = 0
+    sdiag: mut = 0
+    pdiag: mut = 0
     if g_csr1_has_diag != 0:
-        sdiag = str_len(g_csr1_sec_diag)
+        sdiag = strlen(g_csr1_sec_diag)
         pdiag = (8 - sdiag % 8) % 8
     o4 := o3 + sdiag + pdiag
-    s3 := str_len(g_csr1_sec_meta)
+    s3 := strlen(g_csr1_sec_meta)
     p3 := (8 - s3 % 8) % 8
     o5 := o4 + s3 + p3
-    s4 := str_len(g_csr1_sec_oblg)
+    s4 := strlen(g_csr1_sec_oblg)
     p4 := (8 - s4 % 8) % 8
     o6 := o5 + s4 + p4
-    s5 := str_len(g_csr1_sec_prov)
+    s5 := strlen(g_csr1_sec_prov)
     p5 := (8 - s5 % 8) % 8
     o7 := o6 + s5 + p5
-    s6 := str_len(g_csr1_sec_strs)
+    s6 := strlen(g_csr1_sec_strs)
     p6 := (8 - s6 % 8) % 8
     o8 := o7 + s6 + p6
-    s7 := str_len(g_csr1_sec_symb)
+    s7 := strlen(g_csr1_sec_symb)
     p7 := (8 - s7 % 8) % 8
     o9 := o8 + s7 + p7
-    s8 := str_len(g_csr1_sec_term)
+    s8 := strlen(g_csr1_sec_term)
     p8 := (8 - s8 % 8) % 8
     o10 := o9 + s8 + p8
-    s9 := str_len(g_csr1_sec_trst)
+    s9 := strlen(g_csr1_sec_trst)
     p9 := (8 - s9 % 8) % 8
     o11 := o10 + s9 + p9
-    s10 := str_len(g_csr1_sec_type)
+    s10 := strlen(g_csr1_sec_type)
     file_size := o11 + s10
     g_csr1_len = 0
     csr1_put_bytes("CERT")
@@ -3899,13 +3900,13 @@ fn csr1_assemble() -> string:
     return csr1_finish()
 
 fn csr1_str_prefix(s: string, p: string) -> int:
-    if str_len(s) < str_len(p):
+    if strlen(s) < strlen(p):
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
-        if i >= str_len(p):
+        if i >= strlen(p):
             return 1
-        if load8(s, i) != load8(p, i):
+        if byteLoad(s, i) != byteLoad(p, i):
             return 0
         i = i + 1
     return 1
@@ -3940,12 +3941,12 @@ fn csr1_prepare_pc_trust():
     path := csr1_source_path(0)
     gen := m4_vc_generator_name(0)
     sdig := csr1_hash_parts("CORE-CSR-SOURCE-1", csr1_source_text_of(0), "")
-    gdig := cell_load_str(g_csr1_vc_graphdig, 0)
-    canon := "prov(" + int_str(origin) + "," + int_str(scope) + "," + path + "," + gen + "," + csr1_hex(sdig) + "," + int_str(spec_line(0)) + ":" + int_str(spec_col(0)) + "," + csr1_hex(gdig) + ")"
+    gdig := handleFromWord(decodeField(g_csr1_vc_graphdig, 0, signedLittleEndianField(8)))
+    canon := "prov(" + intStr(origin) + "," + intStr(scope) + "," + path + "," + gen + "," + csr1_hex(sdig) + "," + intStr(spec_line(0)) + ":" + intStr(spec_col(0)) + "," + csr1_hex(gdig) + ")"
     pvd := csr1_hash_parts("CORE-CSR-PROV-1", canon, "")
     authority := "pc-finite-lattice-checker"
     version := "1"
-    if str_len(g_pc_trust_policy) == 0:
+    if strlen(g_pc_trust_policy) == 0:
         g_pc_trust_policy = "pc-selftest"
     policy := g_pc_trust_policy
     csr1_init()
@@ -3954,17 +3955,17 @@ fn csr1_prepare_pc_trust():
     csr1_put16(1)   // ExternalContract
     csr1_put_bytes(pd)
     csr1_put_bytes(pvd)
-    csr1_put32(str_len(authority))
+    csr1_put32(strlen(authority))
     csr1_put_bytes(authority)
-    csr1_put32(str_len(version))
+    csr1_put32(strlen(version))
     csr1_put_bytes(version)
     csr1_put16(0)   // module scope
-    csr1_put32(str_len(policy))
+    csr1_put32(strlen(policy))
     csr1_put_bytes(policy)
     g_pc_trust_id = csr1_sha256(csr1_finish())
 
 fn csr1_write(path: string) -> int:
-    if str_len(path) == 0:
+    if strlen(path) == 0:
         return -1
     csr1_init()
     csr1_arrays_init()
@@ -3990,35 +3991,35 @@ fn csr1_write(path: string) -> int:
     csr1_build_fns()
     g_csr1_kernel_ok = 0
     g_csr1_kernel_build = ""
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= g_spec_count:
             break
-        cell_store(g_csr1_vc_kern, k * 8, 0)
+        encodeField(g_csr1_vc_kern, k * 8, 0, littleEndianField(8))
         k = k + 1
     // TERM + digests + proof candidates
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         root := csr1_enc_expr(spec_expr(i), i)
-        cell_store(g_csr1_vc_term, i * 8, root)
+        encodeField(g_csr1_vc_term, i * 8, root, littleEndianField(8))
         pd := csr1_hash_parts("CORE-CSR-PROP-1", csr1_term_canon(root), "")
         cd := csr1_hash_parts("CORE-CSR-CTX-1", csr1_ctx_canon(i), "")
         gd := csr1_hash_parts("CORE-CSR-GRAPH-1", csr1_graph_text(i), "")
-        cell_store_str(g_csr1_vc_pdig, i * 8, pd)
-        cell_store_str(g_csr1_vc_cdig, i * 8, cd)
-        cell_store_str(g_csr1_vc_graphdig, i * 8, gd)
+        encodeField(g_csr1_vc_pdig, i * 8, handleWordOf(pd), littleEndianField(8))
+        encodeField(g_csr1_vc_cdig, i * 8, handleWordOf(cd), littleEndianField(8))
+        encodeField(g_csr1_vc_graphdig, i * 8, handleWordOf(gd), littleEndianField(8))
         tr := csr1_kernel_translatable(i)
-        cell_store(g_csr1_vc_ok, i * 8, tr)
-        cell_store_str(g_csr1_vc_proof, i * 8, "")
-        cell_store_str(g_csr1_vc_ptext, i * 8, "")
+        encodeField(g_csr1_vc_ok, i * 8, tr, littleEndianField(8))
+        encodeField(g_csr1_vc_proof, i * 8, handleWordOf(""), littleEndianField(8))
+        encodeField(g_csr1_vc_ptext, i * 8, handleWordOf(""), littleEndianField(8))
         if tr == 1 && spec_status(i) == SPEC_ST_GREEN:
             proof := csr1_make_proof(spec_expr(i))
             ptext := csr1_make_proof_text(spec_expr(i))
-            if str_len(proof) > 0 && str_len(ptext) > 0:
-                cell_store_str(g_csr1_vc_proof, i * 8, proof)
-                cell_store_str(g_csr1_vc_ptext, i * 8, ptext)
+            if strlen(proof) > 0 && strlen(ptext) > 0:
+                encodeField(g_csr1_vc_proof, i * 8, handleWordOf(proof), littleEndianField(8))
+                encodeField(g_csr1_vc_ptext, i * 8, handleWordOf(ptext), littleEndianField(8))
         i = i + 1
     csr1_prepare_pc_trust()
     // assumption digests + obligation ids
@@ -4027,38 +4028,38 @@ fn csr1_write(path: string) -> int:
         if i >= g_spec_count:
             break
         ids := alloc(8192)
-        n : ., mut = 0
+        n: mut = 0
         if spec_kind(i) == 1:
             fnode := spec_fnode(i)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= i:
                     break
                 if spec_kind(j) == 0 && spec_fnode(j) == fnode && spec_status(j) != SPEC_ST_RED:
-                    cell_store_str(ids, n * 8, cell_load_str(g_csr1_vc_oblig, j * 8))
+                    encodeField(ids, n * 8, handleWordOf(handleFromWord(decodeField(g_csr1_vc_oblig, j * 8, signedLittleEndianField(8)))), littleEndianField(8))
                     n = n + 1
                 j = j + 1
         if csr1_pc_row(i) != 0:
-            cell_store_str(ids, n * 8, g_pc_trust_id)
+            encodeField(ids, n * 8, handleWordOf(g_pc_trust_id), littleEndianField(8))
             n = n + 1
         // insertion sort ids
-        a : ., mut = 1
+        a: mut = 1
         loop:
             if a >= n:
                 break
-            b : ., mut = a
+            b: mut = a
             loop:
                 if b <= 0:
                     break
-                x1 := cell_load_str(ids, (b - 1) * 8)
-                x2 := cell_load_str(ids, b * 8)
-                cmp : ., mut = 0
-                q : ., mut = 0
+                x1 := handleFromWord(decodeField(ids, (b - 1) * 8, signedLittleEndianField(8)))
+                x2 := handleFromWord(decodeField(ids, b * 8, signedLittleEndianField(8)))
+                cmp: mut = 0
+                q: mut = 0
                 loop:
                     if q >= 32:
                         break
-                    c1 := load8(x1, q)
-                    c2 := load8(x2, q)
+                    c1 := byteLoad(x1, q)
+                    c2 := byteLoad(x2, q)
                     if c1 < c2:
                         cmp = -1
                         break
@@ -4068,77 +4069,77 @@ fn csr1_write(path: string) -> int:
                     q = q + 1
                 if cmp <= 0:
                     break
-                cell_store_str(ids, (b - 1) * 8, x2)
-                cell_store_str(ids, b * 8, x1)
+                encodeField(ids, (b - 1) * 8, handleWordOf(x2), littleEndianField(8))
+                encodeField(ids, b * 8, handleWordOf(x1), littleEndianField(8))
                 b = b - 1
             a = a + 1
         csr1_init()
         g_csr1_len = 0
         csr1_put_bytes("CORE-CSR-ASSUME-1")
         csr1_put32(n)
-        q2 : ., mut = 0
+        q2: mut = 0
         loop:
             if q2 >= n:
                 break
-            csr1_put_bytes(cell_load_str(ids, q2 * 8))
+            csr1_put_bytes(handleFromWord(decodeField(ids, q2 * 8, signedLittleEndianField(8))))
             q2 = q2 + 1
         adig := csr1_sha256(csr1_finish())
-        cell_store_str(g_csr1_vc_adig, i * 8, adig)
+        encodeField(g_csr1_vc_adig, i * 8, handleWordOf(adig), littleEndianField(8))
         g_csr1_len = 0
         csr1_put_bytes("CORE-CSR-VC-1")
         csr1_put_bytes(g_csr1_module_id)
-        csr1_put_bytes(cell_load_str(g_csr1_vc_graphdig, i * 8))
-        knd : ., mut = csr1_kind_of(i)
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_graphdig, i * 8, signedLittleEndianField(8))))
+        knd: mut = csr1_kind_of(i)
         ov := m4_vc_kind_override(i)
         if ov >= 0:
             knd = ov
         csr1_put16(knd)
-        csr1_put_bytes(cell_load_str(g_csr1_vc_pdig, i * 8))
-        csr1_put_bytes(cell_load_str(g_csr1_vc_cdig, i * 8))
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_pdig, i * 8, signedLittleEndianField(8))))
+        csr1_put_bytes(handleFromWord(decodeField(g_csr1_vc_cdig, i * 8, signedLittleEndianField(8))))
         csr1_put32(n)
         q2 = 0
         loop:
             if q2 >= n:
                 break
-            csr1_put_bytes(cell_load_str(ids, q2 * 8))
+            csr1_put_bytes(handleFromWord(decodeField(ids, q2 * 8, signedLittleEndianField(8))))
             q2 = q2 + 1
         csr1_put32(0)
         csr1_put_zeros(32)
         csr1_put_bytes(g_csr1_vc_generator)
-        cell_store_str(g_csr1_vc_oblig, i * 8, csr1_sha256(csr1_finish()))
+        encodeField(g_csr1_vc_oblig, i * 8, handleWordOf(csr1_sha256(csr1_finish())), littleEndianField(8))
         i = i + 1
     // kernel checks
     csr1_kernel_check(path)
     // results + cert index
-    certn : ., mut = 0
+    certn: mut = 0
     i = 0
     loop:
         if i >= g_spec_count:
             break
-        tr := cell_load(g_csr1_vc_ok, i * 8)
-        res : ., mut = 0
-        enc : ., mut = 0
+        tr := decodeField(g_csr1_vc_ok, i * 8, signedLittleEndianField(8))
+        res: mut = 0
+        enc: mut = 0
         if tr == 0:
             res = 3
             enc = 1
         else:
-            if spec_status(i) == SPEC_ST_GREEN && cell_load(g_csr1_vc_kern, i * 8) == 1:
+            if spec_status(i) == SPEC_ST_GREEN && decodeField(g_csr1_vc_kern, i * 8, signedLittleEndianField(8)) == 1:
                 res = 1
             else:
                 res = 0
-        cell_store(g_csr1_vc_res, i * 8, res)
-        cell_store(g_csr1_vc_enc, i * 8, enc)
+        encodeField(g_csr1_vc_res, i * 8, res, littleEndianField(8))
+        encodeField(g_csr1_vc_enc, i * 8, enc, littleEndianField(8))
         if res == 1:
-            cell_store(g_csr1_vc_cert, i * 8, certn)
+            encodeField(g_csr1_vc_cert, i * 8, certn, littleEndianField(8))
             certn = certn + 1
         else:
-            cell_store(g_csr1_vc_cert, i * 8, 4294967295)
+            encodeField(g_csr1_vc_cert, i * 8, 4294967295, littleEndianField(8))
         i = i + 1
     // sections
     csr1_build_strs()
     csr1_build_meta()
     csr1_build_type()
-    g_csr1_sec_term = str_sub(g_csr1_term, 0, g_csr1_term_len)
+    g_csr1_sec_term = substr(g_csr1_term, 0, g_csr1_term_len)
     g_csr1_sec_count_term = g_csr1_term_n
     csr1_build_ctxt()
     csr1_build_prov()
@@ -4149,7 +4150,7 @@ fn csr1_write(path: string) -> int:
     csr1_build_oblg()
     csr1_build_trst()
     out := csr1_assemble()
-    w := write_file(path, out)
+    w := writeFile(path, out)
     if w < 0:
         return -1
     return 0

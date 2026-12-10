@@ -60,7 +60,7 @@ struct S:
     f: dex
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
+    s: mut = S { f = d }
     x := s.f
     if x * 2.0 != 14.0:
         return 1
@@ -72,7 +72,7 @@ enum E:
     V(dex)
 fn main() -> int:
     d : dex, apx = 7.0
-    e : ., mut = V(d)
+    e: mut = V(d)
     return match e:
         V(x) =>:
             if x * 2.0 != 14.0:
@@ -104,7 +104,7 @@ struct S:
     f: dex
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
+    s: mut = S { f = d }
     g = s.f
     if g != 7.0:
         return 1
@@ -118,8 +118,8 @@ struct S:
 extern fn dex_agg_arg_check(d: dex) -> int
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
-    r : ., mut = dex_agg_arg_check(s.f)
+    s: mut = S { f = d }
+    r: mut = dex_agg_arg_check(s.f)
     return r
 """
 
@@ -131,7 +131,7 @@ fn dbl(x: dex) -> dex:
     return x * 2.0
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
+    s: mut = S { f = d }
     y := dbl(s.f)
     if y != 14.0:
         return 1
@@ -143,7 +143,7 @@ struct S:
     f: dex
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
+    s: mut = S { f = d }
     if @raw_int(s.f) / 1000000 != 7:
         return 1
     if s.f != 7.0:
@@ -178,7 +178,7 @@ def _workdir(src):
 
 
 def run_corec(args, src):
-    """跑 corec（**cwd = 仓库根**——否则 `cannot locate src/runtime/rt.cr`，判定依据假红）。"""
+    """跑 corec（**cwd = 仓库根**——否则 `cannot locate src/os/linux/runtime/rt.cr`，判定依据假红）。"""
     d, p = _workdir(src)
     r = subprocess.run(
         [str(COREC)] + args, cwd=str(BASE),

@@ -336,7 +336,7 @@ gt_static_ccr   gt.st.bin.ccr   bbfe47897c8fb97f9cc38ffbfe6043577604ef86595760db
 ```
 
 `tools/baseline/rebuild.sh:17` `PINNED_REV="97f4394f"` · `:20-22` 三条 sha 允许清单（`corec` `ae01de75…`／`corearch` `228f82e9…`／`corelsp` `90eb19c6…`），`[本次实核]`。
-`canary_check.sh` 的方法只锁空缓存状态（`[本次实核]` 头注逐字：「只锁空缓存状态（不得「补全」成冷暖双锁）」）。
+`canary_check.sh` 的方法只锁空缓存状态（`[本次实核]` 头注逐字：“只锁空缓存状态（不得“补全”成冷暖双锁）”）。
 
 ### 1.9 对两份报告的更正（6 条，逐条带本次的复核命令）
 
@@ -652,7 +652,7 @@ bootstrap 侧本次未逐文件复核）：
 J-T1-1（冻结检查，机械可判）：
 ```
 检查：bootstrap/corec/syntax/ast.py 的节点类集合在迁移前后完全相同
-做法：迁移前后各运行一次「从 ast.py 抽所有 class 名」并排序 -> cmp
+做法：迁移前后各运行一次“从 ast.py 抽所有 class 名”并排序 -> cmp
 反向对照：故意加一个 class => 检查必须失败
 ```
 
@@ -825,7 +825,7 @@ J-T5-1：这 12 处逐处给出“是否需要改”+ 理由（不是“看起�
 前置门：`canary_values.tsv:6-8` 要求 D1 确定性门先通过（`[代读]` `mech.md 第 4.1 节`）。
 
 J-T7-1（“已同步更新”与“未同步更新”的区分，本档要求新建）：
-> 旧值需要记录（`canary_check.sh` 头注的二级契约逐字：「禁止的不是变化，是无声变化」）。
+> 旧值需要记录（`canary_check.sh` 头注的二级契约逐字：“禁止的不是变化，是无声变化”）。
 > 检查：同步更新后，旧 5 值仍能在档内找到（作为注释/历史行），且新 5 值与 `canary_check.sh` 实际运行一致。
 > 反向对照：把值表改回旧值，因此 `bash tools/baseline/canary_check.sh` 必失败。
 
@@ -908,8 +908,8 @@ jj --ignore-working-copy diff --from develop@origin --to @ --summary
 #   开工时期望：空（当时 @ 是 develop@origin 的空子提交）
 #   注意 基线移动后不再为空（@ 落后 2 档）=> 本档收尾的复核一律改用显式 commit id 取数
 jj --ignore-working-copy diff --from 1057dbd17fc7 --to 10e194d0748b --summary   # 期望：恰 2 档
-# 注意 反面教材：`jj diff -r develop@origin` 是「develop@origin 这一笔引入的改动」，不是两修订之比
-#    -- 它会打印 #169 的 A 行，看起来像「工作区多了个文件」，是误读
+# 注意 反面教材：`jj diff -r develop@origin` 是“develop@origin 这一笔引入的改动”，不是两修订之比
+#    -- 它会打印 #169 的 A 行，看起来像“工作区多了个文件”，是误读
 
 # ── 第 一.2 语料总量 ────────────────────────────────────────────────────
 jj --ignore-working-copy file list -r develop@origin | grep -c '\.cr$'          # 227
@@ -973,7 +973,7 @@ B=sum(1 for f in fs if re.search(r'[{}]',show(f)))
 print('total',len(fs),'法A(内联 Core)',A,'法B(含花括号)',B)   # 78 / 68 / 75
 EOF
 
-# ── 第 一.9 更正 2：struct 字面量（mech.md 的「0」是错的）───────────
+# ── 第 一.9 更正 2：struct 字面量（mech.md 的“0”是错的）───────────
 jj file show -r develop@origin src/compiler/elf.cr | sed -n '45p'      # ElfCtx { buf = buf, … }（`=` 形！）
 jj file show -r develop@origin src/stdlib/toml.cr | sed -n '268p'      # MemLayout {
 jj file show -r develop@origin src/compiler/parser.cr | sed -n '552,554p'  # 分隔符被 advance_tok() 盲跳

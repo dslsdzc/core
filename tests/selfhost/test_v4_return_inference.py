@@ -76,7 +76,7 @@ fn identity(x):
     return x
 
 fn main() -> int:
-    return str_len(identity("hello"))
+    return strlen(identity("hello"))
 """,
         5,
     ))

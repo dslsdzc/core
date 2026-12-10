@@ -70,14 +70,14 @@ T3 自证 A5 修复的失败中止行为。测试在隔离目录 `/tmp/mw_nobase
 | E2 | `--verify-only` 对 `/tmp/capt6` 采集的真实产物（2026-09-16，全局 seam 阶段进行中的采集体） | 5/5 通过 | 实测，无编译器 |
 | E3 | `--verify-only` 对 `/tmp/fct3` 采集的真实产物（2026-09-15，fail-closed T3 采集体，另一个目录、另一个阶段） | 5/5 通过 | 实测，无编译器 |
 | E4 | 真实产物 `pa.ccr` 改动一个字节，大小不变，运行 `--verify-only` | rc=1，指出 `pa_ccr`，打印期望值和实际值，其余 4 条仍通过 | 实测，无编译器 |
-| E5 | 误将 `pa_static_ccr` 的值拷入 `pa.ccr` 槽（S2 的「值不符」变体） | rc=1，大小和 sha256 两条失败 | 实测，无编译器 |
+| E5 | 误将 `pa_static_ccr` 的值拷入 `pa.ccr` 槽（S2 的“值不符”变体） | rc=1，大小和 sha256 两条失败 | 实测，无编译器 |
 | E6 | `python3 tests/harness/test_canary_carrier.py`（接入前） | rc=1，A1 与 A2 两项失败，发现没有真正接入；B 通过 | 实测，临时目录结构，无 `build/` |
 | E7 | 同上，接入后 | rc=0，A1、A2、A3、B 全部通过；C 显式 `[SKIP]`，该临时结构无编译器 | 实测，临时目录结构 |
 | E8 | `python3 tests/harness/test_ci_hook_coverage.py` | rc=0，`scope=65`，`hooked=38`，`unhooked(allowlisted)=27`。差集不变；新测试已接入，不进入允许清单。 | 实测，纯 Python |
 | E9 | `tests/selfhost/test_mw_task2.py --help` | 新的 `--allow-skip` 选项已就位 | 实测，argparse 解析后退出，不运行用例 |
 | E10 | 采集路径端到端：模拟编译器回应相同形式的 CLI，用 `/tmp/capt6` 的真实产物作为响应，运行 `canary_check.sh` 默认模式 | rc=0，采集和校验全部通过 5/5。参数构造、逐条 `clean-cache`、执行顺序和 `-o X` 生成 `X.ccr` 的规则都经过真实代码路径，只有编译一步由模拟器代替。 | 实测，未运行编译 |
 | E11 | 自测的产物时间检查，E10 发现的错误通过问题：采集目录存在但比 `build/corec` 旧（来自上一代二进制） | 不能复用，需要重新采集。`test_canary_carrier.py` 的 C 层 mtime 判断已实现。CI 中 `run.sh` 先运行检查脚本，因此产物总是新的，这项检查只用于本地运行或顺序错误。 | 实测，代码路径和最小测试环境重新运行 |
-| E12 | T0 追加项结案：两组 `.ccr` 四个值是同一测量方法在不同版本下的结果 | 旧 v8 为 `fb4a3b59…`、`592afa31…`、`ddec1ce6…`、`cd2af565…`，新 v9 为本表的值，不是无说明的变化。出处逐条查到 `file:line`：P4 附录 D-1 表、`TODO.md:474`、`:521`、`:376`、`p6-task3-report.md:62` 的「原 …」注。143 字节的原因是 `--static` 前置 `rt.cr`（`main.cr:433-437`，P4 D-1 已查明）。ELF 基准 28822B 是 ELF 文件大小，已实际检查 `\177ELF` 和 `-rwxr-xr-x`。 | 实测，文档和产物取证，未运行编译 |
+| E12 | T0 追加项结案：两组 `.ccr` 四个值是同一测量方法在不同版本下的结果 | 旧 v8 为 `fb4a3b59…`、`592afa31…`、`ddec1ce6…`、`cd2af565…`，新 v9 为本表的值，不是无说明的变化。出处逐条查到 `file:line`：P4 附录 D-1 表、`TODO.md:474`、`:521`、`:376`、`p6-task3-report.md:62` 的“原 …”注。143 字节的原因是 `--static` 前置 `rt.cr`（`main.cr:433-437`，P4 D-1 已查明）。ELF 基准 28822B 是 ELF 文件大小，已实际检查 `\177ELF` 和 `-rwxr-xr-x`。 | 实测，文档和产物取证，未运行编译 |
 | E13 | 检查规则改写后全部重跑：值表头重写（两类规则、只检查空缓存、两组历史值的关系） | `--selftest` 6/6，两套真实产物 `--verify-only` 各 5/5，最小测试环境自测通过 | 实测，未运行编译 |
 
 E1 至 E7 说明 S1 至 S6 全部按设计工作。“改动一个字节就失败并指出产物”已经用 `/tmp/capt6` 和 `/tmp/fct3` 两处采集的真实产物运行通过，没有运行编译。只有“由检查脚本自己采集真实产物”这一步要等构建资源。
@@ -89,8 +89,8 @@ E4 和 E5 不只证明比较的是 sha256，而不是只比较大小。它们还
 | 编号 | 项目 | 结果 | 性质 |
 |---|---|---|---|
 | E15 | 检查脚本默认模式（真实采集）`bash tools/baseline/canary_check.sh` | rc=0，5/5 通过，1.04 秒。五条与值表逐条相同：ELF 基准 `95084e7b…d475`、28822B；pa 96015 为 `680a6f98…`，96158 为 `76f36e6a…`；gt 142793 为 `41e9d845…`，142936 为 `704316c8…`。四项 `.ccr` 预期不变已由实测确认。 | 实测，真实编译 |
-| E16 | 自测的 C 层真实运行 `test_canary_carrier.py --require-compiler` | 第一次运行 rc=1，C 层发现测试自身的断言字面量错误，见 E17。修复后 rc=0，7/7，2.24 秒，包含「真实产物改动一个字节就失败并指出 `pa_ccr`」和「缺少产物就失败」。 | 实测，真实编译 |
-| E17 | E16 错误的原因和修复 | 检查脚本输出「期望(expected)= … 实际(actual)=」，`expected` 和 `=` 之间隔着 `)`，断言写成 `expected=`，因此始终匹配不到，始终错误地判定为失败。修复为 `(expected)=` 和 `(actual)=`。`--selftest` 的 S2 与 S6 使用 grep 正则，模式中本来就有 `(expected)=`，因此一直正确；B 层没有发现，C 层发现了。 | 实测，真实编译 |
+| E16 | 自测的 C 层真实运行 `test_canary_carrier.py --require-compiler` | 第一次运行 rc=1，C 层发现测试自身的断言字面量错误，见 E17。修复后 rc=0，7/7，2.24 秒，包含“真实产物改动一个字节就失败并指出 `pa_ccr`”和“缺少产物就失败”。 | 实测，真实编译 |
+| E17 | E16 错误的原因和修复 | 检查脚本输出“期望(expected)= … 实际(actual)=”，`expected` 和 `=` 之间隔着 `)`，断言写成 `expected=`，因此始终匹配不到，始终错误地判定为失败。修复为 `(expected)=` 和 `(actual)=`。`--selftest` 的 S2 与 S6 使用 grep 正则，模式中本来就有 `(expected)=`，因此一直正确；B 层没有发现，C 层发现了。 | 实测，真实编译 |
 | E18 | CI 接入端到端 `CI_JOB_NAME=selfhost-tests bash src/ci/run.sh` | rc=0，78 秒。日志中出现 `[canary] PASS 5/5` 和 `[canary-carrier] PASS — pass=7 skip=0`，接入确实生效。 | 实测，真实编译 |
 | E19 | 五个 CI job 全部 rc=0 | `bootstrap-tests` rc=0，包含 hook-coverage 的 `scope=65`、`hooked=38`、`unhooked=27`，`BLOCK 20` 与 `ALLOW 16` 合计 36/36；`check` rc=0，30 秒；`suite` rc=0，19 秒；`selfhost-tests` rc=0，78 秒；`full-bootstrap` rc=0，676 秒。 | 实测，真实编译 |
 | E20 | `full-bootstrap`（自举链） | rc=0，676 秒，N06 计数 0。`corec2 == corec3` 的 `cmp` 结果相同，两者都是 2892374B，sha256 都是 `093ba2305c204fdd1ce1ad892af21ade75fb79dfcb3957fdc897affd73d9c814`。 | 实测，真实编译 |

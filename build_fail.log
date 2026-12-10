@@ -1,0 +1,68 @@
+=== Building Core native binaries ===
+
+--- Runtime (rt.s) ---
+  -> build/runtime.3.o
+
+[GUARD] corec: manifest OK (72 files)
+--- corec ---
+  Tokens: 196763
+Traceback (most recent call last):
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 543, in <module>
+    main()
+    ~~~~^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 425, in main
+    compile_and_assemble(corec_src, label='corec', out_name='corec',
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         module_aliases=module_aliases)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 344, in compile_and_assemble
+    ast = lower_compilation_unit(ast)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 262, in lower_compilation_unit
+    transformed = _transform(ast)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 182, in _transform
+    return [_transform(x) for x in node]
+            ~~~~~~~~~~^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 182, in _transform
+    return [_transform(x) for x in node]
+            ~~~~~~~~~~^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 182, in _transform
+    return [_transform(x) for x in node]
+            ~~~~~~~~~~^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 182, in _transform
+    return [_transform(x) for x in node]
+            ~~~~~~~~~~^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 245, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name)))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 182, in _transform
+    return [_transform(x) for x in node]
+            ~~~~~~~~~~^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 229, in _transform
+    raise V6LowerError(
+        f'named relation literal {names!r} does not uniquely match a '
+        f'record declaration; cannot lower without guessing; fields={node.fields!r}')
+corec.frontend.v6_lower.V6LowerError: named relation literal ['needed', 'capacity'] does not uniquely match a record declaration; cannot lower without guessing; fields=[('needed', Ident(name='cp')), ('capacity', Ident(name='capacity'))]

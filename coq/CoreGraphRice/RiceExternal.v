@@ -5,36 +5,9 @@
    via Hilbert's Tenth Problem", https://github.com/endrazine/rice-constructive
    文件 rice.v，CC BY 4.0。
 
-   本文件把该证明结构包装为 Module RiceExternal。
-   本地公理：H10C_SAT_undec，声明的是强形式（不存在 H10C 判定器）。
-   注意（2026-11-29 审查）：它不是从 coq-library-undecidability 导入的定理。
-   外部库只证明弱形式 undecidable H10C_SAT（可判定性推出 SBTM_HALT 补集可枚举）；
-   强形式与弱形式不等价，导入桥接尚未完成。T4 的 Rice 与停机结论因此依赖本地显式强假设。
+   保留原证明的归约和条件性定理，以复用编码与 Program 语义。
+   StrongH10C 是命题，不是全局公理；其经典反驳见 coq/analysis。
    ===================================================================== *)
-(** * A Constructive Proof of Rice's Theorem via Hilbert's Tenth Problem
-    Author: Jonathan Brossard <jonathan.brossard@moabi.com>
-
-    This file contains the complete Rocq (Coq) formalization accompanying
-    the paper of the same title.
-
-    AXIOMS:
-    - H10C_SAT_undec: local strong assumption (no decider for H10C).
-      The external library only provides the weak synthetic form
-      (decidable -> co-enumerable SBTM_HALT); the bridge is not formalized here.
-
-    THEOREM HIERARCHY:
-    - H10C_SAT_undec   (axiom: local strong form; external weak form not bridged)
-        --> bridge: H10C_SAT <= H10c_sat
-    - LW_H10c_undec    (proved: 0 admits)
-        --> poly_encode_correct (proved: 0 axioms)
-    - MRDP_from_LW     (proved: 0 axioms once LW proved)
-        --> S_D construction
-    - Rice_Theorem     (proved: closed under global context)
-        --> instantiation
-    - Halting_Problem  (proved: closed under global context)
-
-    Tested with Rocq (Coq) 8.18 and 8.20 (deprecation warnings on 8.20 are harmless).
-*)
 
 Require Import Arith List Bool Lia ZArith Ring.
 Import ListNotations.
@@ -700,9 +673,7 @@ Section Rice_Theorem.
   Qed.
 
 
-  (** H10C undecidability, strong form.
-      2026-11-29 审查：外部库只提供弱形式（undecidable = 可判定性推出补集可枚举），
-      不能直接替换本假设；下面的强形式是本地显式假设，桥接未完成。 *)
+  (** Historical strong formulation, retained only as an explicit premise. *)
   (* ==============================================================  *)
   (* 6.bridge  BRIDGE: H10C_SAT -> H10c_sat (replaces LW axiom)     *)
   (* ==============================================================  *)
@@ -723,7 +694,7 @@ Section Rice_Theorem.
   Definition H10C_SAT (cs : list h10c) :=
     exists (phi : nat -> nat), forall c, In c cs -> h10c_sem c phi.
 
-  Axiom H10C_SAT_undec :
+  Definition StrongH10C : Prop :=
     ~ exists (f : list h10c -> bool),
         (forall cs, H10C_SAT cs -> f cs = true) /\
         (forall cs, ~ H10C_SAT cs -> f cs = false).
@@ -1504,13 +1475,14 @@ Section Rice_Theorem.
   (* ================================================================ *)
 
   Theorem LW_H10c_undec :
-    ~ exists (g : h10c_inst -> bool),
+    StrongH10C -> ~ exists (g : h10c_inst -> bool),
         (forall x,   H10c_sat x -> g x = true) /\
         (forall x, ~ H10c_sat x -> g x = false).
   Proof.
+    intros Hstrong.
     destruct h10c_sat_reduction_exists as [reduce Hreduce].
     intro Hg. destruct Hg as [g [Hfwd Hbwd]].
-    apply H10C_SAT_undec.
+    apply Hstrong.
     exists (fun cs => g (reduce cs)).
     split.
     - intros cs Hcs.
@@ -1680,16 +1652,17 @@ Section Rice_Theorem.
       Strategy: given a bool separator f for Poly, compose with h10c_to_Poly
       to get a bool separator for H10c_sat, contradicting LW_H10c_undec. *)
   Theorem MRDP_from_LW :
-    ~ exists (F : nat -> Poly -> Z),
+    StrongH10C -> ~ exists (F : nat -> Poly -> Z),
         (forall ar D, is_solvable   ar D -> F ar D = 1%Z) /\
         (forall ar D, is_unsolvable ar D -> F ar D = 0%Z).
   Proof.
     (* Use poly_encode_correct (proved with zero axioms) to convert
        a bool_sep for Poly into a bool_sep for h10c_inst, then
        apply LW_H10c_undec. All steps fully constructive. *)
+    intro Hstrong.
     apply bridge_logical_unfolded.
     intros [g [Hg_fwd Hg_bwd]].
-    apply LW_H10c_undec.
+    apply (LW_H10c_undec Hstrong).
     (* Compose g with poly_encode: h(inst) := g(h10c_ar inst, h10c_pos/neg to Poly) *)
     (* Actually: we have bool_sep g for Poly (forall ar p, is_solvable -> g=true, etc.) *)
     (* We need bool_sep for h10c_inst: use poly_encode_correct for both directions. *)
@@ -1715,23 +1688,9 @@ Section Rice_Theorem.
   (*    (Hypothesis pending completion of Section 6.2 above)         *)
   (* ================================================================ *)
 
-  (** This hypothesis states the undecidability of Hilbert's Tenth Problem.
-      Section 6 above mechanizes why this is a justified assumption:
-        - Lemma Z_sep_to_bool_sep (no axioms) shows that any Z-valued
-          separator yields a boolean one.
-        - Theorem bridge_logical_unfolded (no axioms) shows the LW
-          result implies this hypothesis.
-        - Axioms poly_encode_correct and LW_H10c_undec (Section 6.2)
-          are both fully proved (poly_encode_correct: zero axioms).
-          Theorem MRDP_from_LW above replaces this Hypothesis entirely.
-
-      F takes the arity ar and the polynomial D; it must map every
-      solvable (ar,D) pair to 1%Z and every unsolvable pair to 0%Z. *)
-  (* NOTE: This Hypothesis is discharged by Theorem MRDP_from_LW above.
-     It appears here as a section-local assumption per standard Rocq
-     Section idiom: Rice_Theorem and Halting_Problem are universally
-     quantified over it at section close.
-     Print Assumptions confirms both are Closed under the global context. *)
+  (* The legacy Rice and halting results below are conditional on this
+     explicit section argument. MRDP_from_LW requires StrongH10C, which is
+     classically refutable, so it cannot discharge the argument unconditionally. *)
   Hypothesis MRDP_undecidable :
     ~ exists (F : nat -> Poly -> Z),
         (forall ar D, is_solvable   ar D -> F ar D = 1%Z) /\

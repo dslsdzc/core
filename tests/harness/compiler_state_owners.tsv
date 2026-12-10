@@ -281,13 +281,6 @@ g_enum_cap	LegacyGlobals	src/compiler/globals.cr
 g_enum_count	LegacyGlobals	src/compiler/globals.cr
 g_enums	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_default_ni	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_alias	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_avail	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_backend	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_cap	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_count	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_device	LegacyGlobals	src/compiler/globals.cr
-g_exec_cfg_domain_name	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_error	LegacyGlobals	src/compiler/globals.cr
 g_exec_cfg_found	LegacyGlobals	src/compiler/globals.cr
 g_exec_domain_count	LegacyGlobals	src/compiler/globals.cr
@@ -301,9 +294,6 @@ g_ext_reg_count	Driver	src/compiler/ext_mgr.cr
 g_extra_let_count	FrontendResult	src/compiler/parser.cr
 g_extra_lets	FrontendResult	src/compiler/parser.cr
 g_extra_lets_cap	FrontendResult	src/compiler/parser.cr
-g_file_cap	LegacyGlobals	src/compiler/globals.cr
-g_file_count	LegacyGlobals	src/compiler/globals.cr
-g_files	LegacyGlobals	src/compiler/globals.cr
 g_fn_cell_alloc	LegacyGlobals	src/compiler/globals.cr
 g_fn_cell_count	LegacyGlobals	src/compiler/globals.cr
 g_fn_cell_names	LegacyGlobals	src/compiler/globals.cr
@@ -602,12 +592,6 @@ g_m4_vc_place	MappingResult	src/compiler/noncausal.cr
 g_m4_vc_region	MappingResult	src/compiler/noncausal.cr
 g_main_fni	LegacyGlobals	src/compiler/globals.cr
 g_main_sm	LegacyGlobals	src/compiler/globals.cr
-g_method_cap	LegacyGlobals	src/compiler/globals.cr
-g_method_count	LegacyGlobals	src/compiler/globals.cr
-g_method_lib	LegacyGlobals	src/compiler/globals.cr
-g_methods	LegacyGlobals	src/compiler/globals.cr
-g_mod_cap	LegacyGlobals	src/compiler/globals.cr
-g_mod_count	LegacyGlobals	src/compiler/globals.cr
 g_mod_func_cap	LegacyGlobals	src/compiler/globals.cr
 g_mod_func_count	LegacyGlobals	src/compiler/globals.cr
 g_mod_func_fileids	LegacyGlobals	src/compiler/globals.cr
@@ -616,7 +600,6 @@ g_mod_func_tis	LegacyGlobals	src/compiler/globals.cr
 g_mod_path_cap	LegacyGlobals	src/compiler/globals.cr
 g_mod_path_count	LegacyGlobals	src/compiler/globals.cr
 g_mod_path_names	LegacyGlobals	src/compiler/globals.cr
-g_mods	LegacyGlobals	src/compiler/globals.cr
 g_named_dedup	LegacyGlobals	src/compiler/globals.cr
 g_named_dedup_cap	LegacyGlobals	src/compiler/globals.cr
 g_named_dedup_count	LegacyGlobals	src/compiler/globals.cr
@@ -641,9 +624,6 @@ g_no_auto_arena	EncodingResult	src/compiler/ir_gen.cr
 g_node_unsafe	LegacyGlobals	src/compiler/globals.cr
 g_offsets	LegacyGlobals	src/compiler/globals.cr
 g_offsets_cap	LegacyGlobals	src/compiler/globals.cr
-g_open_doc_cap	LegacyGlobals	src/compiler/globals.cr
-g_open_doc_count	LegacyGlobals	src/compiler/globals.cr
-g_open_docs	LegacyGlobals	src/compiler/globals.cr
 g_opt_level	LegacyGlobals	src/compiler/globals.cr
 g_opt_meta	LegacyGlobals	src/compiler/globals.cr
 g_opt_meta_cap	LegacyGlobals	src/compiler/globals.cr
@@ -764,12 +744,6 @@ g_plat_region_cap	LegacyGlobals	src/compiler/globals.cr
 g_plat_region_capacity	LegacyGlobals	src/compiler/globals.cr
 g_plat_region_count	LegacyGlobals	src/compiler/globals.cr
 g_plat_region_name	LegacyGlobals	src/compiler/globals.cr
-g_plugin_rtype_cap	LegacyGlobals	src/compiler/globals.cr
-g_plugin_rtype_count	LegacyGlobals	src/compiler/globals.cr
-g_plugin_rtypes	LegacyGlobals	src/compiler/globals.cr
-g_plugin_tag_cap	LegacyGlobals	src/compiler/globals.cr
-g_plugin_tag_count	LegacyGlobals	src/compiler/globals.cr
-g_plugin_tags	LegacyGlobals	src/compiler/globals.cr
 g_prelude_sm	LegacyGlobals	src/compiler/globals.cr
 g_program_has_arena	EncodingResult	src/compiler/ir_gen.cr
 g_program_has_conc	EncodingResult	src/compiler/ir_gen.cr
@@ -778,9 +752,6 @@ g_pts_cap	LegacyGlobals	src/compiler/globals.cr
 g_pts_count	LegacyGlobals	src/compiler/globals.cr
 g_pts_force_rebuild	LegacyGlobals	src/compiler/globals.cr
 g_pts_words	LegacyGlobals	src/compiler/globals.cr
-g_purity_inst	LegacyGlobals	src/compiler/globals.cr
-g_purity_inst_cap	LegacyGlobals	src/compiler/globals.cr
-g_purity_inst_count	LegacyGlobals	src/compiler/globals.cr
 g_rc_content_out_pairs	AnalysisResult	src/compiler/region_check.cr
 g_rc_ctl_label_count	AnalysisResult	src/compiler/region_check.cr
 g_rc_ctl_label_ids	AnalysisResult	src/compiler/region_check.cr
@@ -810,9 +781,6 @@ g_rc_rd_visited	AnalysisResult	src/compiler/region_check.cr
 g_rc_rd_words	AnalysisResult	src/compiler/region_check.cr
 g_rc_ret_alias	AnalysisResult	src/compiler/region_check.cr
 g_reg_global_seen	EncodingResult	src/compiler/ir_gen.cr
-g_region_label_cap	LegacyGlobals	src/compiler/globals.cr
-g_region_label_count	LegacyGlobals	src/compiler/globals.cr
-g_region_labels	LegacyGlobals	src/compiler/globals.cr
 g_region_pending_row	LegacyGlobals	src/compiler/globals.cr
 g_region_stack	LegacyGlobals	src/compiler/globals.cr
 g_region_stack_cap	LegacyGlobals	src/compiler/globals.cr
@@ -931,7 +899,6 @@ g_srs_total	LegacyGlobals	src/compiler/stub_regalloc_selftest.cr
 g_stmt_label_cap	LegacyGlobals	src/compiler/globals.cr
 g_stmt_label_count	LegacyGlobals	src/compiler/globals.cr
 g_stmt_label_items	LegacyGlobals	src/compiler/globals.cr
-g_str_cap	LegacyGlobals	src/compiler/globals.cr
 g_str_count	LegacyGlobals	src/compiler/globals.cr
 g_str_hash	LegacyGlobals	src/compiler/globals.cr
 g_str_hash_cap	LegacyGlobals	src/compiler/globals.cr

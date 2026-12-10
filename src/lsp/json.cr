@@ -57,33 +57,33 @@ g_json_tables_cap : int, mut
 // Write val as eight little-endian bytes. Negative values are handled by taking
 // the modulo-256 byte and dividing the remaining value by 256.
 fn _jw64(buf: string, pos: int, val: int):
-    cur : ., mut = val
-    i : ., mut = 0
+    cur: mut = val
+    i: mut = 0
     loop:
         if i >= 8:
             break
-        byte : ., mut = cur % 256
+        byte: mut = cur % 256
         if byte < 0:
             byte = byte + 256
-        store8(buf, pos + i, byte)
+        byteStore(buf, pos + i, byte)
         cur = (cur - byte) / 256
         i = i + 1
 
 fn _jr64(buf: string, pos: int) -> int:
     // Read the low 32 bits unsigned. The high 32 bits are multiplied by 65536
     // twice to preserve sign extension.
-    lo := load8(buf, pos) + load8(buf, pos + 1) * 256 + load8(buf, pos + 2) * 65536 + load8(buf, pos + 3) * 16777216
-    hi := load8(buf, pos + 4) + load8(buf, pos + 5) * 256 + load8(buf, pos + 6) * 65536 + load8(buf, pos + 7) * 16777216
-    hi_part : ., mut = hi * 65536
+    lo := byteLoad(buf, pos) + byteLoad(buf, pos + 1) * 256 + byteLoad(buf, pos + 2) * 65536 + byteLoad(buf, pos + 3) * 16777216
+    hi := byteLoad(buf, pos + 4) + byteLoad(buf, pos + 5) * 256 + byteLoad(buf, pos + 6) * 65536 + byteLoad(buf, pos + 7) * 16777216
+    hi_part: mut = hi * 65536
     hi_part = hi_part * 65536
     return lo + hi_part
 
 fn _jcopy(src: string, n: int, dst: string):
-    ci : ., mut = 0
+    ci: mut = 0
     loop:
         if ci >= n:
             break
-        store8(dst, ci, load8(src, ci))
+        byteStore(dst, ci, byteLoad(src, ci))
         ci = ci + 1
 
 // Growth: lazy allocation with doubling.
@@ -94,7 +94,7 @@ fn _jcopy(src: string, n: int, dst: string):
 fn _json_grow_nodes(needed: int):
     if needed <= g_json_nodes_cap:
         return
-    nc : ., mut = g_json_nodes_cap * 2
+    nc: mut = g_json_nodes_cap * 2
     if nc < 256:
         nc = 256
     if nc < needed:
@@ -107,7 +107,7 @@ fn _json_grow_nodes(needed: int):
 fn _json_grow_tables(needed: int):
     if needed <= g_json_tables_cap:
         return
-    nc : ., mut = g_json_tables_cap * 2
+    nc: mut = g_json_tables_cap * 2
     if nc < 256:
         nc = 256
     if nc < needed:
@@ -120,7 +120,7 @@ fn _json_grow_tables(needed: int):
 fn _json_grow_strs(needed: int):
     if needed <= g_json_strs_cap:
         return
-    nc : ., mut = g_json_strs_cap * 2
+    nc: mut = g_json_strs_cap * 2
     if nc < 256:
         nc = 256
     if nc < needed:
@@ -136,7 +136,7 @@ fn _json_grow_strs(needed: int):
 fn json_new(kind: int) -> int:
     need := g_json_count * J_NODE_BYTES + J_NODE_BYTES
     _json_grow_nodes(need)
-    i : ., mut = g_json_count * J_NODE_SLOTS
+    i: mut = g_json_count * J_NODE_SLOTS
     _jw64(g_json_nodes, i * 8, kind)
     _jw64(g_json_nodes, (i + 1) * 8, 0)
     _jw64(g_json_nodes, (i + 2) * 8, 0)
@@ -168,19 +168,19 @@ g_json_parse_depth : int, mut
 J_MAX_PARSE_DEPTH : int = 128
 
 fn _jp_len() -> int:
-    return str_len(g_json_parse_text)
+    return strlen(g_json_parse_text)
 
 // Current byte, or -1 at end of input.
 fn _jp_peek() -> int:
     if g_json_parse_pos >= _jp_len():
         return -1
-    return load8(g_json_parse_text, g_json_parse_pos)
+    return byteLoad(g_json_parse_text, g_json_parse_pos)
 
 fn _jskip_ws():
     loop:
         if g_json_parse_pos >= _jp_len():
             break
-        c := load8(g_json_parse_text, g_json_parse_pos)
+        c := byteLoad(g_json_parse_text, g_json_parse_pos)
         if c == 32 || c == 9 || c == 10 || c == 13:
             g_json_parse_pos = g_json_parse_pos + 1
         else:
@@ -188,20 +188,20 @@ fn _jskip_ws():
 
 // Match and consume true, false, or null. The next byte must not be an identifier character.
 fn _jk_match(word: string) -> int:
-    wl := str_len(word)
+    wl := strlen(word)
     if g_json_parse_pos + wl > _jp_len():
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= wl:
             break
-        if load8(g_json_parse_text, g_json_parse_pos + i) != load8(word, i):
+        if byteLoad(g_json_parse_text, g_json_parse_pos + i) != byteLoad(word, i):
             return 0
         i = i + 1
     if g_json_parse_pos + wl >= _jp_len():
         g_json_parse_pos = g_json_parse_pos + wl
         return 1
-    c := load8(g_json_parse_text, g_json_parse_pos + wl)
+    c := byteLoad(g_json_parse_text, g_json_parse_pos + wl)
     if c >= 97 && c <= 122:
         return 0
     // a-z
@@ -219,15 +219,15 @@ fn _jk_match(word: string) -> int:
 
 // Number: optional minus and decimal digits. Overflow or invalid input sets g_json_parse_failed.
 fn _jnum() -> int:
-    neg : ., mut = 0
-    if g_json_parse_pos < _jp_len() && load8(g_json_parse_text, g_json_parse_pos) == 45:
+    neg: mut = 0
+    if g_json_parse_pos < _jp_len() && byteLoad(g_json_parse_text, g_json_parse_pos) == 45:
         neg = 1
         g_json_parse_pos = g_json_parse_pos + 1
     dstart := g_json_parse_pos
     loop:
         if g_json_parse_pos >= _jp_len():
             break
-        c := load8(g_json_parse_text, g_json_parse_pos)
+        c := byteLoad(g_json_parse_text, g_json_parse_pos)
         if c >= 48 && c <= 57:
             g_json_parse_pos = g_json_parse_pos + 1
         else:
@@ -235,15 +235,15 @@ fn _jnum() -> int:
     if g_json_parse_pos == dstart:
         g_json_parse_failed = 1
         return 0
-    if g_json_parse_pos - dstart > 1 && load8(g_json_parse_text, dstart) == 48:
+    if g_json_parse_pos - dstart > 1 && byteLoad(g_json_parse_text, dstart) == 48:
         g_json_parse_failed = 1
         return 0
-    v : ., mut = 0
-    i : ., mut = dstart
+    v: mut = 0
+    i: mut = dstart
     loop:
         if i >= g_json_parse_pos:
             break
-        digit := load8(g_json_parse_text, i) - 48
+        digit := byteLoad(g_json_parse_text, i) - 48
         // Accumulate negative values negatively so INT64_MIN is representable.
         if neg != 0:
             if v < -922337203685477580 || (v == -922337203685477580 && digit > 8):
@@ -258,7 +258,7 @@ fn _jnum() -> int:
         i = i + 1
     // Trailing dot or exponent: v1 does not support floating point, so fail instead of truncating.
     if g_json_parse_pos < _jp_len():
-        c2 := load8(g_json_parse_text, g_json_parse_pos)
+        c2 := byteLoad(g_json_parse_text, g_json_parse_pos)
         if c2 == 46 || c2 == 101 || c2 == 69:
             g_json_parse_failed = 1
             return 0
@@ -279,7 +279,7 @@ fn _jhex_val(c: int) -> int:
 fn _jstr_byte(b: int):
     need := g_json_strs_len + 1
     _json_grow_strs(need)
-    store8(g_json_strs, g_json_strs_len, b)
+    byteStore(g_json_strs, g_json_strs_len, b)
     g_json_strs_len = g_json_strs_len + 1
 
 // Encode a code point as UTF-8 in the pool.
@@ -304,12 +304,12 @@ fn _jstr_cp(cp: int):
 // Parse exactly four hex digits at pos. An invalid digit sets g_json_parse_failed
 // and returns -1.
 fn _jparse_hex4(pos: int) -> int:
-    cp : ., mut = 0
-    i : ., mut = 0
+    cp: mut = 0
+    i: mut = 0
     loop:
         if i >= 4:
             break
-        hv := _jhex_val(load8(g_json_parse_text, pos + i))
+        hv := _jhex_val(byteLoad(g_json_parse_text, pos + i))
         if hv < 0:
             g_json_parse_failed = 1
             return -1
@@ -329,7 +329,7 @@ fn _jparse_str() -> int:
             g_json_parse_failed = 1
             return -1
         // Unclosed string.
-        c := load8(g_json_parse_text, g_json_parse_pos)
+        c := byteLoad(g_json_parse_text, g_json_parse_pos)
         if c == 34:
             g_json_parse_pos = g_json_parse_pos + 1
             n := json_new(J_STR)
@@ -343,7 +343,7 @@ fn _jparse_str() -> int:
             if g_json_parse_pos >= _jp_len():
                 g_json_parse_failed = 1
                 return -1
-            e := load8(g_json_parse_text, g_json_parse_pos)
+            e := byteLoad(g_json_parse_text, g_json_parse_pos)
             g_json_parse_pos = g_json_parse_pos + 1
             if e == 34:
                 _jstr_byte(34)
@@ -366,14 +366,14 @@ fn _jparse_str() -> int:
                 if g_json_parse_pos + 4 > _jp_len():
                     g_json_parse_failed = 1
                     return -1
-                cp : ., mut = _jparse_hex4(g_json_parse_pos)
+                cp: mut = _jparse_hex4(g_json_parse_pos)
                 if cp < 0:
                     return -1
                 g_json_parse_pos = g_json_parse_pos + 4
                 if cp >= 55296 && cp <= 56319:
                     // A high surrogate must be followed by a low surrogate
                     // escape; store the resulting scalar as UTF-8.
-                    if g_json_parse_pos + 6 > _jp_len() || load8(g_json_parse_text, g_json_parse_pos) != 92 || load8(g_json_parse_text, g_json_parse_pos + 1) != 117:
+                    if g_json_parse_pos + 6 > _jp_len() || byteLoad(g_json_parse_text, g_json_parse_pos) != 92 || byteLoad(g_json_parse_text, g_json_parse_pos + 1) != 117:
                         g_json_parse_failed = 1
                         return -1
                     low := _jparse_hex4(g_json_parse_pos + 2)
@@ -407,8 +407,8 @@ fn _jparse_obj(depth: int) -> int:
         g_json_parse_failed = 1
         return -1
     g_json_parse_pos = g_json_parse_pos + 1   // consume the opening brace
-    tbl : ., mut = -1      // member table offset; allocated on the first member
-    count : ., mut = 0
+    tbl: mut = -1      // member table offset; allocated on the first member
+    count: mut = 0
     loop:
         _jskip_ws()
         if _jp_peek() == 125:
@@ -445,11 +445,11 @@ fn _jparse_obj(depth: int) -> int:
             npos := g_json_tables_len
             need := npos + (count + 1) * J_MEMBER_BYTES
             _json_grow_tables(need)
-            ci : ., mut = 0
+            ci: mut = 0
             loop:
                 if ci >= count * J_MEMBER_BYTES:
                     break
-                store8(g_json_tables, npos + ci, load8(g_json_tables, tbl + ci))
+                byteStore(g_json_tables, npos + ci, byteLoad(g_json_tables, tbl + ci))
                 ci = ci + 1
             tbl = npos
             g_json_tables_len = need
@@ -472,8 +472,8 @@ fn _jparse_arr(depth: int) -> int:
         g_json_parse_failed = 1
         return -1
     g_json_parse_pos = g_json_parse_pos + 1   // consume the opening bracket
-    tbl : ., mut = -1      // element table offset; allocated on the first element
-    count : ., mut = 0
+    tbl: mut = -1      // element table offset; allocated on the first element
+    count: mut = 0
     loop:
         _jskip_ws()
         if _jp_peek() == 93:
@@ -497,11 +497,11 @@ fn _jparse_arr(depth: int) -> int:
             npos := g_json_tables_len
             need := npos + (count + 1) * J_ELEM_BYTES
             _json_grow_tables(need)
-            ci : ., mut = 0
+            ci: mut = 0
             loop:
                 if ci >= count * J_ELEM_BYTES:
                     break
-                store8(g_json_tables, npos + ci, load8(g_json_tables, tbl + ci))
+                byteStore(g_json_tables, npos + ci, byteLoad(g_json_tables, tbl + ci))
                 ci = ci + 1
             tbl = npos
             g_json_tables_len = need
@@ -605,13 +605,13 @@ g_json_utf8_cp : int, mut   // decoded code point from _jutf8_dec
 
 // Decode a UTF-8 sequence at off and return the byte advance. An invalid sequence returns 1 and leaves the original byte as the code point.
 fn _jutf8_dec(off: int) -> int:
-    b0 := load8(g_json_strs, off)
+    b0 := byteLoad(g_json_strs, off)
     if b0 < 128:
         g_json_utf8_cp = b0
         return 1
     if b0 < 224:
         if off + 1 < g_json_strs_len:
-            b1 := load8(g_json_strs, off + 1)
+            b1 := byteLoad(g_json_strs, off + 1)
             if b1 >= 128 && b1 < 192:
                 g_json_utf8_cp = (b0 - 192) * 64 + (b1 - 128)
                 return 2
@@ -619,17 +619,17 @@ fn _jutf8_dec(off: int) -> int:
         return 1
     if b0 < 240:
         if off + 2 < g_json_strs_len:
-            b1 := load8(g_json_strs, off + 1)
-            b2 := load8(g_json_strs, off + 2)
+            b1 := byteLoad(g_json_strs, off + 1)
+            b2 := byteLoad(g_json_strs, off + 2)
             if b1 >= 128 && b1 < 192 && b2 >= 128 && b2 < 192:
                 g_json_utf8_cp = (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)
                 return 3
         g_json_utf8_cp = b0
         return 1
     if off + 3 < g_json_strs_len:
-        b1 := load8(g_json_strs, off + 1)
-        b2 := load8(g_json_strs, off + 2)
-        b3 := load8(g_json_strs, off + 3)
+        b1 := byteLoad(g_json_strs, off + 1)
+        b2 := byteLoad(g_json_strs, off + 2)
+        b3 := byteLoad(g_json_strs, off + 3)
         if b1 >= 128 && b1 < 192 && b2 >= 128 && b2 < 192 && b3 >= 128 && b3 < 192:
             g_json_utf8_cp = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)
             return 4
@@ -639,11 +639,11 @@ fn _jutf8_dec(off: int) -> int:
 // Convert a pool byte range to JSON string text, including quotes. Non-ASCII bytes become uppercase \uXXXX escapes.
 fn _jstr_out(off: int, len: int) -> string:
     out : string, mut = "\""
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= len:
             break
-        b := load8(g_json_strs, off + i)
+        b := byteLoad(g_json_strs, off + i)
         if b == 34:
             out = out + "\\\""
             i = i + 1
@@ -691,14 +691,14 @@ fn _jstringify_rec(idx: int) -> string:
             return "true"
         return "false"
     if k == J_NUM:
-        return int_str(json_get(idx, 1))
+        return intStr(json_get(idx, 1))
     if k == J_STR:
         return _jstr_out(json_get(idx, 1), json_get(idx, 2))
     if k == J_ARRAY:
         tbl := json_get(idx, 1)
         cnt := json_get(idx, 2)
         out : string, mut = "["
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
@@ -712,7 +712,7 @@ fn _jstringify_rec(idx: int) -> string:
         tbl := json_get(idx, 1)
         cnt := json_get(idx, 2)
         out : string, mut = "{"
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
@@ -741,21 +741,21 @@ fn json_obj_get(obj: int, key: string) -> int:
         return -1
     tbl := json_get(obj, 1)
     cnt := json_get(obj, 2)
-    kl := str_len(key)
-    found_value : ., mut = -1
-    i : ., mut = 0
+    kl := strlen(key)
+    found_value: mut = -1
+    i: mut = 0
     loop:
         if i >= cnt:
             break
         koff := _jr64(g_json_tables, tbl + i * J_MEMBER_BYTES)
         klen := _jr64(g_json_tables, tbl + i * J_MEMBER_BYTES + 8)
         if klen == kl:
-            matched : ., mut = 1
-            j : ., mut = 0
+            matched: mut = 1
+            j: mut = 0
             loop:
                 if j >= kl:
                     break
-                if load8(g_json_strs, koff + j) != load8(key, j):
+                if byteLoad(g_json_strs, koff + j) != byteLoad(key, j):
                     matched = 0
                     break
                 j = j + 1

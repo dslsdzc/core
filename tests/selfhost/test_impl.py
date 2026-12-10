@@ -120,7 +120,7 @@ impl Counter:
     fn get(&self) -> int:
         return self.val
 fn main() -> int:
-    c : ., mut = Counter { val = 5 }
+    c: mut = Counter { val = 5 }
     c.inc()
     c.inc()
     return c.get()

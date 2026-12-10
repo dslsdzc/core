@@ -74,7 +74,7 @@ SOURCE = """fn add(a: int, b: int) -> int:
     return a + b
 
 fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     i := 1
     arr[i] = 9
     p := &arr[1]
@@ -220,7 +220,7 @@ _NEXT_FN = re.compile(r"^fn ", re.MULTILINE)
 _BODY_CHECK = re.compile(r"ccr_has_bytes\(\s*pos\s*,[^)]*?seg_end([1-9])\)")
 _POS_ASSIGN = re.compile(r"^\s*pos = (.+)$", re.MULTILINE)
 _READ_POS = re.compile(
-    r"\b(?:buf_read_u32|buf_read_i32|buf_read_i64|cell_load_byte)\(data,\s*([^)\n]+)\)"
+    r"\b(?:buf_read_u32|buf_read_i32|buf_read_i64|load8)\(data,\s*([^)\n]+)\)"
 )
 _CCR_HAS_POS = re.compile(r"ccr_has_bytes\(\s*([^,\n]+),")
 _TEMP_FROM_BOUND = re.compile(
@@ -266,7 +266,7 @@ def test_loader_parse_structure_is_canonical_forward_only():
 
     # 2. Every cursor assignment must advance from the cursor itself. The only
     #    non-advancing value allowed is an initial zero before the first body;
-    #    the current function declares `pos : ., mut = 0` and has no such
+    #    the current function declares `pos: mut = 0` and has no such
     #    assignment, so any bare `pos = 0`, `pos = seg_offN`, `pos = seg_endN`,
     #    or `pos = tmp` is rejected.
     first_body = body.index("ccr_has_bytes(pos,")
@@ -297,7 +297,7 @@ def test_loader_parse_structure_is_canonical_forward_only():
         if "seg_off" not in stripped:
             continue
         ok = (
-            re.fullmatch(r"seg_off[1-9] : \., mut = 0", stripped)
+            re.fullmatch(r"seg_off[1-9]: mut = 0", stripped)
             or re.fullmatch(r"seg_off[1-9] = soff", stripped)
             or re.fullmatch(
                 r".*\(seg_end([1-9]) - seg_off\1\) / .*", stripped

@@ -56,7 +56,7 @@ opcode = [0x4D, 0x29]        # REX.W+R+B + sub r/m64,r64（r10/r11 对需 R/B �
 modrm_reg_role = "src2"      # reg 字段 = 第二输入（被减数，驻 r11）
 modrm_rm_role = "dst"        # rm 字段 = 目标/结果寄存器（r10，运算前驻第一输入）
 rm_mode = 0                  # 0 = rm 为寄存器（加载到 r10）；1 = rm 为 rbp+disp32（槽/常量池寻址）
-# 操作数解析规则：dst/src 均为「值槽」，由调用方传 var 索引，编码器用 g2_slot/e2_load_var 解析
+# 操作数解析规则：dst/src 均为“值槽”，由调用方传 var 索引，编码器用 g2_slot/e2_load_var 解析
 # 模板解释器规则见 Task 2：M1 支持 [opcode...] + modrm 两角色 + rm_mode 两种形态
 
 [[event]]

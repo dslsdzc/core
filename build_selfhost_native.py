@@ -22,7 +22,7 @@ Pipeline (fast path — no interpreter bottleneck, no gcc dependency):
   `x86_linux_elf_target_files`（target triple 命名：project-mode 入口链，不入
   concat——见段注释）。
 """
-import sys, os, subprocess, io, contextlib
+import sys, os, subprocess, io, contextlib, time, argparse
 
 sys.path.insert(0, 'bootstrap')
 from compiler_manifest import COREC_FILES
@@ -43,8 +43,13 @@ common_files = [
     'src/kernel/bytes.cr',
     'src/stdlib/fmt.cr',
     'src/stdlib/cli.cr',
+    'src/stdlib/panic.cr',
+    'src/stdlib/assert.cr',
     'src/stdlib/seq.cr',
-    'src/compiler/ast.cr',
+    'src/compiler/wire.cr',
+    'src/compiler/model.cr',
+    'src/compiler/strings.cr',
+    'src/compiler/scratch.cr',
     'src/compiler/ccr_schema.cr',
     'src/compiler/globals.cr',
     'src/compiler/dyn_arr.cr',
@@ -77,9 +82,9 @@ arch_x86_64_files = [
     'src/arch/x86_64/hit_emit.cr',
     'src/arch/x86_64/hit_lower.cr',
     # Target layout helpers. corearch reconstructs NOD access widths and array
-    # strides from these instead of reading target facts back from .ccr. They
-    # depend only on common_files (ast/dyn_arr type rows), not on the frontend.
-    'src/compiler/mapping.cr',
+    # strides from these instead of reading target facts back from .ccr. The
+    # mp_* interface is target-owned (x86_mapping.cr) and depends only on
+    # common_files; the front-end MappingPlan in compiler/mapping.cr is corec-only.
     'src/arch/x86_64/x86_mapping.cr',
     'src/arch/x86_64/backend_schema.cr',
     'src/arch/x86_64/backend_arrays.cr',
@@ -309,6 +314,10 @@ def emit(asm, out_name):
 
 def compile_and_assemble(src, label, out_name, module_aliases=None):
     """Run full pipeline on src, produce binary at build/{out_name}."""
+    if SELECTED_BINARIES is not None and out_name not in SELECTED_BINARIES:
+        print(f"--- {label} --- (skipped: not selected)")
+        return
+    started = time.time()
     from corec.frontend.lexer import Lexer
     from corec.frontend.parser import Parser
     from corec.frontend.name_resolver import NameResolver
@@ -370,6 +379,7 @@ def compile_and_assemble(src, label, out_name, module_aliases=None):
     print(f"  Assembly: {len(asm)} bytes")
 
     emit(asm, out_name)
+    print(f"  ({time.time() - started:.2f}s)")
 
 
 def build_runtime():
@@ -388,7 +398,24 @@ def build_runtime():
 
 
 def main():
+    parser = argparse.ArgumentParser(description='Build Core native binaries')
+    parser.add_argument(
+        '--only',
+        default='corec,corearch,corearch-test,corelsp',
+        help='comma-separated binaries to build (default: all)',
+    )
+    args = parser.parse_args()
+    valid = {'corec', 'corearch', 'corearch-test', 'corelsp'}
+    selected = {name.strip() for name in args.only.split(',') if name.strip()}
+    if not selected or selected - valid:
+        parser.error('--only must name any of: ' + ', '.join(sorted(valid)))
+    global SELECTED_BINARIES
+    SELECTED_BINARIES = selected
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(line_buffering=True)
+    overall_started = time.time()
     print("=== Building Core native binaries ===\n")
+    print("  targets: " + ", ".join(sorted(selected)) + "\n")
 
     os.makedirs('build', exist_ok=True)
 
@@ -405,7 +432,11 @@ def main():
     build_runtime()
 
     # corec — frontend: .cr → .ccr/.cir
-    corec_files = COREC_FILES
+    # corec is a frontend binary. Target/architecture/format files belong to
+    # corearch and must not enter the frontend unit; otherwise corec checks
+    # backend code it never links.
+    excluded_axes = ('src/targets/', 'src/arch/', 'src/format/')
+    corec_files = [f for f in COREC_FILES if not f.startswith(excluded_axes)]
     guard_manifest(corec_files, 'corec')
     corec_src, corec_ranges = concat(corec_files, wrapper_fn='compiler_main',
                                      with_ranges=True)
@@ -470,6 +501,7 @@ def main():
         'src/stdlib/os.cr',
         'src/stdlib/hotpatch.cr',
         'src/stdlib/panic.cr',
+        'src/stdlib/assert.cr',
         'src/stdlib/arena.cr',
         'src/stdlib/conc.cr',
         'src/os/linux/runtime/conc_cpu.cr',
@@ -477,6 +509,9 @@ def main():
         'src/os/linux/runtime/sched.cr',
         'src/kernel/bytes.cr',
         'src/compiler/ast.cr',
+        'src/compiler/model.cr',
+        'src/compiler/strings.cr',
+        'src/compiler/scratch.cr',
         'src/compiler/ccr_schema.cr',
         'src/compiler/globals.cr',
         'src/compiler/dyn_arr.cr',
@@ -488,9 +523,8 @@ def main():
         'src/compiler/parser.cr',
         'src/compiler/checker.cr',
         # The shared target descriptor (targets/.../frontend_target.cr) answers
-        # @sizeOf/@alignOf/@field through the target mapping, so the LSP links
-        # the same target-neutral interface + x86 implementation as corec.
-        'src/compiler/mapping.cr',
+        # @sizeOf/@alignOf/@field through the x86 target mapping. The front-end
+        # MappingPlan in compiler/mapping.cr is corec-only.
         'src/arch/x86_64/x86_mapping.cr',
         'src/compiler/prelude.cr',
         'src/arch/x86_64/x86_frontend_abi.cr',
@@ -527,9 +561,15 @@ def main():
     )
 
     print("=== BUILD SUCCESS ===")
-    print("  build/corec     — frontend:  .cr → .ccr/.cir")
-    print("  build/corearch  — backend:   .ccr → binary")
-    print("  build/corelsp   — LSP server: frontend + json")
+    if 'corec' in selected:
+        print("  build/corec     — frontend:  .cr → .ccr/.cir")
+    if 'corearch' in selected:
+        print("  build/corearch  — backend:   .ccr → binary")
+    if 'corearch-test' in selected:
+        print("  build/corearch-test — backend with test hooks")
+    if 'corelsp' in selected:
+        print("  build/corelsp   — LSP server: frontend + json")
+    print(f"total: {time.time() - overall_started:.2f}s")
 
 
 if __name__ == '__main__':

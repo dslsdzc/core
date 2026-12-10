@@ -17,21 +17,21 @@ fn alloc_node(kind: int, a: int, b: int, c: int, iv: int, tv: int, d: int, line:
 fn cur_tok() -> int:
     return g_token_pos
 fn tok_k(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_KIND)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_KIND, signedLittleEndianField(8))
 fn tok_lx(p: int) -> string:
-    return istr_get(cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_LEXEME))
+    return istr_get(decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8)))
 fn tok_iv(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_INTVAL)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_INTVAL, signedLittleEndianField(8))
 fn tok_ln(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_LINE)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_LINE, signedLittleEndianField(8))
 fn tok_cl(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_COL)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_COL, signedLittleEndianField(8))
 fn tok_file(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_FILE)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_FILE, signedLittleEndianField(8))
 fn tok_lo(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_LO)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_LO, signedLittleEndianField(8))
 fn tok_hi(p: int) -> int:
-    return cell_load(g_tokens, p * ESZ_TOKEN + OFF_TK_HI)
+    return decodeField(g_tokens, p * ESZ_TOKEN + OFF_TK_HI, signedLittleEndianField(8))
 
 fn advance_tok() -> int:
     t := cur_tok()
@@ -146,7 +146,7 @@ fn parse_type() -> int:
     t := cur_tok()
     line := tok_lo(t)
     col := tok_hi(t)
-    res : ., mut = 0
+    res: mut = 0
     // `[T; N]` is kept as an inline capacity hint, not a type constructor. Its
     // semantic uses are product types, sequence interfaces with a length
     // constraint, and length facts in the F11 graph. See
@@ -172,8 +172,8 @@ fn parse_type() -> int:
             // uses the tuple-literal layout (a = first wrapper, b = count,
             // wrapper.a = member type node) so the checker can resolve TYP_TUPLE.
             tys : string, mut = alloc(8 * 8)
-            cnt : ., mut = 0
-            cell_store(tys, 0, first_t)
+            cnt: mut = 0
+            encodeField(tys, 0, first_t, littleEndianField(8))
             cnt = 1
             loop:
                 if !check(T_COMMA):
@@ -182,32 +182,32 @@ fn parse_type() -> int:
                 if cnt >= 8:
                     ncap := cnt * 2
                     nb := alloc(ncap * 8)
-                    cell_copy(tys, cnt * 8, nb)
+                    byteCopy(tys, 0, nb, 0, cnt * 8)
                     tys = nb
-                cell_store(tys, cnt * 8, parse_type())
+                encodeField(tys, cnt * 8, parse_type(), littleEndianField(8))
                 cnt = cnt + 1
             advance_tok()  // ')'
             wrappers : string, mut = alloc(cnt * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= cnt:
                     break
-                tn := cell_load(tys, i * 8)
-                ln : ., mut = line
-                cl : ., mut = col
+                tn := decodeField(tys, i * 8, signedLittleEndianField(8))
+                ln: mut = line
+                cl: mut = col
                 if tn >= 0:
                     ln = ast_lo(tn)
                     cl = ast_hi(tn)
                 wl := ast_alloc(EXPR_NONE, tn, 0, 0, 0, 0, 0, ln, cl)
-                cell_store(wrappers, i * 8, wl)
+                encodeField(wrappers, i * 8, wl, littleEndianField(8))
                 i = i + 1
-            res = alloc_node(EXPR_TUPLE, cell_load(wrappers, 0), cnt, 0, 0, 0, 0, line, col)
+            res = alloc_node(EXPR_TUPLE, decodeField(wrappers, 0, signedLittleEndianField(8)), cnt, 0, 0, 0, 0, line, col)
         else:
             advance_tok()
             res = first_t
     else if tok_k(t) == T_AMPERSAND:
         advance_tok()
-        is_mut : ., mut = 0
+        is_mut: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             is_mut = 1
             advance_tok()
@@ -215,7 +215,7 @@ fn parse_type() -> int:
         res = alloc_node(EXPR_REFTYPE, inner, 0, 0, is_mut, 0, 0, line, col)
     else if tok_k(t) == T_STAR:
         advance_tok()
-        is_mut_ptr : ., mut = 0
+        is_mut_ptr: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             is_mut_ptr = 1
             advance_tok()
@@ -237,9 +237,9 @@ fn parse_type() -> int:
         // Function/graph signature: fn(T, ...) -> R. The return type is parsed
         // recursively, so `fn(int) -> fn(int) -> int` is right-associative.
         advance_tok()
-        first : ., mut = -1
-        prev : ., mut = -1
-        pc : ., mut = 0
+        first: mut = -1
+        prev: mut = -1
+        pc: mut = 0
         if !check(T_LPAREN):
             check_error(EC_P_EXPECTED, "expected '(' after 'fn' in function type", line, col)
             return alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, line, col)
@@ -429,14 +429,14 @@ fn parse_brace_entries_legacy(pdiag: string)-> int:
         check_error(EC_P_EXPECTED, "expected '{' to open a mapping/update relation", tok_ln(t), tok_cl(t))
         return v6_empty_list()
     advance_tok()
-    cap : ., mut = 8
+    cap: mut = 8
     vals : string, mut = alloc(cap * 8)
-    cnt : ., mut = 0
+    cnt: mut = 0
     skip_newlines()
     loop:
         if tok_k(cur_tok()) == T_RBRACE || tok_k(cur_tok()) == T_EOF:
             break
-        e : ., mut = -1
+        e: mut = -1
         et := cur_tok()
         if tok_k(cur_tok()) == T_DOTDOTDOT:
             advance_tok()
@@ -477,10 +477,10 @@ fn parse_brace_entries_legacy(pdiag: string)-> int:
         if cnt >= cap:
             ncap := cap * 2
             nv := alloc(ncap * 8)
-            cell_copy(vals, cap * 8, nv)
+            byteCopy(vals, 0, nv, 0, cap * 8)
             vals = nv
             cap = ncap
-        cell_store(vals, cnt * 8, e)
+        encodeField(vals, cnt * 8, e, littleEndianField(8))
         cnt = cnt + 1
         if tok_k(cur_tok()) == T_COMMA:
             advance_tok()
@@ -504,7 +504,7 @@ fn parse_seq_elem_legacy(pdiag: string)-> int:
     return parse_expr(pdiag)
 
 fn parse_expr(pdiag: string)-> int:
-    left : ., mut = parse_binary(pdiag, 0)
+    left: mut = parse_binary(pdiag, 0)
     if check(T_DOTDOT):
         t := advance_tok()
         right := parse_expr(pdiag)
@@ -520,9 +520,9 @@ fn parse_spec_expr(pdiag: string)-> int:
         return parse_spec_result_match(pdiag)
     if tok_k(cur_tok()) == T_IDENT && tok_k(cur_tok() + 1) == T_LPAREN:
         lex := tok_lx(cur_tok())
-        if str_eq(lex, "forall") != 0:
+        if streq(lex, "forall") != 0:
             return parse_quantifier(pdiag, 0)
-        if str_eq(lex, "exists") != 0:
+        if streq(lex, "exists") != 0:
             return parse_quantifier(pdiag, 1)
     return parse_expr(pdiag)
 
@@ -545,7 +545,7 @@ fn parse_old_expr(pdiag: string)-> int:
 // completion-state shape: exactly one Ok and one Err arm, each with a binding.
 fn parse_spec_result_match(pdiag: string)-> int:
     t := advance_tok()      // match
-    if tok_k(cur_tok()) != T_IDENT || str_eq(tok_lx(cur_tok()), "result") == 0:
+    if tok_k(cur_tok()) != T_IDENT || streq(tok_lx(cur_tok()), "result") == 0:
         check_error(EC_V_ANN_SYNTAX, "spec 'match' must be 'match result:'", tok_ln(t), tok_cl(t))
         return alloc_node(EXPR_BOOL, 0, 0, 0, 0, TY_BOOL, 0, tok_lo(t), tok_hi(t))
     advance_tok()           // result
@@ -553,11 +553,11 @@ fn parse_spec_result_match(pdiag: string)-> int:
         check_error(EC_V_ANN_SYNTAX, "Expected ':' after 'match result'", tok_ln(t), tok_cl(t))
         return alloc_node(EXPR_BOOL, 0, 0, 0, 0, TY_BOOL, 0, tok_lo(t), tok_hi(t))
     advance_tok()           // ':'
-    ok_expr : ., mut = -1
-    err_expr : ., mut = -1
-    ok_ni : ., mut = -1
-    err_ni : ., mut = -1
-    seen : ., mut = 0
+    ok_expr: mut = -1
+    err_expr: mut = -1
+    ok_ni: mut = -1
+    err_ni: mut = -1
+    seen: mut = 0
     loop:
         skip_newlines()
         if tok_k(cur_tok()) == T_RPAREN || tok_k(cur_tok()) == T_EOF:
@@ -568,10 +568,10 @@ fn parse_spec_result_match(pdiag: string)-> int:
             check_error(EC_V_ANN_SYNTAX, "Expected 'Ok(...)' or 'Err(...)' arm in result match", tok_ln(t), tok_cl(t))
             break
         arm := tok_lx(cur_tok())
-        is_ok : ., mut = -1
-        if str_eq(arm, "Ok") != 0:
+        is_ok: mut = -1
+        if streq(arm, "Ok") != 0:
             is_ok = 1
-        else if str_eq(arm, "Err") != 0:
+        else if streq(arm, "Err") != 0:
             is_ok = 0
         if is_ok < 0:
             check_error(EC_V_ANN_SYNTAX, "Unknown result-match arm '" + arm + "' (expected 'Ok' or 'Err')", tok_ln(t), tok_cl(t))
@@ -642,7 +642,7 @@ fn parse_quantifier(pdiag: string, kind: int)-> int:
     return alloc_node(EXPR_QUANT, name_ni, ty, body, kind, 0, 0, tok_lo(t), tok_hi(t))
 
 fn parse_binary(pdiag: string, mp: int)-> int:
-    left : ., mut = parse_unary(pdiag)
+    left: mut = parse_unary(pdiag)
     // If the left expression is a block-ending construct (IF, BLOCK, etc.),
     // don't allow binary operators to extend past it. The next operator
     // belongs to a new expression, not the current one.
@@ -667,7 +667,7 @@ fn parse_binary(pdiag: string, mp: int)-> int:
             g_want_value = 1
         // `==>` is right-associative (§13.4): A ==> B ==> C parses as
         // A ==> (B ==> C). It is the only operator at precedence 0.
-        right : ., mut = -1
+        right: mut = -1
         if p == 0:
             right = parse_binary(pdiag, 0)
         else:
@@ -696,7 +696,7 @@ fn parse_unary(pdiag: string)-> int:
     // `old(expr)` is a spec-layer primary, so it can be an operand of a larger
     // proposition (`old(a) == a`). Quantifiers are not primaries; they wrap the
     // rest of the spec expression at parse_spec_expr.
-    if g_spec_expr_mode != 0 && tok_k(t) == T_IDENT && str_eq(tok_lx(t), "old") != 0 && tok_k(t + 1) == T_LPAREN:
+    if g_spec_expr_mode != 0 && tok_k(t) == T_IDENT && streq(tok_lx(t), "old") != 0 && tok_k(t + 1) == T_LPAREN:
         return parse_old_expr(pdiag)
     if tok_k(t) == T_MINUS:
         advance_tok()
@@ -704,7 +704,7 @@ fn parse_unary(pdiag: string)-> int:
         return alloc_node(EXPR_UNARY, op, 0, UOP_NEG, 0, 0, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_AMPERSAND:
         advance_tok()
-        is_mut : ., mut = 0
+        is_mut: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             is_mut = 1
             advance_tok()
@@ -720,7 +720,7 @@ fn parse_unary(pdiag: string)-> int:
         advance_tok()
         op := parse_unary(pdiag)
         return alloc_node(EXPR_UNARY, op, 0, UOP_DEREF, 0, 0, 0, tok_lo(t), tok_hi(t))
-    node : ., mut = parse_postfix(pdiag)
+    node: mut = parse_postfix(pdiag)
     // `expr cast Type`. The V3 `cast<T>(expr)` form was removed: V4 rejects
     // `<T>` and the two spellings produced the same EXPR_AS node.
     loop:
@@ -734,20 +734,20 @@ fn parse_unary(pdiag: string)-> int:
     return node
 
 fn parse_postfix(pdiag: string)-> int:
-    node : ., mut = parse_primary(pdiag)
+    node: mut = parse_primary(pdiag)
     loop:
         t := cur_tok()
         if tok_k(t) == T_LPAREN:
             advance_tok()
-            af : ., mut = -1
-            ac : ., mut = 0
+            af: mut = -1
+            ac: mut = 0
             if !check(T_RPAREN):
                 // Wrap each argument in EXPR_ARG(a=expr, b=next_arg) linked list
                 g_want_value = 1   // 实参 = 表达式位
                 first_expr := parse_expr(pdiag)
                 af = alloc_node(EXPR_ARG, first_expr, -1, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
                 ac = 1
-                prev_arg : ., mut = af
+                prev_arg: mut = af
                 loop:
                     if !check(T_COMMA):
                         break
@@ -761,8 +761,8 @@ fn parse_postfix(pdiag: string)-> int:
             advance_tok()
             // Check if this is an enum constructor
             // Cases: Some(42) or Option::Some(42)
-            is_enum_con : ., mut = 0
-            name_idx : ., mut = -1
+            is_enum_con: mut = 0
+            name_idx: mut = -1
             if ast_kind(node) == EXPR_IDENT:
                 name_idx = ast_int_val(node)
             else if ast_kind(node) == EXPR_FIELD && ast_data(node) != 0:
@@ -771,13 +771,24 @@ fn parse_postfix(pdiag: string)-> int:
             if name_idx >= 0:
                 name := istr_get(name_idx)
                 c := get_char(name, 0)
-                if str_cmp(c, "A") >= 0 && str_cmp(c, "Z") <= 0:
+                if strcmp(c, "A") >= 0 && strcmp(c, "Z") <= 0:
                     is_enum_con = 1
             if is_enum_con == 1:
-                node = alloc_node(EXPR_ENUM_CONSTRUCTOR, name_idx, af, ac, 0, 0, 0, tok_lo(t), tok_hi(t))
+                // A qualified payload spelling `Enum::Variant(args)` arrives here
+                // as EXPR_FIELD(Enum, Variant, data=1). Keep the qualifier in
+                // int_val (+1 so 0 = unqualified); without it two enums that
+                // declare the same variant name (InputResult::ProjectDirectory
+                // vs WorkspaceInput::ProjectDirectory) resolve to whichever
+                // variant symbol was registered last.
+                con_qual: mut = 0
+                if ast_kind(node) == EXPR_FIELD && ast_data(node) != 0:
+                    qobj := ast_a(node)
+                    if ast_kind(qobj) == EXPR_IDENT:
+                        con_qual = ast_int_val(qobj) + 1
+                node = alloc_node(EXPR_ENUM_CONSTRUCTOR, name_idx, af, ac, con_qual, 0, 0, tok_lo(t), tok_hi(t))
             else:
-                call_func : ., mut = node
-                call_flags : ., mut = 0
+                call_func: mut = node
+                call_flags: mut = 0
                 // @inline(fn)(args) is a hinted call, not a call through the
                 // value returned by @inline(fn).
                 if ast_kind(node) == EXPR_CALL && ast_c(node) == 1:
@@ -785,7 +796,7 @@ fn parse_postfix(pdiag: string)-> int:
                     wrapper_arg := ast_b(node)
                     if ast_kind(wrapper) == EXPR_AT && wrapper_arg >= 0:
                         wrapper_name := istr_get(ast_a(wrapper))
-                        if str_eq(wrapper_name, "inline") != 0:
+                        if streq(wrapper_name, "inline") != 0:
                             call_func = ast_a(wrapper_arg)
                             call_flags = CALL_FLAG_INLINE
                 node = alloc_node(EXPR_CALL, call_func, af, ac, 0, call_flags, -1, tok_lo(t), tok_hi(t))
@@ -836,7 +847,7 @@ fn parse_postfix(pdiag: string)-> int:
             f := advance_tok()
             ni := str_intern(tok_lx(f))
             // type_val: for numeric field names, stores index+1 (0 means struct field)
-            tv : ., mut = 0
+            tv: mut = 0
             if tok_k(f) == T_INT:
                 tv = tok_iv(f) + 1  // +1 so default 0 means struct field
             node = alloc_node(EXPR_FIELD, node, 0, 0, ni, tv, 0, tok_lo(t), tok_hi(t))
@@ -853,7 +864,12 @@ fn parse_postfix(pdiag: string)-> int:
             // attach the constructor arguments and reuse the existing
             // constructor lowering; the bare form becomes the constructor node.
             if g_v6_mode != 0 && tok_k(cur_tok()) != T_LPAREN && ast_kind(node) == EXPR_IDENT && v6_enum_has_variant(ast_int_val(node), ni) != 0:
-                node = alloc_node(EXPR_ENUM_CONSTRUCTOR, ni, -1, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
+                // Keep the qualifier in int_val (+1 so 0 = unqualified) so the
+                // checker can disambiguate a variant name declared by several
+                // enums (e.g. InputResult::ProjectDirectory vs
+                // WorkspaceInput::ProjectDirectory). The constructor name stays
+                // unqualified because IR_MAKE_ENUM's tag is this name index.
+                node = alloc_node(EXPR_ENUM_CONSTRUCTOR, ni, -1, 0, ast_int_val(node) + 1, 0, 0, tok_lo(t), tok_hi(t))
             else:
                 node = alloc_node(EXPR_FIELD, node, 0, 0, ni, 0, 1, tok_lo(t), tok_hi(t))
             next
@@ -873,19 +889,19 @@ fn parse_postfix(pdiag: string)-> int:
 
 fn is_upper_first(s: string) -> bool:
     c := get_char(s, 0)
-    if str_cmp(c, "A") >= 0 && str_cmp(c, "Z") <= 0:
+    if strcmp(c, "A") >= 0 && strcmp(c, "Z") <= 0:
         return true
     return false
 
 // V6 qualified enum variant (`Color::Red`): true when `enum_ni` names a
 // declared enum and `variant_ni` is one of its variants.
 fn v6_enum_has_variant(enum_ni: int, variant_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_enum_count:
             return 0
         if ei_name(i) == enum_ni:
-            v : ., mut = 0
+            v: mut = 0
             loop:
                 if v >= ei_variant_count(i):
                     return 0
@@ -906,19 +922,19 @@ fn v6_enum_has_variant(enum_ni: int, variant_ni: int) -> int:
 // shape as before. Hole expressions are parsed at the end of parse_all, after the
 // token stream is no longer needed.
 fn parse_interp_run() -> int:
-    t : ., mut = cur_tok()
-    left : ., mut = -1
+    t: mut = cur_tok()
+    left: mut = -1
     loop:
         k := tok_k(t)
         if k != T_STRING && k != T_INTERP:
             break
         iv := tok_iv(t)
-        part : ., mut = -1
+        part: mut = -1
         if k == T_INTERP:
             txt := tok_lx(t)
             if iv < 4:
                 check_error(EC_P_INTERP_UNCLOSED, "unclosed string interpolation: '\${' has no matching '}'", tok_ln(t), tok_cl(t))
-            else if str_len(txt) == 0:
+            else if strlen(txt) == 0:
                 check_error(EC_P_INTERP_UNCLOSED, "empty string interpolation: '\${}'", tok_ln(t), tok_cl(t))
             part = alloc_node(EXPR_INTERP_HOLE, 0, 0, 0, 0, 0, str_intern(txt), tok_lo(t), tok_hi(t))
         else:
@@ -939,13 +955,13 @@ fn parse_interp_run() -> int:
 // because it overwrites g_tokens.
 // 洞内嵌套插值产生的新 HOLE 节点由本循环自然覆盖（上界 g_ast_count 随扫描增长）。
 fn interp_parse_holes(pdiag: string):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
         if ast_kind(i) == EXPR_INTERP_HOLE:
             txt := istr_get(ast_data(i))
-            if str_len(txt) > 0:
+            if strlen(txt) > 0:
                 // This is the only reentry point in the parser. A hole is a small
                 // expression cut from the source and has no layout context, so
                 // layout emission is bypassed explicitly. Otherwise the hole
@@ -983,8 +999,8 @@ fn parse_fn_value(pdiag: string)-> int:
         add_error(pdiag, "expected '.' or '(' after 'fn' in expression")
         return alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, tok_lo(t), tok_hi(t))
     advance_tok() // (
-    first : ., mut = -1
-    pc : ., mut = 0
+    first: mut = -1
+    pc: mut = 0
     if !check(T_RPAREN):
         loop:
             pt := cur_tok()
@@ -993,7 +1009,7 @@ fn parse_fn_value(pdiag: string)-> int:
                 break
             advance_tok()
             pni := str_intern(tok_lx(pt))
-            typ : ., mut = -1
+            typ: mut = -1
             if check(T_COLON_DECL):
                 advance_tok()
                 typ = parse_type()
@@ -1005,8 +1021,8 @@ fn parse_fn_value(pdiag: string)-> int:
                 break
             advance_tok()
     advance_tok() // )
-    body : ., mut = -1
-    ret_node : ., mut = -1
+    body: mut = -1
+    ret_node: mut = -1
     if check(T_FATARROW):
         advance_tok()
         want := g_want_value
@@ -1043,16 +1059,16 @@ fn parse_primary(pdiag: string)-> int:
     if tok_k(t) == T_INT:
         if g_legacy_mode == 0:
             lx := tok_lx(t)
-            if str_len(lx) >= 2:
-                if cell_load_byte(lx, 0) == 48:
-                    p2 := cell_load_byte(lx, 1)
+            if strlen(lx) >= 2:
+                if byteLoad(lx, 0) == 48:
+                    p2 := byteLoad(lx, 1)
                     if p2 == 120 || p2 == 88 || p2 == 111 || p2 == 79 || p2 == 98 || p2 == 66:
                         legacy_forbid("base-prefixed integer literals are v4 syntax; use a decimal literal", t)
         advance_tok()
         return alloc_node(EXPR_INT, 0, 0, 0, tok_iv(t), TY_INT, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_BIGINT:
         advance_tok()
-        tl := cell_load(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME)
+        tl := decodeField(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
         return alloc_node(EXPR_BIGINT, tl, 0, 0, 0, TY_INT, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_DEX:
         advance_tok()
@@ -1060,7 +1076,7 @@ fn parse_primary(pdiag: string)-> int:
         // the token lexeme; int_val = fixed-point scaled integer (the exact default
         // path). Width suffixes were removed, so the data slot is always 0.
         bits : int, mut = 0
-        tl := cell_load(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME)   // 词素串下标（-1 = 无）
+        tl := decodeField(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))   // 词素串下标（-1 = 无）
         if tl >= 0:
             bits = str_to_f64_bits(istr_get(tl))
         return alloc_node(EXPR_DEX, bits, 0, 0, tok_iv(t), TY_DEX, 0, tok_lo(t), tok_hi(t))
@@ -1085,7 +1101,7 @@ fn parse_primary(pdiag: string)-> int:
         rel := v6_parse_relation_lit_legacy(pdiag)
         if g_v6_panic != 0:
             return -1
-        sname : ., mut = v6_struct_name_for_relation(rel)
+        sname: mut = v6_struct_name_for_relation(rel)
         // Unresolved at parse time (no match or two matches sharing the field
         // set): defer to the checker. It resolves from the expected type
         // (M1-B1) or reports the ambiguity (TG03). Field-level validation
@@ -1094,15 +1110,15 @@ fn parse_primary(pdiag: string)-> int:
             sname = v6_rel_pending_ni()
         lst := ast_a(rel)
         n := v6_list_count(lst)
-        ff : ., mut = -1
-        i : ., mut = 0
+        ff: mut = -1
+        i: mut = 0
         loop:
             if i >= n:
                 break
             pair := v6_list_at(lst, i)
             vnode := ast_a(pair)
-            ln : ., mut = tok_lo(t)
-            cl : ., mut = tok_hi(t)
+            ln: mut = tok_lo(t)
+            cl: mut = tok_hi(t)
             if vnode >= 0:
                 ln = ast_lo(vnode)
                 cl = ast_hi(vnode)
@@ -1121,7 +1137,7 @@ fn parse_primary(pdiag: string)-> int:
     if tok_k(t) == T_AT:
         if g_v6_mode != 0:
             if v6_tok_k_at(g_token_pos + 1) == T_IDENT:
-                if str_eq(tok_lx(g_token_pos + 1), "comptime") != 0:
+                if streq(tok_lx(g_token_pos + 1), "comptime") != 0:
                     n2 := v6_tok_k_at(g_token_pos + 2)
                     if n2 == T_COLON_BLOCK || n2 == T_COLON_DECL:
                         advance_tok()   // @
@@ -1143,15 +1159,15 @@ fn parse_primary(pdiag: string)-> int:
         return parse_fn_value(pdiag)
     if tok_k(t) == T_IDENT || tok_k(t) == T_SELF || tok_k(t) == T_UNDERSCORE:
         advance_tok()
-        name : ., mut = tok_lx(t)
+        name: mut = tok_lx(t)
         // V6 接收者拼写 `this`：内部符号/IR 约定仍是 `self`。
-        if g_v6_mode != 0 && str_eq(name, "this") != 0:
+        if g_v6_mode != 0 && streq(name, "this") != 0:
             name = "self"
         ni := str_intern(name)
         // V6 error-exit form `Err <expr>` (§11.1). Lowered to the same
         // constructor shape as other enum constructions; the checker types it
         // as `never` so an `-> int` function may return it on the error path.
-        if g_v6_mode != 0 && str_eq(name, "Err") != 0:
+        if g_v6_mode != 0 && streq(name, "Err") != 0:
             g_want_value = 1
             operand := parse_expr(pdiag)
             g_want_value = 0
@@ -1169,10 +1185,10 @@ fn parse_primary(pdiag: string)-> int:
             // wrapper.b stores the field name index, or -1 when absent. Without it,
             // fields would bind by declaration order and a reordered literal would
             // read the wrong value.
-            cap : ., mut = 8
+            cap: mut = 8
             vals : string, mut = alloc(cap * 8)
             names : string, mut = alloc(cap * 8)
-            fc : ., mut = 0
+            fc: mut = 0
             loop:
                 // EOF guard: this loop otherwise stops only at '}', and advance_tok
                 // does nothing at EOF. After the parser loses sync, the loop would
@@ -1192,31 +1208,31 @@ fn parse_primary(pdiag: string)-> int:
                 if fc >= cap:
                     ncap := cap * 2
                     nv := alloc(ncap * 8)
-                    cell_copy(vals, cap * 8, nv)
+                    byteCopy(vals, 0, nv, 0, cap * 8)
                     vals = nv
                     nn := alloc(ncap * 8)
-                    cell_copy(names, cap * 8, nn)
+                    byteCopy(names, 0, nn, 0, cap * 8)
                     names = nn
                     cap = ncap
                 g_want_value = 1                 // 字段值 = 表达式位
-                cell_store(vals, fc * 8, parse_expr(pdiag))  // 字段值（子树自占若干槽）
-                cell_store(names, fc * 8, fni)          // field name index (name binding)
+                encodeField(vals, fc * 8, parse_expr(pdiag), littleEndianField(8))  // 字段值（子树自占若干槽）
+                encodeField(names, fc * 8, fni, littleEndianField(8))          // field name index (name binding)
                 fc = fc + 1
                 if check(T_COMMA):
                     advance_tok()
             advance_tok()
-            ff : ., mut = -1
-            fi2 : ., mut = 0
+            ff: mut = -1
+            fi2: mut = 0
             loop:
                 if fi2 >= fc:
                     break
-                vn := cell_load(vals, fi2 * 8)
-                ln : ., mut = tok_lo(t)
-                cl : ., mut = tok_hi(t)
+                vn := decodeField(vals, fi2 * 8, signedLittleEndianField(8))
+                ln: mut = tok_lo(t)
+                cl: mut = tok_hi(t)
                 if vn >= 0:
                     ln = ast_lo(vn)
                     cl = ast_hi(vn)
-                wl := ast_alloc(EXPR_NONE, vn, cell_load(names, fi2 * 8), 0, 0, 0, 0, ln, cl)
+                wl := ast_alloc(EXPR_NONE, vn, decodeField(names, fi2 * 8, signedLittleEndianField(8)), 0, 0, 0, 0, ln, cl)
                 if fi2 == 0:
                     ff = wl
                 fi2 = fi2 + 1
@@ -1225,7 +1241,7 @@ fn parse_primary(pdiag: string)-> int:
     if tok_k(t) == T_LPAREN:
         advance_tok()
         g_want_value = 1   // 括号内 = 表达式位
-        e : ., mut = -1
+        e: mut = -1
         if g_spec_expr_mode != 0:
             e = parse_spec_expr(pdiag)
         else:
@@ -1236,35 +1252,35 @@ fn parse_primary(pdiag: string)-> int:
             // contiguous; each wrapper is kind EXPR_NONE with wrapper.a pointing to
             // the element value. Composite values occupy several nodes, so parse all
             // values first, then build the contiguous wrappers.
-            cap : ., mut = 8
+            cap: mut = 8
             vals : string, mut = alloc(cap * 8)
-            cell_store(vals, 0, e)
-            ec : ., mut = 1
+            encodeField(vals, 0, e, littleEndianField(8))
+            ec: mut = 1
             loop:
                 advance_tok()  // consume comma
                 if ec >= cap:
                     ncap := cap * 2
                     nv := alloc(ncap * 8)
-                    cell_copy(vals, cap * 8, nv)
+                    byteCopy(vals, 0, nv, 0, cap * 8)
                     vals = nv
                     cap = ncap
                 g_want_value = 1                 // 元组元素 = 表达式位
                 if g_spec_expr_mode != 0:
-                    cell_store(vals, ec * 8, parse_spec_expr(pdiag))
+                    encodeField(vals, ec * 8, parse_spec_expr(pdiag), littleEndianField(8))
                 else:
-                    cell_store(vals, ec * 8, parse_expr(pdiag))  // 元素值（子树自占若干槽）
+                    encodeField(vals, ec * 8, parse_expr(pdiag), littleEndianField(8))  // 元素值（子树自占若干槽）
                 ec = ec + 1
                 if !check(T_COMMA):
                     break
             advance_tok()  // consume )
-            ef : ., mut = -1
-            ei : ., mut = 0
+            ef: mut = -1
+            ei: mut = 0
             loop:
                 if ei >= ec:
                     break
-                vn := cell_load(vals, ei * 8)
-                ln : ., mut = tok_lo(t)
-                cl : ., mut = tok_hi(t)
+                vn := decodeField(vals, ei * 8, signedLittleEndianField(8))
+                ln: mut = tok_lo(t)
+                cl: mut = tok_hi(t)
                 if vn >= 0:
                     ln = ast_lo(vn)
                     cl = ast_hi(vn)
@@ -1309,12 +1325,12 @@ fn parse_primary(pdiag: string)-> int:
             add_error(pdiag, "Expected expression after `go`")
             return 0
         // go [N] expr, or go var start..end expr, which desugars to a loop
-        count : ., mut = -1
-        iter_var_ni : ., mut = -1
-        range_start : ., mut = -1
-        range_end : ., mut = -1
+        count: mut = -1
+        iter_var_ni: mut = -1
+        range_start: mut = -1
+        range_end: mut = -1
         // Check for range syntax: go var start..end expr
-        saved_pos : ., mut = g_token_pos
+        saved_pos: mut = g_token_pos
         if tok_k(cur_tok()) == T_IDENT:
             vn := str_intern(tok_lx(cur_tok()))
             advance_tok()
@@ -1338,7 +1354,7 @@ fn parse_primary(pdiag: string)-> int:
         return alloc_node(EXPR_GO, count, body, 0, 0, 0, 0, tok_lo(t2), tok_hi(t2))
     if tok_k(t) == T_AWAIT:
         t2 := advance_tok()
-        val : ., mut = parse_expr(pdiag)
+        val: mut = parse_expr(pdiag)
         return alloc_node(EXPR_AWAIT, val, 0, 0, 0, 0, 0, tok_lo(t2), tok_hi(t2))
     if tok_k(t) == T_MATCH:
         return parse_match_expr(pdiag)
@@ -1353,29 +1369,29 @@ fn parse_primary(pdiag: string)-> int:
         // element value. Composite elements occupy several nodes, so parse all
         // values first, then build the wrappers. The type form [T; N] or [T] is
         // produced by parse_type with a different layout and does not use this path.
-        cap : ., mut = 8
+        cap: mut = 8
         vals : string, mut = alloc(cap * 8)
-        ec : ., mut = 0
+        ec: mut = 0
         if !check(T_RBRACKET):
             g_want_value = 1            // 数组元素 = 表达式位
-            cell_store(vals, 0, parse_seq_elem_legacy(pdiag))  // 元素值（子树自占若干槽）
+            encodeField(vals, 0, parse_seq_elem_legacy(pdiag), littleEndianField(8))  // 元素值（子树自占若干槽）
             ec = 1
             if check(T_SEMI):
                 // Repeat array [value; count]: parse the value once, then append
                 // wrappers that share the same value node.
                 advance_tok()
                 ct := advance_tok()
-                cnt : ., mut = tok_iv(ct)
+                cnt: mut = tok_iv(ct)
                 if cnt > cap:
                     nv := alloc(cnt * 8)
-                    cell_copy(vals, cap * 8, nv)
+                    byteCopy(vals, 0, nv, 0, cap * 8)
                     vals = nv
                     cap = cnt
-                ri : ., mut = 1
+                ri: mut = 1
                 loop:
                     if ri >= cnt:
                         break
-                    cell_store(vals, ri * 8, cell_load(vals, 0))
+                    encodeField(vals, ri * 8, decodeField(vals, 0, signedLittleEndianField(8)), littleEndianField(8))
                     ri = ri + 1
                 ec = cnt
             else:
@@ -1386,21 +1402,21 @@ fn parse_primary(pdiag: string)-> int:
                     if ec >= cap:
                         ncap := cap * 2
                         nv := alloc(ncap * 8)
-                        cell_copy(vals, cap * 8, nv)
+                        byteCopy(vals, 0, nv, 0, cap * 8)
                         vals = nv
                         cap = ncap
                     g_want_value = 1                 // 数组元素 = 表达式位
-                    cell_store(vals, ec * 8, parse_seq_elem_legacy(pdiag))  // 元素值（子树自占若干槽）
+                    encodeField(vals, ec * 8, parse_seq_elem_legacy(pdiag), littleEndianField(8))  // 元素值（子树自占若干槽）
                     ec = ec + 1
         advance_tok()
-        ef : ., mut = -1
-        ei2 : ., mut = 0
+        ef: mut = -1
+        ei2: mut = 0
         loop:
             if ei2 >= ec:
                 break
-            vn := cell_load(vals, ei2 * 8)
-            ln : ., mut = tok_lo(t)
-            cl : ., mut = tok_hi(t)
+            vn := decodeField(vals, ei2 * 8, signedLittleEndianField(8))
+            ln: mut = tok_lo(t)
+            cl: mut = tok_hi(t)
             if vn >= 0:
                 ln = ast_lo(vn)
                 cl = ast_hi(vn)
@@ -1421,15 +1437,15 @@ g_pb_count : int, mut
 
 fn block_push(n: int):
     if g_pb_count >= g_pb_cap:
-        ncap : ., mut = g_pb_cap * 2
+        ncap: mut = g_pb_cap * 2
         if ncap < 16:
             ncap = 16
         nv := alloc(ncap * 8)
         if g_pb_cap > 0:
-            cell_copy(g_pb_stmts, g_pb_cap * 8, nv)
+            byteCopy(g_pb_stmts, 0, nv, 0, g_pb_cap * 8)
         g_pb_stmts = nv
         g_pb_cap = ncap
-    cell_store(g_pb_stmts, g_pb_count * 8, n)
+    encodeField(g_pb_stmts, g_pb_count * 8, n, littleEndianField(8))
     g_pb_count = g_pb_count + 1
 
 // Common entry for all regions: head and body.
@@ -1447,7 +1463,7 @@ fn parse_block(pdiag: string)-> int:
 fn single_expr_block(e: int) -> int:
     si := g_block_stmt_count
     grow_block_stmts(si + 1)
-    cell_store(g_block_stmts, si * 8, e)
+    encodeField(g_block_stmts, si * 8, e, littleEndianField(8))
     g_block_stmt_count = si + 1
     return alloc_node(EXPR_BLOCK, si, 1, 0, 0, 0, 0, ast_lo(e), ast_hi(e))
 
@@ -1477,7 +1493,7 @@ fn parse_block_items(pdiag: string, head: int)-> int:
     g_pb_stmts = alloc(256 * 8)
     g_pb_cap = 256
     g_pb_count = 0
-    have_expr : ., mut = -1
+    have_expr: mut = -1
     loop:
         skip_newlines()
         if tok_k(cur_tok()) == T_DEDENT || tok_k(cur_tok()) == T_EOF:
@@ -1498,11 +1514,11 @@ fn parse_block_items(pdiag: string, head: int)-> int:
         my_cap := g_pb_cap
         my_count := g_pb_count
         saved_rc := g_region_stack_count
-        st : ., mut = parse_stmt(pdiag)
+        st: mut = parse_stmt(pdiag)
         if g_region_stack_count > saved_rc:
-            row_r := cell_load(g_region_stack, (g_region_stack_count - 1) * 8)
-            if cell_load(g_region_labels, row_r * 32) < 0:
-                cell_store(g_region_labels, row_r * 32, st)
+            row_r := decodeField(g_region_stack, (g_region_stack_count - 1) * 8, signedLittleEndianField(8))
+            if regionLabelNode(state, row_r) < 0:
+                regionLabelSetNode(state, row_r, st)
             g_region_stack_count = saved_rc
         g_pb_stmts = my_stmts
         g_pb_cap = my_cap
@@ -1513,7 +1529,19 @@ fn parse_block_items(pdiag: string, head: int)-> int:
         if g_v6_mode != 0:
             skip_newlines()
             if tok_k(cur_tok()) == T_CATCH:
+                // Catch arms may open nested regions (Layout arm bodies and
+                // expressions such as `match`), and parse_block_items resets
+                // the statement buffer. Without saving this layer's buffer the
+                // arm statements land in the enclosing block segment too, so
+                // the checker infers them at the wrong scope (pattern bindings
+                // appear undefined). Same save/restore as around parse_stmt.
+                my_stmts2 := g_pb_stmts
+                my_cap2 := g_pb_cap
+                my_count2 := g_pb_count
                 catcher := parse_catch_arms(pdiag)
+                g_pb_stmts = my_stmts2
+                g_pb_cap = my_cap2
+                g_pb_count = my_count2
                 st = alloc_node(V6_CATCH_STMT, st, catcher, 0, 0, 0, 0, ast_lo(st), ast_hi(st))
         if is_stmt_node(st) != 0:
                 // Statement item: a preceding bare expression is not the tail, so wrap it
@@ -1539,12 +1567,12 @@ fn parse_block_items(pdiag: string, head: int)-> int:
         block_push(have_expr)
     // Flush to global block_stmts array (isolated from nested blocks)
     si := g_block_stmt_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_pb_count:
             break
         grow_block_stmts(g_block_stmt_count + 1)
-        cell_store(g_block_stmts, g_block_stmt_count * 8, cell_load(g_pb_stmts, i * 8))
+        encodeField(g_block_stmts, g_block_stmt_count * 8, decodeField(g_pb_stmts, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         g_block_stmt_count = g_block_stmt_count + 1
         i = i + 1
     return alloc_node(EXPR_BLOCK, si, g_pb_count, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
@@ -1564,7 +1592,7 @@ fn is_new_var_decl() -> bool:
         return true
     // a, b, ... : type ... or a, b, ... := ... (batch, any count)
     if tok_k(p + 1) == T_COMMA:
-        i : ., mut = 2
+        i: mut = 2
         loop:
             if tok_k(p + i) == T_IDENT && tok_k(p + i + 1) == T_COMMA:
                 i = i + 2
@@ -1580,12 +1608,12 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
     names_cap : int, mut
     names = alloc(64 * 8)
     names_cap = 64
-    nc : ., mut = 0
+    nc: mut = 0
 
     // Parse name list
     nt := advance_tok()
     unsafe:
-        cell_store(names, nc * 8, @ptr_of(tok_lx(nt)))
+        encodeField(names, nc * 8, @ptr_of(tok_lx(nt)), littleEndianField(8))
     // 2(a)：串字入裸字表
     nc = nc + 1
     // Batch: a, b : type = ...
@@ -1596,37 +1624,47 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
             advance_tok() // ,
             nt2 := advance_tok()
             unsafe:
-                cell_store(names, nc * 8, @ptr_of(tok_lx(nt2)))
+                encodeField(names, nc * 8, @ptr_of(tok_lx(nt2)), littleEndianField(8))
             nc = nc + 1
 
-    typ : ., mut = -1
-    is_mut : ., mut = 0
-    is_pub : ., mut = 0
-    is_apx : ., mut = 0
+    typ: mut = -1
+    is_mut: mut = 0
+    is_pub: mut = 0
+    is_apx: mut = 0
 
     values : string, mut
     values_cap : int, mut
     values = alloc(64 * 8)
     values_cap = 64
-    vc : ., mut = 0
+    vc: mut = 0
 
     if check(T_COLON_EQ):
         advance_tok()
         g_want_value = 1   // 声明右值 = 表达式位
-        cell_store(values, vc * 8, parse_expr(pdiag))
+        encodeField(values, vc * 8, parse_expr(pdiag), littleEndianField(8))
         vc = vc + 1
         loop:
             if !check(T_COMMA):
                 break
             advance_tok()
             g_want_value = 1
-            cell_store(values, vc * 8, parse_expr(pdiag))
+            encodeField(values, vc * 8, parse_expr(pdiag), littleEndianField(8))
             vc = vc + 1
     else:
         // consume ':'
         advance_tok()
 
-        if tok_k(cur_tok()) == T_AUTO || tok_k(cur_tok()) == T_DOT:
+        // V6 §4.1: `name: mut = value` is the inferred-type mutable binding.
+        // `mut` here is a binding tag, not a type, so it is consumed before the
+        // type slot and the annotation stays absent (`typ = -1`); the checker
+        // then infers the slot from the value and `def_let_sym` records the
+        // mutability. The explicit-type form `name: T, mut = value` keeps its
+        // comma-separated tag path below. Accepting both forms keeps the v4
+        // corpus (`name : ., mut = value`) readable after the mass rename.
+        if tok_k(cur_tok()) == T_MUT:
+            is_mut = 1
+            advance_tok()
+        else if tok_k(cur_tok()) == T_AUTO || tok_k(cur_tok()) == T_DOT:
             if tok_k(cur_tok()) == T_AUTO:
                 legacy_forbid("'auto' is v4 syntax; use '.' or omit the type", cur_tok())
             typ = -1
@@ -1653,9 +1691,9 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
                     is_apx = 1
                 else:
                     tni := str_intern(tag)
-                    ei := find_plugin_entry(g_plugin_tags, g_plugin_tag_count, tni, -1)
+                    ei := find_plugin_tag(state, sequenceCount(state.pluginTags), tni, -1)
                     if ei >= 0:
-                        pd := cell_load(g_plugin_tags, ei*24+16)
+                        pd := pluginTagData(state, ei)
                         if pd != 0:
                             is_mut = 1
                     else:
@@ -1666,33 +1704,33 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
                 advance_tok()
 
         // Parse values
-        cell_store(values, 0 * 8, -1)
+        encodeField(values, 0 * 8, -1, littleEndianField(8))
         if check(T_EQ):
             advance_tok()
             g_want_value = 1   // 声明右值 = 表达式位
-            cell_store(values, vc * 8, parse_expr(pdiag))
+            encodeField(values, vc * 8, parse_expr(pdiag), littleEndianField(8))
             vc = vc + 1
             loop:
                 if !check(T_COMMA):
                     break
                 advance_tok()
                 g_want_value = 1
-                cell_store(values, vc * 8, parse_expr(pdiag))
+                encodeField(values, vc * 8, parse_expr(pdiag), littleEndianField(8))
                 vc = vc + 1
 
     // A trailing semicolon is optional; end_decl finishes the statement at a line
     // boundary.
 
     // Emit LET nodes. First returned directly, extras go to g_extra_lets (dynamic grow).
-    first_node : ., mut = -1
-    i : ., mut = 0
+    first_node: mut = -1
+    i: mut = 0
     loop:
         if i >= nc:
             break
         name_str := unsafe:
-            @str_of(cell_load(names, i * 8))
+            @str_of(decodeField(names, i * 8, signedLittleEndianField(8)))
         ni := str_intern(name_str)   // 2(a)：裸字读出按串用
-        nv := cell_load(values, i * 8)
+        nv := decodeField(values, i * 8, signedLittleEndianField(8))
         // `apx` is valid only on an explicit `dex` or `int` declaration. Other
         // forms have no representation path and would carry the tag without the
         // approximation semantics. Reject them with P26 and produce no output.
@@ -1700,7 +1738,7 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
         // applicability, so the two frontends currently differ here. Convergence
         // requires the same check in the bootstrap parser.
         if is_apx != 0:
-            apx_ok : ., mut = 0
+            apx_ok: mut = 0
             if typ >= 0 && ast_kind(typ) == 0:
                 tv := ast_type_val(typ)
                 if tv == TY_DEX || tv == TY_INT:
@@ -1717,7 +1755,7 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
                 g_extra_lets = alloc(128)
                 g_extra_lets_cap = 16
             if g_extra_let_count < g_extra_lets_cap:
-                cell_store(g_extra_lets, g_extra_let_count * 8, node)
+                encodeField(g_extra_lets, g_extra_let_count * 8, node, littleEndianField(8))
                 g_extra_let_count = g_extra_let_count + 1
         i = i + 1
 
@@ -1729,7 +1767,7 @@ fn parse_new_var_decl(pdiag: string, top_level: int)-> int:
 fn skip_nested_fn():
     // Both body forms end at a line boundary: a `:` region with INDENT/DEDENT, or
     // an inline `= expr` body. Indentation depth replaces brace matching.
-    depth : ., mut = 0
+    depth: mut = 0
     loop:
         k := tok_k(cur_tok())
         if k == T_EOF:
@@ -1768,23 +1806,23 @@ fn skip_nested_fn():
 // The list is based on documented and tested usage, not chapter numbers. Do not
 // narrow it by chapter number; that would reject names with real uses.
 fn is_stmt_at_annotation(name: string) -> int:
-    if str_eq(name, "preferredDomain") != 0:
+    if streq(name, "preferredDomain") != 0:
         return 1
-    if str_eq(name, "executionDomain") != 0:
+    if streq(name, "executionDomain") != 0:
         return 1
-    if str_eq(name, "NoBoundsCheck") != 0:
+    if streq(name, "NoBoundsCheck") != 0:
         return 1
-    if str_eq(name, "fast") != 0:
+    if streq(name, "fast") != 0:
         return 1
-    if str_eq(name, "unroll") != 0:
+    if streq(name, "unroll") != 0:
         return 1
-    if str_eq(name, "section") != 0:
+    if streq(name, "section") != 0:
         return 1
     return 0
 
 // Consume one or more statement-leading @ annotations, one per line. Returns the count.
 fn skip_stmt_at_annotations() -> int:
-    cnt : ., mut = 0
+    cnt: mut = 0
     if g_stmt_label_count == 0 && g_stmt_label_cap == 0:
         g_stmt_label_items = ""
         g_stmt_label_cap = 0
@@ -1793,8 +1831,8 @@ fn skip_stmt_at_annotations() -> int:
             break
         save := g_token_pos
         advance_tok()   // '@'
-        force : ., mut = 0
-        neg : ., mut = 0
+        force: mut = 0
+        neg: mut = 0
         loop:
             if tok_k(cur_tok()) == T_BANG && force == 0:
                 force = 1
@@ -1814,11 +1852,11 @@ fn skip_stmt_at_annotations() -> int:
             break
         // `@NoBoundsCheck()` is the expression form and must reach IR (the
         // `.cir` annotation row); only the bare statement form is consumed.
-        if str_eq(an, "NoBoundsCheck") != 0 && tok_k(save + 2) == T_LPAREN:
+        if streq(an, "NoBoundsCheck") != 0 && tok_k(save + 2) == T_LPAREN:
             g_token_pos = save
             break
-        is_dom : ., mut = 0
-        if str_eq(an, "executionDomain") != 0 || str_eq(an, "preferredDomain") != 0:
+        is_dom: mut = 0
+        if streq(an, "executionDomain") != 0 || streq(an, "preferredDomain") != 0:
             is_dom = 1
         if (force != 0 || neg != 0) && is_dom == 0:
             g_token_pos = save
@@ -1826,7 +1864,7 @@ fn skip_stmt_at_annotations() -> int:
         at_line := tok_ln(cur_tok())
         at_col := tok_cl(cur_tok())
         advance_tok()   // name
-        args : ., mut = -1
+        args: mut = -1
         if check(T_LPAREN):
             args = v6_consume_balanced_raw()
             if g_v6_panic != 0:
@@ -1837,7 +1875,7 @@ fn skip_stmt_at_annotations() -> int:
             break
         if is_dom != 0:
             grow_stmt_label_items(g_stmt_label_count + 1)
-            cell_store(g_stmt_label_items, g_stmt_label_count * 8, alloc_node(V6_LABEL, force, neg, args, str_intern(an), 0, 0, at_line, at_col))
+            encodeField(g_stmt_label_items, g_stmt_label_count * 8, alloc_node(V6_LABEL, force, neg, args, str_intern(an), 0, 0, at_line, at_col), littleEndianField(8))
             g_stmt_label_count = g_stmt_label_count + 1
         skip_newlines()
         cnt = cnt + 1
@@ -1852,7 +1890,7 @@ fn attach_stmt_labels(node: int) -> int:
     if node < 0 || g_pending_stmt_labels < 0:
         return node
     if g_region_pending_row >= 0:
-        cell_store(g_region_labels, g_region_pending_row * 32, node)
+        regionLabelSetNode(state, g_region_pending_row, node)
     g_pending_stmt_labels = -1
     return node
 
@@ -1869,7 +1907,7 @@ fn pattern_is_refutable(p: int) -> int:
     if k == EXPR_TUPLEPAT:
         w0 := ast_a(p)
         c := ast_b(p)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 return 0
@@ -1882,7 +1920,7 @@ fn pattern_is_refutable(p: int) -> int:
 // consumed). Used by `catch:` in the Λ0 build path: the region is parsed for
 // recovery only; dedicated catch lowering is M1 work.
 fn skip_region_tokens():
-    depth : ., mut = 1
+    depth: mut = 1
     loop:
         k := tok_k(cur_tok())
         if k == T_EOF:
@@ -1906,6 +1944,30 @@ fn parse_catch_handler_body(pdiag: string)-> int:
     g_want_value = 0
     return e
 
+// One catch arm body. Both forms the V6 corpus uses are accepted:
+//   * single-line: `| pat => expr` / `| pat => return expr`;
+//   * Layout form: `| pat =>` followed by an indented region (or the
+//     compatibility spelling `| pat =>:`).
+// A Layout body reuses the match-arm EXPR_BLOCK shape; the checker infers the
+// block's tail statement type, so a body ending in `return` yields never and
+// satisfies any handled value type.
+fn parse_catch_arm_body(pdiag: string)-> int:
+    is_region: mut = 0
+    if check(T_COLON_BLOCK):
+        is_region = 1
+        advance_tok()
+    else if at_line_end() != 0:
+        is_region = 1
+    if is_region != 0:
+        head := cur_tok()
+        skip_newlines()
+        if tok_k(cur_tok()) == T_INDENT:
+            advance_tok()
+            g_want_value = 1
+            return parse_block_items(pdiag, head)
+        return alloc_node(EXPR_BLOCK, g_block_stmt_count, 0, 0, 0, 0, 0, tok_lo(head), tok_hi(head))
+    return parse_catch_handler_body(pdiag)
+
 // `catch:` recovery arms following the caught statement/expression. Handler
 // arms use the same EXPR_ARM layout as match arms (guard slot = -1). The arms
 // are attached by the caller as V6_CATCH_STMT / V6_CATCH_EXPR.
@@ -1915,11 +1977,11 @@ fn parse_catch_arms(pdiag: string)-> int:
         add_error(pdiag, "expected ':' after 'catch'")
         return -1
     advance_tok()
-    af : ., mut = -1
-    al : ., mut = -1
-    ac : ., mut = 0
+    af: mut = -1
+    al: mut = -1
+    ac: mut = 0
     nk := tok_k(cur_tok())
-    layout : ., mut = 0
+    layout: mut = 0
     if nk == T_NEWLINE || nk == T_INDENT:
         layout = 1
     if layout != 0:
@@ -1939,7 +2001,7 @@ fn parse_catch_arms(pdiag: string)-> int:
                 add_error(pdiag, "expected '=>' in catch arm")
                 break
             advance_tok()
-            body := parse_catch_handler_body(pdiag)
+            body := parse_catch_arm_body(pdiag)
             an := alloc_node(EXPR_ARM, pat, body, -1, -1, 0, 0, tok_lo(pat), tok_hi(pat))
             if ac == 0:
                 af = an
@@ -1960,7 +2022,7 @@ fn parse_catch_arms(pdiag: string)-> int:
                 add_error(pdiag, "expected '=>' in catch arm")
                 break
             advance_tok()
-            body := parse_catch_handler_body(pdiag)
+            body := parse_catch_arm_body(pdiag)
             an := alloc_node(EXPR_ARM, pat, body, -1, -1, 0, 0, tok_lo(pat), tok_hi(pat))
             if ac == 0:
                 af = an
@@ -1981,24 +2043,23 @@ fn parse_stmt(pdiag: string)-> int:
     // expression path and the checker reports it as an unknown builtin (N01).
     skip_stmt_at_annotations()
     if g_pending_stmt_labels >= 0:
-        grow_region_labels(g_region_label_count + 1)
         grow_region_stack(g_region_stack_count + 1)
-        g_region_pending_row = g_region_label_count
-        par : ., mut = -1
+        g_region_pending_row = state.regionLabels.regionLabelCount
+        par: mut = -1
         if g_region_stack_count > 0:
-            par = cell_load(g_region_stack, (g_region_stack_count - 1) * 8)
-        cell_store(g_region_labels, g_region_label_count * 32, -1)
-        cell_store(g_region_labels, g_region_label_count * 32 + 8, g_pending_stmt_labels)
-        cell_store(g_region_labels, g_region_label_count * 32 + 16, g_parse_cur_fn_ni)
-        cell_store(g_region_labels, g_region_label_count * 32 + 24, par)
-        cell_store(g_region_stack, g_region_stack_count * 8, g_region_label_count)
+            par = decodeField(g_region_stack, (g_region_stack_count - 1) * 8, signedLittleEndianField(8))
+        regionLabelSetNode(state, state.regionLabels.regionLabelCount, -1)
+        regionLabelSetLabels(state, state.regionLabels.regionLabelCount, g_pending_stmt_labels)
+        regionLabelSetFunction(state, state.regionLabels.regionLabelCount, g_parse_cur_fn_ni)
+        regionLabelSetParent(state, state.regionLabels.regionLabelCount, par)
+        encodeField(g_region_stack, g_region_stack_count * 8, state.regionLabels.regionLabelCount, littleEndianField(8))
         g_region_stack_count = g_region_stack_count + 1
-        g_region_label_count = g_region_label_count + 1
+        state.regionLabels.regionLabelCount = state.regionLabels.regionLabelCount + 1
         g_pending_stmt_labels = -1
     // Drain batch extras from previous call
     if g_extra_let_count > 0:
         g_extra_let_count = g_extra_let_count - 1
-        return cell_load(g_extra_lets, g_extra_let_count * 8)
+        return decodeField(g_extra_lets, g_extra_let_count * 8, signedLittleEndianField(8))
 
     t := cur_tok()
     // V6 destructuring declaration at statement position (`(a, b) := expr`).
@@ -2039,11 +2100,11 @@ fn parse_stmt(pdiag: string)-> int:
                 check_error(EC_CT_GENERATED, "too many generated declarations in @comptime blocks (max 64)", tok_ln(it0), tok_cl(it0))
             else:
                 grow_gen_fis(g_gen_fn_count + added)
-                k : ., mut = 0
+                k: mut = 0
                 loop:
                     if k >= added:
                         break
-                    cell_store(g_gen_fn_fis, g_gen_fn_count * 8, before_i + k)
+                    encodeField(g_gen_fn_fis, g_gen_fn_count * 8, before_i + k, littleEndianField(8))
                     g_gen_fn_count = g_gen_fn_count + 1
                     k = k + 1
             return alloc_node(EXPR_COMPTIME_IMPL, before_i, added, 0, 0, 0, 0, tok_lo(it0), tok_hi(it0))
@@ -2056,8 +2117,8 @@ fn parse_stmt(pdiag: string)-> int:
         ba := g_type_alias_count
         tt := cur_tok()
         parse_declaration(pdiag)
-        kind : ., mut = -1
-        idx : ., mut = -1
+        kind: mut = -1
+        idx: mut = -1
         if g_struct_count > bs:
             kind = 0
             idx = g_struct_count - 1
@@ -2069,14 +2130,14 @@ fn parse_stmt(pdiag: string)-> int:
                 check_error(EC_CT_GENERATED, "too many generated declarations in @comptime blocks (max 64)", tok_ln(tt), tok_cl(tt))
             else:
                 grow_gen_type_rows(g_gen_type_count + 1)
-                cell_store(g_gen_type_rows, g_gen_type_count * 16, kind)
-                cell_store(g_gen_type_rows, g_gen_type_count * 16 + 8, idx)
+                encodeField(g_gen_type_rows, g_gen_type_count * 16, kind, littleEndianField(8))
+                encodeField(g_gen_type_rows, g_gen_type_count * 16 + 8, idx, littleEndianField(8))
                 g_gen_type_count = g_gen_type_count + 1
-            nm : ., mut = 0
+            nm: mut = 0
             if kind == 0:
                 nm = si_name(idx)
             else:
-                nm = cell_load(g_type_aliases, idx * ESZ_TYPE_ALIAS + OFF_TA_NAME)
+                nm = decodeField(g_type_aliases, idx * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8))
             return alloc_node(EXPR_COMPTIME_TYPE, idx, 0, 0, nm, 0, kind, tok_lo(tt), tok_hi(tt))
         return 0
     if g_comptime_region_depth > 0 && (tok_k(t) == T_INTERFACE || (tok_k(t) == T_PUB && tok_k(t + 1) == T_INTERFACE)):
@@ -2092,10 +2153,10 @@ fn parse_stmt(pdiag: string)-> int:
                 check_error(EC_CT_GENERATED, "too many generated declarations in @comptime blocks (max 64)", tok_ln(it), tok_cl(it))
             else:
                 grow_gen_type_rows(g_gen_type_count + 1)
-                cell_store(g_gen_type_rows, g_gen_type_count * 16, 2)
-                cell_store(g_gen_type_rows, g_gen_type_count * 16 + 8, idx2)
+                encodeField(g_gen_type_rows, g_gen_type_count * 16, 2, littleEndianField(8))
+                encodeField(g_gen_type_rows, g_gen_type_count * 16 + 8, idx2, littleEndianField(8))
                 g_gen_type_count = g_gen_type_count + 1
-            return alloc_node(EXPR_COMPTIME_IFACE, idx2, 0, 0, cell_load(g_ifaces, idx2 * ESZ_IFACEINFO + OFF_IF_NAME), 0, 0, tok_lo(it), tok_hi(it))
+            return alloc_node(EXPR_COMPTIME_IFACE, idx2, 0, 0, decodeField(g_ifaces, idx2 * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)), 0, 0, tok_lo(it), tok_hi(it))
         return 0
     if g_comptime_region_depth > 0 && (tok_k(t) == T_ENUM || (tok_k(t) == T_PUB && tok_k(t + 1) == T_ENUM)):
         if tok_k(t) == T_PUB:
@@ -2112,9 +2173,9 @@ fn parse_stmt(pdiag: string)-> int:
                 check_error(EC_CT_GENERATED, "too many generated declarations in @comptime blocks (max 64)", tok_ln(et), tok_cl(et))
             else:
                 grow_gen_enum_is(g_gen_enum_count + 1)
-                cell_store(g_gen_enum_is, g_gen_enum_count * 8, g_enum_count - 1)
+                encodeField(g_gen_enum_is, g_gen_enum_count * 8, g_enum_count - 1, littleEndianField(8))
                 g_gen_enum_count = g_gen_enum_count + 1
-            return alloc_node(EXPR_COMPTIME_ENUM, g_enum_count - 1, 0, 0, cell_load(g_enums, (g_enum_count - 1) * ESZ_ENUMINFO + OFF_EI_NAME), 0, 0, tok_lo(et), tok_hi(et))
+            return alloc_node(EXPR_COMPTIME_ENUM, g_enum_count - 1, 0, 0, decodeField(g_enums, (g_enum_count - 1) * ESZ_ENUMINFO + OFF_EI_NAME, signedLittleEndianField(8)), 0, 0, tok_lo(et), tok_hi(et))
         return 0
     if g_comptime_region_depth > 0 && (tok_k(t) == T_FN || (tok_k(t) == T_PUB && tok_k(t + 1) == T_FN)):
         if tok_k(t) == T_PUB:
@@ -2142,15 +2203,15 @@ fn parse_stmt(pdiag: string)-> int:
                 check_error(EC_CT_GENERATED, "too many generated declarations in @comptime blocks (max 64)", tok_ln(t), tok_cl(t))
             else:
                 grow_gen_fis(g_gen_fn_count + 1)
-                cell_store(g_gen_fn_fis, g_gen_fn_count * 8, g_func_count - 1)
+                encodeField(g_gen_fn_fis, g_gen_fn_count * 8, g_func_count - 1, littleEndianField(8))
                 g_gen_fn_count = g_gen_fn_count + 1
             return alloc_node(EXPR_COMPTIME_FN, g_func_count - 1, 0, 0, gni, 0, 0, tok_lo(fn_t), tok_hi(fn_t))
         return 0
     if tok_k(t) == T_FN || tok_k(t) == T_FLOW || (tok_k(t) == T_PUB && (tok_k(t + 1) == T_FN || tok_k(t + 1) == T_FLOW)):
-        fnt : ., mut = t
+        fnt: mut = t
         if tok_k(fnt) == T_PUB:
             fnt = fnt + 1
-        msg : ., mut = "Nested function declaration is not supported; declare it at top level"
+        msg: mut = "Nested function declaration is not supported; declare it at top level"
         if tok_k(fnt + 1) == T_IDENT:
             msg = "Nested function declaration '" + tok_lx(fnt + 1) + "' is not supported; declare it at top level"
         check_error(EC_P_NESTED_FN, msg, tok_ln(fnt), tok_cl(fnt))
@@ -2161,7 +2222,7 @@ fn parse_stmt(pdiag: string)-> int:
         return parse_new_var_decl(pdiag, 0)
     if tok_k(t) == T_RETURN:
         advance_tok()
-        val : ., mut = -1
+        val: mut = -1
         // If no token follows the keyword on the same logical line, the value is
         // absent. A line boundary replaces the old semicolon check.
         if at_line_end() == 0:
@@ -2171,7 +2232,7 @@ fn parse_stmt(pdiag: string)-> int:
         return alloc_node(EXPR_RETURN, val, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_YIELD:
         advance_tok()
-        val : ., mut = -1
+        val: mut = -1
         if at_line_end() == 0:
             g_want_value = 1
             val = parse_expr(pdiag)
@@ -2215,7 +2276,7 @@ fn parse_if_expr(pdiag: string)-> int:
         bound := parse_expr(pdiag)
         g_want_value = want
         tb0 := parse_region_or_single(pdiag, want)
-        eb0 : ., mut = -1
+        eb0: mut = -1
         if check(T_ELSE):
             advance_tok()
             if check(T_IF):
@@ -2235,7 +2296,7 @@ fn parse_if_expr(pdiag: string)-> int:
     cond := parse_expr(pdiag)
     g_want_value = want
     tb := parse_region_or_single(pdiag, want)   // 两臂 region 的位置 = 本 if 表达式自身的位置
-    eb : ., mut = -1
+    eb: mut = -1
     if check(T_ELSE):
         advance_tok()
         g_want_value = want
@@ -2307,7 +2368,7 @@ fn parse_for_expr(pdiag: string)-> int:
     g_want_value = 0
     saved_var := g_parse_loop_var_ni
     g_parse_loop_var_ni = vn
-    body : ., mut = parse_loop_body(pdiag, tok_ln(t), tok_cl(t))
+    body: mut = parse_loop_body(pdiag, tok_ln(t), tok_cl(t))
     g_parse_loop_var_ni = saved_var
     g_want_value = want
     return alloc_node(EXPR_FOR, vn, iter, body, 0, 0, 0, tok_lo(t), tok_hi(t))
@@ -2319,7 +2380,7 @@ fn parse_match_expr(pdiag: string)-> int:
     // `none`. M1 lowers it to `Some(match ...)`; arms that do not match still
     // need the optional result shape. (Full partial semantics — unmatched
     // value -> none for non-exhaustive arms — is tracked in M1-B4.)
-    partial : ., mut = 0
+    partial: mut = 0
     if g_v6_mode != 0 && check(T_QUESTION):
         advance_tok()
         partial = 1
@@ -2330,9 +2391,9 @@ fn parse_match_expr(pdiag: string)-> int:
     // An empty region is valid: if no deeper line follows `match c:`, there are no
     // arms. has_items == 0 skips the loop and there is no DEDENT to consume.
     has_items := expect_region_head(pdiag)
-    af : ., mut = -1
-    al : ., mut = -1  // last arm index
-    ac : ., mut = 0
+    af: mut = -1
+    al: mut = -1  // last arm index
+    ac: mut = 0
     loop:
         if has_items == 0:
             break
@@ -2347,8 +2408,8 @@ fn parse_match_expr(pdiag: string)-> int:
         // V6 OR patterns: `| true | false => ...`. Keep the alternatives and
         // emit one arm per alternative (the body is shared).
         alt_pats : string, mut = alloc(8 * 8)
-        alt_c : ., mut = 0
-        cell_store(alt_pats, 0, pat)
+        alt_c: mut = 0
+        encodeField(alt_pats, 0, pat, littleEndianField(8))
         alt_c = 1
         if g_v6_mode != 0:
             loop:
@@ -2358,14 +2419,14 @@ fn parse_match_expr(pdiag: string)-> int:
                 if alt_c >= 8:
                     ncap := alt_c * 2
                     nb := alloc(ncap * 8)
-                    cell_copy(alt_pats, alt_c * 8, nb)
+                    byteCopy(alt_pats, 0, nb, 0, alt_c * 8)
                     alt_pats = nb
-                cell_store(alt_pats, alt_c * 8, parse_pattern())
+                encodeField(alt_pats, alt_c * 8, parse_pattern(), littleEndianField(8))
                 alt_c = alt_c + 1
         // V6 guard: `Pattern if condition`. The guard expression is stored in
         // the arm's int_val slot; a guarded arm does not cover its pattern for
         // exhaustiveness (checker).
-        guard : ., mut = -1
+        guard: mut = -1
         if g_v6_mode != 0 && check(T_IF):
             advance_tok()
             g_want_value = 1
@@ -2379,11 +2440,11 @@ fn parse_match_expr(pdiag: string)-> int:
                 g_want_value = 1
                 alt_body := parse_expr(pdiag)
                 g_want_value = 0
-                ai2 : ., mut = 0
+                ai2: mut = 0
                 loop:
                     if ai2 >= alt_c:
                         break
-                    na := alloc_node(EXPR_ARM, cell_load(alt_pats, ai2 * 8), alt_body, -1, guard, 0, 0, tok_lo(t), tok_hi(t))
+                    na := alloc_node(EXPR_ARM, decodeField(alt_pats, ai2 * 8, signedLittleEndianField(8)), alt_body, -1, guard, 0, 0, tok_lo(t), tok_hi(t))
                     if ac == 0:
                         af = na
                     if al >= 0:
@@ -2418,12 +2479,12 @@ fn parse_match_expr(pdiag: string)-> int:
         // If `=>` ends the line, the arm body is an indented region; otherwise it is
         // a single expression. The region has no `:`, because `=>` already opens it,
         // so expect_region_head cannot be used.
-        body : ., mut = -1
+        body: mut = -1
         // `=>:` is accepted as a compatibility form. It has the same meaning as `=>`
         // followed by a newline and an indented region. Whether the body is a region
         // must be decided before consuming `:`, because after consuming it
         // at_line_end would see INDENT and return false.
-        is_region : ., mut = 0
+        is_region: mut = 0
         if check(T_COLON_BLOCK):
             is_region = 1
             advance_tok()
@@ -2462,22 +2523,22 @@ fn parse_match_expr(pdiag: string)-> int:
         // unmatched value yields `none`. `none` is therefore injected as the
         // first arm when the user did not write one, and a final `_ => none`
         // covers unmatched values when no irrefutable arm exists.
-        explicit_none : ., mut = 0
-        irrefutable : ., mut = 0
-        a : ., mut = af
-        last : ., mut = af
+        explicit_none: mut = 0
+        irrefutable: mut = 0
+        a: mut = af
+        last: mut = af
         loop:
             if a < 0:
                 break
             last = a
             pat := ast_a(a)
-            pk : ., mut = -1
+            pk: mut = -1
             if pat >= 0:
                 pk = ast_kind(pat)
             if pk == EXPR_IDENT || pk == EXPR_WILDCARD:
                 irrefutable = 1
             if pk == EXPR_ENUMPAT:
-                if str_eq(istr_get(ast_a(pat)), "None") != 0:
+                if streq(istr_get(ast_a(pat)), "None") != 0:
                     explicit_none = 1
             body := ast_b(a)
             if body >= 0:
@@ -2511,7 +2572,7 @@ fn parse_match_expr(pdiag: string)-> int:
 // The caller has already emitted P005; recovery only prevents cascading
 // diagnostics from the tokens the malformed element left behind.
 fn tuplepat_recover():
-    depth : ., mut = 0
+    depth: mut = 0
     loop:
         k := tok_k(cur_tok())
         if k == T_EOF:
@@ -2533,7 +2594,7 @@ fn tuplepat_recover():
 fn parse_pattern() -> int:
     p := parse_pattern_atom()
     if g_v6_mode != 0 && (check(T_DOTDOT) || check(T_DOTDOT_EQ)):
-        inc : ., mut = 0
+        inc: mut = 0
         if check(T_DOTDOT_EQ):
             inc = 1
         advance_tok()
@@ -2547,7 +2608,7 @@ fn parse_pattern_atom() -> int:
         advance_tok()
         return alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
     if g_v6_mode != 0 && (tok_k(t) == T_TRUE || tok_k(t) == T_FALSE):
-        bv : ., mut = 0
+        bv: mut = 0
         if tok_k(t) == T_TRUE:
             bv = 1
         advance_tok()
@@ -2561,7 +2622,7 @@ fn parse_pattern_atom() -> int:
         layout := v6_open_layout()
         vals : string, mut = alloc(8 * 8)
         names : string, mut = alloc(8 * 8)
-        cnt : ., mut = 0
+        cnt: mut = 0
         loop:
             if layout != 0:
                 v6_skip_newlines()
@@ -2590,14 +2651,14 @@ fn parse_pattern_atom() -> int:
             if cnt >= 8:
                 ncap := cnt * 2
                 nv := alloc(ncap * 8)
-                cell_copy(vals, cnt * 8, nv)
+                byteCopy(vals, 0, nv, 0, cnt * 8)
                 vals = nv
                 nn := alloc(ncap * 8)
-                cell_copy(names, cnt * 8, nn)
+                byteCopy(names, 0, nn, 0, cnt * 8)
                 names = nn
             sub := parse_pattern()
-            cell_store(vals, cnt * 8, sub)
-            cell_store(names, cnt * 8, fni)
+            encodeField(vals, cnt * 8, sub, littleEndianField(8))
+            encodeField(names, cnt * 8, fni, littleEndianField(8))
             cnt = cnt + 1
             if layout == 0 && check(T_COMMA):
                 advance_tok()
@@ -2607,29 +2668,29 @@ fn parse_pattern_atom() -> int:
         if g_v6_panic != 0:
             return -1
         wrappers : string, mut = alloc((cnt + 1) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            vn := cell_load(vals, i * 8)
-            ln : ., mut = tok_lo(t)
-            cl : ., mut = tok_hi(t)
+            vn := decodeField(vals, i * 8, signedLittleEndianField(8))
+            ln: mut = tok_lo(t)
+            cl: mut = tok_hi(t)
             if vn >= 0:
                 ln = ast_lo(vn)
                 cl = ast_hi(vn)
-            wl := ast_alloc(EXPR_NONE, vn, cell_load(names, i * 8), 0, 0, 0, ln, cl)
-            cell_store(wrappers, i * 8, wl)
+            wl := ast_alloc(EXPR_NONE, vn, decodeField(names, i * 8, signedLittleEndianField(8)), 0, 0, 0, ln, cl)
+            encodeField(wrappers, i * 8, wl, littleEndianField(8))
             i = i + 1
-        w0 : ., mut = -1
+        w0: mut = -1
         if cnt > 0:
-            w0 = cell_load(wrappers, 0)
+            w0 = decodeField(wrappers, 0, signedLittleEndianField(8))
         return alloc_node(EXPR_STRUCTPAT, v6_rel_pending_ni(), w0, cnt, 0, 0, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_INT:
         advance_tok()
         return alloc_node(EXPR_INT, 0, 0, 0, tok_iv(t), TY_INT, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_BIGINT:
         advance_tok()
-        tl := cell_load(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME)
+        tl := decodeField(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
         return alloc_node(EXPR_BIGINT, tl, 0, 0, 0, TY_INT, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_LPAREN:
         // Tuple pattern: (pat, pat, ...). EXPR_TUPLEPAT layout: a = first wrapper
@@ -2651,7 +2712,7 @@ fn parse_pattern_atom() -> int:
             check_error(EC_P_PATTERN, "Unexpected token in pattern", tok_ln(cur_tok()), tok_cl(cur_tok()))
             tuplepat_recover()
             return alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
-        cap : ., mut = 8
+        cap: mut = 8
         vals : string, mut = alloc(cap * 8)
         et := cur_tok()
         e0 := parse_pattern()
@@ -2659,8 +2720,8 @@ fn parse_pattern_atom() -> int:
             check_error(EC_P_PATTERN, "Unexpected token in pattern", tok_ln(et), tok_cl(et))
             tuplepat_recover()
             return alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
-        cell_store(vals, 0, e0)
-        pc : ., mut = 1
+        encodeField(vals, 0, e0, littleEndianField(8))
+        pc: mut = 1
         loop:
             if check(T_COMMA):
                 advance_tok()  // consume comma
@@ -2684,10 +2745,10 @@ fn parse_pattern_atom() -> int:
                 if pc >= cap:
                     ncap := cap * 2
                     nv := alloc(ncap * 8)
-                    cell_copy(vals, cap * 8, nv)
+                    byteCopy(vals, 0, nv, 0, cap * 8)
                     vals = nv
                     cap = ncap
-                cell_store(vals, pc * 8, en)
+                encodeField(vals, pc * 8, en, littleEndianField(8))
                 pc = pc + 1
                 next
             if check(T_RPAREN):
@@ -2702,15 +2763,15 @@ fn parse_pattern_atom() -> int:
             return alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
         if pc == 1:
             // Parenthesized pattern: transparent grouping, same as `(expr)`.
-            return cell_load(vals, 0)
-        pf : ., mut = -1
-        pi : ., mut = 0
+            return decodeField(vals, 0, signedLittleEndianField(8))
+        pf: mut = -1
+        pi: mut = 0
         loop:
             if pi >= pc:
                 break
-            vn := cell_load(vals, pi * 8)
-            ln : ., mut = tok_lo(t)
-            cl : ., mut = tok_hi(t)
+            vn := decodeField(vals, pi * 8, signedLittleEndianField(8))
+            ln: mut = tok_lo(t)
+            cl: mut = tok_hi(t)
             if vn >= 0:
                 ln = ast_lo(vn)
                 cl = ast_hi(vn)
@@ -2739,8 +2800,8 @@ fn parse_pattern_atom() -> int:
         return alloc_node(EXPR_ENUMPAT, str_intern("None"), 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
     if tok_k(t) == T_IDENT:
         advance_tok()
-        name : ., mut = tok_lx(t)
-        ni : ., mut = str_intern(name)
+        name: mut = tok_lx(t)
+        ni: mut = str_intern(name)
         // Handle Enum.Variant / Enum::Variant pattern (the internal name keeps
         // the dotted form; sh_match_pat_variant reads the last segment).
         if check(T_DOT) || check(T_PATHSEP):
@@ -2751,8 +2812,8 @@ fn parse_pattern_atom() -> int:
             if check(T_LPAREN):
                 // Enum.Variant(subpat, ...)
                 advance_tok()
-                sub_first : ., mut = -1
-                ac : ., mut = 0
+                sub_first: mut = -1
+                ac: mut = 0
                 if !check(T_RPAREN):
                     sub_first = parse_pattern()
                     ac = 1
@@ -2767,8 +2828,8 @@ fn parse_pattern_atom() -> int:
             return alloc_node(EXPR_ENUMPAT, ni, 0, 0, 0, 0, 0, tok_lo(t), tok_hi(t))
         if check(T_LPAREN):
             advance_tok()
-            sub_first : ., mut = -1
-            ac : ., mut = 0
+            sub_first: mut = -1
+            ac: mut = 0
             if !check(T_RPAREN):
                 sub_first = parse_pattern()
                 ac = 1
@@ -2788,10 +2849,10 @@ fn parse_pattern_atom() -> int:
             // Composite subpatterns occupy several nodes, so parse all subpatterns
             // first, then build the wrappers.
             advance_tok()
-            cap : ., mut = 8
+            cap: mut = 8
             vals : string, mut = alloc(cap * 8)
             names : string, mut = alloc(cap * 8)
-            fc : ., mut = 0
+            fc: mut = 0
             loop:
                 if check(T_RBRACE) || check(T_EOF):
                     break
@@ -2805,30 +2866,30 @@ fn parse_pattern_atom() -> int:
                 if fc >= cap:
                     ncap := cap * 2
                     nv := alloc(ncap * 8)
-                    cell_copy(vals, cap * 8, nv)
+                    byteCopy(vals, 0, nv, 0, cap * 8)
                     vals = nv
                     nn := alloc(ncap * 8)
-                    cell_copy(names, cap * 8, nn)
+                    byteCopy(names, 0, nn, 0, cap * 8)
                     names = nn
                     cap = ncap
-                cell_store(vals, fc * 8, parse_pattern())
-                cell_store(names, fc * 8, fni)
+                encodeField(vals, fc * 8, parse_pattern(), littleEndianField(8))
+                encodeField(names, fc * 8, fni, littleEndianField(8))
                 fc = fc + 1
                 if check(T_COMMA):
                     advance_tok()
             advance_tok()
-            ff : ., mut = -1
-            fi2 : ., mut = 0
+            ff: mut = -1
+            fi2: mut = 0
             loop:
                 if fi2 >= fc:
                     break
-                vn := cell_load(vals, fi2 * 8)
-                ln : ., mut = tok_lo(t)
-                cl : ., mut = tok_hi(t)
+                vn := decodeField(vals, fi2 * 8, signedLittleEndianField(8))
+                ln: mut = tok_lo(t)
+                cl: mut = tok_hi(t)
                 if vn >= 0:
                     ln = ast_lo(vn)
                     cl = ast_hi(vn)
-                wl := ast_alloc(EXPR_NONE, vn, cell_load(names, fi2 * 8), 0, 0, 0, 0, ln, cl)
+                wl := ast_alloc(EXPR_NONE, vn, decodeField(names, fi2 * 8, signedLittleEndianField(8)), 0, 0, 0, 0, ln, cl)
                 if fi2 == 0:
                     ff = wl
                 fi2 = fi2 + 1
@@ -2843,24 +2904,36 @@ fn parse_pattern_atom() -> int:
 
 fn save_func_generics(fi: int, names: string, count: int):
     fi_set_generic_count(fi, count)
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= count:
             break
-        fi_set_generic_name(fi, gi, cell_load(names, gi * 8))
+        fi_set_generic_name(fi, gi, decodeField(names, gi * 8, signedLittleEndianField(8)))
         gi = gi + 1
 
 fn save_func_gen_constrs(fi: int, constrs: string, count: int):
-    gi : ., mut = 0
+    // The table is sparse and indexed by fi * MAX_GENERICS + gi, and it is
+    // shared by every function: a later function's high-water mark makes an
+    // unwritten slot of an earlier function readable. Unwritten slots must read
+    // -1; a 0 reads as a valid interned name and is treated as a real
+    // constraint (bogus TG02 such as "does not satisfy interface 'import'").
+    // Same policy as save_struct_gen_constrs: fill the whole row first.
+    grow_gen_constr(fi * MAX_GENERICS + MAX_GENERICS)
+    if fi * MAX_GENERICS + MAX_GENERICS > g_generic_constr_count:
+        g_generic_constr_count = fi * MAX_GENERICS + MAX_GENERICS
+    zi: mut = 0
+    loop:
+        if zi >= MAX_GENERICS:
+            break
+        encodeField(g_generic_constr, (fi * MAX_GENERICS + zi) * 8, -1, littleEndianField(8))
+        zi = zi + 1
+    gi: mut = 0
     loop:
         if gi >= count:
             break
-        if cell_load(constrs, gi * 8) >= 0:
+        if decodeField(constrs, gi * 8, signedLittleEndianField(8)) >= 0:
             idx := fi * MAX_GENERICS + gi
-            grow_gen_constr(idx + 1)
-            cell_store(g_generic_constr, idx * 8, cell_load(constrs, gi * 8))
-            if idx + 1 > g_generic_constr_count:
-                g_generic_constr_count = idx + 1
+            encodeField(g_generic_constr, idx * 8, decodeField(constrs, gi * 8, signedLittleEndianField(8)), littleEndianField(8))
         gi = gi + 1
 
 // Struct and enum generic constraints use a separate index space:
@@ -2874,47 +2947,47 @@ fn save_struct_gen_constrs(si: int, constrs: string, count: int):
     grow_sgen_constr(si * MAX_GENERICS + MAX_GENERICS)
     if si * MAX_GENERICS + MAX_GENERICS > g_sgen_constr_count:
         g_sgen_constr_count = si * MAX_GENERICS + MAX_GENERICS
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= MAX_GENERICS:
             break
-        cell_store(g_sgen_constr, (si * MAX_GENERICS + zi) * 8, -1)
+        encodeField(g_sgen_constr, (si * MAX_GENERICS + zi) * 8, -1, littleEndianField(8))
         zi = zi + 1
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= count:
             break
         if gi >= MAX_GENERICS:
             break
-        if cell_load(constrs, gi * 8) >= 0:
-            cell_store(g_sgen_constr, (si * MAX_GENERICS + gi) * 8, cell_load(constrs, gi * 8))
+        if decodeField(constrs, gi * 8, signedLittleEndianField(8)) >= 0:
+            encodeField(g_sgen_constr, (si * MAX_GENERICS + gi) * 8, decodeField(constrs, gi * 8, signedLittleEndianField(8)), littleEndianField(8))
         gi = gi + 1
 
 fn save_enum_gen_constrs(ei: int, constrs: string, count: int):
     grow_egen_constr(ei * MAX_GENERICS + MAX_GENERICS)
     if ei * MAX_GENERICS + MAX_GENERICS > g_egen_constr_count:
         g_egen_constr_count = ei * MAX_GENERICS + MAX_GENERICS
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= MAX_GENERICS:
             break
-        cell_store(g_egen_constr, (ei * MAX_GENERICS + zi) * 8, -1)
+        encodeField(g_egen_constr, (ei * MAX_GENERICS + zi) * 8, -1, littleEndianField(8))
         zi = zi + 1
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= count:
             break
         if gi >= MAX_GENERICS:
             break
-        if cell_load(constrs, gi * 8) >= 0:
-            cell_store(g_egen_constr, (ei * MAX_GENERICS + gi) * 8, cell_load(constrs, gi * 8))
+        if decodeField(constrs, gi * 8, signedLittleEndianField(8)) >= 0:
+            encodeField(g_egen_constr, (ei * MAX_GENERICS + gi) * 8, decodeField(constrs, gi * 8, signedLittleEndianField(8)), littleEndianField(8))
         gi = gi + 1
 
 fn add_func(name: string, pc: int, rt: int, an: int) -> int:
     idx := g_func_count
     grow_funcs(idx + 1)
     grow_func_ret(idx + 1)
-    cell_store(g_func_ret_ti, idx * 8, -2)
+    encodeField(g_func_ret_ti, idx * 8, -2, littleEndianField(8))
     if idx + 1 > g_func_ret_count:
         g_func_ret_count = idx + 1
     ni := str_intern(name)
@@ -2932,14 +3005,14 @@ fn add_struct(name: string, decl_line: int) -> int:
     ni := str_intern(name)
     base := idx * ESZ_STRUCTINFO
     // Zero the entire struct entry
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= ESZ_STRUCTINFO:
             break
-        cell_store8(g_structs, base + zi, 0)
+        byteStore(g_structs, base + zi, 0)
         zi = zi + 1
-    cell_store(g_structs, base + OFF_SI_NAME, ni)
-    cell_store(g_structs, base + OFF_SI_DECL_LINE, decl_line)
+    encodeField(g_structs, base + OFF_SI_NAME, ni, littleEndianField(8))
+    encodeField(g_structs, base + OFF_SI_DECL_LINE, decl_line, littleEndianField(8))
     // Field storage starts at the side table high-water mark. Writes use base +
     // index; si_commit_fields commits the range at the end of the body.
     si_set_field_base(idx, g_si_f_used)
@@ -2952,14 +3025,14 @@ fn add_enum(name: string, decl_line: int) -> int:
     ni := str_intern(name)
     base := idx * ESZ_ENUMINFO
     // Zero the entire enum entry
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= ESZ_ENUMINFO:
             break
-        cell_store8(g_enums, base + zi, 0)
+        byteStore(g_enums, base + zi, 0)
         zi = zi + 1
-    cell_store(g_enums, base + OFF_EI_NAME, ni)
-    cell_store(g_enums, base + OFF_EI_DECL_LINE, decl_line)
+    encodeField(g_enums, base + OFF_EI_NAME, ni, littleEndianField(8))
+    encodeField(g_enums, base + OFF_EI_DECL_LINE, decl_line, littleEndianField(8))
     // Variant storage starts at the side table high-water mark. Writes use base +
     // index; ei_commit_variants commits the range at the end of the body.
     ei_set_variant_base(idx, g_ei_v_used)
@@ -2969,7 +3042,7 @@ fn add_enum(name: string, decl_line: int) -> int:
 fn extract_hotpatch_ver(args_node: int) -> int:
     if args_node < 0:
         return -1
-    arg : ., mut = args_node
+    arg: mut = args_node
     loop:
         if arg < 0:
             break
@@ -2979,7 +3052,7 @@ fn extract_hotpatch_ver(args_node: int) -> int:
             name_ni := ast_a(expr)
             name := istr_get(name_ni)
             val_node := ast_b(expr)
-            if str_eq(name, "ver") != 0:
+            if streq(name, "ver") != 0:
                 return ast_int_val(val_node)
         arg = ast_b(arg)
     return -1
@@ -2987,7 +3060,7 @@ fn extract_hotpatch_ver(args_node: int) -> int:
 // Parse function tail tags: `fn f(...) -> T, pub:`. Tags live after the
 // signature and before the body colon, matching the declaration label style.
 fn parse_fn_tail_tags() -> int:
-    pub_flag : ., mut = 0
+    pub_flag: mut = 0
     if !check(T_COMMA):
         return 0
     advance_tok()
@@ -3013,7 +3086,7 @@ fn rewrite_self_type(node: int, impl_ni: int):
         return
     k := ast_kind(node)
     if k == EXPR_IDENT:
-        if str_eq(istr_get(ast_int_val(node)), "Self") != 0:
+        if streq(istr_get(ast_int_val(node)), "Self") != 0:
             ast_set_int_val(node, impl_ni)
         return
     if k == EXPR_REFTYPE || k == EXPR_PTRTYPE || k == EXPR_OPTIONAL || k == EXPR_ARRAY:
@@ -3039,19 +3112,19 @@ fn v6_receiver_kind() -> int:
     k0 := tok_k(cur_tok())
     if k0 == T_SELF:
         return 1
-    if k0 == T_IDENT && str_eq(tok_lx(cur_tok()), "this") != 0:
+    if k0 == T_IDENT && streq(tok_lx(cur_tok()), "this") != 0:
         return 1
     if k0 == T_AMPERSAND:
         k1 := tok_k(cur_tok() + 1)
         if k1 == T_SELF:
             return 2
-        if k1 == T_IDENT && str_eq(tok_lx(cur_tok() + 1), "this") != 0:
+        if k1 == T_IDENT && streq(tok_lx(cur_tok() + 1), "this") != 0:
             return 2
         if k1 == T_MUT:
             k2 := tok_k(cur_tok() + 2)
             if k2 == T_SELF:
                 return 3
-            if k2 == T_IDENT && str_eq(tok_lx(cur_tok() + 2), "this") != 0:
+            if k2 == T_IDENT && streq(tok_lx(cur_tok() + 2), "this") != 0:
                 return 3
     return 0
 
@@ -3066,20 +3139,20 @@ fn v6_type_to_legacy(node: int) -> int:
         return node
     if k == V6_BASE_TYPE:
         name := istr_get(ast_int_val(node))
-        tv : ., mut = TY_UNIT
-        if str_eq(name, "int") != 0:
+        tv: mut = TY_UNIT
+        if streq(name, "int") != 0:
             tv = TY_INT
-        else if str_eq(name, "dex") != 0:
+        else if streq(name, "dex") != 0:
             tv = TY_DEX
-        else if str_eq(name, "bool") != 0:
+        else if streq(name, "bool") != 0:
             tv = TY_BOOL
-        else if str_eq(name, "string") != 0:
+        else if streq(name, "string") != 0:
             tv = TY_STRING
-        else if str_eq(name, "char") != 0:
+        else if streq(name, "char") != 0:
             tv = TY_CHAR
-        else if str_eq(name, "never") != 0:
+        else if streq(name, "never") != 0:
             tv = TY_NEVER
-        else if str_eq(name, "dyn") != 0:
+        else if streq(name, "dyn") != 0:
             tv = TI_DYN
         return alloc_node(0, 0, 0, 0, 0, tv, 0, ast_lo(node), ast_hi(node))
     if k == V6_INFERRED_TYPE:
@@ -3106,7 +3179,7 @@ fn v6_register_named_relation_struct(name: string, rel: int, line: int) -> int:
         return si
     lst := ast_a(rel)
     n := v6_list_count(lst)
-    fc : ., mut = 0
+    fc: mut = 0
     loop:
         if fc >= n:
             break
@@ -3117,7 +3190,7 @@ fn v6_register_named_relation_struct(name: string, rel: int, line: int) -> int:
         si_set_field_type_node(si, fc, fty)
         si_set_field_pub(si, fc, 0)
         fc = fc + 1
-    cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc)
+    encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc, littleEndianField(8))
     si_commit_fields(si, fc)
     return si
 
@@ -3126,9 +3199,9 @@ fn v6_register_named_relation_struct(name: string, rel: int, line: int) -> int:
 fn v6_struct_name_for_relation(rel: int) -> int:
     lst := ast_a(rel)
     n := v6_list_count(lst)
-    matched : ., mut = 0
-    hit : ., mut = -1
-    si : ., mut = 0
+    matched: mut = 0
+    hit: mut = -1
+    si: mut = 0
     loop:
         if si >= g_struct_count:
             if matched == 0:
@@ -3140,14 +3213,14 @@ fn v6_struct_name_for_relation(rel: int) -> int:
                 return -2
             return hit
         if si_field_count(si) == n:
-            ok : ., mut = 1
-            i : ., mut = 0
+            ok: mut = 1
+            i: mut = 0
             loop:
                 if i >= n:
                     break
                 fni := ast_int_val(v6_list_at(lst, i))
-                found : ., mut = 0
-                j : ., mut = 0
+                found: mut = 0
+                j: mut = 0
                 loop:
                     if j >= n:
                         break
@@ -3181,11 +3254,11 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
     gconstrs_cap : int, mut
     gconstrs = alloc(64 * 8)
     gconstrs_cap = 64
-    gc : ., mut = 0
+    gc: mut = 0
 
     advance_tok() // (
-    pf : ., mut = -1
-    pc : ., mut = 0
+    pf: mut = -1
+    pc: mut = 0
     if !check(T_RPAREN):
         loop:
             // Handle self/&self/&mut self params; V6 spells the receiver `this`.
@@ -3200,8 +3273,8 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
                 if recv == 3:
                     advance_tok()             // `mut`
                     advance_tok()             // `self`
-                stn : ., mut = -1
-                stv : ., mut = TY_UNIT
+                stn: mut = -1
+                stv: mut = TY_UNIT
                 // The receiver never spells its type: the enclosing `impl Type`
                 // binds it. `self: T` was only a compatibility form.
                 if check(T_COLON_DECL):
@@ -3239,7 +3312,7 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
                 next
             pt := advance_tok()
             pn := str_intern(tok_lx(pt))
-            pty : ., mut = -1
+            pty: mut = -1
             if check(T_COLON_DECL):
                 advance_tok()
                 if check(T_DOT) || check(T_AUTO):
@@ -3252,13 +3325,13 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
             // it is registered in the function's generic list before add_func.
             if pty < 0:
                 if gc >= MAX_GENERICS:
-                    check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + int_str(MAX_GENERICS) + ")", tok_ln(pt), tok_cl(pt))
+                    check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + intStr(MAX_GENERICS) + ")", tok_ln(pt), tok_cl(pt))
                     pty = alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, tok_lo(pt), tok_hi(pt))
                 else:
-                    ini := str_intern("__infer" + int_str(g_infer_name_seq))
+                    ini := str_intern("__infer" + intStr(g_infer_name_seq))
                     g_infer_name_seq = g_infer_name_seq + 1
-                    cell_store(gnames, gc * 8, ini)
-                    cell_store(gconstrs, gc * 8, -1)
+                    encodeField(gnames, gc * 8, ini, littleEndianField(8))
+                    encodeField(gconstrs, gc * 8, -1, littleEndianField(8))
                     gc = gc + 1
                     pty = alloc_node(EXPR_IDENT, 0, 0, 0, ini, 0, 0, tok_lo(pt), tok_hi(pt))
             if pf < 0:
@@ -3269,9 +3342,9 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
                 break
             advance_tok()
     advance_tok() // )
-    rt : ., mut = 0
-    rtv : ., mut = TY_UNIT
-    ret_omitted : ., mut = 0
+    rt: mut = 0
+    rtv: mut = TY_UNIT
+    ret_omitted: mut = 0
     if check(T_ARROW):
         advance_tok() // ->
         rt = parse_type()
@@ -3284,7 +3357,7 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
         ret_omitted = 1
 
     // Function tail tags: `fn f(...) -> T, pub:`.
-    pub_flag : ., mut = parse_fn_tail_tags()
+    pub_flag: mut = parse_fn_tail_tags()
     // V6 `@[!pub]` label immediately before the declaration (Λ0 build path).
     if g_v6_mode != 0 && g_v6_pending_pub != 0:
         pub_flag = 1
@@ -3303,9 +3376,9 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
     // restore around body parsing is enough.
     saved_parse_fn := g_parse_cur_fn_ni
     g_parse_cur_fn_ni = fn_ni
-    body : ., mut = -1
+    body: mut = -1
     body_ast_start := g_ast_count
-    body_value : ., mut = 0
+    body_value: mut = 0
     // A body starts with a trailing colon (T_COLON_BLOCK) and a region. A
     // declaration without a body, such as an extern function, ends at a line
     // boundary. A function body is always in statement position, so a trailing bare
@@ -3318,7 +3391,7 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
         sx_head := cur_tok()
         sx_line := tok_ln(sx_head)
         sx_col := tok_cl(sx_head)
-        sx_open : ., mut = 0
+        sx_open: mut = 0
         if tok_k(sx_head) == T_COLON_BLOCK || tok_k(sx_head) == T_COLON_DECL:
             sx_open = expect_region_head(pdiag)
         else:
@@ -3354,7 +3427,7 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
     // A value return in the body turns an omitted return type into `__ret`.
     // Bare `return` and void bodies stay non-generic.
     if ret_omitted != 0 && body_value == 0:
-        bi : ., mut = body_ast_start
+        bi: mut = body_ast_start
         loop:
             if bi >= g_ast_count:
                 break
@@ -3363,21 +3436,21 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
                 break
             bi = bi + 1
     if ret_omitted != 0 && body_value != 0 && gc < MAX_GENERICS:
-        rni := str_intern("__ret" + int_str(g_infer_name_seq))
+        rni := str_intern("__ret" + intStr(g_infer_name_seq))
         g_infer_name_seq = g_infer_name_seq + 1
-        cell_store(gnames, gc * 8, rni)
-        cell_store(gconstrs, gc * 8, -1)
+        encodeField(gnames, gc * 8, rni, littleEndianField(8))
+        encodeField(gconstrs, gc * 8, -1, littleEndianField(8))
         gc = gc + 1
         rt = alloc_node(EXPR_IDENT, 0, 0, 0, rni, 0, 0, fn_line, fn_col)
     fn_node := alloc_node(EXPR_FN, fn_ni, pf, pc, rtv + hotpatch_ver * 256 + pub_flag * 65536, rt, body, fn_line, fn_col)
     // Backfill this function's annotation rows with fn_node.
-    spec_patch : ., mut = spec_start
+    spec_patch: mut = spec_start
     loop:
         if spec_patch >= g_spec_count:
             break
         spec_set_fnode(spec_patch, fn_node)
         spec_patch = spec_patch + 1
-    tac_patch : ., mut = tac_start
+    tac_patch: mut = tac_start
     loop:
         if tac_patch >= g_tac_count:
             break
@@ -3388,12 +3461,12 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
     // or writing past the end. An out-of-bounds write previously corrupted ast_node
     // and produced TF01 with a broken binary.
     if pc > MAX_FN_PARAMS:
-        check_error(EC_P_TOO_MANY_PARAMS, "Function has too many parameters (" + int_str(pc) + " > " + int_str(MAX_FN_PARAMS) + ")", fn_line, fn_col)
+        check_error(EC_P_TOO_MANY_PARAMS, "Function has too many parameters (" + intStr(pc) + " > " + intStr(MAX_FN_PARAMS) + ")", fn_line, fn_col)
     fi := add_func(fn_name, pc, rtv, fn_node)
     if fi >= 0 && g_v6_pending_labels >= 0:
         grow_fn_labels(g_fn_label_count + 1)
-        cell_store(g_fn_labels, g_fn_label_count * 16, fi)
-        cell_store(g_fn_labels, g_fn_label_count * 16 + 8, g_v6_pending_labels)
+        encodeField(g_fn_labels, g_fn_label_count * 16, fi, littleEndianField(8))
+        encodeField(g_fn_labels, g_fn_label_count * 16 + 8, g_v6_pending_labels, littleEndianField(8))
         g_fn_label_count = g_fn_label_count + 1
         g_v6_pending_labels = -1
     if fi >= 0 && gc > 0:
@@ -3403,8 +3476,8 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
     // the explicit skip here and the bounds check in fi_set_param_type are a second
     // guard.
     if fi >= 0 && pc <= MAX_FN_PARAMS:
-        pstore_i : ., mut = 0
-        pstore_n : ., mut = pf
+        pstore_i: mut = 0
+        pstore_n: mut = pf
         loop:
             if pstore_i >= pc:
                 break
@@ -3431,23 +3504,23 @@ fn parse_body(pdiag: string, fn_name: string, fn_ni: int, fn_line: int, fn_col: 
 //   documented: at the start of the function region, one annotation per line,
 //           need_eol=1. skip_newlines at the loop end allows a multi-line chain.
 fn proof_tactic_kind(nm: string) -> int:
-    if str_eq(nm, "induct") != 0:
+    if streq(nm, "induct") != 0:
         return 1
-    if str_eq(nm, "cases") != 0:
+    if streq(nm, "cases") != 0:
         return 2
-    if str_eq(nm, "simp") != 0:
+    if streq(nm, "simp") != 0:
         return 3
     // Recognized but not implemented proof tactics. They are recorded as
     // unsupported and diagnosed, never treated as proved.
-    if str_eq(nm, "unfold") != 0 || str_eq(nm, "rewrite") != 0 || str_eq(nm, "apply") != 0:
+    if streq(nm, "unfold") != 0 || streq(nm, "rewrite") != 0 || streq(nm, "apply") != 0:
         return 4
-    if str_eq(nm, "exists") != 0 || str_eq(nm, "ring") != 0 || str_eq(nm, "field") != 0:
+    if streq(nm, "exists") != 0 || streq(nm, "ring") != 0 || streq(nm, "field") != 0:
         return 4
-    if str_eq(nm, "lia") != 0 || str_eq(nm, "lra") != 0 || str_eq(nm, "nia") != 0 || str_eq(nm, "nra") != 0:
+    if streq(nm, "lia") != 0 || streq(nm, "lra") != 0 || streq(nm, "nia") != 0 || streq(nm, "nra") != 0:
         return 4
-    if str_eq(nm, "bitvec") != 0 || str_eq(nm, "congruence") != 0 || str_eq(nm, "sat") != 0 || str_eq(nm, "smt") != 0:
+    if streq(nm, "bitvec") != 0 || streq(nm, "congruence") != 0 || streq(nm, "sat") != 0 || streq(nm, "smt") != 0:
         return 4
-    if str_eq(nm, "budget") != 0:
+    if streq(nm, "budget") != 0:
         return 4
     return -1
 
@@ -3461,11 +3534,11 @@ fn parse_spec_annotations(pdiag: string, fn_ni: int, need_eol: int):
         if tok_k(cur_tok()) != T_IDENT:
             check_error(EC_V_BAD_TAG, "Expected annotation name after '#'", at_line, at_col)
             return
-        an_name : ., mut = tok_lx(cur_tok())
+        an_name: mut = tok_lx(cur_tok())
         tk := proof_tactic_kind(an_name)
         if tk >= 0:
             advance_tok()  // tactic name
-            arg_ni : ., mut = -1
+            arg_ni: mut = -1
             if check(T_LPAREN):
                 advance_tok()
                 if tk == 1 || tk == 2:
@@ -3475,7 +3548,7 @@ fn parse_spec_annotations(pdiag: string, fn_ni: int, need_eol: int):
                     arg_ni = str_intern(tok_lx(cur_tok()))
                     advance_tok()
                 else:
-                    depth : ., mut = 1
+                    depth: mut = 1
                     loop:
                         if depth <= 0 || tok_k(cur_tok()) == T_EOF:
                             break
@@ -3498,10 +3571,10 @@ fn parse_spec_annotations(pdiag: string, fn_ni: int, need_eol: int):
             tac_add(tk, str_intern(an_name), arg_ni, at_line, at_col)
             skip_newlines()
             next
-        kind : ., mut = -1
-        if str_eq(an_name, "check") != 0:
+        kind: mut = -1
+        if streq(an_name, "check") != 0:
             kind = 0
-        else if str_eq(an_name, "ensure") != 0:
+        else if streq(an_name, "ensure") != 0:
             kind = 1
         if kind < 0:
             check_error(EC_V_BAD_TAG, "Unknown annotation '#" + an_name + "' (expected '#check' or '#ensure')", at_line, at_col)
@@ -3545,10 +3618,10 @@ fn parse_loop_annotation(pdiag: string):
         check_error(EC_V_BAD_TAG, "Expected annotation name after '#'", at_line, at_col)
         return
     an_name := tok_lx(cur_tok())
-    kind : ., mut = -1
-    if str_eq(an_name, "invariant") != 0:
+    kind: mut = -1
+    if streq(an_name, "invariant") != 0:
         kind = 2
-    else if str_eq(an_name, "variant") != 0:
+    else if streq(an_name, "variant") != 0:
         kind = 3
     if kind < 0:
         check_error(EC_V_BAD_TAG, "Unknown loop annotation '#" + an_name + "' (expected '#invariant' or '#variant')", at_line, at_col)
@@ -3596,7 +3669,7 @@ fn parse_ffi_annotation(pdiag: string)-> int:
         add_error(pdiag, "expected ffi")
         return -1
     lex := tok_lx(cur_tok())
-    if str_eq(lex, "ffi") == 0:
+    if streq(lex, "ffi") == 0:
         add_error(pdiag, "expected ffi")
         return -1
     advance_tok()
@@ -3621,8 +3694,8 @@ fn legacy_forbid(msg: string, t: int):
         check_error(EC_P_EXPECTED, msg, tok_ln(t), tok_cl(t))
 
 fn parse_declaration(pdiag: string):
-    hotpatch_ver : ., mut = 0
-    lead_ffi_ni : ., mut = -1
+    hotpatch_ver: mut = 0
+    lead_ffi_ni: mut = -1
 
     // M4 batch 2: top-level `@comptime:` declaration. The body is executed once
     // by the checker after declaration/type facts are established; it does not
@@ -3630,7 +3703,7 @@ fn parse_declaration(pdiag: string):
     if g_v6_mode != 0:
         if tok_k(cur_tok()) == T_AT:
             if v6_tok_k_at(g_token_pos + 1) == T_IDENT:
-                if str_eq(tok_lx(g_token_pos + 1), "comptime") != 0:
+                if streq(tok_lx(g_token_pos + 1), "comptime") != 0:
                     n2 := v6_tok_k_at(g_token_pos + 2)
                     if n2 == T_COLON_BLOCK || n2 == T_COLON_DECL:
                         t0 := cur_tok()
@@ -3641,7 +3714,7 @@ fn parse_declaration(pdiag: string):
                         g_comptime_region_depth = g_comptime_region_depth - 1
                         dn := alloc_node(EXPR_COMPTIME_DECL, body, 0, 0, 0, 0, 0, tok_lo(t0), tok_hi(t0))
                         grow_comptime_decls(g_comptime_decl_count + 1)
-                        cell_store(g_comptime_decls, g_comptime_decl_count * 8, dn)
+                        encodeField(g_comptime_decls, g_comptime_decl_count * 8, dn, littleEndianField(8))
                         g_comptime_decl_count = g_comptime_decl_count + 1
                         return
 
@@ -3693,8 +3766,8 @@ fn parse_declaration(pdiag: string):
         saved_ast := g_ast_count
         annotation := parse_expr(pdiag)
         k := ast_kind(annotation)
-        an_name_ni : ., mut = -1
-        an_args : ., mut = -1
+        an_name_ni: mut = -1
+        an_args: mut = -1
         if k == EXPR_CALL:
             callee := ast_a(annotation)
             if ast_kind(callee) == EXPR_AT:
@@ -3702,20 +3775,20 @@ fn parse_declaration(pdiag: string):
                 an_args = ast_b(annotation)
         else if k == EXPR_AT:
             an_name_ni = ast_a(annotation)
-        an_name : ., mut = ""
+        an_name: mut = ""
         if an_name_ni >= 0:
             an_name = istr_get(an_name_ni)
         // Merge known and unknown annotations through a flag. An empty else-if
         // branch is not expressible in a region.
-        known : ., mut = 0
-        if str_eq(an_name, "hotpatch") != 0:
+        known: mut = 0
+        if streq(an_name, "hotpatch") != 0:
             known = 1
             hv := extract_hotpatch_ver(an_args)
             if hv >= 0:
                 hotpatch_ver = hv
             else:
                 hotpatch_ver = 1
-        else if str_eq(an_name, "ffi") != 0:
+        else if streq(an_name, "ffi") != 0:
             known = 1
             // @ffi("lang") before extern fn: the language name is the first string
             // argument.
@@ -3723,16 +3796,16 @@ fn parse_declaration(pdiag: string):
                 s := ast_a(an_args)
                 if s >= 0 && ast_kind(s) == EXPR_STRING:
                     lead_ffi_ni = ast_int_val(s)
-        else if str_eq(an_name, "preferredDomain") != 0:
+        else if streq(an_name, "preferredDomain") != 0:
             known = 1
-        else if str_eq(an_name, "executionDomain") != 0:
+        else if streq(an_name, "executionDomain") != 0:
             known = 1
         if known == 0:
             check_error(EC_V_BAD_TAG, "Unknown top-level '@" + an_name + "' annotation (expected '@hotpatch' / '@ffi' / '@preferredDomain' / '@executionDomain')", at_line, at_col)
         g_ast_count = saved_ast
         skip_newlines()
 
-    ip : ., mut = 0
+    ip: mut = 0
     if g_v6_mode != 0 && g_v6_pending_pub != 0:
         ip = 1
     if check(T_PUB):
@@ -3742,9 +3815,9 @@ fn parse_declaration(pdiag: string):
 
     // extern fn declaration (FFI)
     if check(T_EXTERN):
-        t : ., mut = cur_tok()
+        t: mut = cur_tok()
         advance_tok()
-        ffi_lang_ni : ., mut = lead_ffi_ni   // 前导 `@ffi("…")`（§13.5 文档形）
+        ffi_lang_ni: mut = lead_ffi_ni   // 前导 `@ffi("…")`（§13.5 文档形）
         // 兼容旧形（注解夹在 `extern` 与 `fn` 之间）
         if check(T_AT):
             ffi_lang_ni = parse_ffi_annotation(pdiag)
@@ -3759,12 +3832,12 @@ fn parse_declaration(pdiag: string):
         fn_name_ni := str_intern(name)
         // Parse param list: (name: type, ...)
         advance_tok() // (
-        first_param : ., mut = -1
-        param_count : ., mut = 0
+        first_param: mut = -1
+        param_count: mut = 0
         // The C ABI has no optional representation, so extern parameters and return
         // types cannot be optional. Reject them with P024 and produce no output.
         // Non-optional extern declarations are unchanged.
-        extern_opt : ., mut = 0
+        extern_opt: mut = 0
         if !check(T_RPAREN):
             loop:
                 pt := advance_tok()
@@ -3782,21 +3855,21 @@ fn parse_declaration(pdiag: string):
                 advance_tok()
         advance_tok() // )
         // Parse return type (optional, defaults to unit)
-        ret_type : ., mut = TY_UNIT
+        ret_type: mut = TY_UNIT
         if check(T_ARROW):
             advance_tok()
-            ret_node : ., mut = parse_type()
+            ret_node: mut = parse_type()
             if ret_node >= 0 && ast_kind(ret_node) == EXPR_OPTIONAL:
                 extern_opt = 1
             ret_type = unpack_type(ret_node)
         if extern_opt != 0:
             check_error(EC_P_EXTERN_OPTIONAL, "extern declaration cannot use optional type ('?') - no C ABI representation", tok_ln(t), tok_cl(t))
-        ext_pub : ., mut = parse_fn_tail_tags()
+        ext_pub: mut = parse_fn_tail_tags()
         if g_v6_mode != 0 && g_v6_pending_pub != 0:
             ext_pub = 1
             g_v6_pending_pub = 0
         // Create EXPR_EXTERN node (no body)
-        node : ., mut = alloc_node(EXPR_EXTERN, fn_name_ni, first_param, param_count, ext_pub * 65536, ret_type, ffi_lang_ni, tok_lo(t), tok_hi(t))
+        node: mut = alloc_node(EXPR_EXTERN, fn_name_ni, first_param, param_count, ext_pub * 65536, ret_type, ffi_lang_ni, tok_lo(t), tok_hi(t))
         // An extern declaration ends at a line boundary. A trailing semicolon is
         // optional.
         end_decl(pdiag)
@@ -3804,12 +3877,12 @@ fn parse_declaration(pdiag: string):
 
     // fn / flow
     if check(T_FN) || check(T_FLOW):
-        is_flow : ., mut = 0
+        is_flow: mut = 0
         // Both `flow name(...)` and `flow fn name(...)` are accepted. The documented
         // form omits fn; the fn form is kept for compatibility with existing corpus
         // files. The old code consumed T_FLOW and then treated T_FN as the function
         // name, which made flow functions unreachable.
-        t : ., mut = cur_tok()
+        t: mut = cur_tok()
         if check(T_FLOW):
             is_flow = 1
             advance_tok()  // 消费 'flow'
@@ -3837,8 +3910,8 @@ fn parse_declaration(pdiag: string):
         // clause. The default layout is already packed, so `packed` is accepted
         // as an explicit spelling of the default; `align(n)` forces every field
         // offset and the total size up to a multiple of n.
-        layout_align : ., mut = 0
-        if check(T_IDENT) && str_eq(tok_lx(cur_tok()), "layout") != 0:
+        layout_align: mut = 0
+        if check(T_IDENT) && streq(tok_lx(cur_tok()), "layout") != 0:
             advance_tok()
             if check(T_LPAREN):
                 advance_tok()
@@ -3847,7 +3920,7 @@ fn parse_declaration(pdiag: string):
                         break
                     item_tok := advance_tok()
                     item := tok_lx(item_tok)
-                    if str_eq(item, "align") != 0:
+                    if streq(item, "align") != 0:
                         if check(T_LPAREN):
                             advance_tok()
                             if check(T_INT):
@@ -3869,7 +3942,7 @@ fn parse_declaration(pdiag: string):
         sg_constrs_cap : int, mut
         sg_constrs = alloc(64 * 8)
         sg_constrs_cap = 64
-        sg_count : ., mut = 0
+        sg_count: mut = 0
         struct_pub := parse_fn_tail_tags()
         if struct_pub != 0 || ip != 0:
             lib_export_add(lib_of_line(tok_ln(t)), str_intern(name), SYM_TYPE, tok_ln(t))
@@ -3879,19 +3952,19 @@ fn parse_declaration(pdiag: string):
         if si >= 0:
             si_set_layout_align(si, layout_align)
             if sg_count > 0:
-                cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, sg_count)
-                sgi : ., mut = 0
+                encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, sg_count, littleEndianField(8))
+                sgi: mut = 0
                 loop:
                     if sgi >= sg_count:
                         break
-                    cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + sgi * 8, cell_load(sg_names, sgi * 8))
+                    encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + sgi * 8, decodeField(sg_names, sgi * 8, signedLittleEndianField(8)), littleEndianField(8))
                     sgi = sgi + 1
                 // Register struct generic constraints in the struct side table.
                 // The old code wrote them to a dummy buffer and dropped them, so
                 // `struct Box[T: I]` had no constraint. The instantiation point in
                 // res_type_node reads this table.
                 save_struct_gen_constrs(si, sg_constrs, sg_count)
-            fc : ., mut = 0
+            fc: mut = 0
             loop:
                 if has_items == 0:
                     break
@@ -3909,7 +3982,7 @@ fn parse_declaration(pdiag: string):
                     advance_tok()
                 else:
                     add_error(pdiag, "expected ':' after struct field name")
-                fty : ., mut = -1
+                fty: mut = -1
                 if check(T_DOT) || check(T_AUTO):
                     advance_tok()
                 else:
@@ -3919,29 +3992,29 @@ fn parse_declaration(pdiag: string):
                 // field substitution reuse the existing generic-struct path.
                 if fty < 0:
                     if sg_count >= MAX_GENERICS:
-                        check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + int_str(MAX_GENERICS) + ")", tok_ln(ft), tok_cl(ft))
+                        check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + intStr(MAX_GENERICS) + ")", tok_ln(ft), tok_cl(ft))
                         fty = alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, tok_lo(ft), tok_hi(ft))
                     else:
-                        ini := str_intern("__infer" + int_str(g_infer_name_seq))
+                        ini := str_intern("__infer" + intStr(g_infer_name_seq))
                         g_infer_name_seq = g_infer_name_seq + 1
-                        cell_store(sg_names, sg_count * 8, ini)
-                        cell_store(sg_constrs, sg_count * 8, -1)
-                        cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + sg_count * 8, ini)
+                        encodeField(sg_names, sg_count * 8, ini, littleEndianField(8))
+                        encodeField(sg_constrs, sg_count * 8, -1, littleEndianField(8))
+                        encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + sg_count * 8, ini, littleEndianField(8))
                         sg_count = sg_count + 1
-                        cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, sg_count)
+                        encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, sg_count, littleEndianField(8))
                         save_struct_gen_constrs(si, sg_constrs, sg_count)
                         fty = alloc_node(EXPR_IDENT, 0, 0, 0, ini, 0, 0, tok_lo(ft), tok_hi(ft))
                 si_set_field_type(si, fc, unpack_type(fty))
                 si_set_field_type_node(si, fc, fty)
-                field_pub : ., mut = 0
+                field_pub: mut = 0
                 loop:
                     if !check(T_COMMA):
                         break
                     nk := tok_k(cur_tok() + 1)
-                    is_tag : ., mut = 0
+                    is_tag: mut = 0
                     if nk == T_PUB || nk == T_MUT:
                         is_tag = 1
-                    else if nk == T_IDENT && str_eq(tok_lx(cur_tok() + 1), "apx") != 0:
+                    else if nk == T_IDENT && streq(tok_lx(cur_tok() + 1), "apx") != 0:
                         is_tag = 1
                     if is_tag != 0:
                         advance_tok()
@@ -3953,7 +4026,7 @@ fn parse_declaration(pdiag: string):
                     break
                 si_set_field_pub(si, fc, field_pub)
                 fc = fc + 1
-            cell_store(g_structs, si * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc)
+            encodeField(g_structs, si * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc, littleEndianField(8))
             si_commit_fields(si, fc)   // 提交字段区（高水位 = base + fc）
         if has_items != 0:
             close_region(pdiag)
@@ -3961,8 +4034,8 @@ fn parse_declaration(pdiag: string):
 
     // enum, including V6 `and` continuation after a previous enum group.
     if check(T_ENUM) || (g_v6_mode != 0 && g_v6_cont_pending != 0 && g_v6_cont_kind == 2):
-        t : ., mut = cur_tok()
-        nt : ., mut = -1
+        t: mut = cur_tok()
+        nt: mut = -1
         if check(T_ENUM):
             t = advance_tok()
             nt = advance_tok()
@@ -3979,7 +4052,7 @@ fn parse_declaration(pdiag: string):
         eg_constrs_cap : int, mut
         eg_constrs = alloc(64 * 8)
         eg_constrs_cap = 64
-        eg_count : ., mut = 0
+        eg_count: mut = 0
         enum_pub := parse_fn_tail_tags()
         if enum_pub != 0 || ip != 0:
             lib_export_add(lib_of_line(tok_ln(t)), str_intern(name), SYM_TYPE, tok_ln(t))
@@ -3988,17 +4061,17 @@ fn parse_declaration(pdiag: string):
         ei := add_enum(name, tok_ln(t))
         if ei >= 0:
             if eg_count > 0:
-                cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, eg_count)
-                egi : ., mut = 0
+                encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, eg_count, littleEndianField(8))
+                egi: mut = 0
                 loop:
                     if egi >= eg_count:
                         break
-                    cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + egi * 8, cell_load(eg_names, egi * 8))
+                    encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + egi * 8, decodeField(eg_names, egi * 8, signedLittleEndianField(8)), littleEndianField(8))
                     egi = egi + 1
                 // Enum generic constraints are registered the same way as struct
                 // constraints.
                 save_enum_gen_constrs(ei, eg_constrs, eg_count)
-            vc : ., mut = 0
+            vc: mut = 0
             loop:
                 if has_items == 0:
                     break
@@ -4017,7 +4090,7 @@ fn parse_declaration(pdiag: string):
                 // Variants have no hard limit; they live in a side table. The old
                 // overflow check and slot limit were removed.
                 ei_set_variant_name(ei, vc, vni)
-                tc : ., mut = 0
+                tc: mut = 0
                 if check(T_LPAREN):
                     advance_tok()
                     loop:
@@ -4030,7 +4103,7 @@ fn parse_declaration(pdiag: string):
                             nm := advance_tok()
                             check_error(EC_P_EXPECTED, "named enum payload fields are not supported; write the payload type positionally", tok_ln(nm), tok_cl(nm))
                             advance_tok()  // ':'
-                        fty : ., mut = -1
+                        fty: mut = -1
                         if check(T_DOT) || check(T_AUTO):
                             advance_tok()
                         else:
@@ -4039,16 +4112,16 @@ fn parse_declaration(pdiag: string):
                         // parameter, mirroring struct field inference.
                         if fty < 0:
                             if eg_count >= MAX_GENERICS:
-                                check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + int_str(MAX_GENERICS) + ")", tok_ln(vt), tok_cl(vt))
+                                check_error(EC_P_GENERIC_LIST, "too many inferred type parameters (max " + intStr(MAX_GENERICS) + ")", tok_ln(vt), tok_cl(vt))
                                 fty = alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, tok_lo(vt), tok_hi(vt))
                             else:
-                                ini := str_intern("__infer" + int_str(g_infer_name_seq))
+                                ini := str_intern("__infer" + intStr(g_infer_name_seq))
                                 g_infer_name_seq = g_infer_name_seq + 1
-                                cell_store(eg_names, eg_count * 8, ini)
-                                cell_store(eg_constrs, eg_count * 8, -1)
-                                cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + eg_count * 8, ini)
+                                encodeField(eg_names, eg_count * 8, ini, littleEndianField(8))
+                                encodeField(eg_constrs, eg_count * 8, -1, littleEndianField(8))
+                                encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + eg_count * 8, ini, littleEndianField(8))
                                 eg_count = eg_count + 1
-                                cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, eg_count)
+                                encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, eg_count, littleEndianField(8))
                                 save_enum_gen_constrs(ei, eg_constrs, eg_count)
                                 fty = alloc_node(EXPR_IDENT, 0, 0, 0, ini, 0, 0, tok_lo(vt), tok_hi(vt))
                         ei_set_variant_type(ei, vc, tc, unpack_type(fty))
@@ -4066,11 +4139,11 @@ fn parse_declaration(pdiag: string):
                 vc = vc + 1
                 if check(T_COMMA):
                     advance_tok()
-            cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, vc)
+            encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, vc, littleEndianField(8))
             ei_commit_variants(ei, vc)   // 提交变体区（高水位 = base + vc）
         if has_items != 0:
             close_region(pdiag)
-        if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "and") != 0:
+        if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "and") != 0:
             advance_tok()
             g_v6_cont_pending = 1
             g_v6_cont_kind = 2
@@ -4079,8 +4152,8 @@ fn parse_declaration(pdiag: string):
     // interface declaration, including V6 `and` continuation after a previous
     // interface group.
     if check(T_INTERFACE) || (g_v6_mode != 0 && g_v6_cont_pending != 0 && g_v6_cont_kind == 1):
-        t : ., mut = cur_tok()
-        nt : ., mut = -1
+        t: mut = cur_tok()
+        nt: mut = -1
         if check(T_INTERFACE):
             t = advance_tok()
             nt = advance_tok()
@@ -4098,7 +4171,7 @@ fn parse_declaration(pdiag: string):
         ig_dummy_cap : int, mut
         ig_dummy = alloc(64 * 8)
         ig_dummy_cap = 64
-        ig_count : ., mut = 0
+        ig_count: mut = 0
         iface_pub := parse_fn_tail_tags()
         if iface_pub != 0 || ip != 0:
             lib_export_add(lib_of_line(tok_ln(t)), iface_ni, SYM_TYPE, tok_ln(t))
@@ -4108,16 +4181,16 @@ fn parse_declaration(pdiag: string):
         grow_ifaces(g_iface_count + 1)
         iface_base := g_iface_count * ESZ_IFACEINFO
         // Zero it out
-        zi : ., mut = 0
+        zi: mut = 0
         loop:
             if zi >= ESZ_IFACEINFO:
                 break
-            cell_store8(g_ifaces, iface_base + zi, 0)
+            byteStore(g_ifaces, iface_base + zi, 0)
             zi = zi + 1
-        cell_store(g_ifaces, iface_base + OFF_IF_DECL_LINE, tok_ln(t))
-        cell_store(g_ifaces, iface_base + OFF_IF_NAME, iface_ni)
-        cell_store(g_ifaces, iface_base + OFF_IF_GENERIC_COUNT, ig_count)
-        method_count : ., mut = 0
+        encodeField(g_ifaces, iface_base + OFF_IF_DECL_LINE, tok_ln(t), littleEndianField(8))
+        encodeField(g_ifaces, iface_base + OFF_IF_NAME, iface_ni, littleEndianField(8))
+        encodeField(g_ifaces, iface_base + OFF_IF_GENERIC_COUNT, ig_count, littleEndianField(8))
+        method_count: mut = 0
 
         loop:
             if has_items == 0:
@@ -4140,16 +4213,16 @@ fn parse_declaration(pdiag: string):
                 advance_tok() // (
 
                 // Parse params with types (handle self, &self, &mut self, name: Type)
-                pc : ., mut = 0
+                pc: mut = 0
                 param_tis : string, mut
                 param_tis_cap : int, mut
                 param_tis = alloc(128 * 8)
                 param_tis_cap = 128
-                pi2 : ., mut = 0
+                pi2: mut = 0
                 loop:
                     if pi2 >= 8:
                         break
-                    cell_store(param_tis, pi2 * 8, TY_UNIT)
+                    encodeField(param_tis, pi2 * 8, TY_UNIT, littleEndianField(8))
                     pi2 = pi2 + 1
                 // Signature type-node slots are written next to the raw code slots,
                 // as struct and enum fields are. The self receiver slot has no node;
@@ -4158,20 +4231,20 @@ fn parse_declaration(pdiag: string):
                 param_nodes_cap : int, mut
                 param_nodes = alloc(128 * 8)
                 param_nodes_cap = 128
-                pni2 : ., mut = 0
+                pni2: mut = 0
                 loop:
                     if pni2 >= 8:
                         break
-                    cell_store(param_nodes, pni2 * 8, -1)
+                    encodeField(param_nodes, pni2 * 8, -1, littleEndianField(8))
                     pni2 = pni2 + 1
-                self_mode : ., mut = 0
+                self_mode: mut = 0
                 if !check(T_RPAREN):
                     loop:
                         fst := cur_tok()
                         // Handle self/&self/&mut self; V6 spells it `this`.
                         recv_kind := v6_receiver_kind()
                         if recv_kind != 0:
-                            self_mode_t : ., mut = recv_kind
+                            self_mode_t: mut = recv_kind
                             advance_tok()                 // receiver token
                             if recv_kind == 2:
                                 advance_tok()             // self
@@ -4179,7 +4252,7 @@ fn parse_declaration(pdiag: string):
                                 advance_tok()             // mut
                                 advance_tok()             // self
                             if pc < 8:
-                                cell_store(param_tis, pc * 8, 0)
+                                encodeField(param_tis, pc * 8, 0, littleEndianField(8))
                             // match function's default for &self
                             if pc == 0:
                                 self_mode = self_mode_t
@@ -4190,8 +4263,8 @@ fn parse_declaration(pdiag: string):
                             advance_tok() // :
                             ptype := parse_type()
                             if pc < 8:
-                                cell_store(param_tis, pc * 8, unpack_type(ptype))
-                                cell_store(param_nodes, pc * 8, ptype)
+                                encodeField(param_tis, pc * 8, unpack_type(ptype), littleEndianField(8))
+                                encodeField(param_nodes, pc * 8, ptype, littleEndianField(8))
                             pc = pc + 1
                         if !check(T_COMMA):
                             break
@@ -4199,8 +4272,8 @@ fn parse_declaration(pdiag: string):
                 advance_tok() // )
 
                 // Parse return type
-                ret_ti : ., mut = TY_UNIT
-                ret_node : ., mut = -1
+                ret_ti: mut = TY_UNIT
+                ret_node: mut = -1
                 if check(T_ARROW):
                     advance_tok()
                     rn2 := parse_type()
@@ -4218,28 +4291,28 @@ fn parse_declaration(pdiag: string):
                     check_error(EC_P_FIELD_SYNTAX, "interface '" + iface_name + "' exceeds max 16 methods", tok_ln(t), tok_cl(t))
                 else:
                     mbase := iface_base + OFF_IF_METHODS + method_count * ESZ_IFMETHOD
-                    cell_store(g_ifaces, mbase + OFF_IFM_NAME, method_ni)
-                    cell_store(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc)
-                    cell_store(g_ifaces, mbase + OFF_IFM_RET_TI, ret_ti)
-                    cell_store(g_ifaces, mbase + OFF_IFM_RET_NODE, ret_node)
-                    cell_store(g_ifaces, mbase + OFF_IFM_SELF_MODE, self_mode)
-                    pj : ., mut = 0
+                    encodeField(g_ifaces, mbase + OFF_IFM_NAME, method_ni, littleEndianField(8))
+                    encodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, pc, littleEndianField(8))
+                    encodeField(g_ifaces, mbase + OFF_IFM_RET_TI, ret_ti, littleEndianField(8))
+                    encodeField(g_ifaces, mbase + OFF_IFM_RET_NODE, ret_node, littleEndianField(8))
+                    encodeField(g_ifaces, mbase + OFF_IFM_SELF_MODE, self_mode, littleEndianField(8))
+                    pj: mut = 0
                     loop:
                         if pj >= 8 || pj >= pc:
                             break
-                        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, cell_load(param_tis, pj * 8))
-                        cell_store(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, cell_load(param_nodes, pj * 8))
+                        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_TYPES + pj * 8, decodeField(param_tis, pj * 8, signedLittleEndianField(8)), littleEndianField(8))
+                        encodeField(g_ifaces, mbase + OFF_IFM_PARAM_NODES + pj * 8, decodeField(param_nodes, pj * 8, signedLittleEndianField(8)), littleEndianField(8))
                         pj = pj + 1
                     if pc > 8:
                         check_error(EC_P_PARAM_TYPE, "method '" + istr_get(method_ni) + "' in interface exceeds max 8 params", tok_ln(t), tok_cl(t))
                 method_count = method_count + 1
             else:
                 advance_tok()
-        cell_store(g_ifaces, iface_base + OFF_IF_METHOD_COUNT, method_count)
+        encodeField(g_ifaces, iface_base + OFF_IF_METHOD_COUNT, method_count, littleEndianField(8))
         g_iface_count = g_iface_count + 1
         if has_items != 0:
             close_region(pdiag)
-        if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "and") != 0:
+        if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "and") != 0:
             advance_tok()
             g_v6_cont_pending = 1
             g_v6_cont_kind = 1
@@ -4250,15 +4323,15 @@ fn parse_declaration(pdiag: string):
         t := advance_tok()
         first_type := parse_type()
         first_ni := impl_type_name_ni(first_type)
-        trait_ni : ., mut = -1
-        type_ni : ., mut = first_ni
-        type_node : ., mut = first_type
+        trait_ni: mut = -1
+        type_ni: mut = first_ni
+        type_node: mut = first_type
         if check(T_FOR):
             advance_tok()
             trait_ni = first_ni
             type_node = parse_type()
             type_ni = impl_type_name_ni(type_node)
-        type_name : ., mut = "?"
+        type_name: mut = "?"
         if type_ni >= 0:
             type_name = istr_get(type_ni)
         has_items := expect_region_head(pdiag)   // 0 = 空 region
@@ -4281,7 +4354,7 @@ fn parse_declaration(pdiag: string):
                 method_nt := advance_tok()
                 method_name := tok_lx(method_nt)
                 method_ni := str_intern(method_name)
-                mangled : ., mut = type_name + "." + method_name
+                mangled: mut = type_name + "." + method_name
                 // Two Interfaces may declare the same method on the same type
                 // (`impl P for int` / `impl Q for int`). They are distinct
                 // contracts, so the link names must stay distinct; the call
@@ -4291,12 +4364,11 @@ fn parse_declaration(pdiag: string):
                 mangled_ni := str_intern(mangled)
                 parse_body(pdiag, mangled, mangled_ni, tok_lo(ft), tok_hi(ft), 0, type_ni, type_node)
                 // Register in method lookup table
-                grow_methods(g_method_count + 1)
-                cell_store(g_methods, g_method_count * 24, type_ni)
-                cell_store(g_methods, g_method_count * 24 + 8, method_ni)
-                cell_store(g_methods, g_method_count * 24 + 16, mangled_ni)
-                cell_store(g_method_lib, g_method_count * 8, lib_of_line(tok_ln(t)))
-                g_method_count = g_method_count + 1
+                methodRowSetType(state, state.methods.methodCount, type_ni)
+                methodRowSetName(state, state.methods.methodCount, method_ni)
+                methodRowSetMangled(state, state.methods.methodCount, mangled_ni)
+                methodRowSetLibrary(state, state.methods.methodCount, lib_of_line(tok_ln(t)))
+                state.methods.methodCount = state.methods.methodCount + 1
             else:
                 advance_tok()
         if has_items != 0:
@@ -4304,9 +4376,9 @@ fn parse_declaration(pdiag: string):
         // Store impl-for relationship after processing all methods
         if trait_ni >= 0:
             grow_impl_for(g_impl_for_count + 1)
-            cell_store(g_impl_for, g_impl_for_count * 16, trait_ni)
-            cell_store(g_impl_for, g_impl_for_count * 16 + 8, type_ni)
-            cell_store(g_impl_for_line, g_impl_for_count * 8, tok_ln(t))
+            encodeField(g_impl_for, g_impl_for_count * 16, trait_ni, littleEndianField(8))
+            encodeField(g_impl_for, g_impl_for_count * 16 + 8, type_ni, littleEndianField(8))
+            encodeField(g_impl_for_line, g_impl_for_count * 8, tok_ln(t), littleEndianField(8))
             g_impl_for_count = g_impl_for_count + 1
         return
 
@@ -4336,12 +4408,12 @@ fn parse_declaration(pdiag: string):
                 if alias_pub != 0 || ip != 0:
                     lib_export_add(lib_of_line(tok_ln(nt)), name_idx, SYM_TYPE, tok_ln(nt))
                 grow_type_aliases(g_type_alias_count + 1)
-                cell_store(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS, name_idx)
-                cell_store(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS + OFF_TA_TYPE, type_node)
-                cell_store(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS + OFF_TA_LINE, tok_ln(nt))
+                encodeField(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS, name_idx, littleEndianField(8))
+                encodeField(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS + OFF_TA_TYPE, type_node, littleEndianField(8))
+                encodeField(g_type_aliases, g_type_alias_count * ESZ_TYPE_ALIAS + OFF_TA_LINE, tok_ln(nt), littleEndianField(8))
                 g_type_alias_count = g_type_alias_count + 1
             end_decl(pdiag)
-            if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "and") != 0:
+            if g_v6_mode != 0 && tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "and") != 0:
                 advance_tok()
                 next
             return
@@ -4350,7 +4422,7 @@ fn parse_declaration(pdiag: string):
     if check(T_MOD):
         t := advance_tok()
         nt := advance_tok()
-        path_name : ., mut = tok_lx(nt)
+        path_name: mut = tok_lx(nt)
         // Collect full path: mod a::b::c;
         loop:
             if check(T_PATHSEP):
@@ -4362,7 +4434,7 @@ fn parse_declaration(pdiag: string):
         mod_ni := str_intern(path_name)
         // Store mod path for checker registration
         grow_mod_paths(g_mod_path_count + 1)
-        cell_store(g_mod_path_names, g_mod_path_count * 8, mod_ni)
+        encodeField(g_mod_path_names, g_mod_path_count * 8, mod_ni, littleEndianField(8))
         g_mod_path_count = g_mod_path_count + 1
         // `mod path` ends at a line boundary. `mod path:` with a region skips the
         // whole region body.
@@ -4373,7 +4445,7 @@ fn parse_declaration(pdiag: string):
             end_decl(pdiag)
         if tok_k(cur_tok()) == T_INDENT:
             push_scope()
-            depth : ., mut = 1
+            depth: mut = 1
             advance_tok()
             loop:
                 if depth <= 0:
@@ -4395,16 +4467,16 @@ fn parse_declaration(pdiag: string):
     if check(T_IDENT) && is_new_var_decl():
         node := parse_new_var_decl(pdiag, 1)
         grow_global_lets(g_global_let_count + 1)
-        cell_store(g_global_lets, g_global_let_count * 8, node)
+        encodeField(g_global_lets, g_global_let_count * 8, node, littleEndianField(8))
         g_global_let_count = g_global_let_count + 1
         // Drain batch extras to globals
-        _drained : ., mut = 0
+        _drained: mut = 0
         loop:
             if g_extra_let_count <= 0:
                 break
             g_extra_let_count = g_extra_let_count - 1
             grow_global_lets(g_global_let_count + 1)
-            cell_store(g_global_lets, g_global_let_count * 8, cell_load(g_extra_lets, g_extra_let_count * 8))
+            encodeField(g_global_lets, g_global_let_count * 8, decodeField(g_extra_lets, g_extra_let_count * 8, signedLittleEndianField(8)), littleEndianField(8))
             g_global_let_count = g_global_let_count + 1
             _drained = _drained + 1
         end_decl(pdiag)   // v4：全局声明以行边界收尾（原可选 `;` 退场）
@@ -4441,7 +4513,7 @@ fn parse_reset():
     g_comptime_region_depth = 0
     g_pending_stmt_labels = -1
     g_pending_stmt_start = -1
-    g_region_label_count = 0
+    state.regionLabels.regionLabelCount = 0
     g_region_label_cap = 0
     g_region_pending_row = -1
     g_region_stack_count = 0
@@ -4467,10 +4539,9 @@ fn parse_reset():
     g_enum_count = 0
     g_type_alias_count = 0
     g_type_alias_cap = 0
-    g_method_count = 0
+    state.methods.methodCount = 0
     g_method_cap = 0
     g_loop_depth = 0
-    g_loop_stack_cap = 0
     g_extra_let_count = 0
     g_block_stmt_count = 0
     // Do not clear the parse diagnostics count. The tokenizer already accumulated errors such as
@@ -4495,7 +4566,7 @@ fn parse_all(pdiag: string):
         parse_reset()
     g_token_pos = 0
     g_want_value = 0
-    ci : ., mut = 0
+    ci: mut = 0
     loop:
         // Top-level line boundaries: NEWLINE is a no-op. A DEDENT at top level means
         // broken indentation; the lexer already reported it, and this adds a second
@@ -4575,11 +4646,11 @@ fn parse_all(pdiag: string):
 fn sx_make_syntax_labels(cat_ni: int, line: int, col: int) -> int:
     raw := alloc_node(V6_RAW, 0, 0, 0, cat_ni, 0, 0, line, col)
     arr := alloc(8)
-    cell_store(arr, 0, raw)
+    encodeField(arr, 0, raw, littleEndianField(8))
     args := v6_make_list(arr, 1)
     lbl := alloc_node(V6_LABEL, 0, 0, args, str_intern("syntax"), 0, 0, line, col)
     larr := alloc(8)
-    cell_store(larr, 0, lbl)
+    encodeField(larr, 0, lbl, littleEndianField(8))
     return alloc_node(V6_LABELS, v6_make_list(larr, 1), 0, 0, 0, 0, 0, line, 1)
 
 // Independent pre-registration pass (task-21). Imported modules are scanned for
@@ -4590,21 +4661,21 @@ fn sx_make_syntax_labels(cat_ni: int, line: int, col: int) -> int:
 fn sx_preregister_import_rules(pdiag: string):
     if g_import_count <= 1:
         return
-    i : ., mut = 1
+    i: mut = 1
     loop:
         if i >= g_import_count:
             break
-        sm := cell_load(g_import_sm, i * 8)
+        sm := decodeField(g_import_sm, i * 8, signedLittleEndianField(8))
         if sm != g_main_sm:
             tokenize(pdiag, sm, 0)
-            k : ., mut = 0
+            k: mut = 0
             loop:
                 if k >= g_token_count:
                     break
                 if tok_k(k) == T_AT && tok_k(k + 1) == T_LBRACKET:
-                    d : ., mut = 0
-                    j : ., mut = k + 1
-                    close : ., mut = -1
+                    d: mut = 0
+                    j: mut = k + 1
+                    close: mut = -1
                     loop:
                         if j >= g_token_count:
                             break
@@ -4617,17 +4688,17 @@ fn sx_preregister_import_rules(pdiag: string):
                                 break
                         j = j + 1
                     if close >= 0:
-                        cat : ., mut = -1
+                        cat: mut = -1
                         j = k + 2
                         loop:
                             if j >= close:
                                 break
-                            if tok_k(j) == T_IDENT && str_eq(tok_lx(j), "syntax") != 0 && tok_k(j + 1) == T_LPAREN && tok_k(j + 2) == T_IDENT:
+                            if tok_k(j) == T_IDENT && streq(tok_lx(j), "syntax") != 0 && tok_k(j + 1) == T_LPAREN && tok_k(j + 2) == T_IDENT:
                                 cat = str_intern(tok_lx(j + 2))
                                 break
                             j = j + 1
                         if cat >= 0:
-                            p : ., mut = close + 1
+                            p: mut = close + 1
                             loop:
                                 if p >= g_token_count:
                                     break
@@ -4638,9 +4709,9 @@ fn sx_preregister_import_rules(pdiag: string):
                                 name_ni := str_intern(tok_lx(p + 1))
                                 line := tok_ln(k)
                                 col := tok_cl(k)
-                                q : ., mut = p + 2
+                                q: mut = p + 2
                                 if tok_k(q) == T_LPAREN:
-                                    pd : ., mut = 0
+                                    pd: mut = 0
                                     loop:
                                         if q >= g_token_count:
                                             break
@@ -4656,7 +4727,7 @@ fn sx_preregister_import_rules(pdiag: string):
                                     q = q + 1
                                     g_token_pos = q
                                     skip_newlines()
-                                    opened : ., mut = 0
+                                    opened: mut = 0
                                     if tok_k(cur_tok()) == T_INDENT:
                                         advance_tok()
                                         opened = 1
@@ -4680,7 +4751,7 @@ fn parse_all_files(pdiag: string):
         sx_preregister_import_rules(pdiag)
     // Static runtime declarations precede main, as they did when rt.cr was
     // prepended to the source text.
-    started : ., mut = 0
+    started: mut = 0
     if g_prelude_sm >= 0:
         tokenize(pdiag, g_prelude_sm, 0)
         parse_all(pdiag)
@@ -4689,19 +4760,18 @@ fn parse_all_files(pdiag: string):
     // Parse order is load order (main first), preserving function/symbol
     // identity for existing caches and canary. Cross-module syntax rules are a
     // separate feature and must not reorder the AST.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_import_count:
             break
-        sm := cell_load(g_import_sm, i * 8)
+        sm := decodeField(g_import_sm, i * 8, signedLittleEndianField(8))
         tokenize(pdiag, sm, 0)
         parse_all(pdiag)
         g_parse_multi_keep = 1
         i = i + 1
     g_parse_multi_keep = 0
     vm0 := g_ast_count
-    g_source = sm_file_text(g_main_sm)
-    g_source_len = str_len(g_source)
+    g_source_len = strlen(sm_main_text())
     g_source_file = g_main_sm
     g_line_base = sm_file_line_base(g_main_sm)
 
@@ -4758,7 +4828,7 @@ fn v6_reset():
     g_v6_items = ""
     g_v6_items_cap = 0
     g_v6_items_count = 0
-    g_v6_stack = ""
+    g_v6_stack = []
     g_v6_stack_len = 0
     g_v6_stack_cap = 0
     g_v6_raw_items = ""
@@ -4782,7 +4852,7 @@ fn v6_err_at(msg: string, line: int, col: int):
 
 fn v6_here() -> string:
     s := tok_lx(cur_tok())
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         return "<end of line>"
     return s
 
@@ -4826,7 +4896,7 @@ fn v6_is_name_kw(k: int) -> int:
 fn v6_is_word(w: string) -> int:
     if tok_k(cur_tok()) != T_IDENT:
         return 0
-    if str_eq(tok_lx(cur_tok()), w) != 0:
+    if streq(tok_lx(cur_tok()), w) != 0:
         return 1
     return 0
 
@@ -4839,26 +4909,26 @@ fn v6_expect_name_ni(what: string) -> int:
     return -1
 
 fn v6_is_identifier(name: string) -> int:
-    sl := str_len(name)
+    sl := strlen(name)
     if sl == 0:
         return 0
-    c0 := cell_load_byte(name, 0)
+    c0 := byteLoad(name, 0)
     if is_alpha(c0) == 0:
         return 0
-    i : ., mut = 1
+    i: mut = 1
     loop:
         if i >= sl:
             break
-        c := cell_load_byte(name, i)
+        c := byteLoad(name, i)
         if is_ident_char(c) == 0 && c != 39:
             return 0
         i = i + 1
     return 1
 
 fn v6_is_upper_first(s: string) -> int:
-    if str_len(s) == 0:
+    if strlen(s) == 0:
         return 0
-    c := cell_load_byte(s, 0)
+    c := byteLoad(s, 0)
     if c >= 65 && c <= 90:
         return 1
     return 0
@@ -4875,13 +4945,13 @@ fn v6_empty_list() -> int:
 // wrapper run is contiguous even when item subtrees are not.
 fn v6_make_list(items: string, cnt: int) -> int:
     if g_v6_trace != 0:
-        println("[makelist id=" + int_str(g_v6_buf_id) + " cnt=" + int_str(cnt) + "]")
-    first : ., mut = -1
-    i : ., mut = 0
+        println("[makelist id=" + intStr(g_v6_buf_id) + " cnt=" + intStr(cnt) + "]")
+    first: mut = -1
+    i: mut = 0
     loop:
         if i >= cnt:
             break
-        w := alloc_node(EXPR_NONE, cell_load(items, i * 8), 0, 0, 0, 0, 0, 0, 0)
+        w := alloc_node(EXPR_NONE, decodeField(items, i * 8, signedLittleEndianField(8)), 0, 0, 0, 0, 0, 0, 0)
         if first < 0:
             first = w
         i = i + 1
@@ -4906,25 +4976,25 @@ fn v6_list_count(list_node: int) -> int:
 // restore would then restore the inner state. Each frame records the buffer
 // pointer, capacity, count and trace id.
 G_V6_FRAME : int = 32
-g_v6_stack : string, mut
+g_v6_stack : [string], mut = []
 g_v6_stack_len : int, mut
 g_v6_stack_cap : int, mut
 
 fn v6_items_save():
     if g_v6_stack_len >= g_v6_stack_cap:
-        ncap : ., mut = g_v6_stack_cap * 2
+        ncap: mut = g_v6_stack_cap * 2
         if ncap < 16:
             ncap = 16
         nb := alloc(ncap * G_V6_FRAME)
         if g_v6_stack_cap > 0:
-            cell_copy(g_v6_stack, g_v6_stack_cap * G_V6_FRAME, nb)
+            byteCopy(g_v6_stack, 0, nb, 0, g_v6_stack_cap * G_V6_FRAME)
         g_v6_stack = nb
         g_v6_stack_cap = ncap
     base := g_v6_stack_len * G_V6_FRAME
-    cell_store_str(g_v6_stack, base, g_v6_items)
-    cell_store(g_v6_stack, base + 8, g_v6_items_cap)
-    cell_store(g_v6_stack, base + 16, g_v6_items_count)
-    cell_store(g_v6_stack, base + 24, g_v6_buf_id)
+    g_v6_stack = replaceItem(g_v6_stack, base, g_v6_items)
+    encodeField(g_v6_stack, base + 8, g_v6_items_cap, littleEndianField(8))
+    encodeField(g_v6_stack, base + 16, g_v6_items_count, littleEndianField(8))
+    encodeField(g_v6_stack, base + 24, g_v6_buf_id, littleEndianField(8))
     g_v6_stack_len = g_v6_stack_len + 1
 
 fn v6_items_restore():
@@ -4932,48 +5002,48 @@ fn v6_items_restore():
         return
     g_v6_stack_len = g_v6_stack_len - 1
     base := g_v6_stack_len * G_V6_FRAME
-    g_v6_items = cell_load_str(g_v6_stack, base)
-    g_v6_items_cap = cell_load(g_v6_stack, base + 8)
-    g_v6_items_count = cell_load(g_v6_stack, base + 16)
-    g_v6_buf_id = cell_load(g_v6_stack, base + 24)
+    g_v6_items = g_v6_stack[base]
+    g_v6_items_cap = decodeField(g_v6_stack, base + 8, signedLittleEndianField(8))
+    g_v6_items_count = decodeField(g_v6_stack, base + 16, signedLittleEndianField(8))
+    g_v6_buf_id = decodeField(g_v6_stack, base + 24, signedLittleEndianField(8))
     if g_v6_trace != 0:
-        println("[restore id=" + int_str(g_v6_buf_id) + " cnt=" + int_str(g_v6_items_count) + "]")
+        println("[restore id=" + intStr(g_v6_buf_id) + " cnt=" + intStr(g_v6_items_count) + "]")
 
 fn v6_items_begin():
     g_v6_buf_seq = g_v6_buf_seq + 1
     g_v6_buf_id = g_v6_buf_seq
     if g_v6_trace != 0:
-        println("[begin id=" + int_str(g_v6_buf_id) + "]")
+        println("[begin id=" + intStr(g_v6_buf_id) + "]")
     g_v6_items = alloc(64)
     g_v6_items_cap = 8
     g_v6_items_count = 0
 
 fn v6_items_push(v: int):
     if g_v6_trace != 0:
-        println("[push id=" + int_str(g_v6_buf_id) + " cnt=" + int_str(g_v6_items_count) + "] node=" + int_str(v))
+        println("[push id=" + intStr(g_v6_buf_id) + " cnt=" + intStr(g_v6_items_count) + "] node=" + intStr(v))
     if g_v6_items_count >= g_v6_items_cap:
-        ncap : ., mut = g_v6_items_cap * 2
+        ncap: mut = g_v6_items_cap * 2
         if ncap < 8:
             ncap = 8
         nb := alloc(ncap * 8)
         if g_v6_items_cap > 0:
-            cell_copy(g_v6_items, g_v6_items_cap * 8, nb)
+            byteCopy(g_v6_items, 0, nb, 0, g_v6_items_cap * 8)
         g_v6_items = nb
         g_v6_items_cap = ncap
-    cell_store(g_v6_items, g_v6_items_count * 8, v)
+    encodeField(g_v6_items, g_v6_items_count * 8, v, littleEndianField(8))
     g_v6_items_count = g_v6_items_count + 1
 
 fn v6_raw_push(v: int):
     if g_v6_raw_count >= g_v6_raw_cap:
-        ncap : ., mut = g_v6_raw_cap * 2
+        ncap: mut = g_v6_raw_cap * 2
         if ncap < 8:
             ncap = 8
         nb := alloc(ncap * 8)
         if g_v6_raw_cap > 0:
-            cell_copy(g_v6_raw_items, g_v6_raw_cap * 8, nb)
+            byteCopy(g_v6_raw_items, 0, nb, 0, g_v6_raw_cap * 8)
         g_v6_raw_items = nb
         g_v6_raw_cap = ncap
-    cell_store(g_v6_raw_items, g_v6_raw_count * 8, v)
+    encodeField(g_v6_raw_items, g_v6_raw_count * 8, v, littleEndianField(8))
     g_v6_raw_count = g_v6_raw_count + 1
 
 fn v6_base_type(name: string, line: int, col: int) -> int:
@@ -5055,14 +5125,14 @@ fn v6_maybe_continue_expr(cls: int):
         return
     if tok_k(cur_tok()) != T_NEWLINE:
         return
-    i : ., mut = g_token_pos + 1
+    i: mut = g_token_pos + 1
     loop:
         if i >= g_token_count:
             break
         if tok_k(i) != T_NEWLINE:
             break
         i = i + 1
-    saw_indent : ., mut = 0
+    saw_indent: mut = 0
     if i < g_token_count && tok_k(i) == T_INDENT:
         saw_indent = 1
         i = i + 1
@@ -5075,7 +5145,7 @@ fn v6_maybe_continue_expr(cls: int):
     if i >= g_token_count:
         return
     nk := tok_k(i)
-    ok : ., mut = 0
+    ok: mut = 0
     if cls == 0:
         ok = v6_is_cont_binary(nk)
     else:
@@ -5107,7 +5177,7 @@ fn v6_check_layout_member_end():
     v6_err("expected end of layout member, got '" + v6_here() + "'")
 
 fn v6_peek_next_significant() -> int:
-    i : ., mut = g_token_pos + 1
+    i: mut = g_token_pos + 1
     loop:
         if i >= g_token_count:
             break
@@ -5122,8 +5192,8 @@ fn v6_peek_next_significant() -> int:
 // the index just after its closing delimiter. Used for the destructuring-binding
 // lookahead; -1 means the delimiters do not balance.
 fn v6_scan_balanced(start: int) -> int:
-    i : ., mut = start
-    depth : ., mut = 0
+    i: mut = start
+    depth: mut = 0
     loop:
         if i >= g_token_count:
             return -1
@@ -5158,7 +5228,7 @@ fn v6_destructure_ahead() -> int:
 fn v6_looks_like_binding_decl() -> int:
     if v6_is_name_kw(tok_k(cur_tok())) == 0:
         return 0
-    i : ., mut = g_token_pos + 1
+    i: mut = g_token_pos + 1
     loop:
         if v6_tok_k_at(i) != T_COMMA:
             break
@@ -5175,7 +5245,7 @@ fn v6_looks_like_binding_decl() -> int:
 fn v6_is_fileid_decl() -> int:
     if tok_k(cur_tok()) == T_FILEID:
         return 1
-    if tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "fileid") != 0:
+    if tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "fileid") != 0:
         if v6_tok_k_at(g_token_pos + 1) == T_STRING:
             return 1
     return 0
@@ -5204,7 +5274,7 @@ fn v6_parse_import() -> int:
     v6_expect(T_IMPORT, "'import'")
     if g_v6_panic != 0:
         return -1
-    proj : ., mut = -1
+    proj: mut = -1
     if tok_k(cur_tok()) == T_AT:
         advance_tok()
         proj = v6_expect_name_ni("project name")
@@ -5213,7 +5283,7 @@ fn v6_parse_import() -> int:
     fid := v6_expect_name_ni("imported file identifier")
     if g_v6_panic != 0:
         return -1
-    alias : ., mut = -1
+    alias: mut = -1
     if tok_k(cur_tok()) == T_COLON_DECL:
         advance_tok()
         alias = v6_expect_name_ni("import alias")
@@ -5230,23 +5300,23 @@ fn v6_parse_import() -> int:
 // §2.1: the default file identifier is the source file's basename without the
 // `.cr` suffix. Only a name that is a valid identifier is used.
 fn v6_basename_stem(path: string) -> string:
-    sl := str_len(path)
-    start : ., mut = 0
-    i : ., mut = 0
+    sl := strlen(path)
+    start: mut = 0
+    i: mut = 0
     loop:
         if i >= sl:
             break
-        if cell_load_byte(path, i) == 47:
+        if byteLoad(path, i) == 47:
             start = i + 1
         i = i + 1
-    stem : ., mut = str_sub(path, start, sl - start)
-    el := str_len(stem)
+    stem: mut = substr(path, start, sl - start)
+    el := strlen(stem)
     if el > 2:
-        c0 := cell_load_byte(stem, el - 3)
-        c1 := cell_load_byte(stem, el - 2)
-        c2 := cell_load_byte(stem, el - 1)
+        c0 := byteLoad(stem, el - 3)
+        c1 := byteLoad(stem, el - 2)
+        c2 := byteLoad(stem, el - 1)
         if c0 == 46 && c1 == 99 && c2 == 114:
-            stem = str_sub(stem, 0, el - 3)
+            stem = substr(stem, 0, el - 3)
     return stem
 
 // Parse the whole V6 compilation unit. `default_fileid` is the §2.1 fallback
@@ -5257,9 +5327,9 @@ fn parse_v6_unit(pdiag: string, default_fileid: int)-> int:
     g_token_pos = 0
     v6_items_save()
     v6_items_begin()
-    fileid_ni : ., mut = default_fileid
-    seen_fileid : ., mut = 0
-    seen_mod : ., mut = 0
+    fileid_ni: mut = default_fileid
+    seen_fileid: mut = 0
+    seen_mod: mut = 0
     loop:
         if g_v6_panic != 0:
             break
@@ -5389,8 +5459,8 @@ fn v6_try_parse_comptime_decl(pdiag: string)-> int:
     // `@comptime:` top-level Region (§17.1; M0 accepts the syntax only).
     if v6_tok_k_at(g_token_pos + 1) != T_IDENT:
         return -1
-    is_ct : ., mut = 0
-    if str_eq(tok_lx(g_token_pos + 1), "comptime") != 0:
+    is_ct: mut = 0
+    if streq(tok_lx(g_token_pos + 1), "comptime") != 0:
         is_ct = 1
     if is_ct == 0:
         return -1
@@ -5409,29 +5479,29 @@ fn v6_try_parse_comptime_decl(pdiag: string)-> int:
 
 // ── function label groups (§8.1 / §1.3.5) ────────────────────────────────
 fn v6_label_known(name: string) -> int:
-    if str_eq(name, "pub") != 0:
+    if streq(name, "pub") != 0:
         return 1
-    if str_eq(name, "extern") != 0:
+    if streq(name, "extern") != 0:
         return 1
-    if str_eq(name, "flow") != 0:
+    if streq(name, "flow") != 0:
         return 1
-    if str_eq(name, "comptime") != 0:
+    if streq(name, "comptime") != 0:
         return 1
-    if str_eq(name, "lazy") != 0:
+    if streq(name, "lazy") != 0:
         return 1
-    if str_eq(name, "apx") != 0:
+    if streq(name, "apx") != 0:
         return 1
-    if str_eq(name, "ffi") != 0:
+    if streq(name, "ffi") != 0:
         return 1
-    if str_eq(name, "hotpatch") != 0:
+    if streq(name, "hotpatch") != 0:
         return 1
-    if str_eq(name, "executionDomain") != 0:
+    if streq(name, "executionDomain") != 0:
         return 1
-    if str_eq(name, "syntax") != 0:
+    if streq(name, "syntax") != 0:
         return 1
-    if str_eq(name, "spec") != 0:
+    if streq(name, "spec") != 0:
         return 1
-    if str_eq(name, "unsafe") != 0:
+    if streq(name, "unsafe") != 0:
         return 1
     return 0
 
@@ -5450,12 +5520,12 @@ fn sx_label_category(lbls: int) -> int:
         return -1
     lst := ast_a(lbls)
     n := v6_list_count(lst)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return -1
         lbl := v6_list_at(lst, i)
-        if str_eq(istr_get(ast_int_val(lbl)), "syntax") != 0:
+        if streq(istr_get(ast_int_val(lbl)), "syntax") != 0:
             args := ast_c(lbl)
             if args < 0:
                 return -1
@@ -5471,8 +5541,8 @@ fn sx_label_category(lbls: int) -> int:
 fn sx_pat_push(kind: int, val: int):
     if g_sx_pat_count >= g_sx_pat_cap:
         grow_sx_pats(g_sx_pat_count + 1)
-    cell_store(g_sx_pat_kind, g_sx_pat_count * 8, kind)
-    cell_store(g_sx_pat_val, g_sx_pat_count * 8, val)
+    encodeField(g_sx_pat_kind, g_sx_pat_count * 8, kind, littleEndianField(8))
+    encodeField(g_sx_pat_val, g_sx_pat_count * 8, val, littleEndianField(8))
     g_sx_pat_count = g_sx_pat_count + 1
 
 fn sx_empty_block(line: int, col: int) -> int:
@@ -5480,12 +5550,12 @@ fn sx_empty_block(line: int, col: int) -> int:
 
 fn sx_parse_rule(pdiag: string, lbls: int, cat_ni: int, fn_name_ni: int, fn_line: int, fn_col: int)-> int:
     cat := istr_get(cat_ni)
-    if str_eq(cat, "expression") == 0:
+    if streq(cat, "expression") == 0:
         check_error(EC_SX_RULE, "syntax rule category not supported in this batch; only 'expression' is implemented", fn_line, fn_col)
         return sx_empty_block(fn_line, fn_col)
     pat_start := g_sx_pat_count
-    pat_n : ., mut = 0
-    first_lit : ., mut = -1
+    pat_n: mut = 0
+    first_lit: mut = -1
     loop:
         if tok_k(cur_tok()) == T_NEWLINE:
             advance_tok()
@@ -5509,7 +5579,7 @@ fn sx_parse_rule(pdiag: string, lbls: int, cat_ni: int, fn_name_ni: int, fn_line
                 return sx_empty_block(fn_line, fn_col)
             cat2 := tok_lx(cur_tok())
             advance_tok()
-            if str_eq(cat2, "Identifier") == 0:
+            if streq(cat2, "Identifier") == 0:
                 check_error(EC_SX_RULE, "syntax capture category not supported in this batch; only 'Identifier' is implemented", tok_ln(t), tok_cl(t))
                 return sx_empty_block(fn_line, fn_col)
             sx_pat_push(1, cname)
@@ -5533,13 +5603,13 @@ fn sx_parse_rule(pdiag: string, lbls: int, cat_ni: int, fn_name_ni: int, fn_line
         check_error(EC_SX_RULE, "syntax rule expansion is not a valid expression", fn_line, fn_col)
         return sx_empty_block(fn_line, fn_col)
     owner_fid := fileid_of_line(fn_line)
-    dup : ., mut = 0
-    di : ., mut = 0
+    dup: mut = 0
+    di: mut = 0
     loop:
         if di >= g_sx_rule_count:
             break
         drow := di * SX_RULE_CELLS * 8
-        if cell_load(g_sx_rules, drow + 48) == owner_fid && cell_load(g_sx_rules, drow + 56) == fn_line:
+        if decodeField(g_sx_rules, drow + 48, signedLittleEndianField(8)) == owner_fid && decodeField(g_sx_rules, drow + 56, signedLittleEndianField(8)) == fn_line:
             dup = 1
             break
         di = di + 1
@@ -5547,18 +5617,18 @@ fn sx_parse_rule(pdiag: string, lbls: int, cat_ni: int, fn_name_ni: int, fn_line
         return sx_empty_block(fn_line, fn_col)
     grow_sx_rules(g_sx_rule_count + 1)
     row := g_sx_rule_count * SX_RULE_CELLS * 8
-    cell_store(g_sx_rules, row, fn_name_ni)
-    cell_store(g_sx_rules, row + 8, cat_ni)
-    cell_store(g_sx_rules, row + 16, first_lit)
-    cell_store(g_sx_rules, row + 24, pat_start)
-    cell_store(g_sx_rules, row + 32, pat_n)
-    cell_store(g_sx_rules, row + 40, exp)
-    cell_store(g_sx_rules, row + 48, fileid_of_line(fn_line))
-    cell_store(g_sx_rules, row + 56, fn_line)
-    cell_store(g_sx_rules, row + 64, fn_col)
+    encodeField(g_sx_rules, row, fn_name_ni, littleEndianField(8))
+    encodeField(g_sx_rules, row + 8, cat_ni, littleEndianField(8))
+    encodeField(g_sx_rules, row + 16, first_lit, littleEndianField(8))
+    encodeField(g_sx_rules, row + 24, pat_start, littleEndianField(8))
+    encodeField(g_sx_rules, row + 32, pat_n, littleEndianField(8))
+    encodeField(g_sx_rules, row + 40, exp, littleEndianField(8))
+    encodeField(g_sx_rules, row + 48, fileid_of_line(fn_line), littleEndianField(8))
+    encodeField(g_sx_rules, row + 56, fn_line, littleEndianField(8))
+    encodeField(g_sx_rules, row + 64, fn_col, littleEndianField(8))
     g_sx_rule_count = g_sx_rule_count + 1
     if g_v6_trace != 0:
-        println("[sx] registered count=" + int_str(g_sx_rule_count) + " cat=" + istr_get(cat_ni) + " first=" + istr_get(first_lit) + " pat_n=" + int_str(pat_n))
+        println("[sx] registered count=" + intStr(g_sx_rule_count) + " cat=" + istr_get(cat_ni) + " first=" + istr_get(first_lit) + " pat_n=" + intStr(pat_n))
     return sx_empty_block(fn_line, fn_col)
 
 fn sx_clone_plain(n: int, line: int, col: int) -> int:
@@ -5578,9 +5648,9 @@ fn sx_clone_plain(n: int, line: int, col: int) -> int:
         return alloc_node(EXPR_BINARY, a, b, ast_c(n), 0, 0, 0, line, col)
     if k == EXPR_CALL:
         f := sx_clone_plain(ast_a(n), line, col)
-        first : ., mut = -1
-        prev : ., mut = -1
-        an : ., mut = ast_b(n)
+        first: mut = -1
+        prev: mut = -1
+        an: mut = ast_b(n)
         loop:
             if an < 0:
                 break
@@ -5608,12 +5678,12 @@ fn sx_clone_exp(n: int, cap_names: string, cap_vals: string, cap_n: int, rule_li
     k := ast_kind(n)
     if k == EXPR_IDENT:
         name_ni := ast_int_val(n)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cap_n:
                 break
-            if cell_load(cap_names, i * 8) == name_ni:
-                return sx_clone_plain(cell_load(cap_vals, i * 8), line, col)
+            if decodeField(cap_names, i * 8, signedLittleEndianField(8)) == name_ni:
+                return sx_clone_plain(decodeField(cap_vals, i * 8, signedLittleEndianField(8)), line, col)
             i = i + 1
         return alloc_node(EXPR_IDENT, 0, 0, 0, name_ni, 0, 0, line, col)
     if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_STRING || k == EXPR_CHAR || k == EXPR_DEX:
@@ -5627,9 +5697,9 @@ fn sx_clone_exp(n: int, cap_names: string, cap_vals: string, cap_n: int, rule_li
         return alloc_node(EXPR_BINARY, a, b, ast_c(n), 0, 0, 0, line, col)
     if k == EXPR_CALL:
         f := sx_clone_exp(ast_a(n), cap_names, cap_vals, cap_n, rule_line, line, col)
-        first : ., mut = -1
-        prev : ., mut = -1
-        an : ., mut = ast_b(n)
+        first: mut = -1
+        prev: mut = -1
+        an: mut = ast_b(n)
         loop:
             if an < 0:
                 break
@@ -5655,12 +5725,12 @@ fn sx_clone_exp(n: int, cap_names: string, cap_vals: string, cap_n: int, rule_li
 fn sx_sm_of_fid(fid: int) -> int:
     if fid < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
-        if i >= g_file_count:
+        if i >= state.files.fileCount:
             return -1
-        if cell_load(g_files, i * 24) == fid:
-            return cell_load(g_files, i * 24 + 16)
+        if fileRowName(state, i) == fid:
+            return fileRowSourceMap(state, i)
         i = i + 1
     return -1
 
@@ -5677,50 +5747,50 @@ fn sx_rule_visible(caller_fid: int, rule_fid: int) -> int:
         return 0
     // SourceManager ids include the prelude/manifests and are not bounded by
     // g_import_count; size the visited tables by the largest referenced id.
-    n : ., mut = g_import_count + 1
-    fi2 : ., mut = 0
+    n: mut = g_import_count + 1
+    fi2: mut = 0
     loop:
-        if fi2 >= g_file_count:
+        if fi2 >= state.files.fileCount:
             break
-        sid := cell_load(g_files, fi2 * 24 + 16)
+        sid := fileRowSourceMap(state, fi2)
         if sid + 1 > n:
             n = sid + 1
         fi2 = fi2 + 1
-    ee2 : ., mut = 0
+    ee2: mut = 0
     loop:
         if ee2 >= g_import_edge_count:
             break
-        sid2 := cell_load(g_import_to_sm, ee2 * 8)
+        sid2 := decodeField(g_import_to_sm, ee2 * 8, signedLittleEndianField(8))
         if sid2 + 1 > n:
             n = sid2 + 1
         ee2 = ee2 + 1
     mark := alloc(n * 8)
     frontier := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(mark, i * 8, 0)
+        encodeField(mark, i * 8, 0, littleEndianField(8))
         i = i + 1
-    cell_store(mark, csm * 8, 1)
-    cell_store(frontier, 0, csm)
-    fc : ., mut = 1
-    head : ., mut = 0
+    encodeField(mark, csm * 8, 1, littleEndianField(8))
+    encodeField(frontier, 0, csm, littleEndianField(8))
+    fc: mut = 1
+    head: mut = 0
     loop:
         if head >= fc:
             return 0
-        cur := cell_load(frontier, head * 8)
+        cur := decodeField(frontier, head * 8, signedLittleEndianField(8))
         if cur == rsm:
             return 1
-        e : ., mut = 0
+        e: mut = 0
         loop:
             if e >= g_import_edge_count:
                 break
-            if cell_load(g_import_from_sm, e * 8) == cur:
-                nxt := cell_load(g_import_to_sm, e * 8)
-                if nxt >= 0 && nxt < n && cell_load(mark, nxt * 8) == 0:
-                    cell_store(mark, nxt * 8, 1)
-                    cell_store(frontier, fc * 8, nxt)
+            if decodeField(g_import_from_sm, e * 8, signedLittleEndianField(8)) == cur:
+                nxt := decodeField(g_import_to_sm, e * 8, signedLittleEndianField(8))
+                if nxt >= 0 && nxt < n && decodeField(mark, nxt * 8, signedLittleEndianField(8)) == 0:
+                    encodeField(mark, nxt * 8, 1, littleEndianField(8))
+                    encodeField(frontier, fc * 8, nxt, littleEndianField(8))
                     fc = fc + 1
             e = e + 1
         head = head + 1
@@ -5735,45 +5805,45 @@ fn sx_try_expand() -> int:
     fid := fileid_of_line(line)
     lx := tok_lx(t)
     if g_v6_trace != 0:
-        println("[sx] try lx=" + lx + " rules=" + int_str(g_sx_rule_count))
-    matches : ., mut = 0
-    match_rule : ., mut = -1
-    match_end : ., mut = -1
+        println("[sx] try lx=" + lx + " rules=" + intStr(g_sx_rule_count))
+    matches: mut = 0
+    match_rule: mut = -1
+    match_end: mut = -1
     sel_names : string, mut = ""
     sel_vals : string, mut = ""
-    sel_n : ., mut = 0
+    sel_n: mut = 0
     sel_lines : string, mut = ""
     sel_cols : string, mut = ""
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_sx_rule_count:
             break
         row := i * SX_RULE_CELLS * 8
-        rfid := cell_load(g_sx_rules, row + 48)
+        rfid := decodeField(g_sx_rules, row + 48, signedLittleEndianField(8))
         if sx_rule_visible(fid, rfid) != 0:
-            first := cell_load(g_sx_rules, row + 16)
-            if str_eq(lx, istr_get(first)) != 0:
+            first := decodeField(g_sx_rules, row + 16, signedLittleEndianField(8))
+            if streq(lx, istr_get(first)) != 0:
                 save_pos := g_token_pos
                 save_ast := g_ast_count
-                pat_start := cell_load(g_sx_rules, row + 24)
-                pat_n := cell_load(g_sx_rules, row + 32)
+                pat_start := decodeField(g_sx_rules, row + 24, signedLittleEndianField(8))
+                pat_n := decodeField(g_sx_rules, row + 32, signedLittleEndianField(8))
                 cnames := alloc((pat_n + 1) * 8)
                 cvals := alloc((pat_n + 1) * 8)
                 clines := alloc((pat_n + 1) * 8)
                 ccols := alloc((pat_n + 1) * 8)
-                cn : ., mut = 0
-                ok : ., mut = 1
-                j : ., mut = 0
+                cn: mut = 0
+                ok: mut = 1
+                j: mut = 0
                 loop:
                     if j >= pat_n:
                         break
-                    kind := cell_load(g_sx_pat_kind, (pat_start + j) * 8)
-                    val := cell_load(g_sx_pat_val, (pat_start + j) * 8)
+                    kind := decodeField(g_sx_pat_kind, (pat_start + j) * 8, signedLittleEndianField(8))
+                    val := decodeField(g_sx_pat_val, (pat_start + j) * 8, signedLittleEndianField(8))
                     if kind == 0:
                         if tok_k(cur_tok()) == T_EOF:
                             ok = 0
                             break
-                        if str_eq(tok_lx(cur_tok()), istr_get(val)) == 0:
+                        if streq(tok_lx(cur_tok()), istr_get(val)) == 0:
                             ok = 0
                             break
                         advance_tok()
@@ -5782,10 +5852,10 @@ fn sx_try_expand() -> int:
                             ok = 0
                             break
                         ct := cur_tok()
-                        cell_store(cnames, cn * 8, val)
-                        cell_store(cvals, cn * 8, str_intern(tok_lx(ct)))
-                        cell_store(clines, cn * 8, tok_ln(ct))
-                        cell_store(ccols, cn * 8, tok_cl(ct))
+                        encodeField(cnames, cn * 8, val, littleEndianField(8))
+                        encodeField(cvals, cn * 8, str_intern(tok_lx(ct)), littleEndianField(8))
+                        encodeField(clines, cn * 8, tok_ln(ct), littleEndianField(8))
+                        encodeField(ccols, cn * 8, tok_cl(ct), littleEndianField(8))
                         cn = cn + 1
                         advance_tok()
                     j = j + 1
@@ -5802,7 +5872,7 @@ fn sx_try_expand() -> int:
                 g_ast_count = save_ast
         i = i + 1
     if g_v6_trace != 0:
-        println("[sx] result matches=" + int_str(matches) + " rule=" + int_str(match_rule))
+        println("[sx] result matches=" + intStr(matches) + " rule=" + intStr(match_rule))
     if matches > 1:
         check_error(EC_SX_CONFLICT, "syntax extension conflict: multiple rules match this call site", line, col)
         return -1
@@ -5814,16 +5884,16 @@ fn sx_try_expand() -> int:
         return -1
     g_token_pos = match_end
     cap_nodes := alloc((sel_n + 1) * 8)
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= sel_n:
             break
-        cn2 := alloc_node(EXPR_IDENT, 0, 0, 0, cell_load(sel_vals, k * 8), 0, 0, cell_load(sel_lines, k * 8), cell_load(sel_cols, k * 8))
-        cell_store(cap_nodes, k * 8, cn2)
+        cn2 := alloc_node(EXPR_IDENT, 0, 0, 0, decodeField(sel_vals, k * 8, signedLittleEndianField(8)), 0, 0, decodeField(sel_lines, k * 8, signedLittleEndianField(8)), decodeField(sel_cols, k * 8, signedLittleEndianField(8)))
+        encodeField(cap_nodes, k * 8, cn2, littleEndianField(8))
         k = k + 1
     crow := match_rule * SX_RULE_CELLS * 8
-    rule_line := cell_load(g_sx_rules, crow + 56)
-    return sx_clone_exp(cell_load(g_sx_rules, crow + 40), sel_names, cap_nodes, sel_n, rule_line, line, col)
+    rule_line := decodeField(g_sx_rules, crow + 56, signedLittleEndianField(8))
+    return sx_clone_exp(decodeField(g_sx_rules, crow + 40, signedLittleEndianField(8)), sel_names, cap_nodes, sel_n, rule_line, line, col)
 
 fn v6_consume_balanced_raw() -> int:
     v6_items_save()
@@ -5832,7 +5902,7 @@ fn v6_consume_balanced_raw() -> int:
     if g_v6_panic != 0:
         v6_items_restore()
         return -1
-    depth : ., mut = 1
+    depth: mut = 1
     loop:
         if g_v6_panic != 0:
             break
@@ -5869,8 +5939,8 @@ fn v6_parse_label_group():
         loop:
             if g_v6_panic != 0:
                 return
-            force : ., mut = 0
-            negative : ., mut = 0
+            force: mut = 0
+            negative: mut = 0
             if tok_k(cur_tok()) == T_BANG:
                 force = 1
                 advance_tok()
@@ -5885,32 +5955,32 @@ fn v6_parse_label_group():
             if v6_label_known(name) == 0:
                 v6_err("unknown function label '" + name + "'")
                 return
-            args : ., mut = -1
+            args: mut = -1
             if tok_k(cur_tok()) == T_LPAREN:
                 args = v6_consume_balanced_raw()
                 if g_v6_panic != 0:
                     return
             // §8.1 direction/strength rules for the labels with defined forms.
-            if str_eq(name, "pub") != 0:
+            if streq(name, "pub") != 0:
                 if negative != 0:
                     v6_err("label 'pub' does not support a negative form")
                     return
                 g_v6_label_flags = g_v6_label_flags + V6_LABEL_PUB
-            if str_eq(name, "flow") != 0:
+            if streq(name, "flow") != 0:
                 if negative == 0:
                     g_v6_label_flags = g_v6_label_flags + V6_LABEL_FLOW
-            if str_eq(name, "extern") != 0:
+            if streq(name, "extern") != 0:
                 if negative != 0:
                     v6_err("label 'extern' does not support a negative form")
                     return
                 g_v6_label_flags = g_v6_label_flags + V6_LABEL_EXTERN
                 if force != 0:
                     g_v6_label_flags = g_v6_label_flags + V6_LABEL_FORCED_EXTERN
-            if str_eq(name, "unsafe") != 0:
+            if streq(name, "unsafe") != 0:
                 if negative != 0 || force == 0:
                     v6_err("label 'unsafe' only supports the forced form '@[!unsafe]'")
                     return
-            if str_eq(name, "spec") != 0:
+            if streq(name, "spec") != 0:
                 if force != 0 || negative != 0:
                     v6_err("label 'spec' only supports the bare form '@[spec]'")
                     return
@@ -5939,7 +6009,7 @@ fn v6_parse_label_groups() -> int:
     v6_items_save()
     v6_items_begin()
     g_v6_label_flags = 0
-    last_line : ., mut = -1
+    last_line: mut = -1
     loop:
         if tok_k(cur_tok()) != T_AT:
             break
@@ -5974,33 +6044,33 @@ fn v6_label_hotpatch_ver(labels: int) -> int:
         return -1
     lst := ast_a(labels)
     n := v6_list_count(lst)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return -1
         lbl := v6_list_at(lst, i)
-        if str_eq(istr_get(ast_int_val(lbl)), "hotpatch") != 0:
+        if streq(istr_get(ast_int_val(lbl)), "hotpatch") != 0:
             args := ast_c(lbl)
             if args < 0:
                 return 1
             an := v6_list_count(args)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j + 2 >= an:
                     return 1
                 a0 := v6_list_at(args, j)
                 a1 := v6_list_at(args, j + 1)
                 a2 := v6_list_at(args, j + 2)
-                if str_eq(istr_get(ast_int_val(a0)), "ver") != 0 && str_eq(istr_get(ast_int_val(a1)), "=") != 0:
-                    return str_int(istr_get(ast_int_val(a2)))
+                if streq(istr_get(ast_int_val(a0)), "ver") != 0 && streq(istr_get(ast_int_val(a1)), "=") != 0:
+                    return atoi(istr_get(ast_int_val(a2)))
                 j = j + 1
         i = i + 1
 
 fn v6_has_flag(flags: int, bit: int) -> int:
     if flags <= 0:
         return 0
-    v : ., mut = flags
-    b : ., mut = bit
+    v: mut = flags
+    b: mut = bit
     loop:
         if b <= 1:
             break
@@ -6041,7 +6111,7 @@ fn v6_parse_param(pdiag: string)-> int:
     // Receiver form (§12.3): this / &this / &mut this.
     if tok_k(cur_tok()) == T_AMPERSAND:
         advance_tok()
-        m : ., mut = 0
+        m: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             m = 1
             advance_tok()
@@ -6059,20 +6129,20 @@ fn v6_parse_param(pdiag: string)-> int:
     pat2 := v6_parse_pattern(pdiag, 0)
     if g_v6_panic != 0:
         return -1
-    typ2 : ., mut = -1
+    typ2: mut = -1
     if tok_k(cur_tok()) == T_COLON_DECL:
         advance_tok()
         typ2 = v6_parse_type()
         if g_v6_panic != 0:
             return -1
-    default : ., mut = -1
+    default: mut = -1
     if tok_k(cur_tok()) == T_EQ:
         advance_tok()
         default = v6_parse_expr(pdiag)
         if g_v6_panic != 0:
             return -1
     if typ2 < 0 && ast_kind(pat2) == V6_IDENT_PATTERN:
-        if str_eq(istr_get(ast_int_val(pat2)), "this") != 0:
+        if streq(istr_get(ast_int_val(pat2)), "this") != 0:
             typ2 = v6_base_type("this", line, col)
     return alloc_node(V6_PARAM, pat2, typ2, default, 0, 0, 0, line, col)
 
@@ -6103,13 +6173,13 @@ fn v6_parse_fn_decl(pdiag: string, labels: int)-> int:
     v6_expect(T_RPAREN, "')' closing the parameter list")
     if g_v6_panic != 0:
         return -1
-    ret : ., mut = -1
+    ret: mut = -1
     if tok_k(cur_tok()) == T_ARROW:
         advance_tok()
         ret = v6_parse_type()
         if g_v6_panic != 0:
             return -1
-    body : ., mut = -1
+    body: mut = -1
     if tok_k(cur_tok()) == T_COLON_DECL:
         // Single-expression body (§8.2).
         advance_tok()
@@ -6190,7 +6260,7 @@ fn v6_parse_enum_variant() -> int:
     name_ni := v6_expect_name_ni("enum variant name")
     if g_v6_panic != 0:
         return -1
-    types : ., mut = -1
+    types: mut = -1
     if tok_k(cur_tok()) == T_LPAREN:
         advance_tok()
         v6_items_save()
@@ -6432,15 +6502,15 @@ fn v6_parse_impl_decl(pdiag: string)-> int:
     first := v6_parse_path_list()
     if g_v6_panic != 0:
         return -1
-    trait : ., mut = -1
-    for_type : ., mut = first
+    trait: mut = -1
+    for_type: mut = first
     if tok_k(cur_tok()) == T_FOR:
         advance_tok()
         trait = first
         for_type = v6_parse_path_list()
         if g_v6_panic != 0:
             return -1
-    methods : ., mut = -1
+    methods: mut = -1
     if tok_k(cur_tok()) == T_COLON_DECL:
         v6_items_save()
         v6_items_begin()
@@ -6497,10 +6567,10 @@ fn v6_parse_decl_tag() -> int:
         advance_tok()
         return V6_TAG_MUT
     if tok_k(cur_tok()) == T_IDENT:
-        if str_eq(tok_lx(cur_tok()), "apx") != 0:
+        if streq(tok_lx(cur_tok()), "apx") != 0:
             advance_tok()
             return V6_TAG_APX
-        if str_eq(tok_lx(cur_tok()), "pub") != 0:
+        if streq(tok_lx(cur_tok()), "pub") != 0:
             advance_tok()
             return V6_TAG_PUB
     v6_err("unknown declaration tag '" + v6_here() + "'")
@@ -6527,9 +6597,9 @@ fn v6_parse_binding_decl(pdiag: string, top: int)-> int:
     v6_items_restore()
     if g_v6_panic != 0:
         return -1
-    tagmask : ., mut = 0
-    typ : ., mut = -1
-    inferred : ., mut = 0
+    tagmask: mut = 0
+    typ: mut = -1
+    inferred: mut = 0
     if tok_k(cur_tok()) == T_COLON_EQ:
         advance_tok()
         inferred = 1
@@ -6592,7 +6662,7 @@ fn v6_parse_binding_decl(pdiag: string, top: int)-> int:
     if g_v6_panic != 0:
         return -1
     // Apply the declaration tags to every bound name.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= v6_list_count(names):
             break
@@ -6641,12 +6711,12 @@ fn v6_is_stmt_kind(k: int) -> int:
 fn v6_finish_block(items: string, cnt: int, allow_tail: int, specs: int, line: int, col: int) -> int:
     v6_items_save()
     v6_items_begin()
-    tail : ., mut = -1
-    i : ., mut = 0
+    tail: mut = -1
+    i: mut = 0
     loop:
         if i >= cnt:
             break
-        it := cell_load(items, i * 8)
+        it := decodeField(items, i * 8, signedLittleEndianField(8))
         if v6_is_stmt_kind(ast_kind(it)) != 0:
             v6_items_push(it)
         else if allow_tail != 0 && i == cnt - 1:
@@ -6670,7 +6740,7 @@ fn v6_parse_region(pdiag: string, allow_tail: int, want_specs: int)-> int:
         // Empty regions are legal (`fn f():` with no body lines, empty interface).
         return alloc_node(EXPR_BLOCK, v6_empty_list(), -1, -1, 0, 0, 0, line, col)
     advance_tok()
-    specs : ., mut = -1
+    specs: mut = -1
     if want_specs != 0:
         specs = v6_parse_spec_list()
         if g_v6_panic != 0:
@@ -6687,7 +6757,7 @@ fn v6_parse_region(pdiag: string, allow_tail: int, want_specs: int)-> int:
         v6_skip_newlines()
         if tok_k(cur_tok()) == T_DEDENT || tok_k(cur_tok()) == T_EOF:
             break
-        item : ., mut = v6_parse_stmt_item(pdiag)
+        item: mut = v6_parse_stmt_item(pdiag)
         if g_v6_panic != 0:
             break
         v6_end_stmt()
@@ -6724,7 +6794,7 @@ fn v6_parse_directive() -> int:
     if v6_is_name_kw(tok_k(cur_tok())) == 0:
         v6_err("expected a directive name after '#'")
         return -1
-    name : ., mut = tok_lx(cur_tok())
+    name: mut = tok_lx(cur_tok())
     advance_tok()
     loop:
         if tok_k(cur_tok()) != T_DOT:
@@ -6735,7 +6805,7 @@ fn v6_parse_directive() -> int:
             return -1
         name = name + "." + tok_lx(cur_tok())
         advance_tok()
-    args : ., mut = -1
+    args: mut = -1
     if tok_k(cur_tok()) == T_LPAREN:
         args = v6_consume_balanced_raw()
         if g_v6_panic != 0:
@@ -6770,7 +6840,7 @@ fn v6_parse_return_stmt(pdiag: string)-> int:
         return -1
     if v6_at_line_end() != 0:
         return alloc_node(EXPR_RETURN, -1, 0, 0, 0, 0, 0, line, col)
-    if tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "Err") != 0:
+    if tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "Err") != 0:
         // §11.1: `return Err e` is the error-exit form.
         advance_tok()
         inner := v6_parse_expr(pdiag)
@@ -6842,7 +6912,7 @@ fn v6_parse_at_stmt(pdiag: string)-> int:
     line := tok_ln(t0)
     col := tok_cl(t0)
     // `@comptime:` Region (§17.1).
-    if v6_tok_k_at(g_token_pos + 1) == T_IDENT && str_eq(tok_lx(g_token_pos + 1), "comptime") != 0:
+    if v6_tok_k_at(g_token_pos + 1) == T_IDENT && streq(tok_lx(g_token_pos + 1), "comptime") != 0:
         n2 := v6_tok_k_at(g_token_pos + 2)
         if n2 == T_COLON_BLOCK || n2 == T_COLON_DECL:
             advance_tok()
@@ -6863,7 +6933,7 @@ fn v6_parse_at_stmt(pdiag: string)-> int:
             break
         save := g_token_pos
         advance_tok()
-        force : ., mut = 0
+        force: mut = 0
         if tok_k(cur_tok()) == T_BANG:
             force = 1
             advance_tok()
@@ -6871,16 +6941,16 @@ fn v6_parse_at_stmt(pdiag: string)-> int:
             g_token_pos = save
             break
         nm := tok_lx(cur_tok())
-        okname : ., mut = 0
-        if str_eq(nm, "executionDomain") != 0:
+        okname: mut = 0
+        if streq(nm, "executionDomain") != 0:
             okname = 1
-        if str_eq(nm, "preferredDomain") != 0:
+        if streq(nm, "preferredDomain") != 0:
             okname = 1
         if okname == 0:
             g_token_pos = save
             break
         advance_tok()
-        args : ., mut = -1
+        args: mut = -1
         if tok_k(cur_tok()) == T_LPAREN:
             args = v6_consume_balanced_raw()
             if g_v6_panic != 0:
@@ -6951,7 +7021,7 @@ fn v6_parse_process_body(pdiag: string)-> int:
         if v6_at_line_end() != 0:
             v6_err("expected a single-statement body after ':'")
             return -1
-        item : ., mut = v6_parse_stmt_item(pdiag)
+        item: mut = v6_parse_stmt_item(pdiag)
         if g_v6_panic != 0:
             return -1
         v6_items_save()
@@ -7021,7 +7091,7 @@ fn v6_parse_expr(pdiag: string) -> int:
         return -1
     k := tok_k(cur_tok())
     if k == T_DOTDOT || k == T_DOTDOT_EQ:
-        inc : ., mut = 0
+        inc: mut = 0
         if k == T_DOTDOT_EQ:
             inc = 1
         t := advance_tok()
@@ -7032,7 +7102,7 @@ fn v6_parse_expr(pdiag: string) -> int:
     return left
 
 fn v6_parse_assignment(pdiag: string)-> int:
-    left : ., mut = v6_parse_implies(pdiag)
+    left: mut = v6_parse_implies(pdiag)
     if g_v6_panic != 0:
         return -1
     v6_maybe_continue_expr(0)
@@ -7050,7 +7120,7 @@ fn v6_parse_assignment(pdiag: string)-> int:
         right2 := v6_parse_assignment(pdiag)
         if g_v6_panic != 0:
             return -1
-        op : ., mut = OP_ADD
+        op: mut = OP_ADD
         if k == T_MINUS_EQ:
             op = OP_SUB
         if k == T_STAR_EQ:
@@ -7065,7 +7135,7 @@ fn v6_parse_assignment(pdiag: string)-> int:
 
 fn v6_parse_implies(pdiag: string)-> int:
     // §13.4: `==>` is right associative and binds below `||`.
-    left : ., mut = v6_parse_pipeline(pdiag)
+    left: mut = v6_parse_pipeline(pdiag)
     if g_v6_panic != 0:
         return -1
     v6_maybe_continue_expr(0)
@@ -7081,7 +7151,7 @@ fn v6_parse_implies(pdiag: string)-> int:
 
 fn v6_parse_pipeline(pdiag: string)-> int:
     // §9.6: `|>` is left associative; M0 lowers `a |> f` to `f(a)`.
-    left : ., mut = v6_parse_compose(pdiag)
+    left: mut = v6_parse_compose(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7104,7 +7174,7 @@ fn v6_parse_pipeline(pdiag: string)-> int:
 
 fn v6_parse_compose(pdiag: string)-> int:
     // §8.14: `>|` binds tighter than `|>` and is left associative.
-    left : ., mut = v6_parse_null_coalesce(pdiag)
+    left: mut = v6_parse_null_coalesce(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7122,7 +7192,7 @@ fn v6_parse_compose(pdiag: string)-> int:
 
 fn v6_parse_null_coalesce(pdiag: string)-> int:
     // §9.4: `??` null coalescing, left associative.
-    left : ., mut = v6_parse_logical_or(pdiag)
+    left: mut = v6_parse_logical_or(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7139,7 +7209,7 @@ fn v6_parse_null_coalesce(pdiag: string)-> int:
     return left
 
 fn v6_parse_logical_or(pdiag: string)-> int:
-    left : ., mut = v6_parse_logical_and(pdiag)
+    left: mut = v6_parse_logical_and(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7156,7 +7226,7 @@ fn v6_parse_logical_or(pdiag: string)-> int:
     return left
 
 fn v6_parse_logical_and(pdiag: string)-> int:
-    left : ., mut = v6_parse_equality(pdiag)
+    left: mut = v6_parse_equality(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7173,7 +7243,7 @@ fn v6_parse_logical_and(pdiag: string)-> int:
     return left
 
 fn v6_parse_equality(pdiag: string)-> int:
-    left : ., mut = v6_parse_comparison(pdiag)
+    left: mut = v6_parse_comparison(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7187,14 +7257,14 @@ fn v6_parse_equality(pdiag: string)-> int:
         right := v6_parse_comparison(pdiag)
         if g_v6_panic != 0:
             return -1
-        op : ., mut = OP_EQ
+        op: mut = OP_EQ
         if k == T_BANGEQ:
             op = OP_NE
         left = v6_bin(left, right, op, tok_ln(t), tok_cl(t))
     return left
 
 fn v6_parse_comparison(pdiag: string)-> int:
-    left : ., mut = v6_parse_addition(pdiag)
+    left: mut = v6_parse_addition(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7222,7 +7292,7 @@ fn v6_parse_comparison(pdiag: string)-> int:
     return left
 
 fn v6_parse_addition(pdiag: string)-> int:
-    left : ., mut = v6_parse_multiplication(pdiag)
+    left: mut = v6_parse_multiplication(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7240,7 +7310,7 @@ fn v6_parse_addition(pdiag: string)-> int:
     return left
 
 fn v6_parse_multiplication(pdiag: string)-> int:
-    left : ., mut = v6_parse_unary(pdiag)
+    left: mut = v6_parse_unary(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7264,7 +7334,7 @@ fn v6_parse_unary(pdiag: string) -> int:
     k := tok_k(t)
     if k == T_MINUS || k == T_BANG || k == T_STAR:
         advance_tok()
-        op : ., mut = UOP_NEG
+        op: mut = UOP_NEG
         if k == T_BANG:
             op = UOP_NOT
         if k == T_STAR:
@@ -7275,7 +7345,7 @@ fn v6_parse_unary(pdiag: string) -> int:
         return alloc_node(EXPR_UNARY, inner, 0, op, 0, 0, 0, tok_ln(t), tok_cl(t))
     if k == T_AMPERSAND:
         advance_tok()
-        m : ., mut = 0
+        m: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             m = 1
             advance_tok()
@@ -7286,7 +7356,7 @@ fn v6_parse_unary(pdiag: string) -> int:
     return v6_parse_postfix(pdiag)
 
 fn v6_parse_postfix(pdiag: string) -> int:
-    node : ., mut = v6_parse_primary(pdiag)
+    node: mut = v6_parse_primary(pdiag)
     loop:
         if g_v6_panic != 0:
             return -1
@@ -7386,7 +7456,7 @@ fn v6_parse_primary(pdiag: string) -> int:
         return alloc_node(EXPR_INT, 0, 0, 0, tok_iv(t), TY_INT, 0, line, col)
     if k == T_BIGINT:
         advance_tok()
-        tl := cell_load(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME)
+        tl := decodeField(g_tokens, t * ESZ_TOKEN + OFF_TK_LEXEME, signedLittleEndianField(8))
         return alloc_node(EXPR_BIGINT, tl, 0, 0, 0, TY_INT, 0, line, col)
     if k == T_DEX:
         advance_tok()
@@ -7401,10 +7471,10 @@ fn v6_parse_primary(pdiag: string) -> int:
         return alloc_node(EXPR_BOOL, 0, 0, 0, 0, TY_BOOL, 0, line, col)
     if k == T_CHAR:
         advance_tok()
-        cp : ., mut = 0
+        cp: mut = 0
         lx := tok_lx(t)
-        if str_len(lx) > 0:
-            cp = cell_load_byte(lx, 0)
+        if strlen(lx) > 0:
+            cp = byteLoad(lx, 0)
         return alloc_node(EXPR_CHAR, 0, 0, 0, cp, TY_CHAR, 0, line, col)
     if k == T_NONE:
         advance_tok()
@@ -7429,7 +7499,7 @@ fn v6_parse_primary(pdiag: string) -> int:
         nm := v6_expect_name_ni("relative enum constructor name")
         if g_v6_panic != 0:
             return -1
-        args : ., mut = -1
+        args: mut = -1
         if tok_k(cur_tok()) == T_LPAREN:
             args = v6_parse_call_args(pdiag)
             if g_v6_panic != 0:
@@ -7494,7 +7564,7 @@ fn v6_parse_ident_expr(pdiag: string)-> int:
     v6_items_save()
     v6_items_begin()
     v6_items_push(alloc_node(EXPR_STRING, 0, 0, 0, str_intern(name), TY_STRING, 0, line, col))
-    last_name : ., mut = name
+    last_name: mut = name
     loop:
         if tok_k(cur_tok()) != T_PATHSEP:
             break
@@ -7517,7 +7587,7 @@ fn v6_parse_ident_expr(pdiag: string)-> int:
             return alloc_node(V6_CTOR, segs, args, 0, 0, 0, 0, line, col)
         if segcount == 1 && v6_is_upper_first(name) != 0:
             return alloc_node(V6_CTOR, segs, args, 0, 0, 0, 0, line, col)
-        callee : ., mut = -1
+        callee: mut = -1
         if segcount > 1:
             callee = alloc_node(V6_PATH, segs, 0, 0, 0, 0, 0, line, col)
         else:
@@ -7552,13 +7622,13 @@ fn v6_parse_fn_primary(pdiag: string)-> int:
     v6_expect(T_RPAREN, "')' closing the lambda parameter list")
     if g_v6_panic != 0:
         return -1
-    ret : ., mut = -1
+    ret: mut = -1
     if tok_k(cur_tok()) == T_ARROW:
         advance_tok()
         ret = v6_parse_type()
         if g_v6_panic != 0:
             return -1
-    body : ., mut = -1
+    body: mut = -1
     if tok_k(cur_tok()) == T_COLON_DECL:
         advance_tok()
         body = v6_parse_expr(pdiag)
@@ -7581,7 +7651,7 @@ fn v6_parse_builtin(pdiag: string)-> int:
     nm := v6_expect_name_ni("builtin name")
     if g_v6_panic != 0:
         return -1
-    args : ., mut = -1
+    args: mut = -1
     if tok_k(cur_tok()) == T_LPAREN:
         args = v6_parse_call_args(pdiag)
         if g_v6_panic != 0:
@@ -7599,7 +7669,7 @@ fn v6_parse_call_args(pdiag: string)-> int:
         loop:
             if g_v6_panic != 0:
                 break
-            labelled : ., mut = 0
+            labelled: mut = 0
             if v6_is_name_kw(tok_k(cur_tok())) != 0:
                 if v6_tok_k_at(g_token_pos + 1) == T_COLON_DECL:
                     kk := tok_k(cur_tok())
@@ -8123,33 +8193,33 @@ fn v6_parse_relation_lit(pdiag: string)-> int:
 
 // ── string family / interpolation (§1.4 / §9.9) ─────────────────────────
 fn v6_trim(s: string) -> string:
-    sl := str_len(s)
-    i : ., mut = 0
+    sl := strlen(s)
+    i: mut = 0
     loop:
         if i >= sl:
             break
-        c := cell_load_byte(s, i)
+        c := byteLoad(s, i)
         if c != 32 && c != 9:
             break
         i = i + 1
-    j : ., mut = sl
+    j: mut = sl
     loop:
         if j <= i:
             break
-        c2 := cell_load_byte(s, j - 1)
+        c2 := byteLoad(s, j - 1)
         if c2 != 32 && c2 != 9:
             break
         j = j - 1
     if j <= i:
         return ""
-    return str_sub(s, i, j - i)
+    return substr(s, i, j - i)
 
 fn v6_fmt_valid(fspec: string) -> int:
     // Mirrors bootstrap FORMAT_SPEC_RE: `[dxb]` / `.Nf` / `<N` / `^N` / `>N`.
-    sl := str_len(fspec)
+    sl := strlen(fspec)
     if sl == 0:
         return 0
-    c0 := cell_load_byte(fspec, 0)
+    c0 := byteLoad(fspec, 0)
     if sl == 1:
         if c0 == 100 || c0 == 120 || c0 == 98:
             return 1
@@ -8158,14 +8228,14 @@ fn v6_fmt_valid(fspec: string) -> int:
         // .<digits>f
         if sl < 3:
             return 0
-        last := cell_load_byte(fspec, sl - 1)
+        last := byteLoad(fspec, sl - 1)
         if last != 102:
             return 0
-        i : ., mut = 1
+        i: mut = 1
         loop:
             if i >= sl - 1:
                 break
-            d := cell_load_byte(fspec, i)
+            d := byteLoad(fspec, i)
             if d < 48 || d > 57:
                 return 0
             i = i + 1
@@ -8173,11 +8243,11 @@ fn v6_fmt_valid(fspec: string) -> int:
     if c0 == 60 || c0 == 62 || c0 == 94:
         if sl < 2:
             return 0
-        i2 : ., mut = 1
+        i2: mut = 1
         loop:
             if i2 >= sl:
                 break
-            d2 := cell_load_byte(fspec, i2)
+            d2 := byteLoad(fspec, i2)
             if d2 < 48 || d2 > 57:
                 return 0
             i2 = i2 + 1
@@ -8188,15 +8258,15 @@ fn v6_fmt_valid(fspec: string) -> int:
 // point is the first top-level ':' that is not part of '::'. Results are carried
 // in g_v6_hole_src / g_v6_hole_fmt.
 fn v6_split_hole(inner: string, line: int, col: int):
-    sl := str_len(inner)
-    depth : ., mut = 0
-    i : ., mut = 0
-    quote : ., mut = 0
+    sl := strlen(inner)
+    depth: mut = 0
+    i: mut = 0
+    quote: mut = 0
     g_v6_hole_fmt = -1
     loop:
         if i >= sl:
             break
-        ch := cell_load_byte(inner, i)
+        ch := byteLoad(inner, i)
         if quote != 0:
             if ch == 92:
                 i = i + 2
@@ -8212,30 +8282,30 @@ fn v6_split_hole(inner: string, line: int, col: int):
         else if ch == 41 || ch == 93 || ch == 125:
             depth = depth - 1
         else if ch == 58:
-            if i + 1 < sl && cell_load_byte(inner, i + 1) == 58:
+            if i + 1 < sl && byteLoad(inner, i + 1) == 58:
                 i = i + 2
                 next
             if depth == 0:
-                fspec := v6_trim(str_sub(inner, i + 1, sl - i - 1))
-                if str_len(fspec) > 0 && v6_fmt_valid(fspec) == 0:
+                fspec := v6_trim(substr(inner, i + 1, sl - i - 1))
+                if strlen(fspec) > 0 && v6_fmt_valid(fspec) == 0:
                     v6_err_at("invalid string interpolation format specifier '" + fspec + "'", line, col)
-                    g_v6_hole_src = v6_trim(str_sub(inner, 0, i))
+                    g_v6_hole_src = v6_trim(substr(inner, 0, i))
                     return
-                g_v6_hole_src = v6_trim(str_sub(inner, 0, i))
-                if str_len(g_v6_hole_src) == 0:
+                g_v6_hole_src = v6_trim(substr(inner, 0, i))
+                if strlen(g_v6_hole_src) == 0:
                     v6_err_at("empty string interpolation hole", line, col)
                     return
-                if str_len(fspec) > 0:
+                if strlen(fspec) > 0:
                     g_v6_hole_fmt = str_intern(fspec)
                 return
         i = i + 1
     g_v6_hole_src = v6_trim(inner)
-    if str_len(g_v6_hole_src) == 0:
+    if strlen(g_v6_hole_src) == 0:
         v6_err_at("empty string interpolation hole", line, col)
 
 fn v6_parse_string_run() -> int:
     t0 := cur_tok()
-    has_hole : ., mut = 0
+    has_hole: mut = 0
     v6_items_save()
     v6_items_begin()
     loop:
@@ -8283,14 +8353,14 @@ fn v6_parse_string_run() -> int:
 // tokenizer is a single global buffer, so holes are re-tokenized and re-parsed at
 // the end, exactly as the v4 EXPR_INTERP_HOLE path does.
 fn v6_interp_parse_holes(pdiag: string):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ast_count:
             break
         if ast_kind(i) == V6_HOLE:
             if ast_a(i) < 0:
                 txt := istr_get(ast_data(i))
-                if str_len(txt) > 0:
+                if strlen(txt) > 0:
                     outer_panic := g_v6_panic
                     g_v6_panic = 0
                     g_layout_bypass = 1
@@ -8313,8 +8383,8 @@ fn v6_interp_parse_holes(pdiag: string):
 // separator: that is a conditional binding (`if Pattern := expr:`), not a
 // comparison inside the condition.
 fn v6_binding_ahead() -> int:
-    i : ., mut = g_token_pos
-    depth : ., mut = 0
+    i: mut = g_token_pos
+    depth: mut = 0
     loop:
         if i >= g_token_count:
             return 0
@@ -8392,7 +8462,7 @@ fn v6_parse_result_body(pdiag: string)-> int:
         advance_tok()
         if v6_at_line_end() != 0:
             return alloc_node(V6_RETURN_EXPR, -1, 0, 0, 0, 0, 0, line, col)
-        if tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "Err") != 0:
+        if tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "Err") != 0:
             advance_tok()
             inner := v6_parse_expr(pdiag)
             if g_v6_panic != 0:
@@ -8429,7 +8499,7 @@ fn v6_parse_else(pdiag: string, form: int)-> int:
     // Close any continuation indent opened by the then-branch expression, or the
     // `else` would be separated by a DEDENT.
     v6_close_cont_indents()
-    noise : ., mut = 0
+    noise: mut = 0
     v6_skip_newlines()
     if tok_k(cur_tok()) == T_INDENT && v6_peek_next_significant() == T_ELSE:
         advance_tok()
@@ -8440,7 +8510,7 @@ fn v6_parse_else(pdiag: string, form: int)-> int:
         g_v6_cont_indents = save_cont
         return -1
     advance_tok()
-    other : ., mut = -1
+    other: mut = -1
     if tok_k(cur_tok()) == T_IF:
         other = v6_parse_if(pdiag)
         if g_v6_panic != 0:
@@ -8464,7 +8534,7 @@ fn v6_parse_else(pdiag: string, form: int)-> int:
         other = v6_parse_process_body(pdiag)
     if g_v6_panic != 0:
         return -1
-    n : ., mut = 0
+    n: mut = 0
     loop:
         if n >= noise:
             break
@@ -8498,8 +8568,8 @@ fn v6_parse_for(pdiag: string)-> int:
     body := v6_parse_process_body(pdiag)
     if g_v6_panic != 0:
         return -1
-    var_ni : ., mut = -1
-    pat_ni : ., mut = -1
+    var_ni: mut = -1
+    pat_ni: mut = -1
     if ast_kind(pat) == V6_IDENT_PATTERN:
         var_ni = ast_int_val(pat)
     else:
@@ -8529,7 +8599,7 @@ fn v6_parse_match(pdiag: string)-> int:
     v6_expect(T_MATCH, "'match'")
     if g_v6_panic != 0:
         return -1
-    partial : ., mut = 0
+    partial: mut = 0
     if tok_k(cur_tok()) == T_QUESTION:
         // §10.14: `match?` partial match.
         advance_tok()
@@ -8543,7 +8613,7 @@ fn v6_parse_match(pdiag: string)-> int:
     return alloc_node(V6_MATCH, scr, arms, g_v6_arm_form, partial, 0, 0, line, col)
 
 fn v6_parse_branch_arms(pdiag: string)-> int:
-    layout : ., mut = 0
+    layout: mut = 0
     if tok_k(cur_tok()) == T_COLON_BLOCK:
         advance_tok()
         layout = 1
@@ -8559,7 +8629,7 @@ fn v6_parse_branch_arms(pdiag: string)-> int:
         return -1
     v6_items_save()
     v6_items_begin()
-    form : ., mut = -1
+    form: mut = -1
     loop:
         if g_v6_panic != 0:
             break
@@ -8636,7 +8706,7 @@ fn v6_parse_guard_group_arms(pdiag: string)-> int:
     v6_expect(T_MATCH, "'match'")
     if g_v6_panic != 0:
         return -1
-    layout : ., mut = 0
+    layout: mut = 0
     if tok_k(cur_tok()) == T_COLON_BLOCK:
         advance_tok()
         layout = 1
@@ -8652,7 +8722,7 @@ fn v6_parse_guard_group_arms(pdiag: string)-> int:
         return -1
     v6_items_save()
     v6_items_begin()
-    form : ., mut = -1
+    form: mut = -1
     loop:
         if g_v6_panic != 0:
             break
@@ -8678,8 +8748,8 @@ fn v6_parse_guard_group_arms(pdiag: string)-> int:
         cond := v6_parse_expr(pdiag)
         if g_v6_panic != 0:
             break
-        body : ., mut = -1
-        af : ., mut = 0
+        body: mut = -1
+        af: mut = 0
         if tok_k(cur_tok()) == T_FATARROW:
             advance_tok()
             body = v6_parse_result_body(pdiag)
@@ -8729,7 +8799,7 @@ fn v6_type_constraint_follows() -> int:
     return 0
 
 fn v6_parse_pattern(pdiag: string, allow_type: int)-> int:
-    pat : ., mut = v6_parse_or_pattern(pdiag)
+    pat: mut = v6_parse_or_pattern(pdiag)
     if g_v6_panic != 0:
         return -1
     loop:
@@ -8813,7 +8883,7 @@ fn v6_parse_rest_pattern() -> int:
     v6_expect(T_DOTDOT, "'..'")
     if g_v6_panic != 0:
         return -1
-    nm : ., mut = -1
+    nm: mut = -1
     if v6_is_name_kw(tok_k(cur_tok())) != 0:
         nm = str_intern(tok_lx(cur_tok()))
         advance_tok()
@@ -8823,7 +8893,7 @@ fn v6_parse_literal_pattern() -> int:
     t := cur_tok()
     line := tok_ln(t)
     col := tok_cl(t)
-    negative : ., mut = 0
+    negative: mut = 0
     if tok_k(cur_tok()) == T_MINUS:
         negative = 1
         advance_tok()
@@ -8831,13 +8901,13 @@ fn v6_parse_literal_pattern() -> int:
     tt := cur_tok()
     if k == T_INT:
         advance_tok()
-        v : ., mut = tok_iv(tt)
+        v: mut = tok_iv(tt)
         if negative != 0:
             v = 0 - v
         return alloc_node(EXPR_INT, 0, 0, 0, v, TY_INT, 0, tok_ln(tt), tok_cl(tt))
     if k == T_DEX:
         advance_tok()
-        v2 : ., mut = tok_iv(tt)
+        v2: mut = tok_iv(tt)
         if negative != 0:
             v2 = 0 - v2
         return alloc_node(EXPR_DEX, 0, 0, 0, v2, TY_DEX, 0, tok_ln(tt), tok_cl(tt))
@@ -8897,7 +8967,7 @@ fn v6_parse_list_pattern(pdiag: string)-> int:
     layout := v6_open_layout()
     v6_items_save()
     v6_items_begin()
-    rest : ., mut = -1
+    rest: mut = -1
     if layout != 0:
         loop:
             if g_v6_panic != 0:
@@ -8959,7 +9029,7 @@ fn v6_parse_relation_pattern_member(pdiag: string)-> int:
     t := cur_tok()
     line := tok_ln(t)
     col := tok_cl(t)
-    if tok_k(cur_tok()) == T_UNDERSCORE || (tok_k(cur_tok()) == T_IDENT && str_eq(tok_lx(cur_tok()), "_") != 0):
+    if tok_k(cur_tok()) == T_UNDERSCORE || (tok_k(cur_tok()) == T_IDENT && streq(tok_lx(cur_tok()), "_") != 0):
         // §3.6 `<name, _>`: a wildcard member keeps its ignored slot.
         advance_tok()
         w := alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, line, col)
@@ -8984,7 +9054,7 @@ fn v6_parse_relation_pattern(pdiag: string)-> int:
     layout := v6_open_layout()
     v6_items_save()
     v6_items_begin()
-    rest : ., mut = -1
+    rest: mut = -1
     if layout != 0:
         loop:
             if g_v6_panic != 0:
@@ -9063,7 +9133,7 @@ fn v6_parse_mapping_pattern(pdiag: string)-> int:
     layout := v6_open_layout()
     v6_items_save()
     v6_items_begin()
-    rest : ., mut = -1
+    rest: mut = -1
     if layout != 0:
         loop:
             if g_v6_panic != 0:
@@ -9129,7 +9199,7 @@ fn v6_parse_pattern_atom(pdiag: string)-> int:
     if k == T_UNDERSCORE:
         advance_tok()
         return alloc_node(EXPR_WILDCARD, 0, 0, 0, 0, 0, 0, line, col)
-    if k == T_IDENT && str_eq(tok_lx(t), "_") != 0:
+    if k == T_IDENT && streq(tok_lx(t), "_") != 0:
         // The shared lexer classifies `_` as an identifier (is_alpha includes
         // '_'), so the wildcard also arrives as an IDENT with lexeme "_".
         advance_tok()
@@ -9144,7 +9214,7 @@ fn v6_parse_pattern_atom(pdiag: string)-> int:
         if g_v6_panic != 0:
             return -1
         if tok_k(cur_tok()) == T_DOTDOT || tok_k(cur_tok()) == T_DOTDOT_EQ:
-            inc : ., mut = 0
+            inc: mut = 0
             if tok_k(cur_tok()) == T_DOTDOT_EQ:
                 inc = 1
             advance_tok()
@@ -9168,8 +9238,8 @@ fn v6_parse_pattern_atom(pdiag: string)-> int:
         v6_items_save()
         v6_items_begin()
         v6_items_push(alloc_node(EXPR_STRING, 0, 0, 0, name_ni, TY_STRING, 0, line, col))
-        segcount : ., mut = 1
-        last_name : ., mut = name
+        segcount: mut = 1
+        last_name: mut = name
         loop:
             if tok_k(cur_tok()) != T_PATHSEP:
                 break
@@ -9218,23 +9288,23 @@ fn v6_parse_pattern_atom(pdiag: string)-> int:
 
 // ── type expressions (§5.1–§5.11) ────────────────────────────────────────
 fn v6_is_base_type_name(name: string) -> int:
-    if str_eq(name, "int") != 0:
+    if streq(name, "int") != 0:
         return 1
-    if str_eq(name, "dex") != 0:
+    if streq(name, "dex") != 0:
         return 1
-    if str_eq(name, "bool") != 0:
+    if streq(name, "bool") != 0:
         return 1
-    if str_eq(name, "string") != 0:
+    if streq(name, "string") != 0:
         return 1
-    if str_eq(name, "unit") != 0:
+    if streq(name, "unit") != 0:
         return 1
-    if str_eq(name, "never") != 0:
+    if streq(name, "never") != 0:
         return 1
-    if str_eq(name, "dyn") != 0:
+    if streq(name, "dyn") != 0:
         return 1
-    if str_eq(name, "none") != 0:
+    if streq(name, "none") != 0:
         return 1
-    if str_eq(name, "char") != 0:
+    if streq(name, "char") != 0:
         return 1
     return 0
 
@@ -9316,7 +9386,7 @@ fn v6_parse_type() -> int:
     k := tok_k(t)
     line := tok_ln(t)
     col := tok_cl(t)
-    typ : ., mut = -1
+    typ: mut = -1
     if k == T_LT:
         typ = v6_parse_named_relation_type()
     else if k == T_LBRACKET:
@@ -9326,8 +9396,8 @@ fn v6_parse_type() -> int:
             return -1
         if tok_k(cur_tok()) == T_SEMI:
             advance_tok()
-            size : ., mut = 0
-            sname : ., mut = -1
+            size: mut = 0
+            sname: mut = -1
             if tok_k(cur_tok()) == T_INT:
                 size = tok_iv(cur_tok())
                 advance_tok()
@@ -9387,7 +9457,7 @@ fn v6_parse_type() -> int:
                 typ = alloc_node(V6_TUPLE_TYPE, tys, 0, 0, 0, 0, 0, line, col)
     else if k == T_AMPERSAND:
         advance_tok()
-        m : ., mut = 0
+        m: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             m = 1
             advance_tok()
@@ -9397,7 +9467,7 @@ fn v6_parse_type() -> int:
         typ = alloc_node(V6_REF_TYPE, inner2, 0, 0, m, 0, 0, line, col)
     else if k == T_STAR:
         advance_tok()
-        m2 : ., mut = 0
+        m2: mut = 0
         if tok_k(cur_tok()) == T_MUT:
             m2 = 1
             advance_tok()
@@ -9524,7 +9594,7 @@ fn v6_parse_type() -> int:
 // evidence channel: it shows what the syntax became, without asserting any M1
 // semantics.
 fn v6_dump_pad(depth: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= depth:
             break
@@ -9758,7 +9828,7 @@ fn v6_kind_name(k: int) -> string:
         return "expr-stmt"
     if k == EXPR_WILDCARD:
         return "wildcard"
-    return "kind-" + int_str(k)
+    return "kind-" + intStr(k)
 
 fn v6_dump_ni(label: string, ni: int):
     print(label)
@@ -9771,13 +9841,13 @@ fn v6_dump_ni(label: string, ni: int):
 fn v6_dump_num(label: string, v: int):
     print(label)
     print("=")
-    print(int_str(v))
+    print(intStr(v))
 
 fn v6_dump_list(label: string, n: int, depth: int):
     v6_dump_pad(depth)
     print(label)
     print("=")
-    print(int_str(v6_list_count(n)))
+    print(intStr(v6_list_count(n)))
     println("")
     v6_dump_children(n, depth + 1)
 
@@ -9787,7 +9857,7 @@ fn v6_dump_children(n: int, depth: int):
     if ast_kind(n) != V6_LIST:
         return
     c := v6_list_count(n)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -10278,18 +10348,20 @@ fn run_v6_frontend(source_name: string, dump: int)-> int:
     pdiag := parse_diag_new()
     g_v6_panic = 0
     g_source_name = source_name
-    sm_reset()
     g_source_path = source_name
-    source_file := sm_add_file(source_name, g_source)
+    source_file := g_main_sm
+    if source_file < 0:
+        println("error: no input source")
+        return 1
     g_ast_count = 0
     g_diag_count = 0
     tokenize(pdiag, source_file, 0)
     if parse_diag_count(pdiag) > 0:
         print_parse_errors(pdiag)
         return 1
-    def_fileid : ., mut = -1
+    def_fileid: mut = -1
     stem := v6_basename_stem(source_name)
-    if str_len(stem) > 0 && v6_is_identifier(stem) != 0:
+    if strlen(stem) > 0 && v6_is_identifier(stem) != 0:
         def_fileid = str_intern(stem)
     unit_node := parse_v6_unit(pdiag, def_fileid)
     if g_diag_count > 0:

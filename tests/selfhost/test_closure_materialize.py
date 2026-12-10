@@ -77,7 +77,7 @@ fn main() -> int:
 
 MUTABLE_SOURCE = """\
 fn main() -> int:
-    cell : ., mut = 3
+    cell: mut = 3
     f := fn(x: int): x * cell
     cell = 4
     return f(2) - 8

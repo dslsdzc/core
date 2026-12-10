@@ -141,8 +141,8 @@ T3 的验收形状由维护者指定：槽型正确加无重复转换，两条�
 裁-AGG-7 的记录位置如下。`CIR_CACHE_VER` 从 17 改为 18，位置在 `cir_cache.cr:51`，由 T3 实施。注释文案需要写清原因：
 
 ```text
-// 18：TODO #2026-09-16-16「聚合读丢型」，聚合读结果槽型由 TI_INT 改为声明面形式（dex 声明，因此 TI_DEX_S）。
-//     旧快照里读槽型 = TI_INT，与修复后语义不等价，因此命中旧条目会恢复「丢型」的坏 IR。
+// 18：TODO #2026-09-16-16“聚合读丢型”，聚合读结果槽型由 TI_INT 改为声明面形式（dex 声明，因此 TI_DEX_S）。
+//     旧快照里读槽型 = TI_INT，与修复后语义不等价，因此命中旧条目会恢复“丢型”的坏 IR。
 //     与 TODO #2026-09-10-4（缓存键缺编译器身份）同族：cache miss = 无害重建。
 ```
 
@@ -162,8 +162,8 @@ T2 未决事项有三条，转 T3。T2-1 是 `.ccr` SYM per-var 型解析，属�
 | ② | 字段读，`:2647` 邻域 | `irv_set_type(v, agg_field_read_form(node, fi))`，在 `fi` 解出之后执行。位序无关，但语义需要 `fi`。非 dex 时返回 `TI_INT`，等于原值，因此零影响。 |
 | ③ | 元素读，`:2717` 邻域 | `irv_set_type(v, agg_elem_read_form(arr_var))` |
 | ④ | match 载荷绑定，`:2450` 邻域 | `irv_set_type(fv, agg_payload_read_form(arm_pat, fi))`。`EXPR_ENUMPAT` 的 `a` 是变体名 ni。 |
-| ⑤ | `cir_cache.cr:51` | `CIR_CACHE_VER` 从 17 改为 18，加注释：旧快照读槽型为 `TI_INT`，与新语义不等价，命中旧条目会恢复坏 IR；与 TODO #2026-09-10-4 同族；cache miss 等于无害重建。历史条目「v18（不 bump，R2 P4 Task 4…）」的标题改为「[曾议 v18 而未 bump]」，避免与本次撞号。 |
-| ⑥ | 接入点三件套 | `run.sh` 的 `selfhost-tests` 增加 1 行；`ci_hook_allowlist.txt` 减少 1 条；套件头注改为「已修」。 |
+| ⑤ | `cir_cache.cr:51` | `CIR_CACHE_VER` 从 17 改为 18，加注释：旧快照读槽型为 `TI_INT`，与新语义不等价，命中旧条目会恢复坏 IR；与 TODO #2026-09-10-4 同族；cache miss 等于无害重建。历史条目“v18（不 bump，R2 P4 Task 4…）”的标题改为“[曾议 v18 而未 bump]”，避免与本次撞号。 |
+| ⑥ | 接入点三件套 | `run.sh` 的 `selfhost-tests` 增加 1 行；`ci_hook_allowlist.txt` 减少 1 条；套件头注改为“已修”。 |
 
 分支 D① 突变在 13.3 执行。把 `:1342-1343` 的两行 hack 注释化，重建，运行检查。apx 阶段套件 23 例全部通过，本次 6 例通过，分支 B 全部通过。通用机制独立成立，hack 的覆盖面被声明面机制完全接管，hack 冗余得到确认。退役检查“分支 D① 连续两阶段通过”的第一步达成。随后恢复源码、重建、复验，全部通过。
 
@@ -176,10 +176,10 @@ R4 与 T3 约定存在冲突，需要维护者裁定。T3 约定写“分支 A 5
 | 实现方式 | 旧值与新值 | 处置 |
 |---|---|---|
 | `cir_cache.cr:51` | `CIR_CACHE_VER` 从 17 改为 18 | 改常量并加注释，归因写清 |
-| `tests/selfhost/test_ccr_types.py` 的 ㉛ 与 ㊲，以及模块头注 | 断言 `ver == 17` 改为 18 | 断言改 18，三处注释写明「旧值 17、新值 18、归因、出处」 |
+| `tests/selfhost/test_ccr_types.py` 的 ㉛ 与 ㊲，以及模块头注 | 断言 `ver == 17` 改为 18 | 断言改 18，三处注释写明“旧值 17、新值 18、归因、出处” |
 | `tests/selfhost/test_cache_identity.py` | `VER_EXPECTED` 从 17 改为 18 | 同上。布局未变，因此 `layout()` 的 v17 分支按 `VER_EXPECTED` 复用，无需新分支 |
-| `src/compiler/dyn_arr.cr:112` 与 `src/compiler/ccr_io.cr:137` | 陈旧注释「CIR_CACHE_VER=17 不 bump」 | 更新注释并指向本次，仅注释，零行为 |
-| `.ccr`（`CCR_VERSION=9`） | 不 bump | 交付格式没有快照复用语义。报告须写明「dex 程序的 `.ccr` 内容会变」，防止「版本没 bump」被读成「内容没变」 |
+| `src/compiler/dyn_arr.cr:112` 与 `src/compiler/ccr_io.cr:137` | 陈旧注释“CIR_CACHE_VER=17 不 bump” | 更新注释并指向本次，仅注释，零行为 |
+| `.ccr`（`CCR_VERSION=9`） | 不 bump | 交付格式没有快照复用语义。报告须写明“dex 程序的 `.ccr` 内容会变”，防止“版本没 bump”被读成“内容没变” |
 
 基准值更新过程有三次红色。首轮 `selfhost-tests` rc=1，两例因为版本位失败，分别是 `test_p4t4_cir_snapshot_layout_unbumped` 与 `test_p5t2_snapshot_disk_code_preserved`。更新基准值后重跑又红，但那次是环境抖动：同套件在干净缓存下 49/49 通过；改前二进制对照运行为 47/49，恰好是那两例版本断言，属于预期。第三次红是 `test_cache_identity.py` 的 `VER_EXPECTED` 未同步，即上表第三行；一并更新后 rc=0。
 
@@ -238,7 +238,7 @@ T3 未决事项有四条。T3-1 是 `.ccr` SYM per-var 型的直接断言，属�
 | 分支 A（语义值） | R1 LET 中转、R2 match 载荷、R3 局部数组元素、R5 写回 apx 槽，`elf=7` 全部通过，改前全为 1。R4 见 R4 冲突节。 |
 | 分支 B（界面见证） | B1 反方向 `_dxt=0`；B2 反方向 `_dxt=0`；B3 正方向 `_dxdiv` 恰好 1；B4 extern 的 `load_field` 与 `call_extern` 之间有转换。四条全部通过，改前四条全部失败。 |
 | 分支 C（断言） | R7 Core 实参和 N1 apx 已转正形全部通过。 |
-| 停条件①（非 dex 零影响） | canary 5/5 IDENTICAL，包含 ELF `95084e7b…d475`、28822B 和 `.ccr` 四条。`generics_test` 含 int 与 str 字段读而零 dex，因此这条同时是「非 dex 读槽恒为 `TI_INT`」的行为证据。 |
+| 停条件①（非 dex 零影响） | canary 5/5 IDENTICAL，包含 ELF `95084e7b…d475`、28822B 和 `.ccr` 四条。`generics_test` 含 int 与 str 字段读而零 dex，因此这条同时是“非 dex 读槽恒为 `TI_INT`”的行为证据。 |
 | 74 档 parity | rc 逐档全同，35 档 rc=0，39 档 rc=1。有缓存状态分支 FAIL=0，41 档真命中。 |
 | 29 行为探针 | rc 与基线全同。 |
 | 接入点 harness | `test_ci_hook_coverage.py` PASS，`scope=69`，`hooked=48`，`unhooked=21`。 |

@@ -15,7 +15,7 @@ architecture document "图分类的维度" plus S16/S23):
     loop=ITER (candidate evidence, not FIXPT); the enclosing function region
     keeps its own UNKNOWN loop value instead of copying the child;
   * a looping region with a reachable back edge but no state progression
-    (`loop: continue`) -> loop=UNKNOWN. UNKNOWN is
+    (`loop: next`) -> loop=UNKNOWN. UNKNOWN is
     not rewritten to DAG and is not a negative conclusion;
   * two cross-coupled mutable updates -> relation=UNKNOWN with
     mutual_candidates=1. M1 has no joint constraint predicate node, so the form
@@ -145,7 +145,7 @@ def test_dag_pure():
 def test_iter_candidate():
     src = (
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return s\n"
@@ -180,7 +180,7 @@ def test_iter_candidate():
 def test_while_candidate():
     src = (
         "fn main() -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    while i < 3:\n"
         "        i = i + 1\n"
         "    return i\n"
@@ -197,7 +197,7 @@ def test_while_candidate():
 
 
 def test_unknown_cycle():
-    src = "fn main() -> int:\n    loop:\n        continue\n    return 0\n"
+    src = "fn main() -> int:\n    loop:\n        next\n    return 0\n"
     out = cir_dump(src)
     regions = parse_regions(out)
     loop = find_region(regions, fn="main", kind="loop")
@@ -222,8 +222,8 @@ def test_unknown_cycle():
 def test_mutual_candidate():
     src = (
         "fn main() -> int:\n"
-        "    x : ., mut = 0\n"
-        "    y : ., mut = 0\n"
+        "    x: mut = 0\n"
+        "    y: mut = 0\n"
         "    x = y + 1\n"
         "    y = x + 1\n"
         "    return x + y\n"
@@ -255,7 +255,7 @@ def test_flag_off_has_no_channel():
 def test_cold_warm_stable():
     src = (
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return s\n"

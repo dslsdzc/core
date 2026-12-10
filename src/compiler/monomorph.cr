@@ -60,44 +60,44 @@ g_gen_structpat_bad_col : int, mut
 fn grow_gen_instances(needed: int):
     if needed < g_gen_instance_cap:
         return
-    nc : ., mut = g_gen_instance_cap * 2
+    nc: mut = g_gen_instance_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * GEN_INSTANCE_REC)
-    cell_copy(g_gen_instances, g_gen_instance_cap * GEN_INSTANCE_REC, nb)
+    byteCopy(g_gen_instances, 0, nb, 0, g_gen_instance_cap * GEN_INSTANCE_REC)
     g_gen_instances = nb
     g_gen_instance_cap = nc
 
 fn grow_gen_creating(needed: int):
     if needed < g_gen_creating_cap:
         return
-    nc : ., mut = g_gen_creating_cap * 2
+    nc: mut = g_gen_creating_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_creating, g_gen_creating_cap * 8, nb)
+    byteCopy(g_gen_creating, 0, nb, 0, g_gen_creating_cap * 8)
     g_gen_creating = nb
     g_gen_creating_cap = nc
 
 // Keys are stored as raw strings, not interns: the creation stack is compiler
 // state and must not grow the .ccr STR segment.
 fn gen_creating_contains(key: string) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_gen_creating_count:
             break
-        if str_eq(cell_load_str(g_gen_creating, i * 8), key) != 0:
+        if streq(handleFromWord(decodeField(g_gen_creating, i * 8, signedLittleEndianField(8))), key) != 0:
             return 1
         i = i + 1
     return 0
 
 fn gen_creating_push(key: string):
     grow_gen_creating(g_gen_creating_count + 1)
-    cell_store_str(g_gen_creating, g_gen_creating_count * 8, key)
+    encodeField(g_gen_creating, g_gen_creating_count * 8, handleWordOf(key), littleEndianField(8))
     g_gen_creating_count = g_gen_creating_count + 1
 
 fn gen_creating_pop():
@@ -108,49 +108,38 @@ fn gen_creating_pop():
 // checker's compute_all_purity reads it, and bootstrap name resolution follows
 // declaration order.
 fn grow_purity_inst(needed: int):
-    if needed < g_purity_inst_cap:
-        return
-    nc : ., mut = g_purity_inst_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 24)
-    cell_copy(g_purity_inst, g_purity_inst_cap * 24, nb)
-    g_purity_inst = nb
-    g_purity_inst_cap = nc
-
+    return
 fn grow_gen_subst(needed: int):
     if needed < g_gen_subst_cap:
         return
-    nc : ., mut = g_gen_subst_cap * 2
+    nc: mut = g_gen_subst_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_gen_subst_old, g_gen_subst_cap * 8, n1)
+    byteCopy(g_gen_subst_old, 0, n1, 0, g_gen_subst_cap * 8)
     g_gen_subst_old = n1
     n2 := alloc(sz)
-    cell_copy(g_gen_subst_new, g_gen_subst_cap * 8, n2)
+    byteCopy(g_gen_subst_new, 0, n2, 0, g_gen_subst_cap * 8)
     g_gen_subst_new = n2
     g_gen_subst_cap = nc
 
 fn grow_gen_dedup(needed: int):
     if needed < g_gen_dedup_cap:
         return
-    nc : ., mut = g_gen_dedup_cap * 2
+    nc: mut = g_gen_dedup_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_gen_dedup_old, g_gen_dedup_cap * 8, n1)
+    byteCopy(g_gen_dedup_old, 0, n1, 0, g_gen_dedup_cap * 8)
     g_gen_dedup_old = n1
     n2 := alloc(sz)
-    cell_copy(g_gen_dedup_new, g_gen_dedup_cap * 8, n2)
+    byteCopy(g_gen_dedup_new, 0, n2, 0, g_gen_dedup_cap * 8)
     g_gen_dedup_new = n2
     g_gen_dedup_cap = nc
 
@@ -158,13 +147,13 @@ fn grow_gen_dedup(needed: int):
 fn grow_gen_subst_tis(needed: int):
     if needed < g_gen_subst_tis_cap:
         return
-    nc : ., mut = g_gen_subst_tis_cap * 2
+    nc: mut = g_gen_subst_tis_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_subst_tis, g_gen_subst_tis_cap * 8, nb)
+    byteCopy(g_gen_subst_tis, 0, nb, 0, g_gen_subst_tis_cap * 8)
     g_gen_subst_tis = nb
     g_gen_subst_tis_cap = nc
 
@@ -180,28 +169,28 @@ fn gen_build_subst(func_ni: int, type_args: string):
     gc := fi_generic_count(func_ni)
     if gc <= 0:
         return
-    pos : ., mut = 0
-    gi : ., mut = 0
+    pos: mut = 0
+    gi: mut = 0
     loop:
         if gi >= gc:
             break
-        if cell_load_byte(type_args, pos) == 0:
+        if byteLoad(type_args, pos) == 0:
             break
         start := pos
         loop:
-            c := cell_load_byte(type_args, pos)
+            c := byteLoad(type_args, pos)
             if c == 0 || c == 44:
                 break
             // null or comma
             pos = pos + 1
-        type_name := str_sub(type_args, start, pos - start)
-        if cell_load_byte(type_args, pos) == 44:
+        type_name := substr(type_args, start, pos - start)
+        if byteLoad(type_args, pos) == 44:
             pos = pos + 1
         gen_param_ni := fi_generic_name(func_ni, gi)
         concrete_ni := str_intern(type_name)
         grow_gen_subst(g_gen_subst_count + 1)
-        cell_store(g_gen_subst_old, g_gen_subst_count * 8, gen_param_ni)
-        cell_store(g_gen_subst_new, g_gen_subst_count * 8, concrete_ni)
+        encodeField(g_gen_subst_old, g_gen_subst_count * 8, gen_param_ni, littleEndianField(8))
+        encodeField(g_gen_subst_new, g_gen_subst_count * 8, concrete_ni, littleEndianField(8))
         g_gen_subst_count = g_gen_subst_count + 1
         gi = gi + 1
 
@@ -219,25 +208,25 @@ fn gen_build_subst_tis(func_ni: int, bstart: int) -> int:
         return 0
     if bstart >= g_gen_binds_count:
         return 0
-    cnt := cell_load(g_gen_binds, bstart * 8)
+    cnt := decodeField(g_gen_binds, bstart * 8, signedLittleEndianField(8))
     if cnt != gc:
         return 0
     // The block length must equal the parameter count; otherwise reject it.
     if bstart + 1 + cnt > g_gen_binds_count:
         return 0
     grow_gen_subst_tis(gc)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= gc:
             break
-        t := cell_load(g_gen_binds, (bstart + 1 + i) * 8)
+        t := decodeField(g_gen_binds, (bstart + 1 + i) * 8, signedLittleEndianField(8))
         if t < 0:
             return 0
         // An unbound entry discards the whole block; no partial substitution.
         if inst_ti_concrete(t) == 0:
             return 0
         // A remaining generic-parameter row also discards the whole block.
-        cell_store(g_gen_subst_tis, i * 8, t)
+        encodeField(g_gen_subst_tis, i * 8, t, littleEndianField(8))
         g_gen_subst_tis_count = i + 1
         i = i + 1
     return g_gen_subst_tis_count
@@ -245,18 +234,18 @@ fn gen_build_subst_tis(func_ni: int, bstart: int) -> int:
 // Look up substitution for a generic param name.
 // Returns concrete type name index, or -1 if not a generic param.
 fn gen_lookup_subst(name_ni: int) -> int:
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_gen_subst_count:
             break
-        if cell_load(g_gen_subst_old, mi * 8) == name_ni:
-            return cell_load(g_gen_subst_new, mi * 8)
+        if decodeField(g_gen_subst_old, mi * 8, signedLittleEndianField(8)) == name_ni:
+            return decodeField(g_gen_subst_new, mi * 8, signedLittleEndianField(8))
         mi = mi + 1
     return -1
 
 // Check if a name is a base type. Returns the TY_* constant, or -1.
 fn gen_base_type_tv(name_ni: int) -> int:
-    s : ., mut = istr_get(name_ni)
+    s: mut = istr_get(name_ni)
     if s == "int":
         return TY_INT
     if s == "dex":
@@ -313,28 +302,28 @@ fn inst_key_of_ti(ti: int) -> string:
             return "unit"
         if d == TY_NEVER:
             return "never"
-        return "#" + int_str(d)
+        return "#" + intStr(d)
     if k == TYP_NAMED || k == TYP_GENERIC_PARAM:
         return istr_get(get_type_data(ti))
     if k == TYP_GENERIC_APPLY:
         base := get_type_data(ti)
-        s : ., mut = "?"
+        s: mut = "?"
         if get_type_kind(base) == TYP_NAMED:
             s = istr_get(get_type_data(base))
         s = s + "["
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
             if i > 0:
                 s = s + "|"
-            s = s + inst_key_of_ti(cell_load(g_gen_apply_data, (start + 1 + i) * 8))
+            s = s + inst_key_of_ti(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8)))
             i = i + 1
         return s + "]"
     if k == TYP_ARRAY:
-        return "[" + inst_key_of_ti(get_type_data(ti)) + "; " + int_str(get_type_extra(ti)) + "]"
+        return "[" + inst_key_of_ti(get_type_data(ti)) + "; " + intStr(get_type_extra(ti)) + "]"
     if k == TYP_SLICE:
         return "[" + inst_key_of_ti(get_type_data(ti)) + "]"
     if k == TYP_REF:
@@ -350,19 +339,19 @@ fn inst_key_of_ti(ti: int) -> string:
     if k == TYP_DYN:
         return "dyn"
     if k == TYP_TUPLE:
-        s : ., mut = "("
+        s: mut = "("
         cnt2 := get_type_data(ti)
         start2 := get_type_extra(ti)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= cnt2:
                 break
             if i2 > 0:
                 s = s + "|"
-            s = s + inst_key_of_ti(cell_load(g_gen_apply_data, (start2 + i2) * 8))
+            s = s + inst_key_of_ti(decodeField(g_gen_apply_data, (start2 + i2) * 8, signedLittleEndianField(8)))
             i2 = i2 + 1
         return s + ")"
-    return "#" + int_str(ti)   // unknown kind: fall back to the row number
+    return "#" + intStr(ti)   // unknown kind: fall back to the row number
 
 // Type row to a type syntax node (single-slot root rule above). -1 means no syntax form; the caller falls back to the name path.
 fn inst_type_node_of_ti(ti: int) -> int:
@@ -403,15 +392,15 @@ fn inst_type_node_of_ti(ti: int) -> int:
         if get_type_kind(base) != TYP_NAMED:
             return -1
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
         if cnt <= 0:
             return -1
-        first_an : ., mut = -1
-        i : ., mut = 0
+        first_an: mut = -1
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            at := cell_load(g_gen_apply_data, (start + 1 + i) * 8)
+            at := decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8))
             ak := get_type_kind(at)
             // Argument roots must be consecutive: accept only native, named, and generic-parameter rows.
             if ak != TYP_BASE && ak != TYP_NAMED && ak != TYP_GENERIC_PARAM:
@@ -426,12 +415,12 @@ fn inst_type_node_of_ti(ti: int) -> int:
     return -1   // tuple, null, dyn, and unknown kinds have no syntax form here
 
 fn gen_lookup_subst_ti(name_ni: int) -> int:
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_gen_subst_tis_count:
             break
-        if cell_load(g_gen_subst_old, mi * 8) == name_ni:
-            return cell_load(g_gen_subst_tis, mi * 8)
+        if decodeField(g_gen_subst_old, mi * 8, signedLittleEndianField(8)) == name_ni:
+            return decodeField(g_gen_subst_tis, mi * 8, signedLittleEndianField(8))
         mi = mi + 1
     return -1
 
@@ -480,25 +469,25 @@ fn gen_subst_ti(ti: int) -> int:
         return alloc_type(TYP_OPTIONAL, gen_subst_ti(get_type_data(ti)), 0)
     if k == TYP_GENERIC_APPLY:
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
         // Two passes: substituting a child can append to g_gen_apply_data.
         subs : string, mut
         if cnt > 0:
             subs = alloc(cnt * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= cnt:
                     break
-                cell_store(subs, i * 8, gen_subst_ti(cell_load(g_gen_apply_data, (start + 1 + i) * 8)))
+                encodeField(subs, i * 8, gen_subst_ti(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8))), littleEndianField(8))
                 i = i + 1
         ns := g_gen_apply_data_count
         grow_gen_apply_data(ns + 1 + cnt)
-        cell_store(g_gen_apply_data, ns * 8, cnt)
-        i2 : ., mut = 0
+        encodeField(g_gen_apply_data, ns * 8, cnt, littleEndianField(8))
+        i2: mut = 0
         loop:
             if i2 >= cnt:
                 break
-            cell_store(g_gen_apply_data, (ns + 1 + i2) * 8, cell_load(subs, i2 * 8))
+            encodeField(g_gen_apply_data, (ns + 1 + i2) * 8, decodeField(subs, i2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             i2 = i2 + 1
         g_gen_apply_data_count = ns + 1 + cnt
         return alloc_type(TYP_GENERIC_APPLY, get_type_data(ti), ns)
@@ -519,23 +508,23 @@ fn inst_ti_concrete(ti: int) -> int:
         return inst_ti_concrete(get_type_data(ti))
     if k == TYP_GENERIC_APPLY:
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 return 1
-            if inst_ti_concrete(cell_load(g_gen_apply_data, (start + 1 + i) * 8)) == 0:
+            if inst_ti_concrete(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8))) == 0:
                 return 0
             i = i + 1
         return 1
     if k == TYP_TUPLE:
         start2 := get_type_extra(ti)
         cnt2 := get_type_data(ti)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= cnt2:
                 return 1
-            if inst_ti_concrete(cell_load(g_gen_apply_data, (start2 + i2) * 8)) == 0:
+            if inst_ti_concrete(decodeField(g_gen_apply_data, (start2 + i2) * 8, signedLittleEndianField(8))) == 0:
                 return 0
             i2 = i2 + 1
         return 1
@@ -553,7 +542,7 @@ fn gen_remap_binds(iv: int) -> int:
     start := iv - 1
     if start >= g_gen_binds_count:
         return 0
-    cnt := cell_load(g_gen_binds, start * 8)
+    cnt := decodeField(g_gen_binds, start * 8, signedLittleEndianField(8))
     if cnt <= 0:
         return 0
     if start + 1 + cnt > g_gen_binds_count:
@@ -562,23 +551,23 @@ fn gen_remap_binds(iv: int) -> int:
     // whole block. Results go to a temporary buffer first because gen_subst_ti can
     // append type rows and payloads, and to avoid reading while writing.
     subs : string, mut = alloc(cnt * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cnt:
             break
-        t := gen_subst_ti(cell_load(g_gen_binds, (start + 1 + i) * 8))
+        t := gen_subst_ti(decodeField(g_gen_binds, (start + 1 + i) * 8, signedLittleEndianField(8)))
         if inst_ti_concrete(t) == 0:
             return 0
-        cell_store(subs, i * 8, t)
+        encodeField(subs, i * 8, t, littleEndianField(8))
         i = i + 1
     ns := g_gen_binds_count
     grow_gen_binds(ns + 1 + cnt)
-    cell_store(g_gen_binds, ns * 8, cnt)
-    i2 : ., mut = 0
+    encodeField(g_gen_binds, ns * 8, cnt, littleEndianField(8))
+    i2: mut = 0
     loop:
         if i2 >= cnt:
             break
-        cell_store(g_gen_binds, (ns + 1 + i2) * 8, cell_load(subs, i2 * 8))
+        encodeField(g_gen_binds, (ns + 1 + i2) * 8, decodeField(subs, i2 * 8, signedLittleEndianField(8)), littleEndianField(8))
         i2 = i2 + 1
     g_gen_binds_count = ns + 1 + cnt
     return ns + 1
@@ -588,19 +577,19 @@ fn gen_remap_binds(iv: int) -> int:
 // ============================================================
 
 fn gen_dedup_find(old_node: int) -> int:
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_gen_dedup_count:
             break
-        if cell_load(g_gen_dedup_old, mi * 8) == old_node:
-            return cell_load(g_gen_dedup_new, mi * 8)
+        if decodeField(g_gen_dedup_old, mi * 8, signedLittleEndianField(8)) == old_node:
+            return decodeField(g_gen_dedup_new, mi * 8, signedLittleEndianField(8))
         mi = mi + 1
     return -1
 
 fn gen_dedup_add(old_node: int, new_node: int):
     grow_gen_dedup(g_gen_dedup_count + 1)
-    cell_store(g_gen_dedup_old, g_gen_dedup_count * 8, old_node)
-    cell_store(g_gen_dedup_new, g_gen_dedup_count * 8, new_node)
+    encodeField(g_gen_dedup_old, g_gen_dedup_count * 8, old_node, littleEndianField(8))
+    encodeField(g_gen_dedup_new, g_gen_dedup_count * 8, new_node, littleEndianField(8))
     g_gen_dedup_count = g_gen_dedup_count + 1
 
 // ============================================================
@@ -616,13 +605,13 @@ fn gen_clone_block(start: int, count: int) -> int:
     // Reserve the outer block range before cloning children. Nested blocks
     // append after this range instead of reusing and overwriting new_start.
     g_block_stmt_count = new_start + count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
-        old_stmt := cell_load(g_block_stmts, (start + i) * 8)
+        old_stmt := decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8))
         new_stmt := gen_clone_tree(old_stmt)
-        cell_store(g_block_stmts, (new_start + i) * 8, new_stmt)
+        encodeField(g_block_stmts, (new_start + i) * 8, new_stmt, littleEndianField(8))
         i = i + 1
     return new_start
 
@@ -632,7 +621,7 @@ fn gen_clone_consecutive(start: int, count: int) -> int:
         return -1
     // Each cloned node is appended to g_ast by gen_clone_tree, so they end up consecutive.
     first_new := g_ast_count
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
@@ -964,22 +953,22 @@ fn gen_clone_tree(node: int) -> int:
             // from declaration order.
             nvs : string, mut = alloc(c * 8)
             nms : string, mut = alloc(c * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= c:
                     break
-                vn : ., mut = -1
+                vn: mut = -1
                 if b + i >= 0:
                     vn = ast_a(b + i)
-                cell_store(nvs, i * 8, gen_clone_tree(vn))
-                cell_store(nms, i * 8, ast_b(b + i))
+                encodeField(nvs, i * 8, gen_clone_tree(vn), littleEndianField(8))
+                encodeField(nms, i * 8, ast_b(b + i), littleEndianField(8))
                 i = i + 1
             new_first := g_ast_count
             i = 0
             loop:
                 if i >= c:
                     break
-                ast_alloc(EXPR_NONE, cell_load(nvs, i * 8), cell_load(nms, i * 8), 0, 0, 0, 0, ln, cl)
+                ast_alloc(EXPR_NONE, decodeField(nvs, i * 8, signedLittleEndianField(8)), decodeField(nms, i * 8, signedLittleEndianField(8)), 0, 0, 0, 0, ln, cl)
                 i = i + 1
             n := ast_alloc(k, a, new_first, c, iv, tv, d, ln, cl)
             gen_dedup_add(node, n)
@@ -994,21 +983,21 @@ fn gen_clone_tree(node: int) -> int:
         if a >= 0 && b > 0:
             // Clone element values first, then build consecutive wrappers.
             nvs : string, mut = alloc(b * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= b:
                     break
-                vn : ., mut = -1
+                vn: mut = -1
                 if a + i >= 0:
                     vn = ast_a(a + i)
-                cell_store(nvs, i * 8, gen_clone_tree(vn))
+                encodeField(nvs, i * 8, gen_clone_tree(vn), littleEndianField(8))
                 i = i + 1
             new_first := g_ast_count
             i = 0
             loop:
                 if i >= b:
                     break
-                ast_alloc(EXPR_NONE, cell_load(nvs, i * 8), 0, 0, 0, 0, 0, ln, cl)
+                ast_alloc(EXPR_NONE, decodeField(nvs, i * 8, signedLittleEndianField(8)), 0, 0, 0, 0, 0, ln, cl)
                 i = i + 1
             n := ast_alloc(k, new_first, b, c, iv, tv, d, ln, cl)
             gen_dedup_add(node, n)
@@ -1023,21 +1012,21 @@ fn gen_clone_tree(node: int) -> int:
         if a >= 0 && b > 0:
             // Clone element values first, then build consecutive wrappers.
             nvs : string, mut = alloc(b * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= b:
                     break
-                vn : ., mut = -1
+                vn: mut = -1
                 if a + i >= 0:
                     vn = ast_a(a + i)
-                cell_store(nvs, i * 8, gen_clone_tree(vn))
+                encodeField(nvs, i * 8, gen_clone_tree(vn), littleEndianField(8))
                 i = i + 1
             new_first := g_ast_count
             i = 0
             loop:
                 if i >= b:
                     break
-                ast_alloc(EXPR_NONE, cell_load(nvs, i * 8), 0, 0, 0, 0, 0, ln, cl)
+                ast_alloc(EXPR_NONE, decodeField(nvs, i * 8, signedLittleEndianField(8)), 0, 0, 0, 0, 0, ln, cl)
                 i = i + 1
             n := ast_alloc(k, new_first, b, c, iv, tv, d, ln, cl)
             gen_dedup_add(node, n)
@@ -1091,25 +1080,25 @@ fn gen_clone_tree(node: int) -> int:
     // wrapper.a = subpattern node, wrapper.b = field name index (same contract as
     // struct literal wrappers). Preserve the name so a clone still binds by name.
     if k == EXPR_STRUCTPAT:
-        pbad : ., mut = 0
+        pbad: mut = 0
         if b >= 0 && c > 0:
             nvs : string, mut = alloc(c * 8)
             nns : string, mut = alloc(c * 8)
             nds : string, mut = alloc(c * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= c:
                     break
-                vn : ., mut = -1
-                nn : ., mut = -1
-                nd : ., mut = 0
+                vn: mut = -1
+                nn: mut = -1
+                nd: mut = 0
                 if b + i >= 0:
                     vn = ast_a(b + i)
                     nn = ast_b(b + i)
                     nd = ast_data(b + i)   // checker-resolved field type + 1
                 if nd > 0:
                     ft := nd - 1
-                    sk : ., mut = -1
+                    sk: mut = -1
                     if vn >= 0:
                         sk = ast_kind(vn)
                     // `_` neither compares nor binds, so a still-generic field is
@@ -1120,16 +1109,16 @@ fn gen_clone_tree(node: int) -> int:
                             g_gen_structpat_bad = 1
                             g_gen_structpat_bad_line = ln
                             g_gen_structpat_bad_col = cl
-                cell_store(nvs, i * 8, gen_clone_tree(vn))
-                cell_store(nns, i * 8, nn)
-                cell_store(nds, i * 8, nd)
+                encodeField(nvs, i * 8, gen_clone_tree(vn), littleEndianField(8))
+                encodeField(nns, i * 8, nn, littleEndianField(8))
+                encodeField(nds, i * 8, nd, littleEndianField(8))
                 i = i + 1
             new_first := g_ast_count
             i = 0
             loop:
                 if i >= c:
                     break
-                ast_alloc(EXPR_NONE, cell_load(nvs, i * 8), cell_load(nns, i * 8), 0, 0, 0, cell_load(nds, i * 8), ln, cl)
+                ast_alloc(EXPR_NONE, decodeField(nvs, i * 8, signedLittleEndianField(8)), decodeField(nns, i * 8, signedLittleEndianField(8)), 0, 0, 0, decodeField(nds, i * 8, signedLittleEndianField(8)), ln, cl)
                 i = i + 1
             if pbad != 0:
                 // Fail closed: b = -1 makes ir_gen reject the pattern without
@@ -1153,27 +1142,27 @@ fn gen_clone_tree(node: int) -> int:
             nvs : string, mut = alloc(b * 8)
             nns : string, mut = alloc(b * 8)
             nds : string, mut = alloc(b * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= b:
                     break
-                vn : ., mut = -1
-                nn : ., mut = -1
-                nd : ., mut = 0
+                vn: mut = -1
+                nn: mut = -1
+                nd: mut = 0
                 if a + i >= 0:
                     vn = ast_a(a + i)
                     nn = ast_b(a + i)
                     nd = ast_data(a + i)
-                cell_store(nvs, i * 8, gen_clone_tree(vn))
-                cell_store(nns, i * 8, nn)
-                cell_store(nds, i * 8, nd)
+                encodeField(nvs, i * 8, gen_clone_tree(vn), littleEndianField(8))
+                encodeField(nns, i * 8, nn, littleEndianField(8))
+                encodeField(nds, i * 8, nd, littleEndianField(8))
                 i = i + 1
             new_first := g_ast_count
             i = 0
             loop:
                 if i >= b:
                     break
-                ast_alloc(EXPR_NONE, cell_load(nvs, i * 8), cell_load(nns, i * 8), 0, 0, 0, cell_load(nds, i * 8), ln, cl)
+                ast_alloc(EXPR_NONE, decodeField(nvs, i * 8, signedLittleEndianField(8)), decodeField(nns, i * 8, signedLittleEndianField(8)), 0, 0, 0, decodeField(nds, i * 8, signedLittleEndianField(8)), ln, cl)
                 i = i + 1
             n := ast_alloc(k, new_first, b, c, iv, tv, d, ln, cl)
             gen_dedup_add(node, n)
@@ -1233,16 +1222,16 @@ fn gen_solution_key_of(iface_ni: int, cti: int) -> string:
     tname := gen_concrete_name_of_ti(cti)
     if tname < 0:
         return ""
-    mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+    mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     if mc < 0 || mc > MAX_IFACE_METHODS:
         return ""
-    key : ., mut = istr_get(cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME))
-    mi : ., mut = 0
+    key: string, mut = istr_get(decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)))
+    mi: mut = 0
     loop:
         if mi >= mc:
             return key
         mb := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-        m_ni := cell_load(g_ifaces, mb + OFF_IFM_NAME)
+        m_ni := decodeField(g_ifaces, mb + OFF_IFM_NAME, signedLittleEndianField(8))
         f_ni := iface_find_method(tname, m_ni)
         if f_ni < 0:
             return ""
@@ -1257,18 +1246,18 @@ fn gen_solution_key_of(iface_ni: int, cti: int) -> string:
 fn gen_compute_solution_key(func_ni: int) -> string:
     g_gen_solution_ok = 1
     gc := fi_generic_count(func_ni)
-    key : ., mut = ""
-    gi : ., mut = 0
+    key: string, mut = ""
+    gi: mut = 0
     loop:
         if gi >= gc:
             return key
         constr_idx := func_ni * MAX_GENERICS + gi
-        iface_ni : ., mut = -1
+        iface_ni: mut = -1
         if constr_idx < g_generic_constr_count:
-            iface_ni = cell_load(g_generic_constr, constr_idx * 8)
+            iface_ni = decodeField(g_generic_constr, constr_idx * 8, signedLittleEndianField(8))
         if iface_ni >= 0:
             pname := fi_generic_name(func_ni, gi)
-            cti : ., mut = gen_lookup_subst_ti(pname)
+            cti: mut = gen_lookup_subst_ti(pname)
             if cti < 0:
                 cname := gen_lookup_subst(pname)
                 if cname >= 0:
@@ -1280,7 +1269,7 @@ fn gen_compute_solution_key(func_ni: int) -> string:
                 g_gen_solution_ok = 0
                 return ""
             one := gen_solution_key_of(iface_ni, cti)
-            if str_len(one) == 0:
+            if strlen(one) == 0:
                 g_gen_solution_ok = 0
                 return ""
             key = key + ";" + one
@@ -1292,17 +1281,17 @@ fn gen_compute_solution_key(func_ni: int) -> string:
 // any new diagnostic into a hard build failure (no artifact).
 fn gen_raise_instance_constraint(func_ni: int, line: int, col: int):
     gc := fi_generic_count(func_ni)
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= gc:
             break
         constr_idx := func_ni * MAX_GENERICS + gi
-        iface_ni : ., mut = -1
+        iface_ni: mut = -1
         if constr_idx < g_generic_constr_count:
-            iface_ni = cell_load(g_generic_constr, constr_idx * 8)
+            iface_ni = decodeField(g_generic_constr, constr_idx * 8, signedLittleEndianField(8))
         if iface_ni >= 0:
             pname := fi_generic_name(func_ni, gi)
-            cti : ., mut = gen_lookup_subst_ti(pname)
+            cti: mut = gen_lookup_subst_ti(pname)
             if cti < 0:
                 cname := gen_lookup_subst(pname)
                 if cname >= 0:
@@ -1313,7 +1302,7 @@ fn gen_raise_instance_constraint(func_ni: int, line: int, col: int):
             if gen_inst_constr_satisfied(iface_ni, cti) != 1:
                 check_error(EC_TG_BOUND, "Type '" + type_display(cti) + "' does not satisfy interface '" + istr_get(iface_ni) + "'", line, col)
                 return
-            if str_len(gen_solution_key_of(iface_ni, cti)) == 0:
+            if strlen(gen_solution_key_of(iface_ni, cti)) == 0:
                 check_error(EC_TG_BOUND, "No unique impl for interface '" + istr_get(iface_ni) + "' and type '" + type_display(cti) + "'", line, col)
                 return
         gi = gi + 1
@@ -1343,16 +1332,16 @@ fn gen_find_cached_recv(func_ni: int, type_args: string, bstart: int, recv_ti: i
     if g_gen_solution_ok == 0:
         return -1
     key_args := gen_recv_key(type_args, recv_ti)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_gen_instance_count:
             break
-        if cell_load(g_gen_instances, i * GEN_INSTANCE_REC) == func_ni:
-            cached_args_ni := cell_load(g_gen_instances, i * GEN_INSTANCE_REC + 8)
+        if decodeField(g_gen_instances, i * GEN_INSTANCE_REC, signedLittleEndianField(8)) == func_ni:
+            cached_args_ni := decodeField(g_gen_instances, i * GEN_INSTANCE_REC + 8, signedLittleEndianField(8))
             if istr_eq(cached_args_ni, key_args) != 0:
-                cached_sol := cell_load_str(g_gen_instances, i * GEN_INSTANCE_REC + 24)
-                if str_eq(cached_sol, sol) != 0:
-                    return cell_load(g_gen_instances, i * GEN_INSTANCE_REC + 16)
+                cached_sol := handleFromWord(decodeField(g_gen_instances, i * GEN_INSTANCE_REC + 24, signedLittleEndianField(8)))
+                if streq(cached_sol, sol) != 0:
+                    return decodeField(g_gen_instances, i * GEN_INSTANCE_REC + 16, signedLittleEndianField(8))
         i = i + 1
     return -1
 
@@ -1395,9 +1384,9 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     gen_build_subst(func_ni, type_args)
     gen_build_subst_tis(func_ni, bstart)
     // Inferred return: substitute the stored body-derived row for this instance.
-    inst_ret_code : ., mut = -1
+    inst_ret_code: mut = -1
     if func_ni >= 0 && func_ni < g_func_ret_count:
-        rrow := cell_load(g_func_ret_ti, func_ni * 8)
+        rrow := decodeField(g_func_ret_ti, func_ni * 8, signedLittleEndianField(8))
         if rrow != -2:
             inst_ret_code = ret_code_of_ti(gen_subst_ti(rrow))
 
@@ -1413,7 +1402,7 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     // Re-entering the same (generic, type args, receiver, solution) while it is
     // being created has no structural decrease. Fail closed instead of recursing.
     key_args := gen_recv_key(type_args, recv_ti)
-    create_key := int_str(func_ni) + "|" + key_args + "|" + sol_key
+    create_key := intStr(func_ni) + "|" + key_args + "|" + sol_key
     if gen_creating_contains(create_key) != 0:
         check_error(EC_TG_NONTERM, "Non-terminating generic instance chain for '" + istr_get(fi_name(func_ni)) + "[" + type_args + "]'", ast_line(orig_fn_node), ast_col(orig_fn_node))
         return -1
@@ -1441,9 +1430,9 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     // its parameter node, so the pn+1 cursor scan still works.
     pc_src := ast_c(orig_fn_node)
     if pc_src > 0:
-        opn : ., mut = ast_b(orig_fn_node)
-        first_np : ., mut = -1
-        pi_src : ., mut = 0
+        opn: mut = ast_b(orig_fn_node)
+        first_np: mut = -1
+        pi_src: mut = 0
         loop:
             if pi_src >= pc_src:
                 break
@@ -1451,14 +1440,14 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
                 break
             if ast_kind(opn) == EXPR_PARAM:
                 nd := ast_data(opn)
-                nd2 : ., mut = -1
+                nd2: mut = -1
                 if nd >= 0:
                     nd2 = gen_clone_tree(nd)
                 if ast_int_val(opn) > 0 && recv_ti >= 0:
                     recv_node := inst_type_node_of_ti(recv_ti)
                     if recv_node >= 0:
                         nd2 = recv_node
-                ntv : ., mut = 0
+                ntv: mut = 0
                 if nd2 >= 0 && ast_kind(nd2) == 0:
                     ntv = ast_type_val(nd2)
                 np := ast_alloc(EXPR_PARAM, ast_a(opn), ast_b(opn), ast_c(opn), ast_int_val(opn), ntv, nd2, ast_lo(opn), ast_hi(opn))
@@ -1472,7 +1461,7 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
 
     // Compute mangled name: "orig_name[type_args]" for unique identification
     orig_name := istr_get(fi_name(func_ni))
-    mangled_name : ., mut = orig_name + "[" + key_args + "]"
+    mangled_name: mut = orig_name + "[" + key_args + "]"
     mangled_ni := str_intern(mangled_name)
     // Update the cloned AST node's name to the mangled name
     ast_set_a(new_fn_node, mangled_ni)
@@ -1493,7 +1482,7 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     // Clone params: param type info from FuncInfo
     pc := fi_param_count(func_ni)
     fi_set_param_count(new_fi, pc)
-    pi : ., mut = 0
+    pi: mut = 0
     loop:
         if pi >= pc:
             break
@@ -1523,10 +1512,10 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     // 4. Cache the new function together with its impl solution identity.
     type_args_ni := str_intern(key_args)
     grow_gen_instances(g_gen_instance_count + 1)
-    cell_store(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC, func_ni)
-    cell_store(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 8, type_args_ni)
-    cell_store(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 16, new_fi)
-    cell_store_str(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 24, sol_key)
+    encodeField(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC, func_ni, littleEndianField(8))
+    encodeField(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 8, type_args_ni, littleEndianField(8))
+    encodeField(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 16, new_fi, littleEndianField(8))
+    encodeField(g_gen_instances, g_gen_instance_count * GEN_INSTANCE_REC + 24, handleWordOf(sol_key), littleEndianField(8))
     g_gen_instance_count = g_gen_instance_count + 1
 
     // Record the instance-to-source mapping for purity. Do not copy
@@ -1534,11 +1523,8 @@ fn gen_create_instance_recv(func_ni: int, type_args: string, bstart: int, recv_t
     // true purity yet, and the default is optimistic. The instance's own purity is
     // computed in df_state_finalize; the source purity is the conjunction of its
     // instances, filled by compute_all_purity.
-    grow_purity_inst(g_purity_inst_count + 1)
-    cell_store(g_purity_inst, g_purity_inst_count * 24, func_ni)
-    cell_store(g_purity_inst, g_purity_inst_count * 24 + 8, type_args_ni)
-    cell_store(g_purity_inst, g_purity_inst_count * 24 + 16, new_fi)
-    g_purity_inst_count = g_purity_inst_count + 1
+    purityInstSet(state, state.purityInstances.purityInstCount, func_ni, type_args_ni, new_fi)
+    state.purityInstances.purityInstCount = state.purityInstances.purityInstCount + 1
 
     // 5. Leave the creation stack and return the new function index
     gen_creating_pop()

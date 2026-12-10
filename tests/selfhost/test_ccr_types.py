@@ -515,7 +515,7 @@ def parse_type_segment(body: bytes):
 
 def corec_dump(src: str, out: str) -> str:
     """corec ccr --dump-types（写侧内存真值 dump）→ stdout。"""
-    r = subprocess.run([COREC, 'ccr', src, '-o', out, '--dump-types'],
+    r = subprocess.run([COREC, 'ccr', src, '-o', out, '--debug', 'types'],
                        capture_output=True, text=True, cwd=BASE, timeout=180)
     assert r.returncode == 0, \
         f"corec ccr --dump-types failed rc={r.returncode}: {r.stdout}\n{r.stderr}"
@@ -524,7 +524,7 @@ def corec_dump(src: str, out: str) -> str:
 
 def arch_dump(ccr_in: str) -> str:
     """corearch --dump-types（读侧载入重建后的 dump）→ stdout。"""
-    r = subprocess.run([COREARCH, ccr_in, '--dump-types'],
+    r = subprocess.run([COREARCH, ccr_in, '--debug', 'types'],
                        capture_output=True, text=True, cwd=BASE, timeout=180)
     assert r.returncode == 0, \
         f"corearch --dump-types failed rc={r.returncode}: {r.stdout}\n{r.stderr}"
@@ -1012,7 +1012,7 @@ def parse_iface_dump(text: str):
 
 
 def corec_dump_ifaces(src: str, out: str) -> str:
-    r = subprocess.run([COREC, 'ccr', src, '-o', out, '--dump-ifaces'],
+    r = subprocess.run([COREC, 'ccr', src, '-o', out, '--debug', 'ifaces'],
                        capture_output=True, text=True, cwd=BASE, timeout=180)
     assert r.returncode == 0, \
         f"corec ccr --dump-ifaces failed rc={r.returncode}: {r.stdout}\n{r.stderr}"
@@ -1020,7 +1020,7 @@ def corec_dump_ifaces(src: str, out: str) -> str:
 
 
 def arch_dump_ifaces(ccr_in: str) -> str:
-    r = subprocess.run([COREARCH, ccr_in, '--dump-ifaces'],
+    r = subprocess.run([COREARCH, ccr_in, '--debug', 'ifaces'],
                        capture_output=True, text=True, cwd=BASE, timeout=180)
     assert r.returncode == 0, \
         f"corearch --dump-ifaces failed rc={r.returncode}: {r.stdout}\n{r.stderr}"
@@ -1457,20 +1457,20 @@ fn main() -> int:
 TK_FIXTURE = """// R2 P4 Task 4 tk-slot probe
 fn main() -> int:
     arr := [10, 20, 30, 40, 50]
-    p : ., mut = &arr[2]
+    p: mut = &arr[2]
     if *p != 30:
         return 1
-    q : ., mut = 42
+    q: mut = 42
     qp := &q
     *qp = 99
     s := "hi"
-    b : ., mut = true
-    d : ., mut = 1.5
-    x : ., mut = 40 + 2
+    b: mut = true
+    d: mut = 1.5
+    x: mut = 40 + 2
     if b:
         x = x + 1
-    lo : ., mut = 1
-    hi : ., mut = 3
+    lo: mut = 1
+    hi: mut = 3
     sl := arr[lo..hi]
     if sl[0] != 20:
         return 2
@@ -2121,7 +2121,7 @@ def _nod_type_dump(ccr_path: str):
       `[nod-types] nodes= <n> with_type= <n> flags= <n> rows= <n>`
       `nodtype <n> op <o> tid <i> flags <f>`
     rows = [(node, op, type_id, flags), …]。"""
-    r = subprocess.run([COREARCH, ccr_path, '--dump-nod-types'],
+    r = subprocess.run([COREARCH, ccr_path, '--debug', 'nod-types'],
                        capture_output=True, text=True, cwd=BASE, timeout=120)
     assert r.returncode == 0, \
         f"corearch --dump-nod-types rc={r.returncode}: {r.stdout!r} {r.stderr!r}"
@@ -2179,7 +2179,7 @@ def test_p6t3_nod_record_40b_field_order():
         b = CcrFile(data).body(NOD_TAG)
         n = struct.unpack_from('<I', b, 0)[0]
         assert len(b) == 4 + n * 40, f"NOD body {len(b)} != 4 + {n}*40"
-        r = subprocess.run([COREARCH, ccr_path, '--dump-objects'],
+        r = subprocess.run([COREARCH, ccr_path, '--debug', 'objects'],
                            capture_output=True, text=True, cwd=BASE, timeout=120)
         assert r.returncode == 0, f"--dump-objects rc={r.returncode}"
         cnt, nodes, _ = parse_object_dump(r.stdout)
@@ -2553,7 +2553,7 @@ def test_v12_ent_56b_without_home():
         assert (len(body) - 4) // 56 == cnt, \
             f"ENT count {cnt} != record slots {(len(body) - 4) // 56}"
         # The loader's in-memory home slot is -1 because the file carries no home.
-        r = subprocess.run([COREARCH, ccr_path, '--dump-entries'],
+        r = subprocess.run([COREARCH, ccr_path, '--debug', 'entries'],
                            capture_output=True, text=True, cwd=BASE, timeout=120)
         assert r.returncode == 0, \
             f"corearch --dump-entries rc={r.returncode}: {r.stdout!r} {r.stderr!r}"

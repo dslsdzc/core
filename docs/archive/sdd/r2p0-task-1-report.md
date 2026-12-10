@@ -115,18 +115,18 @@ All selfhost compile tests passed.
 ### D2 槽位取模：负数（错误）改为 `tt_mod` 非负（计划同日同款修正）
 - 计划（brief 原文）：`p := h - (h / g_tt_index_cap) * g_tt_index_cap;`
 - 实际：`tt_mod(h, cap)`：`m := h % cap; if m < 0 { m = 0 - m; } return m;`
-- 原因：h 经 i64 回绕可为负（FNV 乘法溢出是常态），而 i64 除法/取余向零截断，导致上式在 h<0 时落在 `(-cap, 0]`，即负下标：`r64(g_tt_index, p*8)` 读分配区之前的内存，探针读到垃圾，扩容后去重不报错地失效（我的原生压力测试实证：扩容后 `dedup_*` 全灭、`tt_count` 从 712 涨到 1400+）。计划文档已于同日 21:26 同款修正（提交 `b0de99a2`：新增 `tt_mod` 并替换两处调用点，注释即引本任务的压力测试实证），故本项已从「偏差」转为「遵计划」。
+- 原因：h 经 i64 回绕可为负（FNV 乘法溢出是常态），而 i64 除法/取余向零截断，导致上式在 h<0 时落在 `(-cap, 0]`，即负下标：`r64(g_tt_index, p*8)` 读分配区之前的内存，探针读到垃圾，扩容后去重不报错地失效（我的原生压力测试实证：扩容后 `dedup_*` 全灭、`tt_count` 从 712 涨到 1400+）。计划文档已于同日 21:26 同款修正（提交 `b0de99a2`：新增 `tt_mod` 并替换两处调用点，注释即引本任务的压力测试实证），故本项已从“偏差”转为“遵计划”。
 - 实现细节差异（相对修正后的计划代码，仍逐条登记）：计划的 `tt_mod` 体为 `m := h / 2; if m < 0 { m = 0 - m; } return m - (m / cap) * cap;`（折半避 i64min 取负溢出）。我用 `h % cap` 再取绝对值：① 函数名为 `tt_mod`，Task 2/3 若复用于真取模场景（奇偶/环状下标）时前者会不报错地给错（`|h/2| mod cap ≠ |h| mod cap`），隐患；② 取余先行使 `|h % cap| < cap ≤ 2^63`，取负不溢出，同样满足计划的溢出约束；③ 本仓库先例 = `str_intern`（`pos := h % cap; if pos < 0 { pos = -pos; }`）。两者皆为确定性槽位函数，正确性（插入/查找/重放三处同式）不受影响。
 
 ### D3 键比较：哈希等值并入键改为键只认五字段
 - 计划：`if r64(...HASH) == h && tt_tag(idx) == tag && ... { return idx; }`
 - 实际：`if tt_tag(idx) == tag && tt_a(idx) == a && tt_b(idx) == b && tt_c(idx) == c && tt_d(idx) == d { ... }`（哈希仅用于槽位定位；`OFF_TT_HASH` 字段与写入不变，`tt_reindex` 仍按存储哈希重放）
-- 原因：「存储哈希 == 重算哈希」只在 i64 回绕语义下恒真。bootstrap 解释器（`bootstrap/corec/backend/interpreter.py:166` 起）二元运算不做回绕（Python 任意精度：`res = left * right`），而落盘哈希经 `w64`/`r64` 截断到 i64，等式恒假，引擎在解释器下不报错地退化为「只插不查」（去重失效、表无限膨胀，但不返回错误结果）。实测证据：最小单元经解释器驱动时 `grow.dedup_bot/grow.dedup_atom/grow.no_new` 全 FAIL、`tt_count` 97（应为 52），而同一源码经 x86-64 后端 19/19 PASS。键 = 五字段是语义正解，哈希只是槽位选择器；碰撞（含上述截断差）仅令探测链变长，不改变结果。收益：引擎在两种执行环境下语义一致、可在解释器下做用例验证（Task 3/4 可复用）。
+- 原因：“存储哈希 == 重算哈希”只在 i64 回绕语义下恒真。bootstrap 解释器（`bootstrap/corec/backend/interpreter.py:166` 起）二元运算不做回绕（Python 任意精度：`res = left * right`），而落盘哈希经 `w64`/`r64` 截断到 i64，等式恒假，引擎在解释器下不报错地退化为“只插不查”（去重失效、表无限膨胀，但不返回错误结果）。实测证据：最小单元经解释器驱动时 `grow.dedup_bot/grow.dedup_atom/grow.no_new` 全 FAIL、`tt_count` 97（应为 52），而同一源码经 x86-64 后端 19/19 PASS。键 = 五字段是语义正解，哈希只是槽位选择器；碰撞（含上述截断差）仅令探测链变长，不改变结果。收益：引擎在两种执行环境下语义一致、可在解释器下做用例验证（Task 3/4 可复用）。
 
 ### D4 `tt_term` 重试：递归改为单出口 `loop`
 - 计划：`if (count+1)*2 >= cap { grow_tt_index(...); return tt_term(tag, a, b, c, d); }`（递归）
 - 实际：装填因子守卫置于探测前、同一轮 `loop` 内重试（`ret` 单出口，函数尾 `return ret`）
-- 原因：任务书明确要求「扩容后重试路径用 `loop` 而非递归（避免深递归/重复增长）」；探测前守卫另保证探测到的空槽不会因轮内扩容而失配（计划版在探测后扩容，`p` 会指向旧表位置）。负载上界不变（cap ≥ 2×项数，因此空槽必存在，探测必终止）。
+- 原因：任务书明确要求“扩容后重试路径用 `loop` 而非递归（避免深递归/重复增长）”；探测前守卫另保证探测到的空槽不会因轮内扩容而失配（计划版在探测后扩容，`p` 会指向旧表位置）。负载上界不变（cap ≥ 2×项数，因此空槽必存在，探测必终止）。
 
 ### D5 扩容函数位置：从 `dyn_arr.cr` 移到 `type_terms.cr`（`dyn_arr.cr` 最终零改动）
 - 计划：Step 4 追加 `grow_type_terms`/`grow_tt_index` 至 `dyn_arr.cr`（照 `grow_types` 先例）
@@ -153,17 +153,17 @@ All selfhost compile tests passed.
 
 ### D8 判据测试阈值：`total >= 20` 改为 `MIN_CASES = 5`
 - 计划 Step 1：`assert passed == total and total >= 20`
-- 实际：`MIN_CASES = 5` + 注释（「计划 Step 1 原文的 20 是 spec 第 8 节 全类目标值，Task 3/4 填表后抬回 20」）
+- 实际：`MIN_CASES = 5` + 注释（“计划 Step 1 原文的 20 是 spec 第 8 节 全类目标值，Task 3/4 填表后抬回 20”）
 - 原因：计划内部矛盾。Step 6 的 P0 用例表恰为 5 例、Step 10 与任务判据都要求 `5/5 ... passed` 与 pytest PASS 同时成立，而 `>= 20` 使二者不可能同时为真。取 5（2 处 vs 1 处），并要求 Task 3/4 填满 第 8 节 全类后抬回 20，阈值已提为命名常量 + 注释，改动点唯一。
 
 ### D9 自测文件注释补充分期说明
-- 计划：Step 6 头注释仅一行「用例表（数据驱动）+ 自测驱动」
-- 实际：补「用例面分期：Task 1 = P0 最小 5 例；Task 3/4 扩充 spec 第 8 节 全类，同步抬 `MIN_CASES` 到 20」+「只依赖公开 API」
+- 计划：Step 6 头注释仅一行“用例表（数据驱动）+ 自测驱动”
+- 实际：补“用例面分期：Task 1 = P0 最小 5 例；Task 3/4 扩充 spec 第 8 节 全类，同步抬 `MIN_CASES` 到 20”+“只依赖公开 API”
 - 原因：让 Task 3/4 的实施者知道何处扩、何处抬，避免 20 阈值再次悬空。
 
 ### D10 `main.cr` 分派块加注释行
 - 计划：仅 `if cli_eq(cmd, "selftest-types") { return type_selftest_run(); }`
-- 实际：同语句 + 一行注释（「不读源文件、不产生产物」），并在 `cli_cmd` 注册处按原样落位（clean-cache 之后、`cli_flag` 之前）；分派点选在 clean-cache 块之后、文件类子命令的 `cli_arg_count() < 1` 检查之前（否则 `corec selftest-types` 会先撞「requires a source file」）。
+- 实际：同语句 + 一行注释（“不读源文件、不产生产物”），并在 `cli_cmd` 注册处按原样落位（clean-cache 之后、`cli_flag` 之前）；分派点选在 clean-cache 块之后、文件类子命令的 `cli_arg_count() < 1` 检查之前（否则 `corec selftest-types` 会先撞“requires a source file”）。
 - 原因：无行为差异，注释说明边界。
 
 ---
@@ -237,18 +237,18 @@ final count=712   index cap=4096
 
 19/19 PASS、rc=0（最终源码 = tt_mod 版）。同一压力在解释器下曾全灭（`grow.dedup_*` FAIL、count 97≠52），据此定位 D2/D3 两个不报错地失效源，非原生环境根本测不出。
 
-产物稳定性旁证：同一输入（`/tmp/tt_native.cr`）经改动前 corec 与改动后 corec 编译，ELF `md5` 相同（`e88ab6570b36bc06a84e14839878c819`）到 本批改动不外溢到编译产物。（完整的「零产物变化」判据归 Task 5。）
+产物稳定性旁证：同一输入（`/tmp/tt_native.cr`）经改动前 corec 与改动后 corec 编译，ELF `md5` 相同（`e88ab6570b36bc06a84e14839878c819`）到 本批改动不外溢到编译产物。（完整的“零产物变化”判据归 Task 5。）
 
 ---
 
 ## 8. Concerns（需下环节关注）
 
 1. D2 已由计划同日修正（`b0de99a2`），但 brief 未同步：`docs/archive/sdd/task-1-brief.md` 仍是旧代码（`h - (h/cap)*cap`）。我按修正后的计划实现（`tt_mod`）。建议：把 brief 的 Step 5 与计划对齐，避免后续实施者照 brief 写出负下标缺陷。
-2. D5 计划未更新：计划 Step 4 仍写「扩容函数放到 `dyn_arr.cr`」。Task 2 起不新增 grow 函数，暂无影响；但计划文本与实证冲突，建议 Task 5 一并改。
-3. D8 阈值矛盾未由上游裁决：我把 `>= 20` 降为 `MIN_CASES = 5`（否则 Task 1 无法达成「5/5 且 pytest PASS」）。Task 3/4 填满 spec 第 8 节 全类后必须抬回 20，否则该常量会长期低于计划意图。若上游认为应保 20，则 Task 1 的用例数需一次到位（与 brief Step 6/Step 10 的 5 例冲突）。
+2. D5 计划未更新：计划 Step 4 仍写“扩容函数放到 `dyn_arr.cr`”。Task 2 起不新增 grow 函数，暂无影响；但计划文本与实证冲突，建议 Task 5 一并改。
+3. D8 阈值矛盾未由上游裁决：我把 `>= 20` 降为 `MIN_CASES = 5`（否则 Task 1 无法达成“5/5 且 pytest PASS”）。Task 3/4 填满 spec 第 8 节 全类后必须抬回 20，否则该常量会长期低于计划意图。若上游认为应保 20，则 Task 1 的用例数需一次到位（与 brief Step 6/Step 10 的 5 例冲突）。
 4. `tt_mod` 的两种实现都可（D2 细则）：我用真取模（`%`+abs），计划用折半折叠（`|h/2| mod cap`）。二者皆为确定性槽位函数、正确性等价，但若 Task 2/3 把 `tt_mod` 当通用取模复用，只有我的版本语义正确；若上游坚持计划的实现体，请显式改回（1 行）。
 5. `ts_check` 的 bool到int 实参：bootstrap 侧产生 2 条非致命警告（同族 ~200 条既有）。自举侧 checker 无实参类型诊断，故不影响 project-mode 自举门；保留计划原文用例行形状（未改签名/用例）。
-6. 原生压力程序不入库：它验证的是 P0 扩容路径，属一次性实证。若希望长期守门，建议 Task 3/4 把「预置小索引、触发扩容、去重仍精确」编成自测用例（用小索引预置可在 5到20 例扩充中低成本纳入，不必构造 512 项）。
+6. 原生压力程序不入库：它验证的是 P0 扩容路径，属一次性实证。若希望长期守门，建议 Task 3/4 把“预置小索引、触发扩容、去重仍精确”编成自测用例（用小索引预置可在 5到20 例扩充中低成本纳入，不必构造 512 项）。
 
 ---
 
@@ -290,6 +290,6 @@ nice -n 19 jj commit src/compiler/type_terms.cr src/compiler/type_engine.cr \
   tests/selfhost/test_type_engine.py -m 'feat: R2 P0 Task 1，…（见上）'
 ```
 
-与 Step 11 清单的差异（唯一）：清单中的 `src/compiler/dyn_arr.cr` 未提交，该文件经 D5 迁址后最终零改动（`jj diff -r kxxskkvs -- src/compiler/dyn_arr.cr` = 0 行），提交一个无 diff 的路径只会把并发 agent 的工作卷进来，与「路径限定」的目的相悖。
+与 Step 11 清单的差异（唯一）：清单中的 `src/compiler/dyn_arr.cr` 未提交，该文件经 D5 迁址后最终零改动（`jj diff -r kxxskkvs -- src/compiler/dyn_arr.cr` = 0 行），提交一个无 diff 的路径只会把并发 agent 的工作卷进来，与“路径限定”的目的相悖。
 
 提交后工作副本为空（仅剩未跟踪的 `docs/archive/sdd/*.md` 工作流文档，本报告即其中之一）。提交内容 = 已重建并已跑完全部判据的同一份源码（第 3 节的构建/测试作用于该提交态）。

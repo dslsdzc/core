@@ -45,23 +45,23 @@ fn ir_interp_word(v: int) -> int:
 fn interp_mem_load(addr: int, off: int, width: int) -> int:
     if width == 1:
         unsafe:
-            return cell_load_byte(@str_of(addr), off)
+            return byteLoad(@str_of(addr), off)
     if width == 4:
         unsafe:
-            return cell_load32(@str_of(addr), off)
+            return decodeField(@str_of(addr), off, littleEndianField(4))
     unsafe:
-        return cell_load(@str_of(addr), off)
+        return decodeField(@str_of(addr), off, signedLittleEndianField(8))
 
 fn interp_mem_store(addr: int, off: int, width: int, val: int):
     if width == 1:
         unsafe:
-            cell_store_byte(@str_of(addr), off, val)
+            byteStore(@str_of(addr), off, val)
     else if width == 4:
         unsafe:
-            cell_store32(@str_of(addr), off, val)
+            encodeField(@str_of(addr), off, val, littleEndianField(4))
     else:
         unsafe:
-            cell_store(@str_of(addr), off, val)
+            encodeField(@str_of(addr), off, val, littleEndianField(8))
 
 fn ir_interp_tag(v: int) -> int:
     if g_interp_big != 0:
@@ -74,22 +74,22 @@ fn ir_interp_const(ti: int, raw: int) -> int:
     return raw
 
 fn ir_interp_find_func(name: string) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_func_count:
             break
-        if str_eq(istr_get(cell_load(g_ir_func_name_idx, i * 8)), name) != 0:
+        if streq(istr_get(decodeField(g_ir_func_name_idx, i * 8, signedLittleEndianField(8))), name) != 0:
             return i
         i = i + 1
     return -1
 
 fn ir_interp_global_var(name: string) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_global_count:
             break
-        if str_eq(istr_get(cell_load(g_ir_globals, i * 24)), name) != 0:
-            return cell_load(g_ir_globals, i * 24 + 8)
+        if streq(istr_get(backendGlobalNodeAt(i)), name) != 0:
+            return backendGlobalVarAt(i)
         i = i + 1
     return -1
 
@@ -99,40 +99,40 @@ fn ir_interp_arena_new(d: int, peak: int):
     // s1 == 0 means the scope has no allocations: native stores the no-arena
     // sentinel instead of calling arena_new. Calling it here would recurse
     // through arena infrastructure.
-    r : ., mut = ir_interp_tag(-1)
+    r: mut = ir_interp_tag(-1)
     if peak > 0:
         cfi := ir_interp_find_func("arena_new_sized")
         if cfi >= 0:
-            cell_store(g_ir_vals, g_interp_scratch * 8, ir_interp_tag(peak))
+            encodeField(g_ir_vals, g_interp_scratch * 8, ir_interp_tag(peak), littleEndianField(8))
             r = ir_interp_run_fn(cfi, g_interp_scratch, 1)
     else if peak < 0:
         cfi := ir_interp_find_func("arena_new")
         if cfi >= 0:
             r = ir_interp_run_fn(cfi, 0, 0)
-    cell_store(g_ir_vals, d * 8, r)
+    encodeField(g_ir_vals, d * 8, r, littleEndianField(8))
 
 fn ir_interp_arena_reset(ai_var: int):
     if ai_var < 0:
         return
-    aid := ir_interp_word(cell_load(g_ir_vals, ai_var * 8))
+    aid := ir_interp_word(decodeField(g_ir_vals, ai_var * 8, signedLittleEndianField(8)))
     if aid < 0:
         return
     cfi := ir_interp_find_func("arena_reset")
     if cfi < 0:
         return
-    cell_store(g_ir_vals, g_interp_scratch * 8, cell_load(g_ir_vals, ai_var * 8))
+    encodeField(g_ir_vals, g_interp_scratch * 8, decodeField(g_ir_vals, ai_var * 8, signedLittleEndianField(8)), littleEndianField(8))
     ir_interp_run_fn(cfi, g_interp_scratch, 1)
 
 fn ir_interp_arena_clear(ai_var: int):
     if ai_var < 0:
         return
-    aid := ir_interp_word(cell_load(g_ir_vals, ai_var * 8))
+    aid := ir_interp_word(decodeField(g_ir_vals, ai_var * 8, signedLittleEndianField(8)))
     if aid < 0:
         return
     cfi := ir_interp_find_func("arena_clear")
     if cfi < 0:
         return
-    cell_store(g_ir_vals, g_interp_scratch * 8, cell_load(g_ir_vals, ai_var * 8))
+    encodeField(g_ir_vals, g_interp_scratch * 8, decodeField(g_ir_vals, ai_var * 8, signedLittleEndianField(8)), littleEndianField(8))
     ir_interp_run_fn(cfi, g_interp_scratch, 1)
 
 // Call dispatch and inline callee execution. This is the only implementation for
@@ -155,54 +155,54 @@ g_interp_stack : string, mut
 fn ir_interp_binary_raw(d: int, s1: int, s2: int, s3: int):
     if d < 0:
         return
-    lv := cell_load(g_ir_vals, s1 * 8)
-    rv := cell_load(g_ir_vals, s2 * 8)
+    lv := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
+    rv := decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8))
     if s3 == 1:
-        cell_store(g_ir_vals, d * 8, lv + rv)
+        encodeField(g_ir_vals, d * 8, lv + rv, littleEndianField(8))
     else if s3 == 2:
-        cell_store(g_ir_vals, d * 8, lv - rv)
+        encodeField(g_ir_vals, d * 8, lv - rv, littleEndianField(8))
     else if s3 == 3:
-        cell_store(g_ir_vals, d * 8, lv * rv)
+        encodeField(g_ir_vals, d * 8, lv * rv, littleEndianField(8))
     else if s3 == 4:
-        cell_store(g_ir_vals, d * 8, lv / rv)
+        encodeField(g_ir_vals, d * 8, lv / rv, littleEndianField(8))
     else if s3 == 5:
-        cell_store(g_ir_vals, d * 8, lv % rv)
+        encodeField(g_ir_vals, d * 8, lv % rv, littleEndianField(8))
     else if s3 == 6:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv == rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv == rv), littleEndianField(8))
     else if s3 == 7:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv != rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv != rv), littleEndianField(8))
     else if s3 == 8:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv < rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv < rv), littleEndianField(8))
     else if s3 == 9:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv > rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv > rv), littleEndianField(8))
     else if s3 == 10:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv <= rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv <= rv), littleEndianField(8))
     else if s3 == 11:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv >= rv))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv >= rv), littleEndianField(8))
     else if s3 == 12:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv != 0 && rv != 0))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv != 0 && rv != 0), littleEndianField(8))
     else if s3 == 13:
-        cell_store(g_ir_vals, d * 8, interp_b2i(lv != 0 || rv != 0))
+        encodeField(g_ir_vals, d * 8, interp_b2i(lv != 0 || rv != 0), littleEndianField(8))
     else if s3 == 17:
-        cell_store(g_ir_vals, d * 8, lv + interp_ptr_offset(rv))
+        encodeField(g_ir_vals, d * 8, lv + interp_ptr_offset(rv), littleEndianField(8))
     else if s3 == 18:
-        cell_store(g_ir_vals, d * 8, lv - interp_ptr_offset(rv))
+        encodeField(g_ir_vals, d * 8, lv - interp_ptr_offset(rv), littleEndianField(8))
     else if s3 == 19:
-        cell_store(g_ir_vals, d * 8, (lv - rv) / interp_ptr_stride())
+        encodeField(g_ir_vals, d * 8, (lv - rv) / interp_ptr_stride(), littleEndianField(8))
     else if s3 == 20:
-        cell_store(g_ir_vals, d * 8, lv + rv)
+        encodeField(g_ir_vals, d * 8, lv + rv, littleEndianField(8))
     else if s3 == 21:
-        cell_store(g_ir_vals, d * 8, lv - rv)
+        encodeField(g_ir_vals, d * 8, lv - rv, littleEndianField(8))
     else if s3 == 22:
-        cell_store(g_ir_vals, d * 8, lv + rv)
+        encodeField(g_ir_vals, d * 8, lv + rv, littleEndianField(8))
 
 // Raw shifts for dex-scaled words. The frontend has no shift emitter today,
 // but the ELF generic path handles OP_SHL/OP_SHR, so the interpreter must not
 // drop them if one appears. SHR is logical on the 64-bit word; negative values
 // use the floor correction plus 2^(64-n).
 fn ir_interp_shl(v: int, n: int) -> int:
-    r : ., mut = v
-    i : ., mut = 0
+    r: mut = v
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -213,15 +213,15 @@ fn ir_interp_shl(v: int, n: int) -> int:
 fn ir_interp_shr(v: int, n: int) -> int:
     if n <= 0:
         return v
-    q : ., mut = v
-    i : ., mut = 0
+    q: mut = v
+    i: mut = 0
     loop:
         if i >= n:
             break
         q = q / 2
         i = i + 1
     if v < 0:
-        back : ., mut = q
+        back: mut = q
         i = 0
         loop:
             if i >= n:
@@ -230,7 +230,7 @@ fn ir_interp_shr(v: int, n: int) -> int:
             i = i + 1
         if back != v:
             q = q - 1
-        z : ., mut = 1
+        z: mut = 1
         i = 0
         loop:
             if i >= 64 - n:
@@ -251,60 +251,60 @@ fn ir_interp_binary(d: int, s1: int, s2: int, s3: int, ti: int):
         return
     if d < 0:
         return
-    lv := cell_load(g_ir_vals, s1 * 8)
-    rv := cell_load(g_ir_vals, s2 * 8)
+    lv := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
+    rv := decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8))
     if s3 == 17 || s3 == 18 || s3 == 19:
         // Pointer add/sub/diff: the pointer is raw; the offset is mathematical.
         off := ir_interp_word(rv)
         if s3 == 17:
-            cell_store(g_ir_vals, d * 8, lv + interp_ptr_offset(off))
+            encodeField(g_ir_vals, d * 8, lv + interp_ptr_offset(off), littleEndianField(8))
         else if s3 == 18:
-            cell_store(g_ir_vals, d * 8, lv - interp_ptr_offset(off))
+            encodeField(g_ir_vals, d * 8, lv - interp_ptr_offset(off), littleEndianField(8))
         else:
-            cell_store(g_ir_vals, d * 8, ir_interp_tag((lv - rv) / interp_ptr_stride()))
+            encodeField(g_ir_vals, d * 8, ir_interp_tag((lv - rv) / interp_ptr_stride()), littleEndianField(8))
         return
     if s3 == 20 || s3 == 21:
         // Byte buffer arithmetic: untag the offset, no element scaling.
         off := ir_interp_word(rv)
         if s3 == 20:
-            cell_store(g_ir_vals, d * 8, lv + off)
+            encodeField(g_ir_vals, d * 8, lv + off, littleEndianField(8))
         else:
-            cell_store(g_ir_vals, d * 8, lv - off)
+            encodeField(g_ir_vals, d * 8, lv - off, littleEndianField(8))
         return
     if s3 == 22:
         // Raw pointer add: untag both operands, return the raw word.
-        cell_store(g_ir_vals, d * 8, ir_interp_word(lv) + ir_interp_word(rv))
+        encodeField(g_ir_vals, d * 8, ir_interp_word(lv) + ir_interp_word(rv), littleEndianField(8))
         return
     if s3 == 12 || s3 == 13:
         // Boolean and/or store raw 0/1.
         if s3 == 12:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv != 0 && rv != 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv != 0 && rv != 0), littleEndianField(8))
         else:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv != 0 || rv != 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv != 0 || rv != 0), littleEndianField(8))
         return
 
     lhs_char := irv_type(s1) == TI_CHAR
     rhs_char := irv_type(s2) == TI_CHAR
     if lhs_char || rhs_char:
         // Char comparisons are raw. An int operand is still tagged.
-        l : ., mut = lv
-        r : ., mut = rv
+        l: mut = lv
+        r: mut = rv
         if !lhs_char && s1 >= 0:
             l = ir_interp_word(lv)
         if !rhs_char && s2 >= 0:
             r = ir_interp_word(rv)
         if s3 == 6:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l == r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l == r), littleEndianField(8))
         else if s3 == 7:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l != r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l != r), littleEndianField(8))
         else if s3 == 8:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l < r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l < r), littleEndianField(8))
         else if s3 == 9:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l > r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l > r), littleEndianField(8))
         else if s3 == 10:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l <= r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l <= r), littleEndianField(8))
         else if s3 == 11:
-            cell_store(g_ir_vals, d * 8, interp_b2i(l >= r))
+            encodeField(g_ir_vals, d * 8, interp_b2i(l >= r), littleEndianField(8))
         return
 
     lhs_dex := irv_type(s1) == TI_DEX || irv_type(s1) == TI_DEX_S
@@ -317,31 +317,31 @@ fn ir_interp_binary(d: int, s1: int, s2: int, s3: int, ti: int):
         // never untag them: dex_scale_int relies on the raw divide by 2 to
         // strip the big-int tag.
         if s3 == 1:
-            cell_store(g_ir_vals, d * 8, lv + rv)
+            encodeField(g_ir_vals, d * 8, lv + rv, littleEndianField(8))
         else if s3 == 2:
-            cell_store(g_ir_vals, d * 8, lv - rv)
+            encodeField(g_ir_vals, d * 8, lv - rv, littleEndianField(8))
         else if s3 == 3:
-            cell_store(g_ir_vals, d * 8, lv * rv)
+            encodeField(g_ir_vals, d * 8, lv * rv, littleEndianField(8))
         else if s3 == 4:
-            cell_store(g_ir_vals, d * 8, lv / rv)
+            encodeField(g_ir_vals, d * 8, lv / rv, littleEndianField(8))
         else if s3 == 5:
-            cell_store(g_ir_vals, d * 8, lv % rv)
+            encodeField(g_ir_vals, d * 8, lv % rv, littleEndianField(8))
         else if s3 == 6:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv == rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv == rv), littleEndianField(8))
         else if s3 == 7:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv != rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv != rv), littleEndianField(8))
         else if s3 == 8:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv < rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv < rv), littleEndianField(8))
         else if s3 == 9:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv > rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv > rv), littleEndianField(8))
         else if s3 == 10:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv <= rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv <= rv), littleEndianField(8))
         else if s3 == 11:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv >= rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv >= rv), littleEndianField(8))
         else if s3 == 15:
-            cell_store(g_ir_vals, d * 8, ir_interp_shl(lv, rv))
+            encodeField(g_ir_vals, d * 8, ir_interp_shl(lv, rv), littleEndianField(8))
         else if s3 == 16:
-            cell_store(g_ir_vals, d * 8, ir_interp_shr(lv, rv))
+            encodeField(g_ir_vals, d * 8, ir_interp_shr(lv, rv), littleEndianField(8))
         return
 
     if ti == TI_BOOL || irv_type(s1) == TI_BOOL || irv_type(s2) == TI_BOOL:
@@ -351,43 +351,43 @@ fn ir_interp_binary(d: int, s1: int, s2: int, s3: int, ti: int):
         // a bool-returning comparison can still take int operands (for example
         // the optional-equality `eqi != _cz`).
         if s3 == 6:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv == rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv == rv), littleEndianField(8))
         else if s3 == 7:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv != rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv != rv), littleEndianField(8))
         else if s3 == 8:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv < rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv < rv), littleEndianField(8))
         else if s3 == 9:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv > rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv > rv), littleEndianField(8))
         else if s3 == 10:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv <= rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv <= rv), littleEndianField(8))
         else if s3 == 11:
-            cell_store(g_ir_vals, d * 8, interp_b2i(lv >= rv))
+            encodeField(g_ir_vals, d * 8, interp_b2i(lv >= rv), littleEndianField(8))
         return
 
     if s3 == 1:
-        cell_store(g_ir_vals, d * 8, bi_add(lv, rv))
+        encodeField(g_ir_vals, d * 8, bi_add(lv, rv), littleEndianField(8))
     else if s3 == 2:
-        cell_store(g_ir_vals, d * 8, bi_sub(lv, rv))
+        encodeField(g_ir_vals, d * 8, bi_sub(lv, rv), littleEndianField(8))
     else if s3 == 3:
-        cell_store(g_ir_vals, d * 8, bi_mul(lv, rv))
+        encodeField(g_ir_vals, d * 8, bi_mul(lv, rv), littleEndianField(8))
     else if s3 == 4:
-        cell_store(g_ir_vals, d * 8, bi_div(lv, rv))
+        encodeField(g_ir_vals, d * 8, bi_div(lv, rv), littleEndianField(8))
     else if s3 == 5:
-        cell_store(g_ir_vals, d * 8, bi_mod(lv, rv))
+        encodeField(g_ir_vals, d * 8, bi_mod(lv, rv), littleEndianField(8))
     else if s3 >= 6 && s3 <= 11:
         c := bi_cmp(lv, rv)
         if s3 == 6:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c == 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c == Ordering::Equal), littleEndianField(8))
         else if s3 == 7:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c != 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c != Ordering::Equal), littleEndianField(8))
         else if s3 == 8:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c < 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c == Ordering::Less), littleEndianField(8))
         else if s3 == 9:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c > 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c == Ordering::Greater), littleEndianField(8))
         else if s3 == 10:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c <= 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c != Ordering::Greater), littleEndianField(8))
         else:
-            cell_store(g_ir_vals, d * 8, interp_b2i(c >= 0))
+            encodeField(g_ir_vals, d * 8, interp_b2i(c != Ordering::Less), littleEndianField(8))
 
 // Pointer read and write.
 // A pointer in [0, g_ir_var_count) is a stack slot address produced by REF; read
@@ -395,15 +395,15 @@ fn ir_interp_binary(d: int, s1: int, s2: int, s3: int, ti: int):
 // ALLOC_ARRAY; read or write memory.
 fn ir_interp_deref_read(ptr: int) -> int:
     if ptr >= 0 && ptr < g_ir_var_count:
-        return cell_load(g_ir_vals, ptr * 8)
+        return decodeField(g_ir_vals, ptr * 8, signedLittleEndianField(8))
     unsafe:
-        return cell_load(@str_of(ptr), 0)
+        return decodeField(@str_of(ptr), 0, signedLittleEndianField(8))
 fn ir_interp_deref_write(ptr: int, val: int):
     if ptr >= 0 && ptr < g_ir_var_count:
-        cell_store(g_ir_vals, ptr * 8, val)
+        encodeField(g_ir_vals, ptr * 8, val, littleEndianField(8))
     else:
         unsafe:
-            cell_store(@str_of(ptr), 0, val)
+            encodeField(@str_of(ptr), 0, val, littleEndianField(8))
 
 // Interpreter string values are intern-table indices (IR_CONST stores the
 // index, while native ELF stores a pointer). Keep string builtins in that same
@@ -418,21 +418,21 @@ fn ir_interp_str_char(a: int, i: int) -> int:
     return str_intern(get_char(istr_get(a), i))
 
 fn ir_interp_str_sub(a: int, start: int, len: int) -> int:
-    return str_intern(str_sub(istr_get(a), start, len))
+    return str_intern(substr(istr_get(a), start, len))
 
 // Dispatch for IR_CALL. d is the result slot, s1 the first argument
 // slot, s2 the argument count, and s3 the interned function name. Builtins mirror
 // the previous main-loop branches. User functions run inline through
 // ir_interp_run_fn; nested calls use the same depth check.
 // Interpreter-side string equality over intern indexes. It must not call the
-// AOT-compiled `str_eq`: in the interpreter's flat frame model that call crashed
+// AOT-compiled `streq`: in the interpreter's flat frame model that call crashed
 // on interned strings. istr_len/str_load8 are the interpreter's own primitives.
 fn ir_interp_str_eq_idx(a: int, b: int) -> int:
     la := istr_len(a)
     lb := istr_len(b)
     if la != lb:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= la:
             return 1
@@ -441,7 +441,7 @@ fn ir_interp_str_eq_idx(a: int, b: int) -> int:
         i = i + 1
     return 1
 
-// Compare an interned call name by index, not via the AOT str_eq function:
+// Compare an interned call name by index, not via the AOT streq function:
 // the latter crashed when the interpreter compared equal interned strings.
 fn ir_interp_name_is(fn_ni: int, name: string) -> int:
     if fn_ni < 0:
@@ -456,84 +456,61 @@ fn ir_interp_call(d: int, s1: int, s2: int, s3: int):
     sfi := find_so_fn(fn_ni)
     if sfi >= 0 && s2 >= 1:
         tf := sym_type(sfi)
-          // TAG_VARIADIC: print and println are no-ops; syscall3 returns 0.
-           // TAG_AUTO_STR: print_i and println_i are no-ops; syscall3 returns 0.
 
     // syscall3 and syscall4 return 0 in the interpreter.
     if ir_interp_name_is(fn_ni, "syscall3") != 0 || ir_interp_name_is(fn_ni, "syscall4") != 0 || ir_interp_name_is(fn_ni, "syscall6") != 0:
         if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         return
     // Runtime arena boundary. The interpreter models one memory index (M=0)
     // and mirrors the current-arena/suspend globals it already initializes.
     if ir_interp_name_is(fn_ni, "rt_current_arena") != 0:
         if d >= 0:
-            vca : ., mut = 0
+            vca: mut = 0
             if g_interp_current_arena_var >= 0:
-                vca = cell_load(g_ir_vals, g_interp_current_arena_var * 8)
-            cell_store(g_ir_vals, d * 8, vca)
+                vca = decodeField(g_ir_vals, g_interp_current_arena_var * 8, signedLittleEndianField(8))
+            encodeField(g_ir_vals, d * 8, vca, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "rt_set_current_arena") != 0:
         if s2 >= 1 && g_interp_current_arena_var >= 0:
-            cell_store(g_ir_vals, g_interp_current_arena_var * 8, cell_load(g_ir_vals, s1 * 8))
+            encodeField(g_ir_vals, g_interp_current_arena_var * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "rt_m_idx") != 0:
         if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "rt_arena_suspend") != 0:
         if d >= 0:
-            vsus : ., mut = 0
+            vsus: mut = 0
             if g_interp_suspend_var >= 0:
-                vsus = cell_load(g_ir_vals, g_interp_suspend_var * 8)
-            cell_store(g_ir_vals, d * 8, vsus)
+                vsus = decodeField(g_ir_vals, g_interp_suspend_var * 8, signedLittleEndianField(8))
+            encodeField(g_ir_vals, d * 8, vsus, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "rt_set_arena_suspend") != 0:
         if s2 >= 1 && g_interp_suspend_var >= 0:
-            cell_store(g_ir_vals, g_interp_suspend_var * 8, cell_load(g_ir_vals, s1 * 8))
+            encodeField(g_ir_vals, g_interp_suspend_var * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
-        return
-    if ir_interp_name_is(fn_ni, "cell_load") != 0:
-        if d >= 0 && s2 >= 2:
-            cb := cell_load(g_ir_vals, s1 * 8)
-            cp := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            cbs : ., mut = ""
-            unsafe:
-                cbs = @str_of(cb)
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(cell_load(cbs, cp)))
-        return
-    if ir_interp_name_is(fn_ni, "cell_store") != 0:
-        if s2 >= 3:
-            cb := cell_load(g_ir_vals, s1 * 8)
-            cp := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            cv := ir_interp_word(cell_load(g_ir_vals, (s1 + 2) * 8))
-            cbs : ., mut = ""
-            unsafe:
-                cbs = @str_of(cb)
-            cell_store(cbs, cp, cv)
-        if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "alloc") != 0:
         if d >= 0 && s2 >= 1:
-            sz := ir_interp_word(cell_load(g_ir_vals, s1 * 8))
-            ca : ., mut = -1
-            suspend : ., mut = 0
-            ready : ., mut = 0
-            scalars_raw : ., mut = 0
+            sz := ir_interp_word(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))
+            ca: mut = -1
+            suspend: mut = 0
+            ready: mut = 0
+            scalars_raw: mut = 0
             if g_interp_current_arena_var >= 0:
-                ca = ir_interp_word(cell_load(g_ir_vals, g_interp_current_arena_var * 8))
+                ca = ir_interp_word(decodeField(g_ir_vals, g_interp_current_arena_var * 8, signedLittleEndianField(8)))
             if g_interp_suspend_var >= 0:
-                suspend = ir_interp_word(cell_load(g_ir_vals, g_interp_suspend_var * 8))
+                suspend = ir_interp_word(decodeField(g_ir_vals, g_interp_suspend_var * 8, signedLittleEndianField(8)))
             if g_interp_ready_var >= 0:
-                ready = ir_interp_word(cell_load(g_ir_vals, g_interp_ready_var * 8))
+                ready = ir_interp_word(decodeField(g_ir_vals, g_interp_ready_var * 8, signedLittleEndianField(8)))
             if g_interp_scalars_var >= 0:
-                scalars_raw = cell_load(g_ir_vals, g_interp_scalars_var * 8)
+                scalars_raw = decodeField(g_ir_vals, g_interp_scalars_var * 8, signedLittleEndianField(8))
             cfa := ir_interp_find_func("arena_alloc")
-            p : ., mut = 0
+            p: mut = 0
             if g_interp_arena_active != 0:
                 // arena_alloc is already running; its metadata/extent allocs
                 // must use the host heap, not recurse into arena_alloc.
@@ -570,160 +547,69 @@ fn ir_interp_call(d: int, s1: int, s2: int, s3: int):
                 unsafe:
                     p = @ptr_of(hp)
             if g_interp_abort == 0:
-                cell_store(g_ir_vals, d * 8, p)
-        return
-    if ir_interp_name_is(fn_ni, "load64") != 0:
-        if d >= 0 && s2 >= 2:
-            b64 := cell_load(g_ir_vals, s1 * 8)
-            p64 := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            bs64 : ., mut = ""
-            unsafe:
-                bs64 = @str_of(b64)
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(cell_load(bs64, p64)))
-        return
-    if ir_interp_name_is(fn_ni, "load_str_ptr") != 0:
-        if d >= 0 && s2 >= 2:
-            bsp := cell_load(g_ir_vals, s1 * 8)
-            psp := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            bs2 : ., mut = ""
-            unsafe:
-                bs2 = @str_of(bsp)
-            cell_store(g_ir_vals, d * 8, cell_load(bs2, psp))
-        return
-    if ir_interp_name_is(fn_ni, "store_str_ptr") != 0:
-        if s2 >= 3:
-            bss := cell_load(g_ir_vals, s1 * 8)
-            pss := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            vss := cell_load(g_ir_vals, (s1 + 2) * 8)
-            bs3 : ., mut = ""
-            unsafe:
-                bs3 = @str_of(bss)
-            cell_store(bs3, pss, vss)
-        if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+                encodeField(g_ir_vals, d * 8, p, littleEndianField(8))
         return
     if ir_interp_name_is(fn_ni, "_memzero") != 0 && g_interp_arena_active != 0:
         if s2 >= 2:
-            mzb := cell_load(g_ir_vals, s1 * 8)
-            mzn := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            mzs : ., mut = ""
+            mzb := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
+            mzn := ir_interp_word(decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8)))
+            mzs: mut = ""
             unsafe:
                 mzs = @str_of(mzb)
             // Compiled loop: the interpreter's own arena path calls this for
             // every fresh cell block, so per-byte interpretation is too slow.
-            mi : ., mut = 0
+            mi: mut = 0
             loop:
                 if mi >= mzn:
                     break
-                store8(mzs, mi, 0)
+                byteStore(mzs, mi, 0)
                 mi = mi + 1
         if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         return
-    if ir_interp_name_is(fn_ni, "store8") != 0:
-        if s2 >= 3:
-            b8 := cell_load(g_ir_vals, s1 * 8)
-            p8 := ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))
-            v8 := ir_interp_word(cell_load(g_ir_vals, (s1 + 2) * 8))
-            sb8 : ., mut = ""
-            unsafe:
-                sb8 = @str_of(b8)
-            store8(sb8, p8, v8)
-        if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
-        return
-    if ir_interp_name_is(fn_ni, "str_len") != 0:
+    if ir_interp_name_is(fn_ni, "strlen") != 0:
         if d >= 0 && s2 >= 1:
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(istr_len(cell_load(g_ir_vals, s1 * 8))))
-    if ir_interp_name_is(fn_ni, "str_eq") != 0:
+            encodeField(g_ir_vals, d * 8, ir_interp_tag(istr_len(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))), littleEndianField(8))
+    if ir_interp_name_is(fn_ni, "streq") != 0:
         if d >= 0 && s2 >= 2:
             // The result is an int: tag it under BigInt mode like every other
             // interpreter-int production.
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(ir_interp_str_eq_idx( cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, (s1 + 1) * 8))))
+            encodeField(g_ir_vals, d * 8, ir_interp_tag(ir_interp_str_eq_idx( decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8)))), littleEndianField(8))
     if ir_interp_name_is(fn_ni, "concat") != 0:
         if d >= 0 && s2 >= 2:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_concat( cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, (s1 + 1) * 8)))
-    if ir_interp_name_is(fn_ni, "int_str") != 0:
+            encodeField(g_ir_vals, d * 8, ir_interp_str_concat( decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8))), littleEndianField(8))
+    if ir_interp_name_is(fn_ni, "intStr") != 0:
         if d >= 0 && s2 >= 1:
             if g_interp_big != 0:
-                cell_store(g_ir_vals, d * 8, str_intern(bi_to_dec(cell_load(g_ir_vals, s1 * 8))))
+                encodeField(g_ir_vals, d * 8, str_intern(bi_to_dec(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))), littleEndianField(8))
             else:
-                cell_store(g_ir_vals, d * 8, str_intern(int_str(cell_load(g_ir_vals, s1 * 8))))
+                encodeField(g_ir_vals, d * 8, str_intern(intStr(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))), littleEndianField(8))
     if ir_interp_name_is(fn_ni, "chr") != 0:
         if d >= 0 && s2 >= 1:
-            cell_store(g_ir_vals, d * 8, str_intern(chr(ir_interp_word(cell_load(g_ir_vals, s1 * 8)))))
+            encodeField(g_ir_vals, d * 8, str_intern(chr(ir_interp_word(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))))), littleEndianField(8))
     if ir_interp_name_is(fn_ni, "get_char") != 0:
         if d >= 0 && s2 >= 2:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_char( cell_load(g_ir_vals, s1 * 8), ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8))))
-    if ir_interp_name_is(fn_ni, "str_sub") != 0:
+            encodeField(g_ir_vals, d * 8, ir_interp_str_char( decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), ir_interp_word(decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8)))), littleEndianField(8))
+    if ir_interp_name_is(fn_ni, "substr") != 0:
         if d >= 0 && s2 >= 3:
-            cell_store(g_ir_vals, d * 8, ir_interp_str_sub( cell_load(g_ir_vals, s1 * 8), ir_interp_word(cell_load(g_ir_vals, (s1 + 1) * 8)), ir_interp_word(cell_load(g_ir_vals, (s1 + 2) * 8))))
-    if ir_interp_name_is(fn_ni, "load8") != 0:
-        if d >= 0 && s2 >= 2:
-            base8 := cell_load(g_ir_vals, s1 * 8)
-            idx8 := ir_interp_word(cell_load(g_ir_vals, s1 + 1 * 8))
-            if base8 >= 0 && base8 < g_str_count:
-                cell_store(g_ir_vals, d * 8, ir_interp_tag(str_load8(base8, idx8)))
-            else:
-                bs8 : ., mut = ""
-                unsafe:
-                    bs8 = @str_of(base8)
-                cell_store(g_ir_vals, d * 8, ir_interp_tag(cell_load_byte(bs8, idx8)))
-        return
-    if x86_frontend_builtin_is_str_ptr_load(fn_name) != 0:
-        if d >= 0 && s2 >= 2:
-            b := cell_load(g_ir_vals, s1 * 8)
-            p := ir_interp_word(cell_load(g_ir_vals, s1 + 1 * 8))
-            // `b` is a raw address word; the byte helpers take a string view.
-            bs : ., mut = ""
-            unsafe:
-                bs = @str_of(b)
-            lo : ., mut = cell_load_byte(bs, p) + cell_load_byte(bs, p+1)*256 + cell_load_byte(bs, p+2)*65536 + cell_load_byte(bs, p+3)*16777216
-            hi : ., mut = cell_load_byte(bs, p+4) + cell_load_byte(bs, p+5)*256 + cell_load_byte(bs, p+6)*65536 + cell_load_byte(bs, p+7)*16777216
-            if hi < 0:
-                hi = hi + 4294967296
-            cell_store(g_ir_vals, d * 8, ir_interp_tag(lo + hi * 4294967296))
-    if x86_frontend_builtin_is_str_ptr_store(fn_name) != 0:
-        if s2 >= 3:
-            b := cell_load(g_ir_vals, s1 * 8)
-            p := ir_interp_word(cell_load(g_ir_vals, s1 + 1 * 8))
-            v := ir_interp_word(cell_load(g_ir_vals, s1 + 2 * 8))
-            // `b` is a raw address word; the byte helpers take a string view.
-            bs : ., mut = ""
-            unsafe:
-                bs = @str_of(b)
-            lo : ., mut = v % 4294967296
-            hi : ., mut = v / 4294967296
-            if v < 0:
-                lo = v
-                hi = -1
-            cell_store_byte(bs, p, lo%256)
-            cell_store_byte(bs, p+1, (lo/256)%256)
-            cell_store_byte(bs, p+2, (lo/65536)%256)
-            cell_store_byte(bs, p+3, (lo/16777216)%256)
-            cell_store_byte(bs, p+4, hi%256)
-            cell_store_byte(bs, p+5, (hi/256)%256)
-            cell_store_byte(bs, p+6, (hi/65536)%256)
-            cell_store_byte(bs, p+7, (hi/16777216)%256)
-        if d >= 0:
-            cell_store(g_ir_vals, d * 8, 0)
+            encodeField(g_ir_vals, d * 8, ir_interp_str_sub( decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), ir_interp_word(decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8))), ir_interp_word(decodeField(g_ir_vals, (s1 + 2) * 8, signedLittleEndianField(8)))), littleEndianField(8))
     // String builtins are handled; do not fall through to the user-function lookup.
-    if ir_interp_name_is(fn_ni, "str_len") != 0 || ir_interp_name_is(fn_ni, "str_eq") != 0 || ir_interp_name_is(fn_ni, "concat") != 0 || ir_interp_name_is(fn_ni, "int_str") != 0 || ir_interp_name_is(fn_ni, "chr") != 0 || ir_interp_name_is(fn_ni, "get_char") != 0 || ir_interp_name_is(fn_ni, "str_sub") != 0:
+    if ir_interp_name_is(fn_ni, "strlen") != 0 || ir_interp_name_is(fn_ni, "streq") != 0 || ir_interp_name_is(fn_ni, "concat") != 0 || ir_interp_name_is(fn_ni, "intStr") != 0 || ir_interp_name_is(fn_ni, "chr") != 0 || ir_interp_name_is(fn_ni, "get_char") != 0 || ir_interp_name_is(fn_ni, "substr") != 0:
         return
     // 用户函数内联执行（单层 / 嵌套递归）
     if d < 0:
         return
-    cfi : ., mut = 0
+    cfi: mut = 0
     loop:
         if cfi >= g_ir_func_count:
             break
-        if cell_load(g_ir_func_name_idx, cfi * 8) == fn_ni:
-            f_start := cell_load(g_df_func_node_start, cfi * 8)
-            f_count := cell_load(g_df_func_node_count, cfi * 8)
+        if decodeField(g_ir_func_name_idx, cfi * 8, signedLittleEndianField(8)) == fn_ni:
+            f_start := decodeField(g_df_func_node_start, cfi * 8, signedLittleEndianField(8))
+            f_count := decodeField(g_df_func_node_count, cfi * 8, signedLittleEndianField(8))
             if f_start >= 0 && f_count > 0:
-                rval : ., mut = ir_interp_run_fn(cfi, s1, s2)
+                rval: mut = ir_interp_run_fn(cfi, s1, s2)
                 if g_interp_abort == 0:
-                    cell_store(g_ir_vals, d * 8, rval)
+                    encodeField(g_ir_vals, d * 8, rval, littleEndianField(8))
             break
         cfi = cfi + 1
 
@@ -735,23 +621,23 @@ fn ir_interp_call(d: int, s1: int, s2: int, s3: int):
 fn interp_match_target(scrutinee: int, scrutinee_ti: int, case_start: int, case_count: int) -> int:
     if scrutinee < 0 || case_start < 0 || case_count < 0:
         return -1
-    cv := cell_load(g_ir_vals, scrutinee * 8)
-    default_t : ., mut = -1
-    ci : ., mut = 0
+    cv := decodeField(g_ir_vals, scrutinee * 8, signedLittleEndianField(8))
+    default_t: mut = -1
+    ci: mut = 0
     loop:
         if ci >= case_count:
             break
         base := (case_start + ci) * CCR_V12_CASE_DISK
-        kind := cell_load32(g_ccr_case, base + CCR_CASE_KIND)
-        val := cell_load(g_ccr_case, base + CCR_CASE_VALUE)
-        target := cell_load_i32(g_ccr_case, base + CCR_CASE_TARGET)
+        kind := decodeField(g_ccr_case, base + CCR_CASE_KIND, littleEndianField(4))
+        val := decodeField(g_ccr_case, base + CCR_CASE_VALUE, signedLittleEndianField(8))
+        target := decodeField(g_ccr_case, base + CCR_CASE_TARGET, signedLittleEndianField(4))
         if kind == CCR_CASE_KIND_DEFAULT:
             default_t = target
         else if kind == CCR_CASE_KIND_ENUM:
-            tag : ., mut = 0
+            tag: mut = 0
             if cv != 0:
                 unsafe:
-                    tag = cell_load(@str_of(cv), 0)
+                    tag = decodeField(@str_of(cv), 0, signedLittleEndianField(8))
             if g_interp_big != 0:
                 if ir_interp_tag(tag) == ir_interp_tag(val):
                     return target
@@ -759,7 +645,7 @@ fn interp_match_target(scrutinee: int, scrutinee_ti: int, case_start: int, case_
                 if tag == val:
                     return target
         else:
-            rv : ., mut = val
+            rv: mut = val
             if g_interp_big != 0 && scrutinee_ti == TI_INT:
                 rv = ir_interp_tag(val)
             if cv == rv:
@@ -773,8 +659,8 @@ fn interp_match_target(scrutinee: int, scrutinee_ti: int, case_start: int, case_
 // with no return value returns 0.
 // Depth check: exceeding IR_INTERP_MAX_DEPTH reports an error and aborts.
 fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
-    f_start := cell_load(g_df_func_node_start, cfi * 8)
-    f_count := cell_load(g_df_func_node_count, cfi * 8)
+    f_start := decodeField(g_df_func_node_start, cfi * 8, signedLittleEndianField(8))
+    f_count := decodeField(g_df_func_node_count, cfi * 8, signedLittleEndianField(8))
     if f_start < 0 || f_count <= 0:
         return 0
     if g_interp_call_depth >= IR_INTERP_MAX_DEPTH:
@@ -784,27 +670,27 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
     // Re-entry detection for recursion and mutual recursion. If this function is
     // already active, it shares one slot range with the outer frame in the flat
     // slot model. Save the range on entry and restore it on exit.
-    reentrant : ., mut = 0
-    si3 : ., mut = 0
+    reentrant: mut = 0
+    si3: mut = 0
     loop:
         if si3 >= g_interp_call_depth:
             break
-        if cell_load(g_interp_stack, si3 * 8) == cfi:
+        if decodeField(g_interp_stack, si3 * 8, signedLittleEndianField(8)) == cfi:
             reentrant = 1
             break
         si3 = si3 + 1
-    vs := cell_load(g_ir_func_var_start, cfi * 8)
-    vc := cell_load(g_ir_func_var_count, cfi * 8)
+    vs := decodeField(g_ir_func_var_start, cfi * 8, signedLittleEndianField(8))
+    vc := decodeField(g_ir_func_var_count, cfi * 8, signedLittleEndianField(8))
     frame : string, mut = ""
-    has_frame : ., mut = 0
+    has_frame: mut = 0
     if reentrant != 0 && vc > 0 && vs >= 0:
         frame = alloc(vc * 8)
         has_frame = 1
-        fi4 : ., mut = 0
+        fi4: mut = 0
         loop:
             if fi4 >= vc:
                 break
-            cell_store(frame, fi4 * 8, cell_load(g_ir_vals, (vs + fi4) * 8))
+            encodeField(frame, fi4 * 8, decodeField(g_ir_vals, (vs + fi4) * 8, signedLittleEndianField(8)), littleEndianField(8))
             fi4 = fi4 + 1
     // Copy arguments to a buffer before writing parameter slots. In a recursive
     // call the argument and parameter slots belong to the same function range, so
@@ -812,16 +698,16 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
     args_buf : string, mut = ""
     if argc > 0:
         args_buf = alloc(argc * 8)
-        pai : ., mut = 0
+        pai: mut = 0
         loop:
             if pai >= argc:
                 break
-            cell_store(args_buf, pai * 8, cell_load(g_ir_vals, (arg_base + pai) * 8))
+            encodeField(args_buf, pai * 8, decodeField(g_ir_vals, (arg_base + pai) * 8, signedLittleEndianField(8)), littleEndianField(8))
             pai = pai + 1
     // Push the frame. Re-entry detection and the depth check already ran.
-    cell_store(g_interp_stack, g_interp_call_depth * 8, cfi)
+    encodeField(g_interp_stack, g_interp_call_depth * 8, cfi, littleEndianField(8))
     g_interp_call_depth = g_interp_call_depth + 1
-    rval : ., mut = 0  // a callee with no value (IR_RETURN s1 < 0) returns 0
+    rval: mut = 0  // a callee with no value (IR_RETURN s1 < 0) returns 0
     // Save label state in locals so each recursion level restores its own state.
     old_lc := g_label_count
     old_poses := g_label_poses
@@ -829,47 +715,47 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
     g_label_poses = alloc(64 * 8)
     g_label_cap = 64
     // Build label map for callee
-    li2 : ., mut = 0
+    li2: mut = 0
     loop:
         if li2 >= f_count:
             break
-        n_op := cell_load(g_df_nodes, (f_start + li2) * ESZ_DFNODE + OFF_DF_OPCODE)
-        n_s1 := cell_load(g_df_nodes, (f_start + li2) * ESZ_DFNODE + OFF_DF_S1)
+        n_op := decodeField(g_df_nodes, (f_start + li2) * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        n_s1 := decodeField(g_df_nodes, (f_start + li2) * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if n_op == 21:
             if n_s1 >= 0:
                 grow_label_poses(n_s1 + 1)
-                cell_store(g_label_poses, n_s1 * 8, li2)
+                encodeField(g_label_poses, n_s1 * 8, li2, littleEndianField(8))
                 if n_s1 + 1 > g_label_count:
                     g_label_count = n_s1 + 1
         li2 = li2 + 1
     // Copy args from buffer to callee param vars
     pstart := vs
-    pai2 : ., mut = 0
+    pai2: mut = 0
     loop:
         if pai2 >= argc:
             break
-        cell_store(g_ir_vals, (pstart + pai2) * 8, cell_load(args_buf, pai2 * 8))
+        encodeField(g_ir_vals, (pstart + pai2) * 8, decodeField(args_buf, pai2 * 8, signedLittleEndianField(8)), littleEndianField(8))
         pai2 = pai2 + 1
     // Execute callee graph (inline)
-    ip2 : ., mut = 0
+    ip2: mut = 0
     loop:
         if ip2 >= f_count:
             break
         if g_interp_abort != 0:
             break
-        op2 := cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_OPCODE)
-        d2 := cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_DEST)
-        t1 := cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S1)
-        t2 := cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S2)
-        t3 := cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S3)
+        op2 := decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d2 := decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        t1 := decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        t2 := decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        t3 := decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         // Derived code, not a slot. After the single-slot change, slot 40 holds a
         // type-term reference. ir_interp_binary does not consume this argument
         // today; the operation code in s3 selects the operation.
-        t4 := sh_dfn_code_of_slots(cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_AUX))
+        t4 := sh_dfn_code_of_slots(decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8)), decodeField(g_df_nodes, (f_start + ip2) * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8)))
         if op2 == 1 && d2 >= 0:
-            cell_store(g_ir_vals, d2 * 8, ir_interp_const(t4, t1))
+            encodeField(g_ir_vals, d2 * 8, ir_interp_const(t4, t1), littleEndianField(8))
         if op2 == 40 && d2 >= 0 && t1 >= 0:
-            cell_store(g_ir_vals, d2 * 8, bi_from_dec(istr_get(t1)))
+            encodeField(g_ir_vals, d2 * 8, bi_from_dec(istr_get(t1)), littleEndianField(8))
         if op2 == 2 && t1 >= 0 && t2 >= 0:
             ir_interp_binary(d2, t1, t2, t3, t4)
         if op2 == 49 || op2 == 50:
@@ -877,37 +763,37 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
             g_interp_abort = -1
             break
         if op2 == 3 && t1 >= 0:
-            ov2 := cell_load(g_ir_vals, t1 * 8)
+            ov2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if t3 == 1:
                 if g_interp_big != 0 && irv_type(t1) == TI_INT:
-                    cell_store(g_ir_vals, d2 * 8, bi_neg(ov2))
+                    encodeField(g_ir_vals, d2 * 8, bi_neg(ov2), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d2 * 8, -ov2)
+                    encodeField(g_ir_vals, d2 * 8, -ov2, littleEndianField(8))
             else if t3 == 2:
                 if ov2 == 0:
-                    cell_store(g_ir_vals, d2 * 8, 1)
+                    encodeField(g_ir_vals, d2 * 8, 1, littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d2 * 8, 0)
+                    encodeField(g_ir_vals, d2 * 8, 0, littleEndianField(8))
         // Keep callee locals in the shared value store. Skipping these opcodes
         // would leave loop-carried assignments unchanged.
         if op2 == 6 && d2 >= 0:
-            cell_store(g_ir_vals, d2 * 8, 0)
+            encodeField(g_ir_vals, d2 * 8, 0, littleEndianField(8))
         // IR_STORE
         if op2 == 9 && t1 >= 0 && t2 >= 0:
-            v2 : ., mut = cell_load(g_ir_vals, t2 * 8)
+            v2: mut = decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8))
             if g_interp_big != 0 && irv_type(t1) == TI_INT && (irv_type(t2) == TI_DEX_S || irv_type(t2) == TI_CHAR || irv_type(t2) == TI_BOOL || get_type_kind(irv_type(t2)) == TYP_REF || get_type_kind(irv_type(t2)) == TYP_PTR):
                 v2 = ir_interp_tag(v2)
             if g_interp_big != 0 && irv_type(t1) == TI_CHAR && irv_type(t2) == TI_INT:
                 v2 = ir_interp_word(v2)
-            cell_store(g_ir_vals, t1 * 8, v2)
+            encodeField(g_ir_vals, t1 * 8, v2, littleEndianField(8))
         // IR_LOAD
         if op2 == 10 && d2 >= 0 && t1 >= 0:
-            v2 : ., mut = cell_load(g_ir_vals, t1 * 8)
+            v2: mut = decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if g_interp_big != 0 && irv_type(d2) == TI_INT && (irv_type(t1) == TI_CHAR || irv_type(t1) == TI_BOOL || get_type_kind(irv_type(t1)) == TYP_REF || get_type_kind(irv_type(t1)) == TYP_PTR):
                 v2 = ir_interp_tag(v2)
             if g_interp_big != 0 && irv_type(d2) == TI_CHAR && irv_type(t1) == TI_INT:
                 v2 = ir_interp_word(v2)
-            cell_store(g_ir_vals, d2 * 8, v2)
+            encodeField(g_ir_vals, d2 * 8, v2, littleEndianField(8))
         // Aggregate operations: ALLOC_ARRAY, ALLOC_STRUCT, LOAD_INDEX,
         // STORE_INDEX, LOAD_FIELD, STORE_FIELD, and ADDR_INDEX. The callee path
         // must implement them too, or an aggregate global read inside a callee
@@ -917,122 +803,122 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
             // longer carries it, so an absent s2 asks the target hook. The
             // trailing slot reserves the same target-sized header word.
             cnt2 := t1
-            esz2 : ., mut = t2
+            esz2: mut = t2
             if esz2 <= 0:
                 esz2 = interp_ptr_stride()
             need3 := cnt2 * esz2 + interp_ptr_stride()
             bp2 := alloc(need3)
-            vi3 : ., mut = 0
+            vi3: mut = 0
             loop:
                 if vi3 >= need3:
                     break
-                cell_store_byte(bp2, vi3, 0)
+                byteStore(bp2, vi3, 0)
                 vi3 = vi3 + 1
             unsafe:
-                cell_store(g_ir_vals, d2 * 8, @ptr_of(bp2))
+                encodeField(g_ir_vals, d2 * 8, @ptr_of(bp2), littleEndianField(8))
         if op2 == 13 && d2 >= 0 && t1 >= 0:
             // IR_LOAD_INDEX: t1=arr_var, s2=stride, t3=literal_idx
-            av2 := cell_load(g_ir_vals, t1 * 8)
+            av2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if irv_type(t1) == TI_STR:
-                cell_store(g_ir_vals, d2 * 8, str_load8(av2, t3))
+                encodeField(g_ir_vals, d2 * 8, str_load8(av2, t3), littleEndianField(8))
             else:
-                stride2 : ., mut = t2
+                stride2: mut = t2
                 if stride2 <= 0:
                     stride2 = interp_ptr_stride()
-                w2 : ., mut = stride2
+                w2: mut = stride2
                 if w2 > interp_ptr_stride():
                     w2 = interp_ptr_stride()
-                cell_store(g_ir_vals, d2 * 8, interp_mem_load(av2, t3 * stride2, w2))
+                encodeField(g_ir_vals, d2 * 8, interp_mem_load(av2, t3 * stride2, w2), littleEndianField(8))
         if op2 == 14 && t1 >= 0 && t2 >= 0:
             // IR_STORE_INDEX: t1=arr_var, t2=val_var, t4=stride
-            av2 := cell_load(g_ir_vals, t1 * 8)
+            av2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if irv_type(t1) == TI_STR:
-                cell_store_byte(istr_get(av2), t3, cell_load(g_ir_vals, t2 * 8))
+                byteStore(istr_get(av2), t3, decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
             else:
-                stride2 : ., mut = d2
+                stride2: mut = d2
                 if stride2 <= 0:
                     stride2 = interp_ptr_stride()
-                w2 : ., mut = stride2
+                w2: mut = stride2
                 if w2 > interp_ptr_stride():
                     w2 = interp_ptr_stride()
-                interp_mem_store(av2, t3 * stride2, w2, cell_load(g_ir_vals, t2 * 8))
+                interp_mem_store(av2, t3 * stride2, w2, decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
         if op2 == 15 && d2 >= 0 && t1 >= 0 && t2 >= 0:
             // IR_LOAD_INDEX_VAR: t1=arr_var, t2=idx_var, t3=stride
-            av2 := cell_load(g_ir_vals, t1 * 8)
-            ix2 := ir_interp_word(cell_load(g_ir_vals, t2 * 8))
+            av2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
+            ix2 := ir_interp_word(decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
             if irv_type(t1) == TI_STR:
-                cell_store(g_ir_vals, d2 * 8, str_load8(av2, ix2))
+                encodeField(g_ir_vals, d2 * 8, str_load8(av2, ix2), littleEndianField(8))
             else:
-                stride2 : ., mut = t3
+                stride2: mut = t3
                 if stride2 <= 0:
                     stride2 = interp_ptr_stride()
-                w2 : ., mut = stride2
+                w2: mut = stride2
                 if w2 > interp_ptr_stride():
                     w2 = interp_ptr_stride()
-                cell_store(g_ir_vals, d2 * 8, interp_mem_load(av2, ix2 * stride2, w2))
+                encodeField(g_ir_vals, d2 * 8, interp_mem_load(av2, ix2 * stride2, w2), littleEndianField(8))
         if op2 == 16 && d2 >= 0 && t1 >= 0 && t2 >= 0:
             // IR_STORE_INDEX_VAR: d2=val_var, t1=arr_var, t2=idx_var, t3=stride
-            av2 := cell_load(g_ir_vals, t1 * 8)
-            ix2 := ir_interp_word(cell_load(g_ir_vals, t2 * 8))
+            av2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
+            ix2 := ir_interp_word(decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
             if irv_type(t1) == TI_STR:
-                cell_store_byte(istr_get(av2), ix2, cell_load(g_ir_vals, d2 * 8))
+                byteStore(istr_get(av2), ix2, decodeField(g_ir_vals, d2 * 8, signedLittleEndianField(8)))
             else:
-                stride2 : ., mut = t3
+                stride2: mut = t3
                 if stride2 <= 0:
                     stride2 = interp_ptr_stride()
-                w2 : ., mut = stride2
+                w2: mut = stride2
                 if w2 > interp_ptr_stride():
                     w2 = interp_ptr_stride()
-                interp_mem_store(av2, ix2 * stride2, w2, cell_load(g_ir_vals, d2 * 8))
+                interp_mem_store(av2, ix2 * stride2, w2, decodeField(g_ir_vals, d2 * 8, signedLittleEndianField(8)))
         if op2 == 31 && d2 >= 0 && t1 >= 0 && t2 >= 0:
             // IR_ADDR_INDEX: &arr[i], stride in s3.
-            stride2 : ., mut = t3
+            stride2: mut = t3
             if stride2 <= 0:
                 stride2 = interp_ptr_stride()
-            cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8) + ir_interp_word(cell_load(g_ir_vals, t2 * 8)) * stride2)
+            encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)) + ir_interp_word(decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8))) * stride2, littleEndianField(8))
         if op2 == 11 && d2 >= 0 && t1 >= 0:
             // IR_LOAD_FIELD: packed mode (t4 > 0) uses t3 as a byte offset and
             // t4 as the storage width; t4 == 0 keeps the legacy slot layout.
-            pf2 := cell_load(g_ir_vals, t1 * 8)
+            pf2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if pf2 != 0:
                 if t2 > 0:
-                    cell_store(g_ir_vals, d2 * 8, interp_mem_load(pf2, t3, t2))
+                    encodeField(g_ir_vals, d2 * 8, interp_mem_load(pf2, t3, t2), littleEndianField(8))
                 else:
                     unsafe:
-                        cell_store(g_ir_vals, d2 * 8, cell_load(@str_of(pf2), t3 * interp_field_stride()))
+                        encodeField(g_ir_vals, d2 * 8, decodeField(@str_of(pf2), t3 * interp_field_stride(), signedLittleEndianField(8)), littleEndianField(8))
             else:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op2 == 12 && t1 >= 0 && t2 >= 0:
             // IR_STORE_FIELD: packed mode uses t3 as offset and t4 as width.
-            pf2 := cell_load(g_ir_vals, t1 * 8)
+            pf2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if pf2 != 0:
                 if d2 > 0:
-                    interp_mem_store(pf2, t3, d2, cell_load(g_ir_vals, t2 * 8))
+                    interp_mem_store(pf2, t3, d2, decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
                 else:
                     unsafe:
-                        cell_store(@str_of(pf2), t3 * interp_field_stride(), cell_load(g_ir_vals, t2 * 8))
+                        encodeField(@str_of(pf2), t3 * interp_field_stride(), decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             else:
-                cell_store(g_ir_vals, t1 * 8, cell_load(g_ir_vals, t2 * 8))
+                encodeField(g_ir_vals, t1 * 8, decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op2 == 7 && d2 >= 0:
             // IR_ALLOC_STRUCT. s2 carries the baked allocation extent; the old
             // field-count fallback remains for compiler-internal rows without a
             // semantic struct type.
-            need3 : ., mut = t2
+            need3: mut = t2
             if need3 <= 0:
                 si2 := find_struct(t3)
-                fc2 : ., mut = 0
+                fc2: mut = 0
                 if si2 >= 0:
                     fc2 = si_field_count(si2)
                 need3 = fc2 * interp_field_stride() + interp_ptr_stride()
             bp2 := alloc(need3)
-            vi3 : ., mut = 0
+            vi3: mut = 0
             loop:
                 if vi3 >= need3:
                     break
-                cell_store_byte(bp2, vi3, 0)
+                byteStore(bp2, vi3, 0)
                 vi3 = vi3 + 1
             unsafe:
-                cell_store(g_ir_vals, d2 * 8, @ptr_of(bp2))
+                encodeField(g_ir_vals, d2 * 8, @ptr_of(bp2), littleEndianField(8))
         if op2 == 32:
             ir_interp_arena_new(d2, t1)
         if op2 == 33:
@@ -1041,7 +927,7 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
             ir_interp_arena_clear(t1)
         if op2 == 46 || op2 == 47:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         // The following opcode families mirror the main loop.
         // IR_MAKE_ENUM: allocate one tag slot plus s2 payload fields and store s1
         // (the variant-name index) in the first word. This matches the ELF layout
@@ -1050,79 +936,79 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
             if d2 >= 0:
                 need3 := interp_ptr_stride() + t2 * interp_field_stride()
                 bp2 := alloc(need3)
-                vi3 : ., mut = 0
+                vi3: mut = 0
                 loop:
                     if vi3 >= need3:
                         break
-                    cell_store_byte(bp2, vi3, 0)
+                    byteStore(bp2, vi3, 0)
                     vi3 = vi3 + 1
-                cell_store(bp2, 0, t1)
+                encodeField(bp2, 0, t1, littleEndianField(8))
                 unsafe:
-                    cell_store(g_ir_vals, d2 * 8, @ptr_of(bp2))
+                    encodeField(g_ir_vals, d2 * 8, @ptr_of(bp2), littleEndianField(8))
         // IR_LOAD_ENUM_TAG: d = tag word at the pointer in slot s1.
         if op2 == 23:
             if d2 >= 0 && t1 >= 0:
-                p23 := cell_load(g_ir_vals, t1 * 8)
+                p23 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
                 if p23 != 0:
                     unsafe:
-                        cell_store(g_ir_vals, d2 * 8, ir_interp_tag(cell_load(@str_of(p23), 0)))
+                        encodeField(g_ir_vals, d2 * 8, ir_interp_tag(decodeField(@str_of(p23), 0, signedLittleEndianField(8))), littleEndianField(8))
         // IR_REF: d = s1. The slot number is the stack address used by the deref helpers.
         if op2 == 18:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, t1)
+                encodeField(g_ir_vals, d2 * 8, t1, littleEndianField(8))
         // IR_DEREF: read through the pointer in slot s1.
         if op2 == 25:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, ir_interp_deref_read(cell_load(g_ir_vals, t1 * 8)))
+                encodeField(g_ir_vals, d2 * 8, ir_interp_deref_read(decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))), littleEndianField(8))
         // IR_SLICE: d = arr + low elements, matching the ELF encoding. The
         // element scale comes from the target hook.
         if op2 == 24:
             if d2 >= 0 && t1 >= 0 && t2 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8) + ir_interp_word(cell_load(g_ir_vals, t2 * 8)))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)) + ir_interp_word(decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8))), littleEndianField(8))
         // IR_BOUNDS_CHECK: s1 is the index variable and s2 the limit. A dynamic
         // limit uses ti = 1. An index below 0 or at least the limit aborts with -1.
         if op2 == 30 && t2 >= 0:
-            iv30 := ir_interp_word(cell_load(g_ir_vals, t1 * 8))
-            lim30 : ., mut = t2
+            iv30 := ir_interp_word(decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)))
+            lim30: mut = t2
             if t4 == 1:
-                lim30 = ir_interp_word(cell_load(g_ir_vals, t2 * 8))
+                lim30 = ir_interp_word(decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
             if iv30 < 0 || iv30 >= lim30:
                 g_interp_abort = -1
                 break
         // IR_STORE_PTR: write the value in slot s2 through the pointer in slot s1.
         if op2 == 26:
             if t1 >= 0 && t2 >= 0:
-                ir_interp_deref_write(cell_load(g_ir_vals, t1 * 8), cell_load(g_ir_vals, t2 * 8))
+                ir_interp_deref_write(decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), decodeField(g_ir_vals, t2 * 8, signedLittleEndianField(8)))
         // IR_YIELD: pass the value in slot s1 eagerly, like IR_AWAIT.
         if op2 == 28:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_AWAIT. (29)
         if op2 == 29:
             if d2 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_PTR_OF / IR_STR_OF: raw address <-> mathematical int view.
         if op2 == 52:
             if d2 >= 0 && t1 >= 0:
                 if g_interp_big != 0:
-                    cell_store(g_ir_vals, d2 * 8, bi_from_uword(cell_load(g_ir_vals, t1 * 8)))
+                    encodeField(g_ir_vals, d2 * 8, bi_from_uword(decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                    encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op2 == 53:
             if d2 >= 0 && t1 >= 0:
                 if g_interp_big != 0:
-                    cell_store(g_ir_vals, d2 * 8, bi_to_uword_checked(cell_load(g_ir_vals, t1 * 8)))
+                    encodeField(g_ir_vals, d2 * 8, bi_to_uword_checked(decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                    encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_FNADDR: no real addresses in the interpreter; the value is the
         // function-name index so indirect calls can resolve the target.
         if op2 == 48:
             if d2 >= 0:
-                cell_store(g_ir_vals, d2 * 8, t1)
+                encodeField(g_ir_vals, d2 * 8, t1, littleEndianField(8))
         // IR_CALL_IND: the code slot holds the function-name index.
         if op2 == 57:
             if t1 >= 0:
-                tgt := cell_load(g_ir_vals, t1 * 8)
+                tgt := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
                 ir_interp_call(d2, t2, t3, tgt)
                 if g_interp_abort != 0:
                     return g_interp_abort
@@ -1131,16 +1017,16 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
         // IR_DYN_PACK: a dyn value uses two slots, value at d and tag at d+1.
         if op2 == 43:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
-                cell_store(g_ir_vals, (d2 + 1) * 8, t2)
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(g_ir_vals, (d2 + 1) * 8, t2, littleEndianField(8))
         // IR_DYN_TAG: d = tag at slot s1 + 1.
         if op2 == 41:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, (t1 + 1) * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, (t1 + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_DYN_VAL: d = value at slot s1.
         if op2 == 42:
             if d2 >= 0 && t1 >= 0:
-                cell_store(g_ir_vals, d2 * 8, cell_load(g_ir_vals, t1 * 8))
+                encodeField(g_ir_vals, d2 * 8, decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_DYN_DISPATCH has no interpreter implementation; report an error.
         if op2 == 44:
             println("error: interp 不支持动态分发（IR_DYN_DISPATCH）")
@@ -1163,20 +1049,20 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
             ir_interp_call(d2, t1, t2, t3)
         if op2 == 5:
             if t1 >= 0:
-                rval = cell_load(g_ir_vals, t1 * 8)
+                rval = decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             ip2 = f_count  // return exits the callee immediately
         // IR_RETURN
         if op2 == 19 && t1 >= 0:
-            cv2 := cell_load(g_ir_vals, t1 * 8)
+            cv2 := decodeField(g_ir_vals, t1 * 8, signedLittleEndianField(8))
             if cv2 != 0:
                 if t2 >= 0 && t2 < g_label_count:
-                    ip2 = cell_load(g_label_poses, t2 * 8)
+                    ip2 = decodeField(g_label_poses, t2 * 8, signedLittleEndianField(8))
             else:
                 if t3 >= 0 && t3 < g_label_count:
-                    ip2 = cell_load(g_label_poses, t3 * 8)
+                    ip2 = decodeField(g_label_poses, t3 * 8, signedLittleEndianField(8))
         if op2 == 20:
             if t1 >= 0 && t1 < g_label_count:
-                ip2 = cell_load(g_label_poses, t1 * 8)
+                ip2 = decodeField(g_label_poses, t1 * 8, signedLittleEndianField(8))
         // v10 IR_MATCH: dispatch on the scrutinee and jump to the CASE target.
         // The callee loop increments ip2 at the bottom, so point one before the
         // target NOD (the target is itself a LABEL node). A miss with no
@@ -1199,11 +1085,11 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
     // Restore the outer frame after a re-entrant call. The return value travels in
     // the local rval, not in this slot range, so restoring does not lose it.
     if has_frame != 0:
-        fi5 : ., mut = 0
+        fi5: mut = 0
         loop:
             if fi5 >= vc:
                 break
-            cell_store(g_ir_vals, (vs + fi5) * 8, cell_load(frame, fi5 * 8))
+            encodeField(g_ir_vals, (vs + fi5) * 8, decodeField(frame, fi5 * 8, signedLittleEndianField(8)), littleEndianField(8))
             fi5 = fi5 + 1
     g_interp_call_depth = g_interp_call_depth - 1
     if g_interp_abort != 0:
@@ -1212,20 +1098,20 @@ fn ir_interp_run_fn(cfi: int, arg_base: int, argc: int) -> int:
 
 fn ir_interpret() -> int:
     // Find main function in the dataflow graph
-    main_idx : ., mut = -1
-    fi : ., mut = 0
+    main_idx: mut = -1
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        ni := cell_load(g_ir_func_name_idx, fi * 8)
-        if str_eq(istr_get(ni), "main") != 0:
+        ni := decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8))
+        if streq(istr_get(ni), "main") != 0:
             main_idx = fi
             break
         fi = fi + 1
     if main_idx < 0:
         return -1
-    node_start := cell_load(g_df_func_node_start, main_idx * 8)
-    node_count := cell_load(g_df_func_node_count, main_idx * 8)
+    node_start := decodeField(g_df_func_node_start, main_idx * 8, signedLittleEndianField(8))
+    node_count := decodeField(g_df_func_node_count, main_idx * 8, signedLittleEndianField(8))
     if node_start < 0 || node_count <= 0:
         return -1
 
@@ -1244,28 +1130,28 @@ fn ir_interpret() -> int:
     if g_ir_vals_cap < need:
         g_ir_vals = alloc(need * 8)
         g_ir_vals_cap = need
-    vi : ., mut = 0
+    vi: mut = 0
     loop:
         if vi >= need:
             break
-        cell_store(g_ir_vals, vi * 8, 0)
+        encodeField(g_ir_vals, vi * 8, 0, littleEndianField(8))
         vi = vi + 1
 
     // Initialize compile-time scalar globals. This mirrors the constant loop in
     // the ELF entry path and uses the same g_ir_globals rows. Aggregates and
     // globals with run-time initializers are injected as IR at the start of main
     // by ir_gen inject_global_inits and executed by the main loop.
-    gi2 : ., mut = 0
+    gi2: mut = 0
     loop:
         if gi2 >= g_ir_global_count:
             break
-        iv2 : ., mut = cell_load(g_ir_globals, gi2 * 24 + 16)
-        gv2 := cell_load(g_ir_globals, gi2 * 24 + 8)
+        iv2: mut = backendGlobalInitAt(gi2)
+        gv2 := backendGlobalVarAt(gi2)
         if iv2 != 0 && gv2 >= 0 && gv2 < need:
             // Match the ELF entry: int globals hold tagged values in big-int mode.
             if g_interp_big != 0 && irv_type(gv2) == TI_INT:
                 iv2 = ir_interp_tag(iv2)
-            cell_store(g_ir_vals, gv2 * 8, iv2)
+            encodeField(g_ir_vals, gv2 * 8, iv2, littleEndianField(8))
         gi2 = gi2 + 1
 
     // Arena dispatch state: the global var slot and a scratch slot beyond the
@@ -1279,22 +1165,22 @@ fn ir_interpret() -> int:
     if g_interp_current_arena_var >= 0:
         // The ELF entry initializes this runtime global to -1 regardless of
         // the source initializer. Mirror it before the first alloc().
-        cell_store(g_ir_vals, g_interp_current_arena_var * 8, ir_interp_tag(-1))
+        encodeField(g_ir_vals, g_interp_current_arena_var * 8, ir_interp_tag(-1), littleEndianField(8))
 
     // Pre-scan: build the label-to-node mapping for branches.
     g_label_count = 0
-    li : ., mut = 0
+    li: mut = 0
     loop:
         if li >= node_count:
             break
-        n_op := cell_load(g_df_nodes, (node_start + li) * ESZ_DFNODE + OFF_DF_OPCODE)
-        n_s1 := cell_load(g_df_nodes, (node_start + li) * ESZ_DFNODE + OFF_DF_S1)
+        n_op := decodeField(g_df_nodes, (node_start + li) * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        n_s1 := decodeField(g_df_nodes, (node_start + li) * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
         if n_op == 21:
             // IR_LABEL
             ln := n_s1  // label number
             if ln >= 0:
                 grow_label_poses(ln + 1)
-                cell_store(g_label_poses, ln * 8, li)
+                encodeField(g_label_poses, ln * 8, li, littleEndianField(8))
                 if ln + 1 > g_label_count:
                     g_label_count = ln + 1
         li = li + 1
@@ -1306,53 +1192,53 @@ fn ir_interpret() -> int:
     loop:
         if li >= g_sg_count:
             break
-        lk := cell_load(g_sgs, li * ESZ_SG + OFF_SG_KIND)
+        lk := decodeField(g_sgs, li * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if lk == SG_LOOP || lk == SG_FOR:
-            l_enter := cell_load(g_sgs, li * ESZ_SG + OFF_SG_ENTER)
-            l_exit  := cell_load(g_sgs, li * ESZ_SG + OFF_SG_EXIT)
+            l_enter := decodeField(g_sgs, li * ESZ_SG + OFF_SG_ENTER, signedLittleEndianField(8))
+            l_exit  := decodeField(g_sgs, li * ESZ_SG + OFF_SG_EXIT, signedLittleEndianField(8))
             if l_enter >= node_start && l_enter < node_start + node_count:
                 if g_loop_region_count + 1 > g_loop_region_cap:
                     // Grow both arrays using the old capacity. Copying with the new
                     // capacity would over-read the previous buffer.
-                    nc : ., mut = g_loop_region_cap * 2
+                    nc: mut = g_loop_region_cap * 2
                     if nc < 16:
                         nc = 16
                     nb := alloc(nc * 8)
-                    cell_copy(g_loop_region_enter, g_loop_region_cap * 8, nb)
+                    byteCopy(g_loop_region_enter, 0, nb, 0, g_loop_region_cap * 8)
                     nb2 := alloc(nc * 8)
-                    cell_copy(g_loop_region_exit, g_loop_region_cap * 8, nb2)
+                    byteCopy(g_loop_region_exit, 0, nb2, 0, g_loop_region_cap * 8)
                     g_loop_region_enter = nb
                     g_loop_region_exit = nb2
                     g_loop_region_cap = nc
-                cell_store(g_loop_region_enter, g_loop_region_count * 8, l_enter - node_start)
-                cell_store(g_loop_region_exit,  g_loop_region_count * 8, l_exit  - node_start)
+                encodeField(g_loop_region_enter, g_loop_region_count * 8, l_enter - node_start, littleEndianField(8))
+                encodeField(g_loop_region_exit, g_loop_region_count * 8, l_exit  - node_start, littleEndianField(8))
                 g_loop_region_count = g_loop_region_count + 1
         li = li + 1
 
     // Execute nodes in order (dataflow: sequential order = valid topological order for straight-line)
-    ip : ., mut = 0
+    ip: mut = 0
     loop:
         if ip >= node_count:
             break
-        op := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_OPCODE)
-        d := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_DEST)
-        s1 := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S1)
-        s2 := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S2)
-        s3 := cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S3)
+        op := decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        d := decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+        s2 := decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+        s3 := decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
         // Derived code as above; passed to IR_BINARY and currently unused.
-        ti := sh_dfn_code_of_slots(cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_AUX))
+        ti := sh_dfn_code_of_slots(decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_TK, signedLittleEndianField(8)), decodeField(g_df_nodes, (node_start + ip) * ESZ_DFNODE + OFF_DF_AUX, signedLittleEndianField(8)))
 
         if op == 1:
             if d >= 0:
-                cell_store(g_ir_vals, d * 8, ir_interp_const(ti, s1))
+                encodeField(g_ir_vals, d * 8, ir_interp_const(ti, s1), littleEndianField(8))
         // IR_CONST; dex uses a scaled integer in s1.
         if op == 40:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, bi_from_dec(istr_get(s1)))
+                encodeField(g_ir_vals, d * 8, bi_from_dec(istr_get(s1)), littleEndianField(8))
         // IR_CONST_BIG
         if op == 5:
             if s1 >= 0:
-                return ir_interp_word(cell_load(g_ir_vals, s1 * 8))
+                return ir_interp_word(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))
             return 0
         // IR_RETURN
 
@@ -1362,160 +1248,160 @@ fn ir_interpret() -> int:
 
         if op == 3:
             // IR_UNARY
-            ov := cell_load(g_ir_vals, s1 * 8)
+            ov := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
             if s3 == 1:
                 if g_interp_big != 0 && irv_type(s1) == TI_INT:
-                    cell_store(g_ir_vals, d * 8, bi_neg(ov))
+                    encodeField(g_ir_vals, d * 8, bi_neg(ov), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d * 8, -ov)
+                    encodeField(g_ir_vals, d * 8, -ov, littleEndianField(8))
             if s3 == 2:
                 if ov == 0:
-                    cell_store(g_ir_vals, d * 8, 1)
+                    encodeField(g_ir_vals, d * 8, 1, littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d * 8, 0)
+                    encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
 
         // Alloc / Store / Load / Field / Index
         if op == 6:
             if d >= 0:
-                cell_store(g_ir_vals, d * 8, 0)
+                encodeField(g_ir_vals, d * 8, 0, littleEndianField(8))
         // IR_ALLOC
         if op == 7:
             // IR_ALLOC_STRUCT. s2 is the baked allocation extent.
             if d >= 0:
-                need2 : ., mut = s2
+                need2: mut = s2
                 if need2 <= 0:
                     si := find_struct(s3)
-                    fc : ., mut = 0
+                    fc: mut = 0
                     if si >= 0:
                         fc = si_field_count(si)
                     need2 = fc * interp_field_stride() + interp_ptr_stride()
                 bp := alloc(need2)
-                vi2 : ., mut = 0
+                vi2: mut = 0
                 loop:
                     if vi2 >= need2:
                         break
-                    cell_store_byte(bp, vi2, 0)
+                    byteStore(bp, vi2, 0)
                     vi2 = vi2 + 1
                 unsafe:
-                    cell_store(g_ir_vals, d * 8, @ptr_of(bp))
+                    encodeField(g_ir_vals, d * 8, @ptr_of(bp), littleEndianField(8))
         if op == 8:
             // IR_ALLOC_ARRAY. s2 is zero on the wire; the element scale is
             // asked from the target hook.
             if d >= 0:
                 cnt := s1
-                esz : ., mut = s2
+                esz: mut = s2
                 if esz <= 0:
                     esz = interp_ptr_stride()
                 need2 := cnt * esz + interp_ptr_stride()
                 bp := alloc(need2)
-                vi2 : ., mut = 0
+                vi2: mut = 0
                 loop:
                     if vi2 >= need2:
                         break
-                    cell_store_byte(bp, vi2, 0)
+                    byteStore(bp, vi2, 0)
                     vi2 = vi2 + 1
                 unsafe:
-                    cell_store(g_ir_vals, d * 8, @ptr_of(bp))
+                    encodeField(g_ir_vals, d * 8, @ptr_of(bp), littleEndianField(8))
         if op == 9:
             if s1 >= 0 && s2 >= 0:
-                v : ., mut = cell_load(g_ir_vals, s2 * 8)
+                v: mut = decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8))
                 if g_interp_big != 0 && irv_type(s1) == TI_INT && (irv_type(s2) == TI_DEX_S || irv_type(s2) == TI_CHAR || irv_type(s2) == TI_BOOL || get_type_kind(irv_type(s2)) == TYP_REF || get_type_kind(irv_type(s2)) == TYP_PTR):
                     v = ir_interp_tag(v)
                 if g_interp_big != 0 && irv_type(s1) == TI_CHAR && irv_type(s2) == TI_INT:
                     v = ir_interp_word(v)
-                cell_store(g_ir_vals, s1 * 8, v)
+                encodeField(g_ir_vals, s1 * 8, v, littleEndianField(8))
         // IR_LOAD
         if op == 10:
             if d >= 0:
-                v : ., mut = cell_load(g_ir_vals, s1 * 8)
+                v: mut = decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if g_interp_big != 0 && irv_type(d) == TI_INT && (irv_type(s1) == TI_CHAR || irv_type(s1) == TI_BOOL || get_type_kind(irv_type(s1)) == TYP_REF || get_type_kind(irv_type(s1)) == TYP_PTR):
                     v = ir_interp_tag(v)
                 if g_interp_big != 0 && irv_type(d) == TI_CHAR && irv_type(s1) == TI_INT:
                     v = ir_interp_word(v)
-                cell_store(g_ir_vals, d * 8, v)
+                encodeField(g_ir_vals, d * 8, v, littleEndianField(8))
         // IR_LOAD
         if op == 11:
             // IR_LOAD_FIELD: packed mode uses s3 as offset, ti as width.
             if d >= 0 && s1 >= 0:
-                ptr := cell_load(g_ir_vals, s1 * 8)
+                ptr := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if ptr != 0:
                     if s2 > 0:
-                        cell_store(g_ir_vals, d * 8, interp_mem_load(ptr, s3, s2))
+                        encodeField(g_ir_vals, d * 8, interp_mem_load(ptr, s3, s2), littleEndianField(8))
                     else:
                         unsafe:
-                            cell_store(g_ir_vals, d * 8, cell_load(@str_of(ptr), s3 * interp_field_stride()))
+                            encodeField(g_ir_vals, d * 8, decodeField(@str_of(ptr), s3 * interp_field_stride(), signedLittleEndianField(8)), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                    encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op == 12:
             // IR_STORE_FIELD: packed mode uses s3 as offset, ti as width.
             if s1 >= 0 && s2 >= 0:
-                ptr := cell_load(g_ir_vals, s1 * 8)
+                ptr := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if ptr != 0:
                     if d > 0:
-                        interp_mem_store(ptr, s3, d, cell_load(g_ir_vals, s2 * 8))
+                        interp_mem_store(ptr, s3, d, decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
                     else:
                         unsafe:
-                            cell_store(@str_of(ptr), s3 * interp_field_stride(), cell_load(g_ir_vals, s2 * 8))
+                            encodeField(@str_of(ptr), s3 * interp_field_stride(), decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, s1 * 8, cell_load(g_ir_vals, s2 * 8))
+                    encodeField(g_ir_vals, s1 * 8, decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op == 13:
             // IR_LOAD_INDEX: s1=arr_var, s2=stride, s3=literal_idx
             if d >= 0 && s1 >= 0:
-                arr_value := cell_load(g_ir_vals, s1 * 8)
+                arr_value := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if irv_type(s1) == TI_STR:
-                    cell_store(g_ir_vals, d * 8, str_load8(arr_value, s3))
+                    encodeField(g_ir_vals, d * 8, str_load8(arr_value, s3), littleEndianField(8))
                 else:
-                    stride3 : ., mut = s2
+                    stride3: mut = s2
                     if stride3 <= 0:
                         stride3 = interp_ptr_stride()
-                    w3 : ., mut = stride3
+                    w3: mut = stride3
                     if w3 > interp_ptr_stride():
                         w3 = interp_ptr_stride()
-                    cell_store(g_ir_vals, d * 8, interp_mem_load(arr_value, s3 * stride3, w3))
+                    encodeField(g_ir_vals, d * 8, interp_mem_load(arr_value, s3 * stride3, w3), littleEndianField(8))
         if op == 14:
             // IR_STORE_INDEX: s1=arr_var, s2=val_var, s3=literal_idx, ti=stride
             if s1 >= 0 && s2 >= 0:
-                arr_value := cell_load(g_ir_vals, s1 * 8)
+                arr_value := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if irv_type(s1) == TI_STR:
-                    cell_store_byte(istr_get(arr_value), s3, cell_load(g_ir_vals, s2 * 8))
+                    byteStore(istr_get(arr_value), s3, decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
                 else:
-                    stride3 : ., mut = d
+                    stride3: mut = d
                     if stride3 <= 0:
                         stride3 = interp_ptr_stride()
-                    w3 : ., mut = stride3
+                    w3: mut = stride3
                     if w3 > interp_ptr_stride():
                         w3 = interp_ptr_stride()
-                    interp_mem_store(arr_value, s3 * stride3, w3, cell_load(g_ir_vals, s2 * 8))
+                    interp_mem_store(arr_value, s3 * stride3, w3, decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
         if op == 15:
             // IR_LOAD_INDEX_VAR: s1=arr_var, s2=idx_var, s3=stride
             if d >= 0 && s1 >= 0 && s2 >= 0:
-                arr_value := cell_load(g_ir_vals, s1 * 8)
-                idx := ir_interp_word(cell_load(g_ir_vals, s2 * 8))
+                arr_value := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
+                idx := ir_interp_word(decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
                 if irv_type(s1) == TI_STR:
-                    cell_store(g_ir_vals, d * 8, str_load8(arr_value, idx))
+                    encodeField(g_ir_vals, d * 8, str_load8(arr_value, idx), littleEndianField(8))
                 else:
-                    stride3 : ., mut = s3
+                    stride3: mut = s3
                     if stride3 <= 0:
                         stride3 = interp_ptr_stride()
-                    w3 : ., mut = stride3
+                    w3: mut = stride3
                     if w3 > interp_ptr_stride():
                         w3 = interp_ptr_stride()
-                    cell_store(g_ir_vals, d * 8, interp_mem_load(arr_value, idx * stride3, w3))
+                    encodeField(g_ir_vals, d * 8, interp_mem_load(arr_value, idx * stride3, w3), littleEndianField(8))
         if op == 16:
             // IR_STORE_INDEX_VAR: d=val_var, s1=arr_var, s2=idx_var, s3=stride
             if d >= 0 && s1 >= 0 && s2 >= 0:
-                arr_value := cell_load(g_ir_vals, s1 * 8)
-                idx := ir_interp_word(cell_load(g_ir_vals, s2 * 8))
+                arr_value := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
+                idx := ir_interp_word(decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
                 if irv_type(s1) == TI_STR:
-                    cell_store_byte(istr_get(arr_value), idx, cell_load(g_ir_vals, d * 8))
+                    byteStore(istr_get(arr_value), idx, decodeField(g_ir_vals, d * 8, signedLittleEndianField(8)))
                 else:
-                    stride3 : ., mut = s3
+                    stride3: mut = s3
                     if stride3 <= 0:
                         stride3 = interp_ptr_stride()
-                    w3 : ., mut = stride3
+                    w3: mut = stride3
                     if w3 > interp_ptr_stride():
                         w3 = interp_ptr_stride()
-                    interp_mem_store(arr_value, idx * stride3, w3, cell_load(g_ir_vals, d * 8))
+                    interp_mem_store(arr_value, idx * stride3, w3, decodeField(g_ir_vals, d * 8, signedLittleEndianField(8)))
         // IR_MAKE_ENUM: allocate one tag slot plus s2 payload fields and store s1
         // (the variant-name index) in the first word. This matches the ELF layout
         // [tag][payload]; IR_STORE_FIELD writes the payload.
@@ -1523,44 +1409,44 @@ fn ir_interpret() -> int:
             if d >= 0:
                 need2 := interp_ptr_stride() + s2 * interp_field_stride()
                 bp := alloc(need2)
-                vi2 : ., mut = 0
+                vi2: mut = 0
                 loop:
                     if vi2 >= need2:
                         break
-                    cell_store_byte(bp, vi2, 0)
+                    byteStore(bp, vi2, 0)
                     vi2 = vi2 + 1
-                cell_store(bp, 0, s1)
+                encodeField(bp, 0, s1, littleEndianField(8))
                 unsafe:
-                    cell_store(g_ir_vals, d * 8, @ptr_of(bp))
+                    encodeField(g_ir_vals, d * 8, @ptr_of(bp), littleEndianField(8))
         // IR_LOAD_ENUM_TAG: d = tag word at the pointer in slot s1.
         if op == 23:
             if d >= 0 && s1 >= 0:
-                ptr := cell_load(g_ir_vals, s1 * 8)
+                ptr := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 if ptr != 0:
                     unsafe:
-                        cell_store(g_ir_vals, d * 8, ir_interp_tag(cell_load(@str_of(ptr), 0)))
+                        encodeField(g_ir_vals, d * 8, ir_interp_tag(decodeField(@str_of(ptr), 0, signedLittleEndianField(8))), littleEndianField(8))
         // IR_REF: d = s1. The slot number is the stack address used by the deref helpers.
         if op == 18:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, s1)
+                encodeField(g_ir_vals, d * 8, s1, littleEndianField(8))
         // IR_DEREF: read through the pointer in slot s1.
         if op == 25:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, ir_interp_deref_read(cell_load(g_ir_vals, s1 * 8)))
+                encodeField(g_ir_vals, d * 8, ir_interp_deref_read(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))), littleEndianField(8))
 
         // IR_SLICE: d = arr + low elements, matching the ELF encoding. The
         // element scale is a target fact.
         if op == 24:
             if d >= 0 && s1 >= 0 && s2 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8) + ir_interp_word(cell_load(g_ir_vals, s2 * 8)))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)) + ir_interp_word(decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8))), littleEndianField(8))
 
         // IR_BOUNDS_CHECK: s1 is the index variable and s2 the limit. An index
         // below 0 or at least the limit aborts with -1.
         if op == 30 && s2 >= 0:
-            iv := ir_interp_word(cell_load(g_ir_vals, s1 * 8))
-            limit : ., mut = s2
+            iv := ir_interp_word(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)))
+            limit: mut = s2
             if ti == 1:
-                limit = ir_interp_word(cell_load(g_ir_vals, s2 * 8))
+                limit = ir_interp_word(decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
             if iv < 0 || iv >= limit:
                 return -1
 
@@ -1568,39 +1454,39 @@ fn ir_interpret() -> int:
         // preserve the computed value.
         if op == 46 || op == 47:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
         // IR_YIELD: pass the value in slot s1 eagerly, like IR_AWAIT. Emission
         // uses dest = -1, so the d >= 0 check prevents a write before the value
         // buffer.
         if op == 28:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
         // IR_PTR_OF / IR_STR_OF: raw address <-> mathematical int view.
         if op == 52:
             if d >= 0 && s1 >= 0:
                 if g_interp_big != 0:
-                    cell_store(g_ir_vals, d * 8, bi_from_uword(cell_load(g_ir_vals, s1 * 8)))
+                    encodeField(g_ir_vals, d * 8, bi_from_uword(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                    encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
         if op == 53:
             if d >= 0 && s1 >= 0:
                 if g_interp_big != 0:
-                    cell_store(g_ir_vals, d * 8, bi_to_uword_checked(cell_load(g_ir_vals, s1 * 8)))
+                    encodeField(g_ir_vals, d * 8, bi_to_uword_checked(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))), littleEndianField(8))
                 else:
-                    cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                    encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
         // IR_FNADDR: the interpreter has no real addresses; the value is the
         // function-name index so indirect calls can resolve the target.
         if op == 48:
             if d >= 0:
-                cell_store(g_ir_vals, d * 8, s1)
+                encodeField(g_ir_vals, d * 8, s1, littleEndianField(8))
 
         // IR_CALL_IND: the code slot holds the function-name index.
         if op == 57:
             if s1 >= 0:
-                tgt := cell_load(g_ir_vals, s1 * 8)
+                tgt := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
                 ir_interp_call(d, s2, s3, tgt)
                 if g_interp_abort != 0:
                     return g_interp_abort
@@ -1621,15 +1507,15 @@ fn ir_interpret() -> int:
         // The pointer may be a stack slot number or a heap address.
         if op == 26:
             if s1 >= 0 && s2 >= 0:
-                ir_interp_deref_write(cell_load(g_ir_vals, s1 * 8), cell_load(g_ir_vals, s2 * 8))
+                ir_interp_deref_write(decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8)))
 
         // IR_ADDR_INDEX: d = slot s1 + stride * slot s2 for &arr[i].
         if op == 31:
             if d >= 0 && s1 >= 0 && s2 >= 0:
-                stride3 : ., mut = s3
+                stride3: mut = s3
                 if stride3 <= 0:
                     stride3 = interp_ptr_stride()
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8) + ir_interp_word(cell_load(g_ir_vals, s2 * 8)) * stride3)
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)) + ir_interp_word(decodeField(g_ir_vals, s2 * 8, signedLittleEndianField(8))) * stride3, littleEndianField(8))
         // IR_ARENA_NEW and IR_ARENA_RESET call the interpreted arena library.
         if op == 32:
             ir_interp_arena_new(d, s1)
@@ -1641,16 +1527,16 @@ fn ir_interpret() -> int:
         // IR_DYN_PACK: a dyn value uses two slots, value at d and tag at d+1.
         if op == 43:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
-                cell_store(g_ir_vals, (d + 1) * 8, s2)
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
+                encodeField(g_ir_vals, (d + 1) * 8, s2, littleEndianField(8))
         // IR_DYN_TAG: d = tag at slot s1 + 1.
         if op == 41:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, (s1 + 1) * 8))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, (s1 + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
         // IR_DYN_VAL: d = value at slot s1.
         if op == 42:
             if d >= 0 && s1 >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
         // IR_DYN_DISPATCH has no interpreter implementation; report an error.
         if op == 44:
@@ -1671,13 +1557,13 @@ fn ir_interpret() -> int:
 
         // Branch by node index.
         if op == 19:
-            cv := cell_load(g_ir_vals, s1 * 8)
+            cv := decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8))
             if cv != 0:
                 if s2 >= 0 && s2 < g_label_count:
-                    ip = cell_load(g_label_poses, s2 * 8)
+                    ip = decodeField(g_label_poses, s2 * 8, signedLittleEndianField(8))
             else:
                 if s3 >= 0 && s3 < g_label_count:
-                    ip = cell_load(g_label_poses, s3 * 8)
+                    ip = decodeField(g_label_poses, s3 * 8, signedLittleEndianField(8))
             if ip < node_count:
                 next
             else:
@@ -1688,25 +1574,25 @@ fn ir_interpret() -> int:
             // back-edge. Its target comes from g_loop_region_enter, not from the
             // label table. Other jumps use g_label_poses. The innermost region is
             // the region containing ip with the largest enter offset.
-            cur_enter : ., mut = -1
-            cur_ri : ., mut = -1
-            ri2 : ., mut = 0
+            cur_enter: mut = -1
+            cur_ri: mut = -1
+            ri2: mut = 0
             loop:
                 if ri2 >= g_loop_region_count:
                     break
-                e2 := cell_load(g_loop_region_enter, ri2 * 8)
-                x2 := cell_load(g_loop_region_exit,  ri2 * 8)
+                e2 := decodeField(g_loop_region_enter, ri2 * 8, signedLittleEndianField(8))
+                x2 := decodeField(g_loop_region_exit, ri2 * 8, signedLittleEndianField(8))
                 if ip >= e2 && ip < x2 && e2 > cur_enter:
                     cur_enter = e2
                     cur_ri = ri2
                 ri2 = ri2 + 1
             if s1 >= 0 && s1 < g_label_count:
-                target := cell_load(g_label_poses, s1 * 8)
+                target := decodeField(g_label_poses, s1 * 8, signedLittleEndianField(8))
                 if target >= 0:
                     if cur_ri >= 0 && target == cur_enter:
                         // Back-edge to the innermost loop region's enter:
                         // ip comes from the region table, not label poses.
-                        ip = cell_load(g_loop_region_enter, cur_ri * 8)  // == cur_enter
+                        ip = decodeField(g_loop_region_enter, cur_ri * 8, signedLittleEndianField(8))  // == cur_enter
                     else:
                         ip = target  // plain jump, resolved via label poses
                 else:
@@ -1735,7 +1621,7 @@ fn ir_interpret() -> int:
         // IR_AWAIT
         if op == 29:
             if d >= 0:
-                cell_store(g_ir_vals, d * 8, cell_load(g_ir_vals, s1 * 8))
+                encodeField(g_ir_vals, d * 8, decodeField(g_ir_vals, s1 * 8, signedLittleEndianField(8)), littleEndianField(8))
 
         // IR_CALL uses the shared dispatch in ir_interp_call. Builtins,
         // inline user functions, nested recursion, and abort propagation all live

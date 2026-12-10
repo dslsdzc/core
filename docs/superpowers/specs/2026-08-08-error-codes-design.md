@@ -3,18 +3,18 @@
 > 定位：受众 = 维护者；状态 = active；出处 = 本页。
 
 日期：2026-08-08
-状态：已批准（brainstorming 会话，含心理学/人因研究支撑）
+状态：已批准（brainstorming 会话，含心理学和人因研究支撑）
 
 ## 背景与动机
 
 ### 现状问题
 
-- 错误码 145 条平铺分段（`L`/`P`/`N`/`I`/`TA`/`TF`/`TB`/`TU`/`TC`/`TM`/`TK`/`TS`/`TG`/`B`/`R`/`E`/`ICE`），维度混杂，没有层级：`L`/`P`/`N`/`I` 是编译阶段，`TA`/`TF` 是类型子系统，`B` 是借用，`R` 是运行时
-- 同类问题分散："类型不匹配"因上下文不同，分布在 `TA01`/`TF07`/`TS03`/`TM07` 四个段
+- 错误码 145 条平铺分段（`L`、`P`、`N`、`I`、`TA`、`TF`、`TB`、`TU`、`TC`、`TM`、`TK`、`TS`、`TG`、`B`、`R`、`E`、`ICE`），维度混杂，没有层级：`L`、`P`、`N`、`I` 是编译阶段，`TA`、`TF` 是类型子系统，`B` 是借用，`R` 是运行时
+- 同类问题分散："类型不匹配"因上下文不同，分布在 `TA01`、`TF07`、`TS03`、`TM07` 四个段
 - 没有严重度维度：无法支撑致命或警告的决策（PR #23 诊断致命化争论的原因）
 - 编译器自身源码有数百条类型检查诊断（`dyn_arr.cr` 156 条等），致命化会让自举失败
 
-### 心理学/人因研究依据
+### 心理学和人因研究依据
 
 - [Dagstuhl 22052 研讨会](https://drops.dagstuhl.de/storage/04dagstuhl-reports/volume12/issue01/22052/html/DagRep.12.1.119/DagRep.12.1.119.html)：错误消息质量差会严重妨碍新手使用；呈现方式是首要设计问题
 - [可读性四因素](https://dlnext.acm.org/doi/fullHtml/10.1145/3555009.3555032)：消息长度、行话、句子结构、词汇显著影响可读性
@@ -25,7 +25,7 @@
 ### 设计原则（brainstorming 定稿）
 
 1. 人机双读分离：码值给机器（唯一、稳定、可解析），渲染给人（快速固定、可读），两层独立设计
-2. severity 可靠编码 = 词：`error`/`warning`/`note` 词是唯一可靠编码（终端变色、色弱不影响）；颜色仅增强
+2. severity 可靠编码 = 词：`error`、`warning`、`note` 词是唯一可靠编码（终端变色、色弱不影响）；颜色仅增强
 3. 类别用单个字母快速固定：码的字母段只表达类别，理解依赖消息内容；子类信息在消息里
 4. 同性质聚合：类型系 8 段合并为 `T` 类
 
@@ -44,18 +44,18 @@
 |---|---|---|
 | `L` | 词法 | L |
 | `S` | 语法 | P |
-| `U` | 名字解析 | N（用 U 避免与 Note 词/severity 混淆） |
+| `U` | 名字解析 | N（用 U 避免与 Note 词和 severity 混淆） |
 | `T` | 类型 | I + TA + TF + TB + TU + TS + TM + TK（8 段聚合） |
 | `G` | 泛型 | TG |
-| `B` | 借用/所有权 | B |
+| `B` | 借用与所有权 | B |
 | `F` | 控制流 | TC |
 | `R` | 运行时 | R |
-| `O` | IO/环境 | E |
+| `O` | IO 和环境 | E |
 | `I` | 内部 | ICE |
 
 ### 序号
 
-- 类别内唯一，5 位（00001-99999），为未来图分析提示（匹配度/业务逻辑建议，大量 `N` 类提示）预留足够空间
+- 类别内唯一，5 位（00001-99999），为未来图分析提示（匹配度和业务逻辑建议，大量 `N` 类提示）预留足够空间
 - 序号无语义（不编码检查点），检查点信息在消息文本中
 
 ### severity 不在码内
@@ -81,12 +81,12 @@ error[T00001] cannot assign string to int
     |          ^^^^^^ expected int, found string
 ```
 
-- 词开头：`error`/`warning`/`note`（可靠编码，与 Rust 的做法相同）
+- 词开头：`error`、`warning`、`note`（可靠编码，与 Rust 的做法相同）
 - `[码]`：类别和序号放在方括号内（延续现有 `error[L001]` 的视觉形式）
-- 颜色仅增强：词按 severity 着色（红/黄/蓝）；类别位可以加粗，以便与序号区分，且不受终端主题影响
+- 颜色仅增强：词按 severity 着色（红、黄、蓝）；类别位可以加粗，以便与序号区分，且不受终端主题影响
 - 位置行 `--> file:line:col` 灰色（现有格式延续）
 - 源码上下文行 + `^^^` 标注（现有格式延续）
-- 消息简短（可读性四因素：短、无行话、建设性措辞；不用 `illegal`/`offending`/`fatal` 语气词）
+- 消息简短（可读性四因素：短、无行话、建设性措辞；不用 `illegal`、`offending`、`fatal` 语气词）
 
 ### 示例
 
@@ -100,17 +100,17 @@ note[F00001] loop condition always true (match 100%)
 
 | 消费者 | 读什么 |
 |---|---|
-| `check` 退出码 | 诊断记录 severity 字段（E 时非零，W/N 时为零）；`--fatal-warnings` 覆盖 |
-| LSP（corelsp） | severity 字段映射到 DiagnosticSeverity（1/2/3）；码值映射到 code 字段 |
-| grep/脚本 | `^error\[` 或码值 `T\d{5}` |
-| 未来图分析提示 | 大量 Note 类（匹配度/业务逻辑建议）挂入，序号 5 位充足 |
+| `check` 退出码 | 诊断记录 severity 字段（E 时非零，W 或 N 时为零）；`--fatal-warnings` 覆盖 |
+| LSP（corelsp） | severity 字段映射到 DiagnosticSeverity（1、2、3）；码值映射到 code 字段 |
+| grep 和脚本 | `^error\[` 或码值 `T\d{5}` |
+| 未来图分析提示 | 大量 Note 类（匹配度和业务逻辑建议）挂入，序号 5 位充足 |
 | 诊断记录 | 32 字节增至 40 字节：加 severity 字段（+ file_id，LSP 需要，见 corelsp 规格） |
 
 ## 严重度归属表（145 条逐条）
 
 ### 归属原则
 
-- 语法/语义正确性错误归为 Error（编译失败）
+- 语法和语义正确性错误归为 Error（编译失败）
 - 设计警告和可运行代码的风格性问题归为 Warning
 - 编译器自身源码现存数百条诊断（`TC02` 等）归为 Warning（否则自举失败）
 - 提示类（未来图分析）归为 Note
@@ -154,7 +154,7 @@ note[F00001] loop condition always true (match 100%)
 
 `G` 泛型（归入 `G` 类），全部 Error：`TG01-04` 对应 `G00001-00004`（TG03 = 泛型方法跨接口歧义；TG04 = 非终止实例链）。
 
-`B` 借用（归入 `B` 类），全部 Error：`B001-004`/`B010-011`/`B020-022` 对应 `B00001-00010`（按原序）。
+`B` 借用（归入 `B` 类），全部 Error：`B001-004`、`B010-011`、`B020-022` 对应 `B00001-00010`（按原序）。
 
 `F` 控制流（归入 `F` 类）：
 
@@ -189,15 +189,15 @@ note[F00001] loop condition always true (match 100%)
 
 1. 诊断记录从 32 字节扩展到 40 字节：增加 severity 字段和 `file_id` 字段（`corelsp` 需求）
 2. `check_error(code, msg, line, col)` 改为新签名 `check_error(sev, code, msg, line, col)`（调用点批量替换）
-3. 错误码常量重命名：`EC_N_UNDEFINED` 改为 `EC_U_UNDEFINED` 等（以 `ast.cr`/`diag.cr` 实际常量名为准）
+3. 错误码常量重命名：`EC_N_UNDEFINED` 改为 `EC_U_UNDEFINED` 等（以 `ast.cr` 和 `diag.cr` 实际常量名为准）
 4. `print_diagnostics` 输出格式从 `error[L001]:` 改为 `error[T00001]:`
 5. `error-codes.md` 重写为本规格的映射表
 6. `--fatal-warnings` flag
-7. 全量回归 + 自举 O0/O1
+7. 全量回归和自举 O0、O1
 
 ## 明确不做（YAGNI）
 
-- 消息模板参数化/本地化（保留现有英文消息，仅换码）
+- 消息模板参数化和本地化（保留现有英文消息，仅换码）
 - LLM 生成解释（研究显示[效果不一致](https://searchworks-lb.stanford.edu/articles/edsarx__edsarx.2409.18661)，专家手写结构最佳）
-- 修复建议/quick-fix 数据（未来图分析提示阶段）
+- 修复建议和 quick-fix 数据（未来图分析提示阶段）
 - LSP 的 severity 渲染（`corelsp` 消费端自映射）

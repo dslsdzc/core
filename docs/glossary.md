@@ -17,7 +17,7 @@
 | 术语 | 含义 | 出处 |
 |---|---|---|
 | 图（HDFG） | 关系空间：发生什么。节点、边、region、state edges；超图灵性属于图 | maintainer/design/execution-model.md |
-| 格层（存在格） | 存在空间（Materialization Space 或 Existence Space）：如何存在，包括物化、方法、共存、驱逐、再生。缓存是该层的一类映射实例，不是本体的名字 | maintainer/design/materialization-space.md |
+| 格层（存在格） | 存在空间（Materialization Space 或 Existence Space）：如何存在，包括物化（materialization，让条目成为有位置的存在）、方法、共存、驱逐、再生。缓存是该层的一类映射实例，不是本体的名字 | maintainer/design/materialization-space.md |
 | 编码层 | 物理编码空间：把格映射为目标机器的地址、字节和指令 | maintainer/design/memory-model.md |
 | 格（Lattice） | 映射实例的组织代数，是映射参数，不是层本体的承诺 | maintainer/design/memory-model.md |
 | 存在格七字段 | recipe、identity、version、authority、location、persistence、replicability，描述一条 Entry 的物化 | maintainer/design/materialization-space.md |
@@ -28,9 +28,9 @@
 | 术语 | 含义 | 出处 |
 |---|---|---|
 | `.cr` | Core 源码，实现和规约写在同一个文件 | grammar/core.ebnf |
-| `.cir` | 图形态：HDFG 加规约约束的验证表示 | maintainer/design/execution-model.md |
-| `.ccr` | 格形态的落盘格式。当前 v12，共 8 段：STR、TYPE、IFACE、SYM、NOD、ENT、EDG、CASE；ENT 56B 含存在格七字段，REG 已移出盘面 | src/compiler/ccr_io.cr |
-| `.csr` | 验证义务与证据 sidecar（CSR1 二进制；VC/上下文/依赖/证书） | verifier/csr-format.md |
+| `.cir` | 图形态（HDFG 加规约约束的验证表示） | maintainer/design/execution-model.md |
+| `.ccr` | 格形态（存在结构的表示）的文件格式。当前 v12，共 8 段：STR、TYPE、IFACE、SYM、NOD、ENT、EDG、CASE；ENT 56B 含存在格七字段，REG 段已移除 | src/compiler/ccr_io.cr |
+| `.csr` | 验证义务与证据 sidecar（CSR1 二进制；VC、上下文、依赖与证书） | verifier/csr-format.md |
 | `.coi` | 可选、非权威的优化知识附属文件，保存通用和目标特定的优化知识。删除它不改变 `.ccr` 和产物字节。设计定稿，当前零实现 | maintainer/design/coi-optimization-knowledge-sidecar.md |
 | `.ccrb` | 分发包：一个 zstd 帧包裹确定性 tar，固定包含 `manifest` 和 `program.ccr`，可选 `coi/<target>.coi`。打包和解包由 `tools/ccrb.py` 完成，`corearch` 不读 `.ccrb` | tools/ccrb.py |
 | HDFG | 全息数据流图，Core 唯一的执行语义 | maintainer/design/execution-model.md |
@@ -78,7 +78,7 @@
 | 一致性判定 | 共存互斥、读点无陈旧、移除配对、调用点失效契约。四条都成立时，寄存器映射实例合法 |
 | 共存互斥 | 每个时刻每个寄存器至多存放一个条目的存储内容。共存的条目必须放在不同寄存器 |
 | 读点无陈旧 | 读到的存储内容与条目当前版本对齐，见缓存语义规则 5 |
-| 移除配对 | 寄存器释放时存储内容不能丢，按生成方法分档：recomputable 写回 home 或重算；unrecomputable 必须保留或合法转移；无法判定时不可移除 |
+| 移除配对 | 寄存器释放时存储内容不能丢，按生成方法分类：recomputable 写回 home 或重算；unrecomputable 必须保留或合法转移；无法判定时不可移除 |
 | 调用点失效契约 | 调用点是缓存失效边界。caller-saved 寄存器失效，存储内容回到 home；callee-saved 寄存器保留。ABI 是缓存保留契约 |
 | CAG（上下文贪心） | 存在结构上的 First Fit 贪心扫描。上下文包括共存关系、重算成本、区域生命周期、调用点和使用次数 |
 | spill 与 remat | spill 是写回 home；remat 是直接重算 |
@@ -122,4 +122,4 @@
 ## 九、收录规则
 
 - 一个术语进入本表，需要跨文档引用至少 2 处，且语义唯一；不满足的术语留在出处文档。
-- 版本：v3（2026-08-27）全量扩充，v4（2026-09-06）校准，v5（2026-10-24）更新 `.ccr` v10、McTT 信任根、自举阶段和执行标注术语；v11（2026-11-07）删除 REG 落盘。
+- 版本：v3（2026-08-27）全量扩充，v4（2026-09-06）校准，v5（2026-10-24）更新 `.ccr` v10、McTT 信任根、自举阶段和执行标注术语；v11（2026-11-07）不再把 REG 写入文件。

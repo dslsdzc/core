@@ -1,3 +1,4 @@
+import fmt
 // === panic.cr ===
 // Rust-style panic handler for debugging.
 // NOT recommended for production use — dev-only tool.
@@ -12,7 +13,7 @@
 
 // Write raw bytes to stderr (fd 2)
 fn _panic_write(s: string):
-    sl := str_len(s)
+    sl := strlen(s)
     if sl > 0:
         r1 := syscall3(1, 2, s, sl)
 
@@ -29,9 +30,9 @@ fn panic_at(msg: string, file: string, line: int, col: int):
     _panic_write("panicked at ")
     _panic_write(file)
     _panic_write(":")
-    _panic_write(int_str(line))
+    _panic_write(intStr(line))
     _panic_write(":")
-    _panic_write(int_str(col))
+    _panic_write(intStr(col))
     _panic_writeln(":")
     _panic_writeln(msg)
 

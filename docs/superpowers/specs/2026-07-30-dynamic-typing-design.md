@@ -24,7 +24,7 @@ TI_DYN : int = 7    // 类型索引
 TYP_DYN : int = 11  // 类型种类: data = 该点已知的具体类型集合
 ```
 
-`TYP_DYN` 的 `data` 字段在编译期追踪该点的可能类型集合。单路径时退化为 `TYP_BASE`/`TYP_NAMED`（零开销），多路径时保持 `TYP_DYN`。
+`TYP_DYN` 的 `data` 字段在编译期追踪该点的可能类型集合。单路径时退化为 `TYP_BASE` 或 `TYP_NAMED`（零开销），多路径时保持 `TYP_DYN`。
 
 ### 类型集合编码
 
@@ -91,7 +91,7 @@ fn merge_type_sets(target: int, path_a_set: int, path_b_set: int):
     // 单路径时退化为基础类型（零开销）
 ```
 
-### 方法/函数调用验证
+### 方法和函数调用验证
 
 ```core
 x : dyn = cond ? 42 : "hello"
@@ -189,7 +189,7 @@ x.len();
 
 ## 后端（ELF）
 
-### `IR_DYN_TAG` / `IR_DYN_VAL` / `IR_DYN_PACK` / `IR_DYN_DISPATCH`
+### `IR_DYN_TAG`、`IR_DYN_VAL`、`IR_DYN_PACK` 和 `IR_DYN_DISPATCH`
 
 | 指令 | 编码 |
 |------|------|

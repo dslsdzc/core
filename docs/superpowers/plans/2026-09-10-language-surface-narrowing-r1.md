@@ -117,7 +117,7 @@ nice -n 19 ./build/corec build /tmp/r1t1_sample.cr --static -o /tmp/r1t1_bin_bef
 ```core
 // 表示层概念（2026-09-10 语言面收窄裁决 第 1 节）：`[T; N]` 的类型构造器身份已移除。
 // 语义归处 = product（N 元聚合）/ 序列接口 + 长度 where（N 长序列）/ F11 图（长度事实，
-// 可表达依赖长度）。本语法保留为「内联容量存储」表示提示（映射参数层，与 hw-map 同层；
+// 可表达依赖长度）。本语法保留为“内联容量存储”表示提示（映射参数层，与 hw-map 同层；
 // 随实例选择生效或退化，非经典范式映射可忽略）。见
 // docs/superpowers/specs/2026-09-10-language-surface-narrowing-design.md 第 1 节
 ```
@@ -143,7 +143,7 @@ diff /tmp/r1t1_check_before.txt /tmp/r1t1_check_after.txt && diff /tmp/r1t1_cir_
 - [x] Step 5: 提交
 
 ```bash
-jj commit -m 'docs: 语言面收窄 R1 Task 1：定长数组「表示层概念」注记（ast/checker/parser 七处，零行为改动；语义归处 = product/序列+长度约束/F11，语法保留为内联容量存储表示提示）'
+jj commit -m 'docs: 语言面收窄 R1 Task 1：定长数组“表示层概念”注记（ast/checker/parser 七处，零行为改动；语义归处 = product/序列+长度约束/F11，语法保留为内联容量存储表示提示）'
 ```
 
 ---
@@ -206,7 +206,7 @@ nice -n 19 grep -rn "T_INT_I8\|T_INT_I16\|T_INT_I32\|T_INT_I64\|T_INT_U8\|T_INT_
 `ast.cr:110-119`（`W_I8`…`W_F64`）整段替换为：
 
 ```core
-// W_I8..W_F64（1..10）原为「宽度标注」值域，仅供宽度后缀 token 分支使用。
+// W_I8..W_F64（1..10）原为“宽度标注”值域，仅供宽度后缀 token 分支使用。
 // 2026-09-10 语言面收窄 第 2 节随死分支一并删除。勿重编号。
 ```
 
@@ -312,7 +312,7 @@ nice -n 19 python3 tests/selfhost/test_lexer_parity.py
             // 数字词法收窄（2026-09-10 用户裁决，语言面收窄 第 2 节）：`_` 分隔符与宽度后缀
             // （f32/f64/i8..u64）均不支持，一律响亮报错且不消费残余字符
             // （按标识符继续 tokenize，使后续解析给出第二重信号，会报错处理，也不猜测）。
-            // 修复前：`_` 被 is_alpha(95) 当后缀不报错地消费，得到 T_INT，取「无值」= 0
+            // 修复前：`_` 被 is_alpha(95) 当后缀不报错地消费，得到 T_INT，取“无值”= 0
             // （`x := 1_000` 不报错地成 0 = 实质误编译）；宽度后缀同样不报错地丢弃。
             sx := cur_char_at(_src, _pos, _slen);
             if sx == 95 {
@@ -471,7 +471,7 @@ sha256sum /tmp/r1t4_base_bin | tee /tmp/r1t4_base_sha
 新增下列三个函数，建议置于 `global_init_val` 之后：
 
 ```core
-// 文件级 let 是否需要「运行期初始化」（2026-09-10 语言面收窄 第 1.3 节（R1 2））。
+// 文件级 let 是否需要“运行期初始化”（2026-09-10 语言面收窄 第 1.3 节（R1 2））。
 // 检查（与 global_init_val 互补。它只认编译期标量常量，其余不报错地归 0）：
 //   1 声明类型是聚合（语法节点 EXPR_ARRAY，含 `[T; N]` 与 `[T]`），必须运行期分配存储；
 //   2 初值存在且不是 int/bool/dex 字面量（含负号字面量），必须运行期求值。

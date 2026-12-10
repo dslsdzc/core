@@ -102,7 +102,7 @@ Run: `nice -n 19 python3 tests/selfhost/test_live_ranges.py`
 ```core
 // v6 数据基础：存在区间推导（指令序 [first_ref, last_ref]）。
 // 与 alloc_registers 共用，后者改读本表。
-// 表布局：每函数一段，段内每「函数内 var」16B（段偏移 = 前缀 var 数累计，见
+// 表布局：每函数一段，段内每“函数内 var”16B（段偏移 = 前缀 var 数累计，见
 // live_range_slot：func_i 段起始 = Σ var_count[0..func_i)，不乘固定稠密系数）。
 g_ir_live_ranges : string, mut
 g_live_range_cap : int, mut

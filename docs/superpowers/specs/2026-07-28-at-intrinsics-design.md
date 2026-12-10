@@ -102,7 +102,7 @@ fn check_expr_at(node):
         error("unknown @ builtin: " + name)
 ```
 
-需要定义新类型 `TY_FIELDINFO` 和 `TY_TYPEINFO`，用于 `@field`/`@typeInfo` 的返回类型。
+需要定义新类型 `TY_FIELDINFO` 和 `TY_TYPEINFO`，用于 `@field` 和 `@typeInfo` 的返回类型。
 
 ## IR 生成
 
@@ -163,7 +163,7 @@ TY_TYPEINFO : int = ...;  // struct { name: string, size: int, align: int, field
 TY_FIELDINFO : int = ...;  // struct { name: string, offset: int, type: int }
 ```
 
-具体实现方案：在 `checker`/`ir_gen` 中使用编译期已知的 struct layout 来构造返回值。`@typeInfo` 和 `@field` 返回的结构体在编译期构造，不需要运行时定义。
+具体实现方案：在 `checker` 和 `ir_gen` 中使用编译期已知的 struct layout 来构造返回值。`@typeInfo` 和 `@field` 返回的结构体在编译期构造，不需要运行时定义。
 
 ## @comptime 实现
 
@@ -191,5 +191,5 @@ TY_FIELDINFO : int = ...;  // struct { name: string, offset: int, type: int }
 
 ## 不包含的功能
 
-- walk/step（属于并发模型）
-- `@unroll` / `@section`（编译控制后续扩展）
+- walk 和 step（属于并发模型）
+- `@unroll` 和 `@section`（编译控制后续扩展）

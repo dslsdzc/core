@@ -1,6 +1,6 @@
 # Core 并发原语
 
-> 定位：受众 = 维护者/贡献者；状态 = active（已实现）。go/chan 端到端可用（2026-07-31）；细节见 src/stdlib/goroutine.cr、chan.cr、src/scheduler/；本设计文档的 flow/yield/await 扩展为演进方向。
+> 定位：受众 = 维护者、贡献者；状态 = active（已实现）。go 与 chan 端到端可用（2026-07-31）；细节见 src/stdlib/goroutine.cr、chan.cr、src/scheduler/。本文所述的 flow/yield/await 扩展是演进方向。
 
 ## 设计原则
 
@@ -104,17 +104,22 @@ walk fn()       创建 walker 实例
 step @("n")     序列化当前上下文，传输到目标节点，恢复
 ```
 
+```mermaid
+flowchart LR
+    GO["go counter()"] --> CTX["flow 实例 ctx"]
+    CTX --> Y1["yield 1"]
+    CTX --> Y2["yield 2"]
+    CTX --> Y3["yield 3"]
+    Y1 --> A1["await"]
+    Y2 --> A2["await"]
+    Y3 --> A3["await"]
 ```
-                         ┌──────┐
-        go counter() ---->│  ctx │----> yield 1 ----> await
-                         │  ctx │----> yield 2 ----> await
-                         │  ctx │----> yield 3 ----> await
-                         └──────┘
 
-                         ┌──────┐         ┌──────┐         ┌──────┐
-        walk process() -->│node1  │--step-->│node2  │--step-->│node3  │
-                         │ state │         │ state │         │ state │
-                         └──────┘         └──────┘         └──────┘
+```mermaid
+flowchart LR
+    WALK["walk process()"] --> N1["node1<br/>state"]
+    N1 -->|step| N2["node2<br/>state"]
+    N2 -->|step| N3["node3<br/>state"]
 ```
 
 ## 与其它模型的对应
@@ -130,5 +135,5 @@ step @("n")     序列化当前上下文，传输到目标节点，恢复
 
 ## 当前状态
 
-更新（2026-07-31）：`go f(args)` 端到端可用。`sched_go(fn.f, arg)` 调用 g_new，保存 saved_fn/saved_arg，ELF 后端内联发射 fiber_init/fiber_switch/goroutine_entry_wrapper，wrapper 调用 saved_fn(saved_arg)，结果经 result_ch 回传。主线程注册为 G 0，可以经 channel 阻塞或恢复执行；sched_yield 不再重排 Gwaiting。
+更新（2026-07-31）：`go f(args)` 端到端可用。`sched_go(fn.f, arg)` 调用 g_new，保存 saved_fn/saved_arg。ELF 后端内联发射 fiber_init/fiber_switch/goroutine_entry_wrapper，wrapper 调用 saved_fn(saved_arg)，结果经 result_ch 回传。主线程注册为 G 0，可以经 channel 阻塞或恢复执行；sched_yield 不再重排 Gwaiting。
 `walker` / `step` 未实现；多 M worker 线程的完整验证待补（见 `TODO.md` 预存 bug 第 2 条）。

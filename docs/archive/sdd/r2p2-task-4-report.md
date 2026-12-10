@@ -5,7 +5,7 @@
 
 产物：`src/compiler/type_selftest.cr`（+23 行，M2 用例 5 条）· `TODO.md`（F1/F2 划销 + #24 P2a 实施 + #25 F5/opt.cr 登记 + #5 同族第二实例）· `docs/superpowers/specs/2026-09-10-type-interface-unification-design.md`（第 9 节 P2 行）· `docs/superpowers/implementation/2026-09-10-type-shadow-findings.md`（第 0 节 注记 + 第 11 节 P2a 后复跑）。报告侧（不在 VCS）：本文件 + Task 3 报告数字重算/行号更正 + Task 2 报告 C-5① 收口注。
 
-判据一行结论：23 套件 rc=0（含 `selftest-types` 93/93，从 88 增加 5 个 M2 用例）· ELF 逐字节 `95084e7b…d475`（开/关两态均 IDENTICAL）· `.ccr` 4/4 IDENTICAL（3 小语料 + 自指语料，冷缓存；自指为「冻结源 × pre/post 二进制」隔离法）· 自举 `corec2`/`corec3` CMP_IDENTICAL + N06=0/0 + 冒烟 rc=42 · 收紧清单 空。
+判据一行结论：23 套件 rc=0（含 `selftest-types` 93/93，从 88 增加 5 个 M2 用例）· ELF 逐字节 `95084e7b…d475`（开/关两态均 IDENTICAL）· `.ccr` 4/4 IDENTICAL（3 小语料 + 自指语料，冷缓存；自指为“冻结源 × pre/post 二进制”隔离法）· 自举 `corec2`/`corec3` CMP_IDENTICAL + N06=0/0 + 冒烟 rc=42 · 收紧清单 空。
 
 ---
 
@@ -105,7 +105,7 @@ $ grep -v '^\[type-shadow' <on 输出> | cmp - <off 输出>，得到 CHECK-STDOU
 
 ### 3.4 `.ccr` 自指语料（C-5① 直接采样收口）
 
-为何不能直接用真实树：本任务对 `type_selftest.cr`（`main.cr` 编译单元成员）有改动 因此 真实树的「源内容」已变，pre/post 无法隔离编译器影响。
+为何不能直接用真实树：本任务对 `type_selftest.cr`（`main.cr` 编译单元成员）有改动 因此 真实树的“源内容”已变，pre/post 无法隔离编译器影响。
 隔离法：以 rsync 冻结 Task 3 源树（`/tmp/p2a_t4/selfsrc_t3/`，`jj` 只读态 = 工作副本改动前快照），两侧同源编译 `src/compiler/main.cr`：
 
 ```
@@ -114,7 +114,7 @@ post × 冻结 Task 3 源 = e94e488f10c4a462fa4e27399d6e52e76b5d47b76085d852e13f
 （both: 719 funcs / 101810 instrs）
 ```
 因此 编译器改动对自指语料 `.ccr` 零影响。
-另报「源内容变化」分量（隔离，非缺陷）：post × 真实 Task 4 源 = `42b6af4544d9c285c5fb…`（719 funcs / 101978 instrs，+168），差异成因 = 新增 5 条用例及其断言的代码进入编译单元，属预期源码变化（Task 3 第 8.2 节 同款归因先例）。
+另报“源内容变化”分量（隔离，非缺陷）：post × 真实 Task 4 源 = `42b6af4544d9c285c5fb…`（719 funcs / 101978 instrs，+168），差异成因 = 新增 5 条用例及其断言的代码进入编译单元，属预期源码变化（Task 3 第 8.2 节 同款归因先例）。
 pre 身份核验（脚注）：`/tmp/p2a_t4_pre_corec` 对同一语料复算出 `bb9cbdb87f4f…/53ebcf122deb…/2132d565778c…/e94e488f10c4…` 四值，与 Task 3 报告 第 8.2 节 记录逐字相同 因此 确为 Task 3 终态二进制（非陈旧构建）。
 
 ---
@@ -138,7 +138,7 @@ smoke_rc=42
 
 ## 5. Step 4：收紧清单（空）
 
-口径：本批「旧接受变为新拒绝」逐条记录（brief 预期为空）。
+口径：本批“旧接受变为新拒绝”逐条记录（brief 预期为空）。
 
 | 证据面 | 结果 |
 |---|---|
@@ -148,7 +148,7 @@ smoke_rc=42
 | 行为面 | 23 套件 rc=0（含 `test_lexer_parity` / `test_dex_type` 的 TF01 码级门） |
 | 自举面 | `corec2/corec3` cmp IDENTICAL + 编译器自身语料零新增诊断（`error[` 2/2 = 既有） |
 
-因此 本批收紧面为空，如实记录（P2a 用户裁决即「不留不报错地缺口、也不收紧」）。残留风险不在收紧面而在覆盖面：站点 1/2/4/6 零命中（见 Task 3 第 5.3 节 / findings 第 11 节），「空清单」不得读作「这些面无差异」。
+因此 本批收紧面为空，如实记录（P2a 用户裁决即“不留不报错地缺口、也不收紧”）。残留风险不在收紧面而在覆盖面：站点 1/2/4/6 零命中（见 Task 3 第 5.3 节 / findings 第 11 节），“空清单”不得读作“这些面无差异”。
 
 ---
 
@@ -171,7 +171,7 @@ smoke_rc=42
 | 突变 | 结果 |
 |---|---|
 | 摘除 `array_len_constraint_ok` 的 `\|\| ka == TYP_REF \|\| ka == TYP_SLICE` | `FAIL f2.ref_elem_reject` + `FAIL f2.slice_elem_reject`，得到 91/93, rc=1（其余全 PASS 因此 突变定位精确、两例确有效） |
-| `type_compat_strict` 把 `return -1` 并成 `return 0` | `FAIL t3.strict_dispatch_len: got 0 want -1`，得到 92/93, rc=1（因此 0/−1 的区分由用例固定；这正是「站点接线」面） |
+| `type_compat_strict` 把 `return -1` 并成 `return 0` | `FAIL t3.strict_dispatch_len: got 0 want -1`，得到 92/93, rc=1（因此 0/−1 的区分由用例固定；这正是“站点接线”面） |
 
 ---
 
@@ -192,15 +192,15 @@ $ ./build/corec ccr tests/suite/at_test_struct.cr -o w3，得到 sha256 5054e26d
 
 | # | 项 | 落点 |
 |---|---|---|
-| 1 | 报告数字重算（final 产物） | Task 3 报告：头部注 + 第 1 节行 + 第 5.1 节表 + 第 5.3 节 直方图/脚注全部改为 26989/26989 · 4949/1919/20119（T2 7998 / T3 14055）；并新增「校验来源」：`/tmp/r2p2t3_run.sh` 不做 `sum(site)==decisions` 校验（只打印），该性质由 Task 3 评审 + Task 4 独立重算（67 行 0 违例）复核 因此 第 5.3 节 脚注已更正措辞 |
+| 1 | 报告数字重算（final 产物） | Task 3 报告：头部注 + 第 1 节行 + 第 5.1 节表 + 第 5.3 节 直方图/脚注全部改为 26989/26989 · 4949/1919/20119（T2 7998 / T3 14055）；并新增“校验来源”：`/tmp/r2p2t3_run.sh` 不做 `sum(site)==decisions` 校验（只打印），该性质由 Task 3 评审 + Task 4 独立重算（67 行 0 违例）复核 因此 第 5.3 节 脚注已更正措辞 |
 | 2 | F5 登记（含新证据） | `TODO.md` #25（新条目）：root cause `parser.cr:487`（对照 `parser.cr:459` struct wrapper）+ 3 类影响（假拒 `(1,a)` 对 `(1,[1,2,3])` 报 TA01 / soundness 漏放 `(1,[1,2,3])` vs `(1,h())` 不报错地接受 / N 面漏检）+ 4 消费点（`checker.cr:2639`·`ir_gen.cr:2207`·`monomorph.cr:296`·`opt.cr:177`）+ 判据建议（3 探针 + selftest + 4 消费点 + ELF/`.ccr` 逐字节 + 全回归）。Task 3 报告 第 9 节 F5 段同步扩写（含 `ir_gen.cr:2199` 改为 `2207` 修正） |
 | 3 | `opt.cr:177` 恒没有实际作用 | 并入 #25 同一条目：读 `ast_b`/`ast_c` 而约定 `a`/`b` 因此 元素优化恒没有实际作用（无正确性影响） |
-| 4 | 措辞更正（0 字节空文件） | Task 3 报告 第 5.1 节 注 + 第 1 节表：`test_control_flow.cr`/`test_generics.cr` = 0 字节空文件（`error: cannot read` rc=1），非「2 解析失败」；t1 有效语料 = 29（31 − 2）。与 TODO #22 既有勘误一致 |
+| 4 | 措辞更正（0 字节空文件） | Task 3 报告 第 5.1 节 注 + 第 1 节表：`test_control_flow.cr`/`test_generics.cr` = 0 字节空文件（`error: cannot read` rc=1），非“2 解析失败”；t1 有效语料 = 29（31 − 2）。与 TODO #22 既有勘误一致 |
 | 5 | 第 8.3 节 自举行号 | Task 3 报告 第 8.3 节：8593/8708 改为 8595/8710 + 追加更正注（双路实测：终态×(T4 源) 与 T3 二进制×(冻结 T3 源) 同值，因此是陈旧日志值） |
 | 6 | M2 用例 | 本任务实现：第 6 节（5 例 + 2 个负控突变） |
-| 7 | Step 5b 登记 | 本任务实现：第 7 节（TODO #5 同族第二实例 + 「判据前必须 clean-cache」） |
+| 7 | Step 5b 登记 | 本任务实现：第 7 节（TODO #5 同族第二实例 + “判据前必须 clean-cache”） |
 | 8 | spec 第 9 节 P2 行 / TODO / findings | 第 9 节（文档落点表） |
-| 9 | 收紧清单 | 第 5 节：空（含「不得读作这些面无差异」的覆盖面限定） |
+| 9 | 收紧清单 | 第 5 节：空（含“不得读作这些面无差异”的覆盖面限定） |
 | 10 | Step 1-3 判据 | 第 2 节 / 第 3 节 / 第 4 节 全跑（23 套件 + ELF 两态 + `.ccr` 4 语料含自指 + 自举 cmp/N06/冒烟 42） |
 
 ---
@@ -210,8 +210,8 @@ $ ./build/corec ccr tests/suite/at_test_struct.cr -o w3，得到 sha256 5054e26d
 | 文档 | 改动 |
 |---|---|
 | `docs/superpowers/specs/2026-09-10-type-interface-unification-design.md` | 第 9 节 P2 行：标 （a）部分 已完成 已实施（= P2a），F1 去重 / F2 常量档长度约束 / 判定替换（unknown 回落计数）/ 对拍复跑 26989/26989 + 站点覆盖 / 收紧清单空 / 行为面判据 / 落点与提交链 / 未覆盖面（站点 1/2/4/6 零命中、语料 `replace_unknown=0`）/ P5 继承项（legacy 删除、unknown 清零前提 = 引擎命名展开、站点 6 去留）；标 （b）部分（P2b，另立计划），`infer_expr` 公理区改为 `iface_ops` 查表接线 + `res_type_node` 两表合一 |
-| `TODO.md` | ① #18（F1）/ #19（F2）划销（`…` + 已修说明 + 落点 + 提交 + 判据）② #24 新增「R2 P2a 实施」（落点 / 行为面兑现 / 未覆盖面 / P5 继承项：`type_equal_legacy` 删除归 P5 · unknown 清零前提 = 引擎命名展开 · 站点 6 去留；P2b 待办）③ #25 新增 F5 + `opt.cr:177` ④ #5 追加同族第二实例（`.ccr` ↔ 缓存态） |
-| `docs/superpowers/implementation/2026-09-10-type-shadow-findings.md` | 第 0 节 头部完整流程注记（F1/F2 已实施；第 1 节-第 10 节 = P1 时点记录）+ 新增 第 11 节「P2a 后复跑」（通道差异 = 对照物切 legacy / 主计数对照表 26,704到26,989 / 站点覆盖同报 + 逐档直方图 / N 面口径：对拍不得充当 N 面证据、探针承担 / 残留与交 P5） |
+| `TODO.md` | ① #18（F1）/ #19（F2）划销（`…` + 已修说明 + 落点 + 提交 + 判据）② #24 新增“R2 P2a 实施”（落点 / 行为面兑现 / 未覆盖面 / P5 继承项：`type_equal_legacy` 删除归 P5 · unknown 清零前提 = 引擎命名展开 · 站点 6 去留；P2b 待办）③ #25 新增 F5 + `opt.cr:177` ④ #5 追加同族第二实例（`.ccr` ↔ 缓存态） |
+| `docs/superpowers/implementation/2026-09-10-type-shadow-findings.md` | 第 0 节 头部完整流程注记（F1/F2 已实施；第 1 节-第 10 节 = P1 时点记录）+ 新增 第 11 节“P2a 后复跑”（通道差异 = 对照物切 legacy / 主计数对照表 26,704到26,989 / 站点覆盖同报 + 逐档直方图 / N 面口径：对拍不得充当 N 面证据、探针承担 / 残留与交 P5） |
 | 报告侧（不在 VCS） | `r2p2-task-3-report.md`（第 1 节/第 5.1 节/第 5.3 节/第 8.3 节/第 9 节 数字与措辞更正 + 校验来源）、`r2p2-task-2-report.md`（C-5① 直接采样收口注） |
 
 ---
@@ -229,11 +229,11 @@ jj change `wrsxouwvosytrukvlsmxuprmkmkoqpzs`（短 `wrsxouwv`）/ commit `428a33
 
 ## 11. 自检与 concerns
 
-占位符扫描：无 TBD / 无「稍后填」；提交哈希在 第 10 节 以 jj change 记录（提交时点自指问题见下 C-4）。
+占位符扫描：无 TBD / 无“稍后填”；提交哈希在 第 10 节 以 jj change 记录（提交时点自指问题见下 C-4）。
 命名一致性：`type_compat_strict` / `array_len_constraint_ok` / `f2.ref_elem_reject` / `t3.strict_dispatch_*` 全仓一致。
 
-- C-1（.ccr 判据的口径，已按硬约束执行）：四处 `.ccr` 判据一律 `clean-cache` 前置（第 7 节 实测证明不这样做的结论不可比）。自指语料额外采用「冻结源 × pre/post」隔离法，该法不能替代「真实树」判据，后者受源内容变化干扰（本任务如实分列两分量，第 3.4 节）。
-- C-2（M2 用例的覆盖面边界）：新例覆盖 `array_len_constraint_ok` 的 REF/SLICE 两位与站点三态分派；未覆盖「REF 的 `extra`（mut）由身份判定而非约束负责」这一反向不对称（该行为在站点层不可观测，不同 mut 会先被 `type_equal` 否决，返回 0）。已在用例注释注明，不新增断言（避免把身份面行为写进约束面用例）。
+- C-1（.ccr 判据的口径，已按硬约束执行）：四处 `.ccr` 判据一律 `clean-cache` 前置（第 7 节 实测证明不这样做的结论不可比）。自指语料额外采用“冻结源 × pre/post”隔离法，该法不能替代“真实树”判据，后者受源内容变化干扰（本任务如实分列两分量，第 3.4 节）。
+- C-2（M2 用例的覆盖面边界）：新例覆盖 `array_len_constraint_ok` 的 REF/SLICE 两位与站点三态分派；未覆盖“REF 的 `extra`（mut）由身份判定而非约束负责”这一反向不对称（该行为在站点层不可观测，不同 mut 会先被 `type_equal` 否决，返回 0）。已在用例注释注明，不新增断言（避免把身份面行为写进约束面用例）。
 - C-3（Task 3 报告重算的性质）：本次修正的是报告数字（final 产物重算），未重跑对拍语料，语料运行环境（P2a 终态二进制）未变，且 第 3 节的 ELF/`.ccr` 判据独立复核了产物面；`sum(site)==decisions` 由 Task 4 独立重算 67 行（0 违例）复核。原脚本不做校验这点已写进报告（避免后来者误引）。
-- C-4（提交哈希的自指限制）：TODO #24 的提交链只列到 Task 3（`10718ba8`），Task 4 自身哈希不能写进自身提交（先例：P1 条目录到 Task 3）。Task 4 哈希 = jj change `wrsxouwvosytrukvlsmxuprmkmkoqpzs` / commit `428a335979a6dc1810869be5d87e4ea3da602719`（见 第 10 节；仅本报告与 `jj log` 可见）。提交后做了一次 `jj squash`（同一提交内改一行 TODO 措辞「三个消费者」改为「4 个消费点」），commit hash 由 `cb72dae8` 变为 `428a3359`（change id 不变），文件内容面与全部判据不受影响（纯文档行，改后 `jj status` 空、diff stat 不变）。
-- C-5（未做面，如实登记）：① 全语料诊断文本 pre/post 逐条 diff 仍未做（Task 2/3 同款替代证据：逐文件 rc + 自举 `error[` 2/2 逐字同 + 码级 TF01 门）；② `opt.cr:177` 的「恒没有实际作用」为读码判定（未做运行时插桩实测，该分支没有实际作用即无副作用，插桩需另建调试件，登记于 TODO #25 由后续任务实证）；③ 性能未基准（Task 3 C-2 残留项，语料规模无感）。
+- C-4（提交哈希的自指限制）：TODO #24 的提交链只列到 Task 3（`10718ba8`），Task 4 自身哈希不能写进自身提交（先例：P1 条目录到 Task 3）。Task 4 哈希 = jj change `wrsxouwvosytrukvlsmxuprmkmkoqpzs` / commit `428a335979a6dc1810869be5d87e4ea3da602719`（见 第 10 节；仅本报告与 `jj log` 可见）。提交后做了一次 `jj squash`（同一提交内改一行 TODO 措辞“三个消费者”改为“4 个消费点”），commit hash 由 `cb72dae8` 变为 `428a3359`（change id 不变），文件内容面与全部判据不受影响（纯文档行，改后 `jj status` 空、diff stat 不变）。
+- C-5（未做面，如实登记）：① 全语料诊断文本 pre/post 逐条 diff 仍未做（Task 2/3 同款替代证据：逐文件 rc + 自举 `error[` 2/2 逐字同 + 码级 TF01 门）；② `opt.cr:177` 的“恒没有实际作用”为读码判定（未做运行时插桩实测，该分支没有实际作用即无副作用，插桩需另建调试件，登记于 TODO #25 由后续任务实证）；③ 性能未基准（Task 3 C-2 残留项，语料规模无感）。

@@ -107,8 +107,8 @@ fn main() -> int:
         "runtime_slice_len",
         """fn main() -> int:
     xs := [1, 2, 3, 4]
-    lo : ., mut = 1
-    hi : ., mut = 3
+    lo: mut = 1
+    hi: mut = 3
     s := xs[lo..hi]
     return s.len
 """,

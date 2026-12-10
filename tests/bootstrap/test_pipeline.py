@@ -582,6 +582,22 @@ fn main() -> int:
         | E1::A => 22
 """, "match patterns span multiple enums")
 
+test_v6("Enum owner scope is per declaration", """
+enum Alpha:
+    | A
+    | B
+enum Beta:
+    | X
+    | Y
+fn consume(value: Beta) -> int:
+    match value:
+        | Beta::X => return 1
+        | Beta::Y => return 0
+fn main() -> int:
+    value := Alpha::A
+    return consume(Beta::X)
+""", 1)
+
 # ── Summary ──
 print(f"\n{passed}/{passed + failed} passed", end="")
 if failed > 0:

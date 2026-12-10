@@ -28,6 +28,54 @@ def _dex_str(v):
 _OPTIONAL_SENTINEL = object()
 
 
+# ── Byte buffers ──
+# A `string` is a byte sequence. The assembler backend lowers indexing a
+# string-typed variable to a one-byte load; the interpreter owes the same
+# answer, so the element size follows the operand's type, never the Python
+# container that happens to model it. `alloc` models a byte buffer as a list of
+# 64-bit words, a literal is a `str`, and both are byte-addressed here.
+
+def _is_byte_buffer(var):
+    return isinstance(var.type, BaseType) and var.type.name == 'string'
+
+
+def _byte_at(buf, index):
+    if buf is None:
+        return 0
+    if isinstance(buf, str):
+        return ord(buf[index]) if 0 <= index < len(buf) else 0
+    if isinstance(buf, (bytes, bytearray)):
+        return buf[index] if 0 <= index < len(buf) else 0
+    if isinstance(buf, list):
+        word, offset = divmod(index, 8)
+        if word < 0 or word >= len(buf):
+            return 0
+        entry = buf[word]
+        if isinstance(entry, int):
+            return (entry >> (offset * 8)) & 0xFF
+        return 0
+    raise RuntimeError(f"byte read on non-buffer: {type(buf).__name__}")
+
+
+def _byte_put(buf, index, value):
+    byte = value & 0xFF
+    if isinstance(buf, (bytes, bytearray)):
+        if 0 <= index < len(buf):
+            buf[index] = byte
+        return
+    if isinstance(buf, list):
+        word, offset = divmod(index, 8)
+        while len(buf) <= word:
+            buf.append(0)
+        entry = buf[word]
+        if not isinstance(entry, int):
+            entry = 0
+        shift = offset * 8
+        buf[word] = (entry & ~(0xFF << shift)) | (byte << shift)
+        return
+    raise RuntimeError("byte write needs a writable byte image (from alloc)")
+
+
 class Interpreter:
     def __init__(self, module):
         self.module = module
@@ -393,101 +441,10 @@ class Interpreter:
                 if instr.dest:
                     self.vars[id(instr.dest)] = result
                 return
-            if instr.func == 'load8':
-                s = self.vars.get(id(instr.args[0]))
-                idx = self.vars.get(id(instr.args[1]), 0)
-                if instr.dest:
-                    val = 0
-                    if s is not None and idx >= 0:
-                        if isinstance(s, str):
-                            if idx < len(s):
-                                val = ord(s[idx])
-                        elif isinstance(s, list):
-                            # Word-level list: extract byte from the correct 64-bit word
-                            word_idx = idx // 8
-                            byte_off = idx % 8
-                            if word_idx < len(s):
-                                entry = s[word_idx]
-                                if isinstance(entry, int):
-                                    val = (entry >> (byte_off * 8)) & 0xFF
-                                elif isinstance(entry, str):
-                                    val = ord(entry[0]) if len(entry) > 0 else 0
-                        elif isinstance(s, bytearray):
-                            if idx < len(s):
-                                val = s[idx]
-                    self.vars[id(instr.dest)] = val
-                return
-            if instr.func == 'load64':
-                s = self.vars.get(id(instr.args[0]))
-                idx = self.vars.get(id(instr.args[1]), 0)
-                if instr.dest:
-                    val = 0
-                    if s is not None:
-                        if isinstance(s, list):
-                            # Allocation header at ptr-8 is the byte size; a
-                            # Python list models only the data words.
-                            if idx == -8:
-                                val = len(s) * 8
-                            # Word-level list: the offset is in bytes, load the 64-bit word
-                            word_idx = idx // 8
-                            if word_idx >= 0 and word_idx < len(s):
-                                entry = s[word_idx]
-                                if isinstance(entry, int):
-                                    val = entry
-                        elif isinstance(s, str):
-                            # For strings, compute virtual header: len + 1
-                            if idx == -8:
-                                val = len(s) + 1
-                            else:
-                                val = 0
-                        elif isinstance(s, bytearray):
-                            if idx >= 0 and idx <= len(s) - 8:
-                                import struct
-                                val = struct.unpack('<Q', s[idx:idx+8])[0]
-                    self.vars[id(instr.dest)] = val
-                return
-            if instr.func == 'store8':
-                s = self.vars.get(id(instr.args[0]))
-                idx = self.vars.get(id(instr.args[1]), 0)
-                val = self.vars.get(id(instr.args[2]), 0)
-                if s is not None and idx >= 0:
-                    if isinstance(s, list):
-                        word_idx = idx // 8
-                        byte_off = idx % 8
-                        while len(s) <= word_idx:
-                            s.append(0)
-                        entry = s[word_idx]
-                        if isinstance(entry, int):
-                            mask = 0xFF << (byte_off * 8)
-                            s[word_idx] = (entry & ~mask) | ((val & 0xFF) << (byte_off * 8))
-                    elif isinstance(s, bytearray):
-                        if idx < len(s):
-                            s[idx] = val & 0xFF
-                if instr.dest:
-                    self.vars[id(instr.dest)] = 0
-                return
             if instr.func == 'alloc':
                 size = self.vars.get(id(instr.args[0]), 0)
                 if instr.dest:
                     self.vars[id(instr.dest)] = [0] * ((size + 7) // 8)
-                return
-            if instr.func == 'load_str_ptr':
-                buf = self.vars.get(id(instr.args[0]))
-                pos = self.vars.get(id(instr.args[1]), 0)
-                if instr.dest:
-                    if isinstance(buf, list) and 0 <= pos // 8 < len(buf):
-                        self.vars[id(instr.dest)] = buf[pos // 8]
-                    else:
-                        self.vars[id(instr.dest)] = ''
-                return
-            if instr.func == 'store_str_ptr':
-                buf = self.vars.get(id(instr.args[0]))
-                pos = self.vars.get(id(instr.args[1]), 0)
-                val = self.vars.get(id(instr.args[2]))
-                if isinstance(buf, list) and 0 <= pos // 8 < len(buf):
-                    buf[pos // 8] = val
-                if instr.dest:
-                    self.vars[id(instr.dest)] = 0
                 return
             func = self.funcs[instr.func]
             arg_vals = [self.vars.get(id(a)) for a in instr.args]
@@ -528,6 +485,14 @@ class Interpreter:
                 self.vars[id(instr.dest)] = result
         elif isinstance(instr, OptionalSentinelInstr):
             self.vars[id(instr.dest)] = _OPTIONAL_SENTINEL
+        elif isinstance(instr, RefFieldInstr):
+            obj = self.vars.get(id(instr.struct))
+            if isinstance(obj, int) and obj in self.vars:
+                obj = self.vars.get(obj)
+            if isinstance(obj, dict):
+                self.vars[id(instr.dest)] = obj.get(instr.field)
+            else:
+                raise RuntimeError("RefField on non-struct")
         elif isinstance(instr, RefInstr):
             # Store the id of the referenced variable slot
             self.vars[id(instr.dest)] = id(instr.variable)
@@ -584,24 +549,54 @@ class Interpreter:
             arr = self.vars.get(id(instr.array))
             if isinstance(arr, int) and arr in self.vars:
                 arr = self.vars.get(arr)
-            arr[instr.index] = self.vars.get(id(instr.value))
+            value = self.vars.get(id(instr.value))
+            if _is_byte_buffer(instr.array):
+                _byte_put(arr, instr.index, value)
+            else:
+                arr[instr.index] = value
+        elif isinstance(instr, SeqNewInstr):
+            self.vars[id(instr.dest)] = [None] * instr.length
+        elif isinstance(instr, SeqAppendInstr):
+            sequence = self.vars.get(id(instr.sequence))
+            value = self.vars.get(id(instr.value))
+            self.vars[id(instr.dest)] = list(sequence) + [value]
+        elif isinstance(instr, SeqConcatInstr):
+            left = self.vars.get(id(instr.left))
+            right = self.vars.get(id(instr.right))
+            self.vars[id(instr.dest)] = list(left) + list(right)
+        elif isinstance(instr, SeqLenInstr):
+            arr = self.vars.get(id(instr.array))
+            if isinstance(arr, (list, tuple, str)):
+                self.vars[id(instr.dest)] = len(arr)
+            else:
+                self.vars[id(instr.dest)] = 0
         elif isinstance(instr, LoadIndexInstr):
             arr = self.vars.get(id(instr.array))
             if isinstance(arr, int) and arr in self.vars:
                 arr = self.vars.get(arr)
-            self.vars[id(instr.dest)] = arr[instr.index]
+            if _is_byte_buffer(instr.array):
+                self.vars[id(instr.dest)] = _byte_at(arr, instr.index)
+            else:
+                self.vars[id(instr.dest)] = arr[instr.index]
         elif isinstance(instr, LoadIndexVarInstr):
             arr = self.vars.get(id(instr.array))
             if isinstance(arr, int) and arr in self.vars:
                 arr = self.vars.get(arr)
             idx = self.vars.get(id(instr.index_var))
-            self.vars[id(instr.dest)] = arr[idx]
+            if _is_byte_buffer(instr.array):
+                self.vars[id(instr.dest)] = _byte_at(arr, idx)
+            else:
+                self.vars[id(instr.dest)] = arr[idx]
         elif isinstance(instr, StoreIndexVarInstr):
             arr = self.vars.get(id(instr.array))
             if isinstance(arr, int) and arr in self.vars:
                 arr = self.vars.get(arr)
             idx = self.vars.get(id(instr.index_var))
-            arr[idx] = self.vars.get(id(instr.value))
+            value = self.vars.get(id(instr.value))
+            if _is_byte_buffer(instr.array):
+                _byte_put(arr, idx, value)
+            else:
+                arr[idx] = value
         elif isinstance(instr, LoadEnumTagInstr):
             obj = self.vars.get(id(instr.enum_var))
             if isinstance(obj, int) and obj in self.vars:

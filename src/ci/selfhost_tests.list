@@ -153,3 +153,8 @@ python3 tests/selfhost/test_m0_strict.py
 # relation, deterministic CORE_M2_ESCAPE=1 [materialize] lines; ABI unchanged.
 python3 tests/selfhost/test_closure_materialize.py
 python3 tests/selfhost/test_parse_diag_isolation.py
+python3 tests/selfhost/test_fact_scheduler.py
+python3 tests/selfhost/test_source_closure.py
+python3 tests/selfhost/test_ccr_cache.py
+python3 tests/selfhost/test_check_cache.py
+python3 tests/selfhost/test_completeness.py

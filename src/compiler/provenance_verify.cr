@@ -16,11 +16,11 @@ fn get_alloc_extent(alloc_seq: int) -> int:
     // g_pa_alloc_nodes before reading the allocation node.
     if alloc_seq < 0 || alloc_seq >= g_pa_alloc_count:
         return -1
-    an := cell_load(g_pa_alloc_nodes, alloc_seq * 8)
-    op := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE)
-    s1 := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1)
-    s2 := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S2)
-    s3 := cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3)
+    an := decodeField(g_pa_alloc_nodes, alloc_seq * 8, signedLittleEndianField(8))
+    op := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+    s1 := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
+    s2 := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S2, signedLittleEndianField(8))
+    s3 := decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_S3, signedLittleEndianField(8))
 
     // IR_ALLOC marks a scalar variable slot, not a heap allocation, so it has no
     // allocation extent.
@@ -35,7 +35,7 @@ fn get_alloc_extent(alloc_seq: int) -> int:
         // Field count is the struct's cell extent. An unknown struct name falls
         // back to a single cell, matching the scalar placeholder in the IR.
         fi : int, mut = -1
-        si2 : ., mut = 0
+        si2: mut = 0
         loop:
             if si2 >= g_struct_count:
                 break
@@ -69,7 +69,7 @@ fn pv_value_span(ti: int) -> int:
         return elem * cnt
     if k == TYP_NAMED:
         name_ni := get_type_data(ti)
-        si : ., mut = 0
+        si: mut = 0
         loop:
             if si >= g_struct_count:
                 break
@@ -106,49 +106,49 @@ fn pv_access_span(ptr_var: int) -> int:
 fn get_alloc_var(alloc_seq: int) -> int:
     if alloc_seq < 0 || alloc_seq >= g_pa_alloc_count:
         return -1
-    an := cell_load(g_pa_alloc_nodes, alloc_seq * 8)
-    return cell_load(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST)
+    an := decodeField(g_pa_alloc_nodes, alloc_seq * 8, signedLittleEndianField(8))
+    return decodeField(g_df_nodes, an * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
 
 fn pv_is_in_unsafe(node_seq: int) -> int:
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        kind := cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND)
+        kind := decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8))
         if kind == SG_UNSAFE:
-            nstart := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART)
-            ncount := cell_load(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT)
+            nstart := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8))
+            ncount := decodeField(g_sgs, si * ESZ_SG + OFF_SG_NCOUNT, signedLittleEndianField(8))
             if node_seq >= nstart && node_seq < nstart + ncount:
                 return 1
         si = si + 1
     return 0
 
 fn provenance_verify_func(nstart: int, ncount: int):
-    ni : ., mut = nstart
+    ni: mut = nstart
     loop:
         if ni >= nstart + ncount:
             break
-        op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
-        s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
+        op := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE, signedLittleEndianField(8))
+        s1 := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1, signedLittleEndianField(8))
 
         // Pointer formation bound. A pointer may name an element of its source
         // object or the one-past position, never anything further. Only a known
         // non-negative offset is checked; unknown/dynamic offsets keep the
         // runtime access checks. Dereference has its own span check below.
-        dform := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+        dform := decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, signedLittleEndianField(8))
         if dform >= 0:
             dtform := irv_type(dform)
             if dtform >= 0 && get_type_kind(dtform) == TYP_PTR:
-                off_form := cell_load(g_offsets, dform * 8)
+                off_form := decodeField(g_offsets, dform * 8, signedLittleEndianField(8))
                 if off_form >= 0:
-                    bf : ., mut = 0
+                    bf: mut = 0
                     loop:
                         if bf >= g_pa_alloc_count:
                             break
                         if pa_pts_has(dform, bf) != 0:
                             ext_form := get_alloc_extent(bf)
                             if ext_form >= 0 && off_form > ext_form:
-                                check_error(EC_TK_INDEX, "pointer arithmetic beyond one-past: offset " + int_str(off_form) + " > extent " + int_str(ext_form) + " (IR cells)", 0, 0)
+                                check_error(EC_TK_INDEX, "pointer arithmetic beyond one-past: offset " + intStr(off_form) + " > extent " + intStr(ext_form) + " (IR cells)", 0, 0)
                         bf = bf + 1
 
         if (op == IR_DEREF || op == IR_STORE_PTR) && s1 >= 0:
@@ -173,13 +173,13 @@ fn provenance_verify_func(nstart: int, ncount: int):
                 ni = ni + 1
                 next
 
-            off := cell_load(g_offsets, s1 * 8)
-            runtime_targets : ., mut = 0
-            runtime_size : ., mut = 0
-            runtime_base : ., mut = -1
+            off := decodeField(g_offsets, s1 * 8, signedLittleEndianField(8))
+            runtime_targets: mut = 0
+            runtime_size: mut = 0
+            runtime_base: mut = -1
 
             // Check each potential allocation target in the points-to set
-            bi : ., mut = 0
+            bi: mut = 0
             loop:
                 if bi >= g_pa_alloc_count:
                     break
@@ -187,10 +187,10 @@ fn provenance_verify_func(nstart: int, ncount: int):
                     alloc_extent := get_alloc_extent(bi)
                     if alloc_extent >= 0 && off >= 0 && span > 0:
                         if span > alloc_extent || off > alloc_extent - span:
-                            check_error(EC_TK_INDEX, "pointer out of bounds: index " + int_str(off) + " + span " + int_str(span) + " > extent " + int_str(alloc_extent) + " (IR cells)", 0, 0)
+                            check_error(EC_TK_INDEX, "pointer out of bounds: index " + intStr(off) + " + span " + intStr(span) + " > extent " + intStr(alloc_extent) + " (IR cells)", 0, 0)
                     else if alloc_extent >= 0:
                         if span > 0 && span > alloc_extent:
-                            check_error(EC_TK_INDEX, "pointer access span " + int_str(span) + " exceeds allocation extent " + int_str(alloc_extent) + " (IR cells)", 0, 0)
+                            check_error(EC_TK_INDEX, "pointer access span " + intStr(span) + " exceeds allocation extent " + intStr(alloc_extent) + " (IR cells)", 0, 0)
                         else:
                             runtime_targets = runtime_targets + 1
                             runtime_size = alloc_extent
@@ -207,31 +207,31 @@ fn provenance_verify_func(nstart: int, ncount: int):
             // a null check and the access would be fail-open. `span` is never 0
             // from pv_value_span/pv_access_span; treating 0 as unknown is
             // intentionally conservative.
-            needs_runtime : ., mut = 0
+            needs_runtime: mut = 0
             if off < 0 || span <= 0:
                 needs_runtime = 1
 
             if needs_runtime != 0 && runtime_targets == 1 && runtime_base >= 0:
-                cell_store(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, runtime_size)
+                encodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3, runtime_size, littleEndianField(8))
                 if op == IR_DEREF:
-                    cell_store(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, runtime_base)
+                    encodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2, runtime_base, littleEndianField(8))
                 else:
                     // IR_STORE_PTR has no result, so dest carries the runtime base.
-                    cell_store(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, runtime_base)
+                    encodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, runtime_base, littleEndianField(8))
             else if needs_runtime != 0 && runtime_targets > 1:
                 check_error(EC_TK_INDEX, "runtime pointer bounds check has multiple allocation targets", 0, 0)
         ni = ni + 1
 
 fn provenance_verify_all():
     // Safety pass; always runs.
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
             next
-        nstart := cell_load(g_df_func_node_start, fi * 8)
-        ncount := cell_load(g_df_func_node_count, fi * 8)
+        nstart := decodeField(g_df_func_node_start, fi * 8, signedLittleEndianField(8))
+        ncount := decodeField(g_df_func_node_count, fi * 8, signedLittleEndianField(8))
         provenance_verify_func(nstart, ncount)
         fi = fi + 1

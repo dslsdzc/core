@@ -1,7 +1,7 @@
 # 新维护者入门手册（onboarding）
 
 > 定位：受众 = maintainers；状态 = active；出处 = 源码 + [CLAUDE.md](../../CLAUDE.md)（实现与文档冲突时以源码为准，既有惯例）。
-> 文档导航见 [docs/README.md](../README.md)（分类规则：主题 × 读者 × 状态）。本文档说明仓库结构、构建、工作流和已知问题。
+> 文档导航见 [docs/README.md](../README.md)（分类规则：主题 × 读者 × 状态）。
 
 ## 一、仓库结构
 
@@ -50,7 +50,7 @@ src/format/elf/       ELF 格式与链接
 
 src/stdlib/           标准库：cli/fmt/io/os/toml/panic/math/collections/_import + 后增
                         （arena/assert/dex/goroutine/chan/sched 等，见目录实况）
-src/runtime/          运行时：rt.s（_start、bump allocator、__builtin_*）+ rt.cr（g_rt_argc/g_rt_argv_ptr）
+src/os/linux/runtime/  平台运行时（Linux/x86-64）：rt.s（_start、bump allocator、__builtin_*）+ rt.cr（g_rt_argc/g_rt_argv_ptr）
 bootstrap/corec/      Python bootstrap：纯 Python 单遍管线（syntax/frontend/ir/backend/utils/verifier），
                         无外部依赖，只用于产出第一代原生编译器
 tests/                三套：
@@ -80,7 +80,7 @@ python3 build_selfhost_native.py       # Stage 0：Python bootstrap 生成 build
 
 - Stage 0：Python bootstrap 编译 `src/compiler/*.cr`，生成 `corec`（第一代原生编译器）。
 - Stage 1：`corec` 编译 `src/compiler/*.cr`，生成 `corec2`。
-- Stage 2：`corec2` 编译 `src/compiler/*.cr`，生成 `corec3`；完整流程检查是 `corec2`/`corec3` 输出逐字节一致（可加 O1，历史 O0/O1 均已贯通）。
+- Stage 2：`corec2` 编译 `src/compiler/*.cr`，生成 `corec3`；完整流程检查是 `corec2` 与 `corec3` 的输出逐字节一致（可加 O1，历史 O0 与 O1 均已贯通）。
 
 任何长时间构建或测试任务建议使用 `cpulimit -l 10` 或 `nice -n 19`，以减少机器负载和噪音；交互式短任务不必限制。
 

@@ -384,7 +384,7 @@ IR_CALL = 4
 IR_CALL_EXTERN = 45
 
 ENT_SRC = (
-    "fn identity(n: int) -> int:\n    return n\nfn main() -> int:\n    x : ., mut = 1\n    x = x + 1\n    x = x + 2\n    return x\n")
+    "fn identity(n: int) -> int:\n    return n\nfn main() -> int:\n    x: mut = 1\n    x = x + 1\n    x = x + 2\n    return x\n")
 
 
 def model_compute_entries(nod, funcs, gcount):
@@ -881,7 +881,7 @@ def test_v7_layout_and_walk():
     """段表架构：magic/version=0x000C0000/8 段规范序（EDG=tag 7 必落；TYPE=2/IFACE=3
     空壳——R2 P4 Task 1）/offset 连续/NOD 40B（P6 T3 起）+ 邻接域/EDG 段完整走查 ==
     文件大小。"""
-    src = ("fn add(a: int, b: int) -> int:\n    return a + b\nfn main() -> int:\n    s : ., mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
+    src = ("fn add(a: int, b: int) -> int:\n    return a + b\nfn main() -> int:\n    s: mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
     ccr_path = os.path.join(BASE, 'build/test_v7_layout.ccr')
     for p in (ccr_path,):
         try:
@@ -953,7 +953,7 @@ def test_v7_object_surface_recipe_readable():
         v7 = V7File(read_ccr(ccr_path))
         nod = v7.nod()
         file_edges = v7.edg()
-        r = subprocess.run([COREARCH, ccr_path, '--dump-objects'],
+        r = subprocess.run([COREARCH, ccr_path, '--debug', 'objects'],
                            capture_output=True, text=True, cwd=BASE,
                            timeout=120)
         assert r.returncode == 0, \
@@ -1000,7 +1000,7 @@ def test_v7_object_surface_recipe_readable():
         ktext = open(kern_src, encoding='utf-8').read()
         assert 'fn nod_inputs(n: int):' in ktext, \
             "kernel nod_inputs recipe-query wrapper missing (dangling note reverted)"
-        drv_src = os.path.join(BASE, 'src/arch/x86_64/corearch.cr')
+        drv_src = os.path.join(BASE, 'src/targets/x86_64/linux/elf/backendEntry.cr')
         dtext = open(drv_src, encoding='utf-8').read()
         assert 'nod_inputs(ni)' in dtext, \
             "dump_object_surface must traverse edges via kernel nod_inputs"
@@ -1192,7 +1192,7 @@ def test_v7_roundtrip_elf():
     0+1+2+3+4+5 = 15 → ELF 退出码 15；corearch 直载同文件同结果；中间产物 =
     v7 段表架构（version 9/EDG 必落/走查全绿——R2 P4 Task 1 起 +TYPE/IFACE
     空壳两段）。"""
-    src = ("fn main() -> int:\n    s : ., mut = 0\n    for i in 0..6:\n        s = s + i\n    return s\n")
+    src = ("fn main() -> int:\n    s: mut = 0\n    for i in 0..6:\n        s = s + i\n    return s\n")
     ccr_path = os.path.join(BASE, 'build/test_v7_rt.ccr')
     out = os.path.join(BASE, 'build/test_v7_rt')
     with tempfile.NamedTemporaryFile('w', suffix='.cr', delete=False) as f:
@@ -1313,7 +1313,7 @@ def test_v7_sym_target_shape():
       first_ent/last_ent} + param_ents + var 声明区；globals 记录带 type；
     - 函数 NOD 范围连续铺满 NOD 空间；
     - 变量命名空间行数覆盖 ENT/NOD 引用。"""
-    src = ("fn main() -> int:\n    s : ., mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
+    src = ("fn main() -> int:\n    s: mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
     ccr_path = os.path.join(BASE, 'build/test_v7_symreg.ccr')
     try:
         os.unlink(ccr_path)
@@ -1371,7 +1371,7 @@ def test_v7_sym_func_shapes():
     参数 = var 声明区前 param_count 个（行序 = 参数序，类型 int）；
     instr_start/instr_count 连续铺满 NOD 空间；first/last_ent 实回填（add 参数 a/b 从未
     定值 → def=-1 条目 → param_ents = 其条目 id；main 无参；条目范围 = 块界）。"""
-    src = ("fn add(a: int, b: int) -> int:\n    return a + b\nfn main() -> int:\n    x : ., mut = 1\n    x = x + 1\n    x = x + 2\n    return x\n")
+    src = ("fn add(a: int, b: int) -> int:\n    return a + b\nfn main() -> int:\n    x: mut = 1\n    x = x + 1\n    x = x + 2\n    return x\n")
     ccr_path = os.path.join(BASE, 'build/test_v7_symparams.ccr')
     try:
         os.unlink(ccr_path)
@@ -1443,7 +1443,7 @@ def test_v7_sym_func_shapes():
 
 def test_v7_loader_rejects_sym_range_beyond_nod_space():
     """v11 SYM function ranges must stay inside the NOD space."""
-    src = ("fn main() -> int:\n    s : ., mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
+    src = ("fn main() -> int:\n    s: mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")
     ccr_path = os.path.join(BASE, 'build/test_v7_symrange.ccr')
     try:
         os.unlink(ccr_path)
@@ -1715,7 +1715,7 @@ def test_v7_cache_hit_restore_path():
     elf_cold2 = os.path.join(BASE, 'build', 'test_v7_cache_cold2.elf')
     artifacts = [src_path, out_cold, out_warm, out_hyb, out_cold2,
                  elf_cold, elf_warm, elf_hyb, elf_cold2]
-    src1 = ("fn mul2(x: int) -> int:\n    return x * 2\nfn main() -> int:\n    s : ., mut = 0\n    for i in 0..4:\n        s = s + mul2(i)\n    return s\n")
+    src1 = ("fn mul2(x: int) -> int:\n    return x * 2\nfn main() -> int:\n    s: mut = 0\n    for i in 0..4:\n        s = s + mul2(i)\n    return s\n")
     src2 = src1.replace('0..4', '0..6')  # Σ mul2(0..5) = 30
 
     def ccr_run(out: str) -> None:
@@ -1809,7 +1809,7 @@ def test_v7_cache_hit_restore_path():
 # 边跨函数 = 0、15 个函数各自携带 kind=1 边 ⇒ ③ 非空非退化）。
 
 CHAIN_SRC = (
-    "fn pure_add(a: int, b: int) -> int:\n    return a + b\nfn id(x: int) -> int:\n    return x\ng_effect : int, mut = 0\nfn effect():\n    g_effect = 1\nextern fn ext_probe(x: int) -> int\nstruct Counter:\n    n: int\nimpl Counter:\n    fn bump(self):\nfn main() -> int:\n    s : ., mut = 0\n    s = 1\n    p := pure_add(s, 1)\n    s = p\n    q := id(s)\n    s = s + q\n    effect()\n    r := ext_probe(s)\n    s = s + r\n    b := cell_load(\"x\", 0)\n    s = s + b\n    c : Counter = Counter { n= 7 }\n    d : dyn = c\n    d.bump()\n    s = s + 1\n    return s\n")
+    "fn pure_add(a: int, b: int) -> int:\n    return a + b\nfn id(x: int) -> int:\n    return x\ng_effect : int, mut = 0\nfn effect():\n    g_effect = 1\nextern fn ext_probe(x: int) -> int\nstruct Counter:\n    n: int\nimpl Counter:\n    fn bump(self):\nfn main() -> int:\n    s: mut = 0\n    s = 1\n    p := pure_add(s, 1)\n    s = p\n    q := id(s)\n    s = s + q\n    effect()\n    r := ext_probe(s)\n    s = s + r\n    b := cell_load(\"x\", 0)\n    s = s + b\n    c : Counter = Counter { n= 7 }\n    d : dyn = c\n    d.bump()\n    s = s + 1\n    return s\n")
 
 
 def _op_nodes(nod, opcode, lo=0, hi=-1):

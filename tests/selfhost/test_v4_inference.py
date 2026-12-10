@@ -91,7 +91,7 @@ struct Event:
 fn main() -> int:
     a := Event { name = "a", payload = 40 }
     b := Event { name = "b", payload = "xy" }
-    return a.payload + str_len(b.payload)
+    return a.payload + strlen(b.payload)
 """,
         42,
     ))

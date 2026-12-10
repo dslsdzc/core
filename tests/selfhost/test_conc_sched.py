@@ -93,8 +93,8 @@ fn work(n: int) -> int:
 
 fn main() -> int:
     sched_init()
-    i : ., mut = 0
-    sum : ., mut = 0
+    i: mut = 0
+    sum: mut = 0
     loop:
         if i >= 1000:
             break
@@ -242,7 +242,7 @@ fn main() -> int:
         return 1
     if conc_get_quantum_m(0) != 7:
         return 2
-    if str_len(conc_state_explain()) < 20:
+    if strlen(conc_state_explain()) < 20:
         return 3
     return 0
 """
@@ -258,7 +258,7 @@ fn main() -> int:
     sched_init_n(1)
     ch := chan_make(8, 0)
     w := go waiter(ch)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 20:
             break

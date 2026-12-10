@@ -176,11 +176,11 @@ EMPTY_ACTIONS = {
     ('src/compiler/interp.cr', 98): 'delete-if-chain',   #   同链第二分支（按 statement 起点去重，只处置一次）
     ('src/compiler/opt.cr', 99): 'delete-if-chain',      # if cv != 0 && then_node >= 0 { } else if cv == 0 && else_node >= 0 { }
     ('src/compiler/opt.cr', 103): 'delete-if-chain',     #   同链第二分支
-    # 理由行（协调者实核 `str_len` = `src/stdlib/fmt.cr:4-8` 纯读取：`load64(s,-8)` + 分支，
+    # 理由行（协调者实核 `strlen` = `src/stdlib/fmt.cr:4-8` 纯读取：`load64(s,-8)` + 分支，
     # 无写、无调用、无副作用；调用结果未被使用）⇒ 整条删。**已知偏差见报告**：条件里那一次
     # 内存读被一并去掉（良构程序无差异；`source`/`content` 若是无效指针，原式会陷阱而删后不会）。
-    ('src/compiler/main.cr', 21): 'delete-if',      # if str_len(source) > 0 { }
-    ('src/compiler/module.cr', 172): 'delete-if',   # if str_len(content) > 0 { }
+    ('src/compiler/main.cr', 21): 'delete-if',      # if strlen(source) > 0 { }
+    ('src/compiler/module.cr', 172): 'delete-if',   # if strlen(content) > 0 { }
     # 理由行：空 `else { }` 本身是 no-op；其所在 if/else-if 链的**非空分支一律不动** ⇒
     # 只摘掉这截 `else { … }`，2 行注释降为同位置独立注释行。
     ('src/compiler/provenance_verify.cr', 121): 'delete-else',  # } else { /*2 行注释*/ }

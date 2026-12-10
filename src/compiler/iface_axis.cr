@@ -98,19 +98,49 @@ fn iface_satisfies_ti(t_ti: int, cti: int) -> int:
 // This function never calls str_intern. A missing method must not append a new
 // string to g_strs. type_has_method is safe only for existing names; it would
 // grow the intern table for a missing one, so this path avoids it.
+fn method_hash_rebuild():
+    ncap: mut = 64
+    if state.methods.methodCount * 2 > ncap:
+        ncap = state.methods.methodCount * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(heads, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    nexts := alloc((state.methods.methodCount + 1) * 8)
+    i = state.methods.methodCount - 1
+    loop:
+        if i < 0:
+            break
+        tn := methodRowType(state, i)
+        mn := methodRowName(state, i)
+        b := bitAnd((tn * 131 + mn), ncap - 1)
+        encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(heads, b * 8, i, littleEndianField(8))
+        i = i - 1
+    g_method_hash = heads
+    g_method_next = nexts
+    g_method_hash_cap = ncap
+    g_method_indexed_count = state.methods.methodCount
+
 fn iface_find_method(type_ni: int, method_ni: int) -> int:
     if type_ni < 0:
         return -1
     if method_ni < 0:
         return -1
-    i : ., mut = 0
+    if g_method_hash_cap == 0 || g_method_indexed_count != state.methods.methodCount:
+        method_hash_rebuild()
+    b := bitAnd((type_ni * 131 + method_ni), g_method_hash_cap - 1)
+    i := decodeField(g_method_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_method_count:
+        if i < 0:
             return -1
-        if cell_load(g_methods, i * 24) == type_ni:
-            if cell_load(g_methods, i * 24 + 8) == method_ni:
-                return cell_load(g_methods, i * 24 + 16)
-        i = i + 1
+        if methodRowType(state, i) == type_ni:
+            if methodRowName(state, i) == method_ni:
+                return methodRowMangled(state, i)
+        i = decodeField(g_method_next, i * 8, signedLittleEndianField(8))
     return -1
 
 // User-interface satisfaction. The interface shape is a product of function
@@ -135,7 +165,7 @@ fn iface_user_satisfies(t_ti: int, iface_ni: int) -> int:
     // Named rows carry their name key directly. Primitive rows map through the
     // native registry, whose name slots are already interned, so this layer still
     // never grows the intern table.
-    tname_ni : ., mut = decl_name_of_ti(t_ti)
+    tname_ni: mut = decl_name_of_ti(t_ti)
     if tname_ni < 0 && get_type_kind(t_ti) == TYP_BASE:
         tname_ni = iface_name_of(iface_kind_of(t_ti))
     if tname_ni < 0:
@@ -147,18 +177,18 @@ fn iface_user_satisfies(t_ti: int, iface_ni: int) -> int:
 fn iface_user_satisfies_ii(tname_ni: int, ii: int) -> int:
     if tname_ni < 0 || ii < 0:
         return -1
-    mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+    mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     if mc < 0 || mc > MAX_IFACE_METHODS:
         return -1
-    shp := sh_iface_shape_term(cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME))
+    shp := sh_iface_shape_term(decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)))
     if shp < 0:
         return -1
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= mc:
             return 1
         mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-        m_ni := cell_load(g_ifaces, mbase + OFF_IFM_NAME)
+        m_ni := decodeField(g_ifaces, mbase + OFF_IFM_NAME, signedLittleEndianField(8))
         f_ni := iface_find_method(tname_ni, m_ni)
         if f_ni < 0:
             return 0

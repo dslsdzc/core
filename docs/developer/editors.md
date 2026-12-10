@@ -1,7 +1,7 @@
 # 编辑器接入配置（corelsp）
 
 > 定位：受众 = 开发者；状态 = active；corelsp 行为以 [maintainer/design/corelsp.md](../maintainer/design/corelsp.md) 为准（实现与文档冲突时以源码为准）；仓库内编辑器素材见 [editor/](../../editor/)（扩展源码与说明）。
-> 本文是面向用户的接入指南，说明各编辑器接入 corelsp 的步骤。corelsp 的架构（检查管线、诊断通道、能力契约）见 [maintainer/design/corelsp.md](../maintainer/design/corelsp.md)。
+> corelsp 的架构（检查管线、诊断通道、能力契约）见 [maintainer/design/corelsp.md](../maintainer/design/corelsp.md)。
 
 corelsp 是 Core 语言的语言服务器，使用标准 LSP 协议，通过 stdio 管道通信。接入后编辑器提供以下功能：
 

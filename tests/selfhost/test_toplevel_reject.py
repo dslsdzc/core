@@ -11,7 +11,7 @@
 
 **同阶段前置修（本轮实测暴露，同一「依赖静默吞」家族）**：`parse_all` 的 import 跳过段只吞 `import`
 关键字本身，其后的**路径/别名 token** 一直靠兜底静默吞 ⇒ 新硬错会误伤**每一条合法 import**（实测
-`import io` 的 `io`、注入的 `src/runtime/rt.cr` 的 `import arena_globals`）。修复 = 按 `module.cr`
+`import io` 的 `io`、注入的 `src/os/linux/runtime/rt.cr` 的 `import arena_globals`）。修复 = 按 `module.cr`
 res_imports 的扫描形状**逐字**消费 `[@proj] [a(::b)*] [: alias] [;]`（不得放宽成「吞到分号」）。
 
 **判定依据要件（计划 §1 条目 4）**：① 非法顶层 token ⇒ check rc=1 + 定位 + **build rc=1 且零产物**；

@@ -227,7 +227,7 @@ fn grow_tt_index(needed: int):
 // R2 P0：类型项表（集合语义的类型项 DAG）
 // 语义见 spec 第 1 节：τ ::= ⊥ | ⊤ | ⊤ₖ | τ₁∪τ₂ | τ₁∩τ₂ | ¬τ | μX.τ | X | k(τ₁…τₙ)
 // 条目 48B {tag, a, b, c, d, hash}；同构项共享（DAG），索引 = 开放寻址哈希表 g_tt_index。
-// 本文件只做「表示 + 规范化」；判定在 type_engine.cr。
+// 本文件只做“表示 + 规范化”；判定在 type_engine.cr。
 
 // 标签常量
 TT_BOT : int = 0;   TT_TOP : int = 1;   TT_TOP_K : int = 2;
@@ -564,7 +564,7 @@ fn tt_nnf_neg(i: int) -> int:
 - [ ] Step 4: 实现 DNF（`type_terms.cr`）
 
 ```core
-// DNF：把 NNF 形态分配到「union of inter-of-literals」。
+// DNF：把 NNF 形态分配到“union of inter-of-literals”。
 // 入口先 tt_nnf；分配律在 INTER 节点上做（左右各自 DNF 后笛卡尔积）。
 // 简化：单元素 union/inter 不建节点；∩ 左/右为 union 时展开（分配律）；结果项去重靠 tt_term 的 DAG。
 fn tt_norm(i: int) -> int:
@@ -588,7 +588,7 @@ fn tt_dnf(i: int) -> int:
         return tt_mu(tt_a(i), tt_dnf(tt_b(i)))
     return i   // 字面
 
-// DNF 形态判定：UNION 的每个子项必须是「product 或 literal」（不得再嵌 UNION）；
+// DNF 形态判定：UNION 的每个子项必须是“product 或 literal”（不得再嵌 UNION）；
 // INTER 链的叶子必须全是 literal；literal = ATOM / ¬ATOM / VAR / ¬VAR / TOP_K / ⊥
 fn tt_is_dnf(i: int) -> int:
     t := tt_tag(i)
@@ -778,7 +778,7 @@ fn prod_covered(p: int, b: int) -> int:
             return 1
         return prod_covered(p, tt_b(b))
     // p 与 b 均为 product/字面：收集双方字面集后做覆盖（b ⊆ p）
-    //   p 是待检查的「更小集合」，b 是候选「更大集合」：需要 b 的每个字面被 p 的某字面蕴含
+    //   p 是待检查的“更小集合”，b 是候选“更大集合”：需要 b 的每个字面被 p 的某字面蕴含
     plits := lit_collect(p)
     blits := lit_collect(b)
     bi : ., mut = 0
@@ -999,7 +999,7 @@ P0 前后各构建同一“无新能力程序”样本，产物需要逐字节�
 
 ```bash
 # 在本批第一个任务提交之前的基点捕获基线（若未捕获，用 jj 取父修订重建编译器的做法不可行，
-# 改为「同源两次构建」加既有套件全部通过，并在报告显式记录该替代）
+# 改为“同源两次构建”加既有套件全部通过，并在报告显式记录该替代）
 nice -n 19 ./build/corec build tests/suite/ptr_arith.cr --static -o /tmp/r2p0_head_bin
 cmp /tmp/r1t4_base_bin /tmp/r2p0_head_bin && echo BYTE-IDENTICAL
 ```

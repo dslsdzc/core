@@ -10,11 +10,11 @@
 
 | 项 | 数 | 备注 |
 |---|---|---|
-| 审计断言 | 35 | 只收「可被源码证伪」的现状断言（已实现/已定义/真源是 X/由 Y 提供/当前为 Z） |
-| 成立 | 20 | 见 3 节（含 5 条准确样板：显式标「设计态/未实现/需要」） |
+| 审计断言 | 35 | 只收“可被源码证伪”的现状断言（已实现/已定义/真源是 X/由 Y 提供/当前为 Z） |
+| 成立 | 20 | 见 3 节（含 5 条准确样板：显式标“设计态/未实现/需要”） |
 | 不成立 | 13 | 危险 7（1 节）+ 陈旧 6（2 节） |
 | 无法判定 | 2 | 4 节（须实跑 / 仓外树未核） |
-| 修订去向 | 13 条全部已修 | 本次 3 提交：`820648bc`（CLAUDE.md）· `d2265f7b`（spec-design + ir-schema + ir-op-semantics）· `43427334`（project-book + onboarding + verifier + errors.md）；0 条「不改」（无审计误判） |
+| 修订去向 | 13 条全部已修 | 本次 3 提交：`820648bc`（CLAUDE.md）· `d2265f7b`（spec-design + ir-schema + ir-op-semantics）· `43427334`（project-book + onboarding + verifier + errors.md）；0 条“不改”（无审计误判） |
 
 失真集中面（四类文件）：`ir-op-semantics`（迁移期快照）· `ir-schema`（`.csr` 纯设计标 active）· `CLAUDE.md`（清单 + Known Issues；agent 必读）· `project-book`/`onboarding`（已退役格式残留）。
 同期新增发现（审计外，已一并修）：`CLAUDE.md` 的 `.ccr` 版本 `v8 到 v9`（同类）；`src/compiler/linker.cr` = 0 字节空文件（新登记）。
@@ -69,11 +69,11 @@
 
 | # | 出处（file:line） | 断言（摘） | 实核 | 修订去向 |
 |---|---|---|---|---|
-| S1 | `maintainer/design/ir-op-semantics.md:46`（+ `:102` 表行） | 「规划中的 `IR_APPROX = 51`（尚未入 ast.cr）」/「50 已定义 + 1 规划」 | `grep -n IR_APPROX src/compiler/ast.cr`，得到 `:568 IR_APPROX : int = 51;`（含注释） | 改「51 条全部已定义」+ `:102` 表行改「注解 / —（零发射点；已定义）」，得到 `d2265f7b` |
-| S2 | `ir-schema/coreir-schema.md:255`（+ `:283`） | 「`.ccr` 二进制序列化（v7…）」/「load 校验 `version==7`」 | `ccr_io.cr:135` `CCR_VERSION = 9`；`:138` `CCR_SEG_COUNT = 8` | 节内加版本修订注（现行 version = 9、8 段、P4 T1 +TYPE/IFACE、P6 T3 8 改为 9；「v7」= 段表架构代号）+ `:283` 改 `version==9`，得到 `d2265f7b` |
-| S3 | `CLAUDE.md` Known Issues「corec2 tokenizer 死循环」 | 「`./build/corec2 check` 卡在 tokenizer…」 | `src/ci/run.sh:127-131` full-bootstrap 构 corec2 到 corec3 并 `cmp`；R2 P6 T7 实测 rc=0 + IDENTICAL + N06=0 + 快速验证 42 | 叠删除线 + 现状块（「历史条目，当前不复现，不再作阻塞项」），得到 `820648bc` |
+| S1 | `maintainer/design/ir-op-semantics.md:46`（+ `:102` 表行） | “规划中的 `IR_APPROX = 51`（尚未入 ast.cr）”/“50 已定义 + 1 规划” | `grep -n IR_APPROX src/compiler/ast.cr`，得到 `:568 IR_APPROX : int = 51;`（含注释） | 改“51 条全部已定义”+ `:102` 表行改“注解 / —（零发射点；已定义）”，得到 `d2265f7b` |
+| S2 | `ir-schema/coreir-schema.md:255`（+ `:283`） | “`.ccr` 二进制序列化（v7…）”/“load 校验 `version==7`” | `ccr_io.cr:135` `CCR_VERSION = 9`；`:138` `CCR_SEG_COUNT = 8` | 节内加版本修订注（现行 version = 9、8 段、P4 T1 +TYPE/IFACE、P6 T3 8 改为 9；“v7”= 段表架构代号）+ `:283` 改 `version==9`，得到 `d2265f7b` |
+| S3 | `CLAUDE.md` Known Issues“corec2 tokenizer 死循环” | “`./build/corec2 check` 卡在 tokenizer…” | `src/ci/run.sh:127-131` full-bootstrap 构 corec2 到 corec3 并 `cmp`；R2 P6 T7 实测 rc=0 + IDENTICAL + N06=0 + 快速验证 42 | 叠删除线 + 现状块（“历史条目，当前不复现，不再作阻塞项”），得到 `820648bc` |
 | S4 | `CLAUDE.md` Test suites | 只列 bootstrap 3 + selfhost 3 | `tests/selfhost/test_*.py` 50+；`tests/bootstrap/*.py` 7 | 加清单说明（全集真源 = `ls` + `src/ci/run.sh` 接入点），得到 `820648bc` |
-| S5 | `developer/errors.md:297` | 族表「总计 ~146」 | 族表 17 族加和 = 150（脚本核）；明细码行 149；`ast.cr` `EC_*` 定义 137 | 总计改 150 + 加「三种统计方式说明」（150/149/137 + 成因：L 族 11 无码常量等 + 真源关系），得到 `43427334` |
+| S5 | `developer/errors.md:297` | 族表“总计 ~146” | 族表 17 族加和 = 150（脚本核）；明细码行 149；`ast.cr` `EC_*` 定义 137 | 总计改 150 + 加“三种统计方式说明”（150/149/137 + 成因：L 族 11 无码常量等 + 真源关系），得到 `43427334` |
 | S6 | `maintainer/design/ir-op-semantics.md 0 节` | 真源 = `~/compcert/…`（仓外） | 本审计未核 `~/compcert` 存在性（同 D7 类）；行号引用无定位点 | 0 节加修订注（仓外无版本定位点，因此结论面/行号面分开判），得到 `d2265f7b` |
 
 ---
@@ -85,7 +85,7 @@
 | 是1 | `design/pointer-model.md:3` | 三 pass 为真源、描述已实现行为 | 三文件在位 + `src/compiler/main.cr:614-615` 调 `region_check_all(); provenance_verify_all();` |
 | 是2 | `design/pointer-model.md:118` | 权限机制 = 设计态（自洽标注） | 未夸大是（样板） |
 | 是3 | `design/region-model.md:77-90` | Arena 已实现（`stdlib arena.cr` 全生命周期） | `src/stdlib/arena.cr` 在位；`IR_ARENA_NEW=32`/`IR_ARENA_RESET=33` |
-| 是4 | `design/execution-model.md:157` | go 端到端已实现（chan 同步/result/G0） | `chan/goroutine/sched/scheduler.cr` 在位 + `chan_test/conc_test/go_e2e_test.cr` 语料；「多 M = 设计态」同句已标 |
+| 是4 | `design/execution-model.md:157` | go 端到端已实现（chan 同步/result/G0） | `chan/goroutine/sched/scheduler.cr` 在位 + `chan_test/conc_test/go_e2e_test.cr` 语料；“多 M = 设计态”同句已标 |
 | 是5 | `design/regalloc-cache-mapping.md:104` | 契约 = `regalloc-consistency.cr` | 该文件在位；`alloc_registers` = `src/arch/x86_64/regalloc.cr:406` |
 | 是6 | `design/corelsp.md:3` | 真源 = `src/lsp/` + build 脚本 corelsp 段 | `src/lsp/` 7 文件在位 |
 | 是7 | `maintainer/testing.md:64` | `test_borrow.py` 7 规则 | `CASES` 元组计数 = 7 |
@@ -96,11 +96,11 @@
 | 是12 | `design/ir-op-semantics.md:189` | BC6 `CORE_SAFE` 默认开启 | `src/compiler/ext_mgr.cr:40-41` |
 | 是13 | `design/ir-op-semantics.md:194` | BC10 `e2_ptr_null_check` | `instr.cr` 5 处 |
 | 是14 | `developer/syntax.md:501` | 归属 core.ebnf = 迁移事项；实现状态设计态 | 与源码一致是（样板） |
-| 是15 | `developer/tutorial.md:161` | 「未实现：本节为设计预览」 | 一致是（样板） |
+| 是15 | `developer/tutorial.md:161` | “未实现：本节为设计预览” | 一致是（样板） |
 | 是16 | `coq/README.md:3` | 真源 = 本文件（`coq/` 证明待建） | `docs/coq/` 仅 README 是（样板） |
-| 是17 | `design/spec-design.md:445` | 「`.csr` 现在只服务外部验证器，需要编译器内部回读通道」 | 一致（准确：未声称已建）是（样板） |
+| 是17 | `design/spec-design.md:445` | “`.csr` 现在只服务外部验证器，需要编译器内部回读通道” | 一致（准确：未声称已建）是（样板） |
 | 是18 | `design/crasm.md:3` | 状态 = deprecated | 与 ADR-0001 一致 |
-| 是19 | `spec/*.corespec` ×4 | ADR 称「4 文件退役标注」 | 4 × 7 行，头部即退役声明是 |
+| 是19 | `spec/*.corespec` ×4 | ADR 称“4 文件退役标注” | 4 × 7 行，头部即退役声明是 |
 | 是20 | `design/dataflow-design.md:192` | `SG_LOOP` = 迭代语义（现状） | `SG_LOOP = 1`（`SG_FUNC=0`/`SG_FOR=2`…）常量在位 |
 
 ---
@@ -109,7 +109,7 @@
 
 | # | 出处 | 断言 | 缺什么 | 本次处置 |
 |---|---|---|---|---|
-| U1 | `CLAUDE.md` Known Issues（`pass_cse/O1`） | 「`--opt-level 1` 可能崩溃」 | 须一次 `-O 1` 自举链实测（审计零构建） | 就地标注「未复核；不得据它推断 O1 可用/不可用」，得到 `820648bc` |
+| U1 | `CLAUDE.md` Known Issues（`pass_cse/O1`） | “`--opt-level 1` 可能崩溃” | 须一次 `-O 1` 自举链实测（审计零构建） | 就地标注“未复核；不得据它推断 O1 可用/不可用”，得到 `820648bc` |
 | U2 | `design/ir-op-semantics.md 0 节` | 真源 = `~/compcert/…` | 未核该树存在性/版本（同 D7 类） | 加定位点注（2 节-S6），得到 `d2265f7b` |
 
 ---

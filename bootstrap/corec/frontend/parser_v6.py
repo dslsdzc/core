@@ -34,7 +34,7 @@ BASE_TYPES = {
 # §8.1 的标签命名空间。未列出的标签名不凭空获得语义（fail-loud）。
 KNOWN_LABELS = {
     'pub', 'extern', 'flow', 'comptime', 'lazy', 'apx', 'ffi',
-    'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe',
+    'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe', 'builtin',
 }
 FORMAT_SPEC_RE = re.compile(r'^(?:[dxb]|\.\d+f|[<>^]\d+)$')
 
@@ -435,6 +435,7 @@ class V6Parser:
         flow = False
         extern = False
         force_extern = False
+        builtin = False
         for (name, force, negative, _args) in labels:
             if name == 'pub':
                 if negative:
@@ -456,7 +457,12 @@ class V6Parser:
                 # §8.1 / §13.7：spec 是裸角色标签，不支持方向/强度。
                 if force or negative:
                     self.error("label 'spec' only supports the bare form '@[spec]'")
-        return public, flow, extern, force_extern
+            elif name == 'builtin':
+                # §8.1：builtin 只允许强制形式 `@[!builtin]`，表示函数体由 lowering 提供。
+                if negative or not force:
+                    self.error("label 'builtin' only supports the forced form '@[!builtin]'")
+                builtin = True
+        return public, flow, extern, force_extern, builtin
 
     # ── 函数（§8）────────────────────────────────────────────────────────
     def _parse_function_decl(self, labels):
@@ -495,12 +501,15 @@ class V6Parser:
         else:
             # 无体声明（§8.1）：必须由 `@[!extern]` 强制标注。
             self._end_stmt()
-        public, flow, extern, force_extern = self._apply_labels(labels)
+        public, flow, extern, force_extern, builtin = self._apply_labels(labels)
         if body is None:
-            if not extern:
-                self.error("a function declaration without a body requires the '@[!extern]' label")
-            if not force_extern:
-                self.error("a body-less function requires the forced form '@[!extern]'")
+            # §8.1: a declaration without a body names what the compiler or the
+            # runtime supplies. `@[!extern]` names the runtime's, `@[!builtin]` the
+            # lowering's; neither has a body to write.
+            if not extern and not builtin:
+                self.error("a function declaration without a body requires the '@[!extern]' or '@[!builtin]' label")
+            if not force_extern and not builtin:
+                self.error("a body-less function requires the forced form '@[!extern]' or '@[!builtin]'")
         if flow or flow_kw:
             body = Flow(body)
         return FunctionDecl(public, name, [], params, ret if ret is not None else BaseType('infer'),

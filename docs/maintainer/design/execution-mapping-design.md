@@ -1,24 +1,25 @@
 # 执行映射设计
 
-> 定位：受众 = 维护者（执行映射、后端与部署配置实现者）；状态 = 设计定稿，M4 已实现 placement/映射骨架（非 cpu 执行未实现）；出处 = 本页与 [2026-09-20 审计](../../superpowers/implementation/2026-09-20-execution-mapping-audit.md)。
+> 定位：受众 = 维护者（执行映射、后端与部署配置实现者）；状态 = 设计定稿，M4 已实现 placement 与映射骨架（非 cpu 执行未实现）；出处 = 本页与 [2026-09-20 审计](../../superpowers/implementation/2026-09-20-execution-mapping-audit.md)。
 
 ## 概述
 
-Core 程序只描述计算。执行映射决定计算在哪个执行域发生，跨域的数据如何物化和迁移。任何没有指定或无法优化的计算，始终存在通用下降路径。
+Core 程序只描述计算。执行映射决定计算在哪个执行域发生，跨域的数据如何物化（materialization，让条目成为有位置的存在）和迁移。任何没有指定或无法优化的计算，始终存在通用下降路径。
 
 设计状态：定稿。原始 30 节展开、字段级核对、冲突登记和未核实清单见
 `docs/superpowers/implementation/2026-09-20-execution-mapping-audit.md`。
 
 实现现状（2026-12-01）：
 
-- 已实现：function/Region `@[executionDomain]` 族标签 → `MappingPlanNode`
-  （domain/status/migration_required/authority/capability）；REQUIRE→placement
-  或 NON-EXECUTABLE，PREFER/AVOID→候选/UNKNOWN；placement 写入 CSR1
-  mapping_preservation/encoding_correctness PROV 与 PLACE-* DIAG；Core.toml
-  `[execution]` 的 default/domain/backend/device/alias/available 与
-  ED04/ED05/ED06；`@[apx]` 族映射；CPU↔CPU 假异构 ELF/`.ccr` 逐字节一致。
-- 未实现：真实非 cpu 执行/迁移（仍 UNKNOWN，无设备代码）；placement 作为
-  codegen 输入；跨域数据迁移/调度；全局最优/自动 profiling 等本文件排除项。
+- 已实现：function 与 Region 上的 `@[executionDomain]` 族标签生成 `MappingPlanNode`，
+  携带 domain、status、migration_required、authority 和 capability；REQUIRE 转成
+  placement 或 NON-EXECUTABLE，PREFER 和 AVOID 转成候选或 UNKNOWN；placement 写入
+  CSR1；mapping_preservation 与 encoding_correctness PROV 和 PLACE-* DIAG 已接入；
+  Core.toml `[execution]` 的 default、domain、backend、device、alias、available 与
+  ED04、ED05、ED06 已接入；`@[apx]` 族映射已接入；CPU 到 CPU 假异构的 ELF 与 `.ccr`
+  逐字节一致。
+- 未实现：真实非 cpu 执行与迁移（仍 UNKNOWN，无设备代码）；placement 作为
+  codegen 输入；跨域数据迁移与调度；全局最优、自动 profiling 等本文件排除项。
 
 ## 架构位置
 
@@ -43,7 +44,7 @@ flowchart TD
 
 HIT 位于发射层，在放置下游。放置信息不进 HIT 表，这是既有规则。
 
-五层细化：
+五层细化（执行映射内部的推导步骤，不是架构分层）：
 
 ```mermaid
 flowchart TD
@@ -105,7 +106,7 @@ backend = "gpu"
 device  = "0"
 ```
 
-换机器只改配置，源码不变。逻辑名不应把机器形状带进程序语义。
+更换机器时只需修改配置，源码不变。逻辑名不应把机器形状带进程序语义。
 
 ## 数据结构
 

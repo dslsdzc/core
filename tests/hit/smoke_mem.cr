@@ -7,7 +7,7 @@
 // 子集），位与经 && 亦不可达 IR_BINARY(OP_AND)。改为链式加减 + 内存读写；
 // and→nand 合成为 IR 层完备性代码（M2 位运算符落地后启用）。
 fn main() -> int:
-    a: ., mut = 6
+    a: mut = 6
     b := 3
     a = a + b
     a = a - 4

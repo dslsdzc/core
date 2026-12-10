@@ -8,25 +8,25 @@ harness 在 Task 7 生成并固化到 `tests/kernel/expected/*.expected`。
 ## 当前 M3 状态（2026-12-01）
 
 - **CSR1/1.0**：二进制 writer/loader 与 CERT 内核检查已接入；`test_vc_translate.py`
-  **40/40 passed**（信封/身份/确定性/损坏负例/证书篡改）。
+  **40/40 passed**（信封、身份、确定性、损坏负例、证书篡改）。
 - **CI**：`src/ci/kernel_tests.sh`（`kernel-tests` job）构建 `build/kernel`，
   对 `expected/` 三份语料做逐字节回归，再跑 `test_vc_translate.py`、
   `test_cases_bool.py`、`test_cases_enum.py`、`test_simp_bool.py` 与
   `m3_acceptance.py --require-kernel`；不需要仓库外 `~/mctt`。
 - **M3 战术**：`#cases(bool)` 2/2、`#cases(enum)`（无 payload）2/2、
-  `#simp` 闭合 bool 1/1 kernel-certified；非 bool/开放/非闭合保持 unsupported。
+  `#simp` 闭合 bool 1/1 kernel-certified；非 bool、开放、非闭合保持 unsupported。
 - **A/B/C**：`m3_acceptance.py --require-kernel` 输出 **claim=none**；A 12 项、
   B（closed_nat 7/7、closed_bool 11/11、boundary 6/6 unsupported）、C1–C4 通过，
-  但 A/B/C **未完成**：只有数据模型/指定语料/内核证书子集有证据。
-- **仍未实现**：SpecTerm 全集、SMT 候选证明/反例、增量失效/严格门禁/Attestation、
+  但 A/B/C **未完成**：只有数据模型、指定语料与内核证书子集有证据。
+- **仍未实现**：SpecTerm 全集、SMT 候选证明与反例、增量失效、严格门禁、Attestation、
   一般重写战术；完整 OCaml 参考差分（`run_diff.py`）仍需仓库外 `~/mctt`，不进 CI。
 
-本目录除差分查询语料外，还包含 CSR1/CERT/战术测试与 `expected/` 期望输出；
+本目录除差分查询语料外，还包含 CSR1、CERT、战术测试与 `expected/` 期望输出；
 “只含查询”的描述仅适用于最早的 M1 差分语料部分。
 
 ## 协议
 
-查询文件格式 = Task 3 共享格式协议（`tools/mctt_ref/protocol.md`，S-表达式）：
+查询文件格式为 Task 3 共享格式协议（`tools/mctt_ref/protocol.md`，S-表达式）：
 
 ```
 check   <ctx> <exp> <exp>          # accept | reject
@@ -40,8 +40,8 @@ subtype <ctx> <exp> <exp>          # yes | no
 ```
 
 每行一条查询。`corpus_exhaustive.txt` 含 `#` 开头的分层注释行（标明来源层），
-harness 与 kernel CLI（`kernel_main.cr`）必须跳过 `#` 行（随机层与案卷文件无注释行；
-2026-08-28 修正：行级处理是 kernel_main.cr 的职责，term_io 只解析单个 `<exp>`）。
+harness 与 kernel CLI（`kernel_main.cr`）跳过 `#` 行（随机层与案卷文件无注释行；
+2026-08-28 修正：行级处理由 kernel_main.cr 负责，term_io 只解析单个 `<exp>`）。
 
 ## 固定种子与统计
 
@@ -56,13 +56,13 @@ harness 与 kernel CLI（`kernel_main.cr`）必须跳过 `#` 行（随机层与�
 | `cases/corpus_manual.txt` | 25 | 案卷：经典难项（β 归约、Π 逆变/协变、宇宙累积、natrec、显式替换组合） |
 
 穷举层每项发射：`(ctx)` 下 infer + check(nat) + check(typ 0)；类型形态项（首构造子为
-`pi`/`typ`/`nat`）加 subtype ×2；前 50 项加 convert；再以 `(ctx (nat))`、`(ctx (typ 0))`
-上下文重复 infer/check。
+`pi`、`typ`、`nat`）加 subtype ×2；前 50 项加 convert；再以 `(ctx (nat))`、`(ctx (typ 0))`
+上下文重复 infer 与 check。
 
 ## 穷举层规模（`--max-size`）
 
 生成器默认 `--max-size 3`（穷举层 size ≤ 3，产物约 2.4 MB）。size-4 全量
-（221,520 项，产物约 141 MB）超过 GitHub 100MiB 单文件上传限制，须显式开启：
+（221,520 项，产物约 141 MB）超过 GitHub 100MiB 单文件上传限制，需要显式开启：
 
 ```bash
 python3 tests/kernel/gen_corpus.py --max-size 4
@@ -90,7 +90,7 @@ python3 tests/kernel/gen_corpus.py --max-size 4
 3. 穷举层无 natrec 项：brief 的简化 natrec 方案（四子项均取 size-1 原子）最小总
    size=5，默认 `max_size=3`（size-4 亦同）下过滤条件恒不命中。按 brief 注记，natrec
    覆盖由随机层（`rand_exp` 的 `K_NATREC` 分支）和案卷第 16/17 条补齐。
-4. 跨层重复项：穷举层按 brief 原算法逐层去重（去重域 = 单层），同文本项可出现在
+4. 跨层重复项：穷举层按 brief 原算法逐层去重（去重范围是单层），同文本项可出现在
    多个 size 层（如 `(succ (nat))` 在 size 2/3 层）。默认 size-3 下为 6 个文本项
    跨层重复出现 6 次（size-4 全量为 348 个文本项重复出现 354 次）。差分测试两侧
    处理相同行，无影响，故保留。
@@ -104,7 +104,7 @@ cd /home/DslsDZC/core && python3 tests/kernel/gen_corpus.py       # 默认 size-
 python3 tests/kernel/gen_corpus.py --max-size 4                   # size-4 全量（约 141 MB）
 ```
 
-生成器内置自检（穷举 ≥ 300 行、随机 = 1200 行、案卷 = 25 行），失败即退出非零。
+生成器内置自检（穷举 ≥ 300 行、随机为 1200 行、案卷为 25 行），失败即退出非零。
 
 ## V6 M3：CSR1 二进制证书通道（task-11）
 
@@ -118,8 +118,8 @@ python3 tests/kernel/gen_corpus.py --max-size 4                   # size-4 全�
   PROV/STRS/SYMB/TERM/TRST/TYPE；`body_digest` 覆盖 `[80, file_size)`）。
 - `corec check FILE --csr-out PATH`：check 路径写同一格式（PROV 的图身份为
   `pending`；build 路径写函数 HDFG 节点区间派生出的图摘要）。
-- `OBLG` 的 `kind` 映射：`#check`→0、`#ensure`→1、`#invariant`→2、
-  `#variant`→5；循环注解目前是**单义务骨架**，preserve/exit/decrease 拆分
+- `OBLG` 的 `kind` 映射：`#check` 映射到 0、`#ensure` 映射到 1、`#invariant` 映射到 2、
+  `#variant` 映射到 5；循环注解目前是**单义务骨架**，preserve/exit/decrease 拆分
   待后续。`#ensure` 依赖同函数更早 `#check` 的 `DEPS` 边（contract_precondition）。
 - 证书：仅**闭合**可译命题。`true`/`false`、比较 `< <= > >= == !=`、逻辑
   `&& || !` 先编码为 Nat 0/1 项（有限组合子，见 `csr1_mctt_bool`），命题类型为
@@ -128,13 +128,13 @@ python3 tests/kernel/gen_corpus.py --max-size 4                   # size-4 全�
   `convert (ctx) <bool-term> (succ (zero)) (nat)`，再跑 `check` 验证 refl
   证书；两者都通过才 `result=proved`。内核/`build/kernel.buildid` 不可用时
   `result` 保持 `unproven` 且不写 `CERT`，绝不伪造 `proved`。
-- 未覆盖的构造（开放项、减法/除法、量词、`==>`、`result match` 等）保持
+- 未覆盖的构造（开放项、减法、除法、量词、`==>`、`result match` 等）保持
   `unsupported`/`unproven`，不进入 CERT。
 - 组合子证书的归约会较大；`src/kernel/term_io.cr` 的 arena 为 262144 slots
   （2 MiB），这是资源预算，不改变任何类型规则。
 - 其余 VC 为 `result=unsupported, encoding=unsupported`；开放 VC 不冒充可证。
-- 身份：`module_id`/`symbol_id`/`obligation_id`/`evidence_id` 按 csr-format
-  §7.11/§7.15 域分离计算；`kernel_build_id` 取 `build/kernel.buildid`（由
+- 身份：`module_id`、`symbol_id`、`obligation_id`、`evidence_id` 按 csr-format
+  的 §7.11、§7.15 做域分离计算；`kernel_build_id` 取 `build/kernel.buildid`（由
   `build_kernel.py` 在链接后写入的精确二进制 SHA-256）。
 
 ### 读取 / 检查
@@ -147,9 +147,9 @@ python3 tests/kernel/csr_check.py --check FILE.csr --require-kernel
 python3 tests/kernel/csr_check.py --emit-query FILE.csr OUT
 ```
 
-`csr_check.py` 是严格加载器：magic/版本/长度/摘要/目录顺序/重复 section/
-未知 REQUIRED section/重叠/未解释尾字节/记录长度/索引范围/保留位/身份公式/
-CERT 绑定/证明项完整消费，任何一项不满足即拒收；损坏文件不回退成空 VC 表。
+`csr_check.py` 是严格加载器：magic、版本、长度、摘要、目录顺序、重复 section、
+未知 REQUIRED section、重叠、未解释尾字节、记录长度、索引范围、保留位、身份公式、
+CERT 绑定、证明项完整消费，任何一项不满足即拒收；损坏文件不回退成空 VC 表。
 `--stub` 只验容器与身份，输出 `verified=0 trust=stub-not-trust-root`；
 `--require-kernel` 在 `build/kernel` 缺失时退出 2。
 
@@ -161,13 +161,13 @@ CERT 绑定/证明项完整消费，任何一项不满足即拒收；损坏文�
 `tests/kernel/` 的**完整 OCaml 参考实现差分**（`run_diff.py`）需要仓库外
 `~/mctt`，仍不进 CI。但 M3 的 CSR1/证书套件不需要 `~/mctt`：
 
-- `src/ci/kernel_tests.sh`：构建 `build/kernel` → 对 `expected/` 三份语料做
-  逐字节回归 → `tests/kernel/test_vc_translate.py`（CSR1/CERT/篡改负例）→
+- `src/ci/kernel_tests.sh`：构建 `build/kernel`，然后对 `expected/` 三份语料做
+  逐字节回归，再跑 `tests/kernel/test_vc_translate.py`（CSR1、CERT、篡改负例），最后跑
   `tests/kernel/m3_acceptance.py --require-kernel`（A/B/C 证据，claim=none）。
 - 该命令登记在 `src/ci/selfhost_tests.list`，由 `src/ci/areas.toml` 的
   `kernel` area 分类；PR 层 `area / kernel` 与 full/nightly 层
   `selfhost / kernel` 是**独立 job**，构建 artifact 里只有 `corec`，kernel
   由脚本现场构建。`kernel-tests` 也可本地用
   `CI_JOB_NAME=kernel-tests src/ci/run.sh` 复现。
-- CSR1 的**信封/确定性/canonical/桩模式**仍挂在
+- CSR1 的**信封、确定性、canonical、桩模式**仍挂在
   `tests/selfhost/test_spec_grammar.py` 的 F 组（`selfhost-tests`）。

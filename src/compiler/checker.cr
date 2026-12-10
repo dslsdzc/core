@@ -14,11 +14,11 @@
 // OFF_TR_* 在 globals.cr 单源，与 TYPE 段序列化和 dump 共用。
 
 fn alloc_type(kind: int, data: int, extra: int) -> int:
-    idx : ., mut = g_type_count
+    idx: mut = g_type_count
     grow_types(idx + 1)
-    cell_store(g_types, idx * ESZ_TYPE_ROW + OFF_TR_KIND, kind)
-    cell_store(g_types, idx * ESZ_TYPE_ROW + OFF_TR_DATA, data)
-    cell_store(g_types, idx * ESZ_TYPE_ROW + OFF_TR_EXTRA, extra)
+    encodeField(g_types, idx * ESZ_TYPE_ROW + OFF_TR_KIND, kind, littleEndianField(8))
+    encodeField(g_types, idx * ESZ_TYPE_ROW + OFF_TR_DATA, data, littleEndianField(8))
+    encodeField(g_types, idx * ESZ_TYPE_ROW + OFF_TR_EXTRA, extra, littleEndianField(8))
     g_type_count = idx + 1
     return idx
 
@@ -40,13 +40,13 @@ NAMED_DEDUP_INIT_CAP : int = 1024
 
 fn named_dedup_init():
     if g_named_dedup_cap <= 0:
-        nc : ., mut = NAMED_DEDUP_INIT_CAP
+        nc: mut = NAMED_DEDUP_INIT_CAP
         nb := alloc(nc * 16)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= nc:
                 break
-            cell_store(nb, i * 16, -1)
+            encodeField(nb, i * 16, -1, littleEndianField(8))
             i = i + 1
         g_named_dedup = nb
         g_named_dedup_cap = nc
@@ -67,10 +67,10 @@ fn named_dedup_reset():
 // 有 TF01 误报）。
 fn named_dedup_probe(name_idx: int) -> int:
     cap := g_named_dedup_cap
-    p : ., mut = tt_mod(name_idx, cap)
-    slot : ., mut = -1
+    p: mut = tt_mod(name_idx, cap)
+    slot: mut = -1
     loop:
-        k := cell_load(g_named_dedup, p * 16)
+        k := decodeField(g_named_dedup, p * 16, signedLittleEndianField(8))
         if k < 0:
             slot = p
             break
@@ -86,28 +86,28 @@ fn named_dedup_probe(name_idx: int) -> int:
 fn named_dedup_rehash():
     old := g_named_dedup
     old_cap := g_named_dedup_cap
-    nc : ., mut = old_cap * 2
+    nc: mut = old_cap * 2
     if nc < NAMED_DEDUP_INIT_CAP:
         nc = NAMED_DEDUP_INIT_CAP
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     g_named_dedup = nb
     g_named_dedup_cap = nc
     g_named_dedup_count = 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= old_cap:
             break
-        k := cell_load(old, j * 16)
+        k := decodeField(old, j * 16, signedLittleEndianField(8))
         if k >= 0:
             s := named_dedup_probe(k)
-            cell_store(g_named_dedup, s * 16, k)
-            cell_store(g_named_dedup, s * 16 + 8, cell_load(old, j * 16 + 8))
+            encodeField(g_named_dedup, s * 16, k, littleEndianField(8))
+            encodeField(g_named_dedup, s * 16 + 8, decodeField(old, j * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
             g_named_dedup_count = g_named_dedup_count + 1
         j = j + 1
 
@@ -153,7 +153,7 @@ fn allocat_region_of_call(node: int, first_arg: int, arg_count: int) -> int:
         check_error(EC_TK_SIZE_TYPE, "allocat requires exactly one logical region identifier", ast_line(node), ast_col(node))
         return -1
     a := ast_a(first_arg)
-    ni : ., mut = -1
+    ni: mut = -1
     if a >= 0 && ast_kind(a) == EXPR_IDENT:
         ni = ast_int_val(a)
     else if a >= 0 && ast_kind(a) == EXPR_STRING:
@@ -177,17 +177,17 @@ fn alloc_named_type(name_idx: int) -> int:
     if name_idx < 0:
         return alloc_type(TYP_NAMED, name_idx, 0)
     slot := named_dedup_slot(name_idx)
-    if cell_load(g_named_dedup, slot * 16) == name_idx:
-        return cell_load(g_named_dedup, slot * 16 + 8)
-    ti : ., mut = alloc_type(TYP_NAMED, name_idx, 0)
+    if decodeField(g_named_dedup, slot * 16, signedLittleEndianField(8)) == name_idx:
+        return decodeField(g_named_dedup, slot * 16 + 8, signedLittleEndianField(8))
+    ti: mut = alloc_type(TYP_NAMED, name_idx, 0)
     // 回写前重探（见文件头注3）
     slot2 := named_dedup_slot(name_idx)
-    if cell_load(g_named_dedup, slot2 * 16) == name_idx:
+    if decodeField(g_named_dedup, slot2 * 16, signedLittleEndianField(8)) == name_idx:
         // 防御（当前不可达）：既有登记优先 -> 本次刚分配的行成为未引用行（不写侧表、不计数）。
         // 反例写法（无条件写 slot2）会覆盖活跃条目 = 丢登记。
-        return cell_load(g_named_dedup, slot2 * 16 + 8)
-    cell_store(g_named_dedup, slot2 * 16, name_idx)
-    cell_store(g_named_dedup, slot2 * 16 + 8, ti)
+        return decodeField(g_named_dedup, slot2 * 16 + 8, signedLittleEndianField(8))
+    encodeField(g_named_dedup, slot2 * 16, name_idx, littleEndianField(8))
+    encodeField(g_named_dedup, slot2 * 16 + 8, ti, littleEndianField(8))
     g_named_dedup_count = g_named_dedup_count + 1
     return ti
 
@@ -199,24 +199,55 @@ fn alloc_named_type(name_idx: int) -> int:
 fn grow_fn_sigs(needed: int):
     if needed < g_fn_sig_cap:
         return
-    nc : ., mut = g_fn_sig_cap * 2
+    nc: mut = g_fn_sig_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * G_FN_SIG_REC * 8)
-    cell_copy(g_fn_sig_ti, g_fn_sig_cap * G_FN_SIG_REC * 8, nb)
+    byteCopy(g_fn_sig_ti, 0, nb, 0, g_fn_sig_cap * G_FN_SIG_REC * 8)
     g_fn_sig_ti = nb
     g_fn_sig_cap = nc
 
-fn fn_sig_find(ti: int) -> int:
-    i : ., mut = 0
+fn fn_sig_hash_rebuild():
+    ncap: mut = 64
+    if g_fn_sig_count * 2 > ncap:
+        ncap = g_fn_sig_count * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
     loop:
-        if i >= g_fn_sig_count:
+        if i >= ncap:
             break
-        if cell_load(g_fn_sig_ti, i * G_FN_SIG_REC) == ti:
-            return i
+        encodeField(heads, i * 8, -1, littleEndianField(8))
         i = i + 1
+    nexts := alloc((g_fn_sig_count + 1) * 8)
+    i = g_fn_sig_count - 1
+    loop:
+        if i < 0:
+            break
+        ti := decodeField(g_fn_sig_ti, i * G_FN_SIG_REC, signedLittleEndianField(8))
+        b := bitAnd(ti, ncap - 1)
+        encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(heads, b * 8, i, littleEndianField(8))
+        i = i - 1
+    g_fn_sig_hash = heads
+    g_fn_sig_next = nexts
+    g_fn_sig_hash_cap = ncap
+    g_fn_sig_indexed = g_fn_sig_count
+
+fn fn_sig_find(ti: int) -> int:
+    if g_fn_sig_count == 0:
+        return -1
+    if g_fn_sig_hash_cap == 0 || g_fn_sig_indexed != g_fn_sig_count:
+        fn_sig_hash_rebuild()
+    b := bitAnd(ti, g_fn_sig_hash_cap - 1)
+    i := decodeField(g_fn_sig_hash, b * 8, signedLittleEndianField(8))
+    loop:
+        if i < 0:
+            return -1
+        if decodeField(g_fn_sig_ti, i * G_FN_SIG_REC, signedLittleEndianField(8)) == ti:
+            return i
+        i = decodeField(g_fn_sig_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn is_fn_ti(ti: int) -> bool:
@@ -232,7 +263,7 @@ fn graph_type_equal(a: int, b: int) -> bool:
             return false
         if fn_sig_param_count(a) != fn_sig_param_count(b):
             return false
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= fn_sig_param_count(a):
                 break
@@ -246,29 +277,29 @@ fn fn_sig_ret_ti(ti: int) -> int:
     row := fn_sig_find(ti)
     if row < 0:
         return TI_UNIT
-    return cell_load(g_fn_sig_ti, row * G_FN_SIG_REC + 8)
+    return decodeField(g_fn_sig_ti, row * G_FN_SIG_REC + 8, signedLittleEndianField(8))
 
 fn fn_sig_param_count(ti: int) -> int:
     row := fn_sig_find(ti)
     if row < 0:
         return 0
-    return cell_load(g_fn_sig_ti, row * G_FN_SIG_REC + 16)
+    return decodeField(g_fn_sig_ti, row * G_FN_SIG_REC + 16, signedLittleEndianField(8))
 
 fn fn_sig_param_ti(ti: int, i: int) -> int:
     row := fn_sig_find(ti)
     if row < 0:
         return TI_UNIT
-    return cell_load(g_fn_sig_ti, row * G_FN_SIG_REC + 24 + i * 8)
+    return decodeField(g_fn_sig_ti, row * G_FN_SIG_REC + 24 + i * 8, signedLittleEndianField(8))
 
 fn fn_sig_key(params: string, pc: int, ret_ti: int) -> string:
-    key : ., mut = "fn("
-    i : ., mut = 0
+    key: string, mut = "fn("
+    i: mut = 0
     loop:
         if i >= pc:
             break
         if i > 0:
             key = key + ", "
-        key = key + type_display(cell_load(params, i * 8))
+        key = key + type_display(decodeField(params, i * 8, signedLittleEndianField(8)))
         i = i + 1
     key = key + ") -> " + type_display(ret_ti)
     return key
@@ -288,8 +319,8 @@ fn fn_sig_of_func(func_ni: int) -> int:
     if pc > G_FN_SIG_MAX_PARAMS:
         return -1
     params := alloc((pc + 1) * 8)
-    pi : ., mut = 0
-    pn : ., mut = ast_b(fn_node)
+    pi: mut = 0
+    pn: mut = ast_b(fn_node)
     loop:
         if pi >= pc || pn < 0:
             break
@@ -297,24 +328,24 @@ fn fn_sig_of_func(func_ni: int) -> int:
             if ast_int_val(pn) != 0:
                 return -1
             tn := ast_data(pn)
-            ti : ., mut = TI_UNIT
+            ti: mut = TI_UNIT
             if tn >= 0:
                 ti = res_call_type(tn, func_ni)
             else:
                 ti = ty_code_to_ti(ast_type_val(pn))
-            cell_store(params, pi * 8, ti)
+            encodeField(params, pi * 8, ti, littleEndianField(8))
             pi = pi + 1
         pn = pn + 1
     if pi != pc:
         return -1
-    ret_ti : ., mut = TI_UNIT
+    ret_ti: mut = TI_UNIT
     rt_node := ast_type_val(fn_node)
     if rt_node > 0 && ast_kind(rt_node) != 0:
         ret_ti = res_call_type(rt_node, func_ni)
     else:
-        rr : ., mut = -2
+        rr: mut = -2
         if func_ni < g_func_ret_count:
-            rr = cell_load(g_func_ret_ti, func_ni * 8)
+            rr = decodeField(g_func_ret_ti, func_ni * 8, signedLittleEndianField(8))
         if rr != -2 && rr >= 0:
             ret_ti = rr
         else:
@@ -333,22 +364,31 @@ fn fn_type_ti(params: string, pc: int, ret_ti: int) -> int:
         return ti
     grow_fn_sigs(g_fn_sig_count + 1)
     base := g_fn_sig_count * G_FN_SIG_REC
-    cell_store(g_fn_sig_ti, base, ti)
-    cell_store(g_fn_sig_ti, base + 8, ret_ti)
-    cell_store(g_fn_sig_ti, base + 16, pc)
-    i : ., mut = 0
+    encodeField(g_fn_sig_ti, base, ti, littleEndianField(8))
+    encodeField(g_fn_sig_ti, base + 8, ret_ti, littleEndianField(8))
+    encodeField(g_fn_sig_ti, base + 16, pc, littleEndianField(8))
+    i: mut = 0
     loop:
         if i >= pc || i >= G_FN_SIG_MAX_PARAMS:
             break
-        cell_store(g_fn_sig_ti, base + 24 + i * 8, cell_load(params, i * 8))
+        encodeField(g_fn_sig_ti, base + 24 + i * 8, decodeField(params, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 1
-    g_fn_sig_count = g_fn_sig_count + 1
+    if g_fn_sig_hash_cap == 0 || (g_fn_sig_count + 1) * 2 > g_fn_sig_hash_cap:
+        g_fn_sig_count = g_fn_sig_count + 1
+        fn_sig_hash_rebuild()
+    else:
+        idx := g_fn_sig_count
+        b := bitAnd(ti, g_fn_sig_hash_cap - 1)
+        encodeField(g_fn_sig_next, idx * 8, decodeField(g_fn_sig_hash, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(g_fn_sig_hash, b * 8, idx, littleEndianField(8))
+        g_fn_sig_count = g_fn_sig_count + 1
+        g_fn_sig_indexed = g_fn_sig_count
     return ti
 
 // 自测用（type_selftest.cr）：该名字当前在类型表里占的记录数（恒 0/1；0 = 尚未分配）。
 fn named_dedup_rows(name_idx: int) -> int:
-    n : ., mut = 0
-    i : ., mut = 0
+    n: mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
@@ -368,11 +408,11 @@ fn named_dedup_rows(name_idx: int) -> int:
 // 该函数只在 --verify-named-dedup 下调用，默认路径不执行。第 3 条的 find_gsym 是倒序
 // 线性扫描，语料越大越慢。
 fn named_dedup_verify() -> int:
-    bad : ., mut = 0            // 不一致条数（返回）
-    named_rows : ., mut = 0     // 断言 1 覆盖的 TYP_NAMED 记录数
-    ident_checked : ., mut = 0  // 断言 3 覆盖的类型名引用节点数
+    bad: mut = 0            // 不一致条数（返回）
+    named_rows: mut = 0     // 断言 1 覆盖的 TYP_NAMED 记录数
+    ident_checked: mut = 0  // 断言 3 覆盖的类型名引用节点数
     // 1. 类型表到侧表
-    ti : ., mut = 0
+    ti: mut = 0
     loop:
         if ti >= g_type_count:
             break
@@ -380,19 +420,19 @@ fn named_dedup_verify() -> int:
             named_rows = named_rows + 1
             ni := get_type_data(ti)
             slot := named_dedup_slot(ni)
-            if cell_load(g_named_dedup, slot * 16) != ni:
+            if decodeField(g_named_dedup, slot * 16, signedLittleEndianField(8)) != ni:
                 bad = bad + 1
-            else if cell_load(g_named_dedup, slot * 16 + 8) != ti:
+            else if decodeField(g_named_dedup, slot * 16 + 8, signedLittleEndianField(8)) != ti:
                 bad = bad + 1
         ti = ti + 1
     // 2. 侧表到类型表，并检查唯一性
-    e : ., mut = 0
+    e: mut = 0
     loop:
         if e >= g_named_dedup_cap:
             break
-        ni2 : ., mut = cell_load(g_named_dedup, e * 16)
+        ni2: mut = decodeField(g_named_dedup, e * 16, signedLittleEndianField(8))
         if ni2 >= 0:
-            ti2 := cell_load(g_named_dedup, e * 16 + 8)
+            ti2 := decodeField(g_named_dedup, e * 16 + 8, signedLittleEndianField(8))
             if get_type_kind(ti2) != TYP_NAMED:
                 bad = bad + 1
             else if get_type_data(ti2) != ni2:
@@ -401,30 +441,30 @@ fn named_dedup_verify() -> int:
                 bad = bad + 1
         e = e + 1
     // 3. 读取路径：EXPR_IDENT 类型名引用的 res_type_node 必须落回侧表同一行
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
         if ai >= g_ast_count:
             break
         if ast_kind(ai) == EXPR_IDENT:
             ni3 := ast_int_val(ai)
-            si := find_gsym(ni3)
+            si := find_gsym_kind(ni3, SYM_TYPE)
             if si >= 0 && sym_kind(si) == SYM_TYPE:
                 sti := sym_type(si)
                 // 泛型形参也 def_sym 为 SYM_TYPE，但其行 kind = TYP_GENERIC_PARAM（不经侧表）
                 if get_type_kind(sti) == TYP_NAMED:
                     ident_checked = ident_checked + 1
                     slot3 := named_dedup_slot(ni3)
-                    if cell_load(g_named_dedup, slot3 * 16) != ni3:
+                    if decodeField(g_named_dedup, slot3 * 16, signedLittleEndianField(8)) != ni3:
                         bad = bad + 1
-                    else if cell_load(g_named_dedup, slot3 * 16 + 8) != res_type_node(ai):
+                    else if decodeField(g_named_dedup, slot3 * 16 + 8, signedLittleEndianField(8)) != res_type_node(ai):
                         bad = bad + 1
         ai = ai + 1
     print("[named-dedup] named_rows=")
-    print(int_str(named_rows))
+    print(intStr(named_rows))
     print(" ident_checks=")
-    print(int_str(ident_checked))
+    print(intStr(ident_checked))
     print(" mismatches=")
-    println(int_str(bad))
+    println(intStr(bad))
     return bad
 
 fn init_types():
@@ -520,11 +560,11 @@ fn array_len_walk(ti_a: int, ti_b: int, dir: int) -> int:
         // 字段数不同：身份判定负责
         fs1 := get_type_extra(ti_a)
         fs2 := get_type_extra(ti_b)
-        fi : ., mut = 0
+        fi: mut = 0
         loop:
             if fi >= fc:
                 break
-            if array_len_walk(cell_load(g_gen_apply_data, (fs1 + fi) * 8), cell_load(g_gen_apply_data, (fs2 + fi) * 8), dir) == 0:
+            if array_len_walk(decodeField(g_gen_apply_data, (fs1 + fi) * 8, signedLittleEndianField(8)), decodeField(g_gen_apply_data, (fs2 + fi) * 8, signedLittleEndianField(8)), dir) == 0:
                 return 0
             fi = fi + 1
         return 1
@@ -534,16 +574,16 @@ fn array_len_walk(ti_a: int, ti_b: int, dir: int) -> int:
         // 基型不同：身份判定负责
         as1 := get_type_extra(ti_a)
         as2 := get_type_extra(ti_b)
-        ac1 := cell_load(g_gen_apply_data, as1 * 8)
-        ac2 := cell_load(g_gen_apply_data, as2 * 8)
+        ac1 := decodeField(g_gen_apply_data, as1 * 8, signedLittleEndianField(8))
+        ac2 := decodeField(g_gen_apply_data, as2 * 8, signedLittleEndianField(8))
         if ac1 != ac2:
             return 1
         // 实参数不同：身份判定负责
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= ac1:
                 break
-            if array_len_walk(cell_load(g_gen_apply_data, (as1 + 1 + ai) * 8), cell_load(g_gen_apply_data, (as2 + 1 + ai) * 8), dir) == 0:
+            if array_len_walk(decodeField(g_gen_apply_data, (as1 + 1 + ai) * 8, signedLittleEndianField(8)), decodeField(g_gen_apply_data, (as2 + 1 + ai) * 8, signedLittleEndianField(8)), dir) == 0:
                 return 0
             ai = ai + 1
         return 1
@@ -573,7 +613,7 @@ fn ti_error() -> int:
 // type-engine selftest calls infer_expr directly (g_func_count may be 0), so the
 // raw g_checker_current_fi index must be bounds-checked before fi_generic_count.
 fn cur_fn_is_generic() -> int:
-    fi : ., mut = g_checker_current_fi
+    fi: mut = g_checker_current_fi
     if fi < 0 || fi >= g_func_count:
         return 0
     return fi_generic_count(fi)
@@ -709,7 +749,7 @@ fn check_let_annot_compat(node: int, val_node: int, val_ti: int, ti: int):
 fn adjust_ptr_annotation(type_node: int, ti: int, val_ti: int) -> int:
     if type_node < 0 || get_type_kind(ti) != TYP_PTR:
         return ti
-    asp : ., mut = 0
+    asp: mut = 0
     if val_ti == TI_INT:
         asp = 1
     else if get_type_kind(val_ti) == TYP_PTR:
@@ -727,11 +767,11 @@ fn adjust_ptr_annotation(type_node: int, ti: int, val_ti: int) -> int:
 //  2. 引擎返回 -1：预算耗尽或未覆盖情形。
 // 判定函数没有 AST 位置，诊断的 line 和 col 为 0；定位由调用点的 TA01、TF01 等诊断承担。
 fn ty_indeterminate_report(kind: int, t1: int, t2: int, a: int, b: int, unc: int, exh: int):
-    msg : ., mut = ""
+    msg: mut = ""
     if kind == 0:
-        msg = "type judgment indeterminate: no type term for type row " + int_str(t1) + " / " + int_str(t2) + " (bridge gap)"
+        msg = "type judgment indeterminate: no type term for type row " + intStr(t1) + " / " + intStr(t2) + " (bridge gap)"
     else:
-        cause : ., mut = "uncovered face"
+        cause: mut = "uncovered face"
         if unc == 0 && exh != 0:
             cause = "budget exhausted"
         msg = "type judgment indeterminate: " + tt_display(a) + " vs " + tt_display(b) + " (" + cause + ")"
@@ -762,7 +802,7 @@ fn type_equal_engine(t1: int, t2: int) -> bool:
         ty_indeterminate_report(0, t1, t2, a, b, 0, 0)
         return false
     ty_budget_reset(200000)
-    e : ., mut = ty_equiv(a, b)
+    e: mut = ty_equiv(a, b)
     // 成因位须在第二次 reset 之前读（ty_budget_reset 清 g_ty_uncovered/g_ty_exhausted）
     unc := ty_uncovered()
     exh := ty_exhausted()
@@ -790,11 +830,11 @@ fn scan_for_yield(node: int) -> int:
     if k == EXPR_BLOCK:
         ss := ast_a(node)
         sc := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= sc:
                 break
-            sn := cell_load(g_block_stmts, (ss + i) * 8)
+            sn := decodeField(g_block_stmts, (ss + i) * 8, signedLittleEndianField(8))
             if scan_for_yield(sn) != 0:
                 return 1
             i = i + 1
@@ -832,11 +872,11 @@ fn loop_body_has_break(node: int) -> int:
     if k == EXPR_BLOCK:
         ss := ast_a(node)
         sc := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= sc:
                 break
-            if loop_body_has_break(cell_load(g_block_stmts, (ss + i) * 8)) != 0:
+            if loop_body_has_break(decodeField(g_block_stmts, (ss + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -850,7 +890,7 @@ fn loop_body_has_break(node: int) -> int:
         // 臂 = EXPR_ARM 列表（parser 以 arm.c 串联，尾 -1），非连续槽，勿按段扫
         if loop_body_has_break(ast_a(node)) != 0:
             return 1
-        an : ., mut = ast_b(node)
+        an: mut = ast_b(node)
         loop:
             if an < 0:
                 break
@@ -895,7 +935,7 @@ fn loop_body_has_break(node: int) -> int:
 fn seg_has_break(first: int, count: int) -> int:
     if first < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
@@ -920,11 +960,11 @@ fn stmt_cannot_fall_through(node: int) -> int:
     if k == EXPR_BLOCK:
         ss := ast_a(node)
         sc := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= sc:
                 break
-            if stmt_cannot_fall_through(cell_load(g_block_stmts, (ss + i) * 8)) != 0:
+            if stmt_cannot_fall_through(decodeField(g_block_stmts, (ss + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -961,11 +1001,11 @@ fn stmt_diverges(node: int) -> int:
     if k == EXPR_BLOCK:
         ss := ast_a(node)
         sc := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= sc:
                 break
-            if stmt_diverges(cell_load(g_block_stmts, (ss + i) * 8)) != 0:
+            if stmt_diverges(decodeField(g_block_stmts, (ss + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -981,13 +1021,13 @@ type SymEntry = <
 
 fn push_scope():
     grow_scope_bounds(g_scope_depth + 1)
-    cell_store(g_scope_bounds, g_scope_depth * 8, g_sym_count)
+    encodeField(g_scope_bounds, g_scope_depth * 8, g_sym_count, littleEndianField(8))
     g_scope_depth = g_scope_depth + 1
 
 fn pop_scope():
     if g_scope_depth > 0:
         g_scope_depth = g_scope_depth - 1
-        nc := cell_load(g_scope_bounds, g_scope_depth * 8)
+        nc := decodeField(g_scope_bounds, g_scope_depth * 8, signedLittleEndianField(8))
         // Remove the popped entries from the name chains before their slots can
         // be reused. Without this a second insert at the same index would link
         // the index to itself.
@@ -1022,7 +1062,7 @@ fn def_decl_variant_sym(name_idx: int, ti: int, enum_name: int, enum_line: int):
     si := g_sym_count - 1
     owner := lib_of_line(enum_line)
     sym_set_owner(si, owner)
-    is_pub : ., mut = 0
+    is_pub: mut = 0
     if owner >= 0 && lib_export_find_kind(owner, enum_name, SYM_TYPE) >= 0:
         is_pub = 1
     sym_set_pub(si, is_pub)
@@ -1033,11 +1073,11 @@ fn def_let_sym(name_idx: int, ti: int, is_mut: int):
 
 fn def_decl_global_sym(name_idx: int, ti: int, node: int):
     def_sym(name_idx, SYM_GLOBAL, ti, node)
-    si : ., mut = g_sym_count - 1
+    si: mut = g_sym_count - 1
     sym_set_mut(si, ast_data(node))
     owner := lib_of_node(node)
     sym_set_owner(si, owner)
-    is_pub : ., mut = 0
+    is_pub: mut = 0
     if owner >= 0 && lib_export_find_kind(owner, name_idx, SYM_GLOBAL) >= 0:
         is_pub = 1
     sym_set_pub(si, is_pub)
@@ -1069,7 +1109,7 @@ fn func_visible(fi: int) -> int:
         return 0
     if g_cur_lib < 0:
         return 1
-    node : ., mut = fi_ast_node(fi)
+    node: mut = fi_ast_node(fi)
     if node < 0:
         return 1
     owner := lib_of_node(node)
@@ -1115,7 +1155,7 @@ fn sym_name_map_reset():
     g_sym_next_cap = 0
 
 fn sym_name_map_ensure_name(need: int):
-    cap : ., mut = g_sym_name_cap
+    cap: mut = g_sym_name_cap
     if cap >= need:
         return
     if cap < 64:
@@ -1125,19 +1165,19 @@ fn sym_name_map_ensure_name(need: int):
             break
         cap = cap * 2
     a := alloc(cap * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(a, i * 8, -1)
+        encodeField(a, i * 8, -1, littleEndianField(8))
         i = i + 1
     if g_sym_name_cap > 0:
-        cell_copy(g_sym_name_last, g_sym_name_cap * 8, a)
+        byteCopy(g_sym_name_last, 0, a, 0, g_sym_name_cap * 8)
     g_sym_name_last = a
     g_sym_name_cap = cap
 
 fn sym_name_map_ensure_next(need: int):
-    cap : ., mut = g_sym_next_cap
+    cap: mut = g_sym_next_cap
     if cap >= need:
         return
     if cap < 64:
@@ -1148,7 +1188,7 @@ fn sym_name_map_ensure_next(need: int):
         cap = cap * 2
     a := alloc(cap * 8)
     if g_sym_next_cap > 0:
-        cell_copy(g_sym_next, g_sym_next_cap * 8, a)
+        byteCopy(g_sym_next, 0, a, 0, g_sym_next_cap * 8)
     g_sym_next = a
     g_sym_next_cap = cap
 
@@ -1160,25 +1200,25 @@ fn sym_name_map_insert(si: int):
         return
     sym_name_map_ensure_name(ni + 1)
     sym_name_map_ensure_next(si + 1)
-    cell_store(g_sym_next, si * 8, cell_load(g_sym_name_last, ni * 8))
-    cell_store(g_sym_name_last, ni * 8, si)
+    encodeField(g_sym_next, si * 8, decodeField(g_sym_name_last, ni * 8, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(g_sym_name_last, ni * 8, si, littleEndianField(8))
 
 fn sym_name_map_pop_to(new_count: int):
-    i : ., mut = g_sym_count - 1
+    i: mut = g_sym_count - 1
     loop:
         if i < new_count:
             break
         ni := sym_name(i)
         if ni >= 0 && ni < g_sym_name_cap:
-            if cell_load(g_sym_name_last, ni * 8) == i:
-                cell_store(g_sym_name_last, ni * 8, cell_load(g_sym_next, i * 8))
+            if decodeField(g_sym_name_last, ni * 8, signedLittleEndianField(8)) == i:
+                encodeField(g_sym_name_last, ni * 8, decodeField(g_sym_next, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i - 1
 
 fn find_sym_linear(name_idx: int) -> int:
     // Lexical names always win. Top-level declarations then prefer the current
     // library's own declaration over an imported pub declaration of the same
     // name, independent of registration order.
-    i : ., mut = g_sym_count - 1
+    i: mut = g_sym_count - 1
     loop:
         if i < 0:
             break
@@ -1202,105 +1242,34 @@ fn find_sym_linear(name_idx: int) -> int:
         i = i - 1
     return -1
 
-fn find_gsym_linear(name_idx: int) -> int:
-    // Prefer the current library's declaration. Without this, a user global or
-    // type with the same name as a pub stdlib declaration resolves to the
-    // stdlib one purely because it was registered later.
-    if g_cur_lib >= 0:
-        i : ., mut = g_sym_count - 1
-        loop:
-            if i < 0:
-                break
-            if sym_name(i) == name_idx && sym_kind(i) != SYM_LOCAL && sym_kind(i) != SYM_PARAM && sym_owner_field(i) == g_cur_lib && sym_visible(i) != 0:
-                return i
-            i = i - 1
-    i : ., mut = g_sym_count - 1
-    loop:
-        if i < 0:
-            break
-        // 主表未命中，因此落到下方侧表回退
-        if sym_name(i) == name_idx && sym_kind(i) != SYM_LOCAL && sym_kind(i) != SYM_PARAM && sym_visible(i) != 0:
-            return i
-        i = i - 1
-    // 侧表回退：只有名字被引用且主表没有同名条目时才物化，未引用条目零产物足迹。
-    // 同名 `.cr` 声明优先，外部目录里的文件不得改写用户源码声明的含义。
-    // 主表和侧表都查不到时返回 -1，由调用点报 Undefined。绝不在此放行，否则报错失败
-    // 会退化为值错误且不报错。
+fn find_gsym_linear_kind(name_idx: int, want_kind: int) -> int:
+    // The name->symbol hash map is grown on every symbol insertion. A name
+    // index outside it therefore has no main-table declaration; only the .so
+    // side table can still provide a symbol. This removes the old O(sym_count)
+    // fallback scan.
     ssi := find_so_side(name_idx)
     if ssi < 0:
         return -1
-    return so_materialize(ssi)
-
-fn find_sym(name_idx: int) -> int:
-    if name_idx < 0:
+    si := so_materialize(ssi)
+    if want_kind >= 0 && si >= 0 && sym_kind(si) != want_kind:
         return -1
-    if g_sym_name_cap == 0 || name_idx >= g_sym_name_cap:
-        return find_sym_linear(name_idx)
-    i : ., mut = cell_load(g_sym_name_last, name_idx * 8)
-    loop:
-        if i < 0:
-            break
-        if i < g_sym_count && sym_name(i) == name_idx:
-            k := sym_kind(i)
-            if (k == SYM_LOCAL || k == SYM_PARAM) && sym_visible(i) != 0:
-                return i
-        i = cell_load(g_sym_next, i * 8)
-    if g_cur_lib >= 0:
-        i = cell_load(g_sym_name_last, name_idx * 8)
-        loop:
-            if i < 0:
-                break
-            if i < g_sym_count && sym_name(i) == name_idx && sym_kind(i) != SYM_LOCAL && sym_kind(i) != SYM_PARAM && sym_owner_field(i) == g_cur_lib && sym_visible(i) != 0:
-                return i
-            i = cell_load(g_sym_next, i * 8)
-    i = cell_load(g_sym_name_last, name_idx * 8)
-    loop:
-        if i < 0:
-            return -1
-        if i < g_sym_count && sym_name(i) == name_idx && sym_visible(i) != 0:
-            return i
-        i = cell_load(g_sym_next, i * 8)
-    return -1
+    return si
 
 fn find_gsym(name_idx: int) -> int:
-    if name_idx < 0:
-        return -1
-    if g_sym_name_cap == 0 || name_idx >= g_sym_name_cap:
-        return find_gsym_linear(name_idx)
-    if g_cur_lib >= 0:
-        ci : ., mut = cell_load(g_sym_name_last, name_idx * 8)
-        loop:
-            if ci < 0:
-                break
-            if ci < g_sym_count && sym_name(ci) == name_idx && sym_kind(ci) != SYM_LOCAL && sym_kind(ci) != SYM_PARAM && sym_owner_field(ci) == g_cur_lib && sym_visible(ci) != 0:
-                return ci
-            ci = cell_load(g_sym_next, ci * 8)
-    gi : ., mut = cell_load(g_sym_name_last, name_idx * 8)
-    loop:
-        if gi < 0:
-            break
-        if gi < g_sym_count && sym_name(gi) == name_idx && sym_kind(gi) != SYM_LOCAL && sym_kind(gi) != SYM_PARAM && sym_visible(gi) != 0:
-            return gi
-        gi = cell_load(g_sym_next, gi * 8)
-    // Side-table fallback for .so symbols, same policy as the old linear path.
-    ssi := find_so_side(name_idx)
-    if ssi < 0:
-        return -1
-    return so_materialize(ssi)
+    return find_gsym_kind(name_idx, -1)
 
 fn find_so_fn(name_idx: int) -> int:
-    i : ., mut = 0
-    loop:
-        if i >= g_sym_count:
-            break
-        if sym_name(i) == name_idx:
-            if sym_kind(i) == SYM_SO_FN:
-                return i
-            // 同名 `.cr` 声明优先，不物化 SO_FN，print 和 println 走声明信息。
-            // 物化发生在首次查找，条目追加在表尾；有声明时不物化，因此不存在
-            // SO_FN 排在 SYM_FN 之前的顺序假设。
-            return -1
-        i = i + 1
+    if name_idx >= 0 && name_idx < g_sym_name_cap:
+        i := decodeField(g_sym_name_last, name_idx * 8, signedLittleEndianField(8))
+        loop:
+            if i < 0:
+                break
+            if sym_name(i) == name_idx:
+                if sym_kind(i) == SYM_SO_FN:
+                    return i
+                // 同名 `.cr` 声明优先，不物化 SO_FN。
+                return -1
+            i = decodeField(g_sym_next, i * 8, signedLittleEndianField(8))
     ssi := find_so_side(name_idx)
     if ssi < 0:
         return -1
@@ -1328,42 +1297,44 @@ g_cur_fn_ret_checked : int, mut
 // Store one diagnostic. file/lo/hi come from SourceManager; sm_file < 0 means
 // the site has no attributable source file and rendering falls back to line/col.
 fn check_error_span(code: int, msg: string, line: int, col: int, file: int, lo: int, hi: int):
-    grow_diags(g_diag_count + 1)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE, code)
-    cell_store_str(g_diags, g_diag_count * DIAG_REC_SIZE + 8, msg)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 16, line)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 24, col)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 32, diag_fileid_for_line(line))
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 40, file)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 48, lo)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 56, hi)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 64, 0)
-    g_diag_count = g_diag_count + 1
+    g_diags = [...g_diags, <
+        code: code
+        message: msg
+        line: line
+        column: col
+        moduleFile: diag_fileid_for_line(line)
+        sourceFile: file
+        low: lo
+        high: hi
+        severity: 0
+    >]
+    g_diag_count = sequenceCount(g_diags)
     g_diag_hard_count = g_diag_hard_count + 1
 
 // Warning diagnostics share the record shape but never block build/check.
 fn check_warning_span(code: int, msg: string, line: int, col: int, file: int, lo: int, hi: int):
-    grow_diags(g_diag_count + 1)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE, code)
-    cell_store_str(g_diags, g_diag_count * DIAG_REC_SIZE + 8, msg)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 16, line)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 24, col)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 32, diag_fileid_for_line(line))
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 40, file)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 48, lo)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 56, hi)
-    cell_store(g_diags, g_diag_count * DIAG_REC_SIZE + 64, 1)
-    g_diag_count = g_diag_count + 1
+    g_diags = [...g_diags, <
+        code: code
+        message: msg
+        line: line
+        column: col
+        moduleFile: diag_fileid_for_line(line)
+        sourceFile: file
+        low: lo
+        high: hi
+        severity: 1
+    >]
+    g_diag_count = sequenceCount(g_diags)
 
 // Bridge for existing call sites: (line, col) indexes the source most recently
 // handed to tokenize(), so its start offset is available through the line table.
 // A later slice threads token spans directly into this function.
 fn check_error(code: int, msg: string, line: int, col: int):
-    file : ., mut = -1
-    lo : ., mut = 0
-    hi : ., mut = 0
+    file: mut = -1
+    lo: mut = 0
+    hi: mut = 0
     if line > 0:
-        c : ., mut = col
+        c: mut = col
         if c < 1:
             c = 1
         // The line is in the flat SourceManager line space. Resolve it to the
@@ -1378,11 +1349,11 @@ fn check_error(code: int, msg: string, line: int, col: int):
     check_error_span(code, msg, line, col, file, lo, hi)
 
 fn check_warning(code: int, msg: string, line: int, col: int):
-    file : ., mut = -1
-    lo : ., mut = 0
-    hi : ., mut = 0
+    file: mut = -1
+    lo: mut = 0
+    hi: mut = 0
     if line > 0:
-        c : ., mut = col
+        c: mut = col
         if c < 1:
             c = 1
         sm := file_sm_id(diag_fileid_for_line(line))
@@ -1397,11 +1368,11 @@ fn check_warning(code: int, msg: string, line: int, col: int):
 
 
 fn find_borrow_entry(var_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_borrow_count:
             return -1
-        if cell_load(g_borrow_vars, i * 8) == var_ni:
+        if decodeField(g_borrow_vars, i * 8, signedLittleEndianField(8)) == var_ni:
             return i
         i = i + 1
     return -1
@@ -1411,67 +1382,67 @@ fn check_borrow(var_ni: int, is_mut: int) -> bool:
     if bi >= 0:
         if is_mut != 0:
             // &mut x: fail if any borrow exists
-            if cell_load(g_borrow_refs, bi * 8) > 0 || cell_load(g_borrow_muts, bi * 8) != 0:
+            if decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) > 0 || decodeField(g_borrow_muts, bi * 8, signedLittleEndianField(8)) != 0:
                 return false
-            cell_store(g_borrow_muts, bi * 8, 1)
+            encodeField(g_borrow_muts, bi * 8, 1, littleEndianField(8))
             return true
         else:
             // &x: fail if mutable borrow exists
-            if cell_load(g_borrow_muts, bi * 8) != 0:
+            if decodeField(g_borrow_muts, bi * 8, signedLittleEndianField(8)) != 0:
                 return false
-            cell_store(g_borrow_refs, bi * 8, cell_load(g_borrow_refs, bi * 8) + 1)
+            encodeField(g_borrow_refs, bi * 8, decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
             return true
     // First borrow of this variable
     grow_borrow_vars(g_borrow_count + 1)
-    cell_store(g_borrow_vars, g_borrow_count * 8, var_ni)
-    cell_store(g_borrow_refs, g_borrow_count * 8, 0)
-    cell_store(g_borrow_muts, g_borrow_count * 8, 0)
+    encodeField(g_borrow_vars, g_borrow_count * 8, var_ni, littleEndianField(8))
+    encodeField(g_borrow_refs, g_borrow_count * 8, 0, littleEndianField(8))
+    encodeField(g_borrow_muts, g_borrow_count * 8, 0, littleEndianField(8))
     if is_mut != 0:
-        cell_store(g_borrow_muts, g_borrow_count * 8, 1)
+        encodeField(g_borrow_muts, g_borrow_count * 8, 1, littleEndianField(8))
     else:
-        cell_store(g_borrow_refs, g_borrow_count * 8, 1)
+        encodeField(g_borrow_refs, g_borrow_count * 8, 1, littleEndianField(8))
     g_borrow_count = g_borrow_count + 1
     return true
 
 fn check_use(var_ni: int) -> bool:
     bi := find_borrow_entry(var_ni)
     if bi >= 0:
-        if cell_load(g_borrow_refs, bi * 8) > 0 || cell_load(g_borrow_muts, bi * 8) != 0:
+        if decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) > 0 || decodeField(g_borrow_muts, bi * 8, signedLittleEndianField(8)) != 0:
             return false
     return true
 
 fn push_borrow_scope():
     grow_borrow_markers(g_borrow_scope_depth + 1)
-    cell_store(g_borrow_scope_markers, g_borrow_scope_depth * 8, g_holder_count)
+    encodeField(g_borrow_scope_markers, g_borrow_scope_depth * 8, g_holder_count, littleEndianField(8))
     g_borrow_scope_depth = g_borrow_scope_depth + 1
 
 fn pop_borrow_scope():
     if g_borrow_scope_depth > 0:
         g_borrow_scope_depth = g_borrow_scope_depth - 1
-        marker := cell_load(g_borrow_scope_markers, g_borrow_scope_depth * 8)
+        marker := decodeField(g_borrow_scope_markers, g_borrow_scope_depth * 8, signedLittleEndianField(8))
         // Release all borrows held from marker to end
         loop:
             if g_holder_count <= marker:
                 break
             g_holder_count = g_holder_count - 1
-            borrowed_ni := cell_load(g_holder_borrowed, g_holder_count * 8)
-            is_mut := cell_load(g_holder_is_mut, g_holder_count * 8)
+            borrowed_ni := decodeField(g_holder_borrowed, g_holder_count * 8, signedLittleEndianField(8))
+            is_mut := decodeField(g_holder_is_mut, g_holder_count * 8, signedLittleEndianField(8))
             bi := find_borrow_entry(borrowed_ni)
             if bi >= 0:
                 if is_mut != 0:
-                    cell_store(g_borrow_muts, bi * 8, 0)
+                    encodeField(g_borrow_muts, bi * 8, 0, littleEndianField(8))
                 else:
-                    if cell_load(g_borrow_refs, bi * 8) > 0:
-                        cell_store(g_borrow_refs, bi * 8, cell_load(g_borrow_refs, bi * 8) - 1)
+                    if decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) > 0:
+                        encodeField(g_borrow_refs, bi * 8, decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) - 1, littleEndianField(8))
                 // Clean up entry if no more borrows
-                if cell_load(g_borrow_refs, bi * 8) == 0 && cell_load(g_borrow_muts, bi * 8) == 0:
-                    si : ., mut = bi
+                if decodeField(g_borrow_refs, bi * 8, signedLittleEndianField(8)) == 0 && decodeField(g_borrow_muts, bi * 8, signedLittleEndianField(8)) == 0:
+                    si: mut = bi
                     loop:
                         if si + 1 >= g_borrow_count:
                             break
-                        cell_store(g_borrow_vars, si * 8, cell_load(g_borrow_vars, (si + 1) * 8))
-                        cell_store(g_borrow_refs, si * 8, cell_load(g_borrow_refs, (si + 1) * 8))
-                        cell_store(g_borrow_muts, si * 8, cell_load(g_borrow_muts, (si + 1) * 8))
+                        encodeField(g_borrow_vars, si * 8, decodeField(g_borrow_vars, (si + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
+                        encodeField(g_borrow_refs, si * 8, decodeField(g_borrow_refs, (si + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
+                        encodeField(g_borrow_muts, si * 8, decodeField(g_borrow_muts, (si + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
                         si = si + 1
                     g_borrow_count = g_borrow_count - 1
 
@@ -1483,9 +1454,9 @@ fn pop_unsafe_scope():
 
 fn record_borrow_holder(borrower_ni: int, borrowed_ni: int, is_mut: int):
     grow_holder(g_holder_count + 1)
-    cell_store(g_holder_borrowers, g_holder_count * 8, borrower_ni)
-    cell_store(g_holder_borrowed, g_holder_count * 8, borrowed_ni)
-    cell_store(g_holder_is_mut, g_holder_count * 8, is_mut)
+    encodeField(g_holder_borrowers, g_holder_count * 8, borrower_ni, littleEndianField(8))
+    encodeField(g_holder_borrowed, g_holder_count * 8, borrowed_ni, littleEndianField(8))
+    encodeField(g_holder_is_mut, g_holder_count * 8, is_mut, littleEndianField(8))
     g_holder_count = g_holder_count + 1
 
 fn borrow_var_name(node: int) -> int:
@@ -1504,20 +1475,20 @@ fn self_type_of_current_fn() -> int:
     if fi < 0 || fi >= g_func_count:
         return -1
     fn_name := istr_get(fi_name(fi))
-    fn_len := str_len(fn_name)
-    dot_pos : ., mut = -1
-    di : ., mut = 0
+    fn_len := strlen(fn_name)
+    dot_pos: mut = -1
+    di: mut = 0
     loop:
         if di >= fn_len:
             break
-        if cell_load_byte(fn_name, di) == 46:
+        if byteLoad(fn_name, di) == 46:
             dot_pos = di
             break
         di = di + 1
     if dot_pos <= 0:
         return -1
-    struct_ni := str_intern(str_sub(fn_name, 0, dot_pos))
-    si := find_gsym(struct_ni)
+    struct_ni := str_intern(substr(fn_name, 0, dot_pos))
+    si := find_gsym_kind(struct_ni, SYM_TYPE)
     if si < 0 || sym_kind(si) != SYM_TYPE:
         return -1
     return sym_type(si)
@@ -1526,22 +1497,22 @@ fn self_type_of_current_fn() -> int:
 fn grow_lambda_params(needed: int):
     if needed < g_lambda_param_cap:
         return
-    nc : ., mut = g_lambda_param_cap * 2
+    nc: mut = g_lambda_param_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_lambda_param_names, g_lambda_param_cap * 8, nb)
+    byteCopy(g_lambda_param_names, 0, nb, 0, g_lambda_param_cap * 8)
     g_lambda_param_names = nb
     g_lambda_param_cap = nc
 
 fn lambda_param_allowed(name_ni: int) -> bool:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_lambda_param_count:
             break
-        if cell_load(g_lambda_param_names, i * 8) == name_ni:
+        if decodeField(g_lambda_param_names, i * 8, signedLittleEndianField(8)) == name_ni:
             return true
         i = i + 1
     return false
@@ -1549,7 +1520,7 @@ fn lambda_param_allowed(name_ni: int) -> bool:
 fn graph_block_one(stmt: int, src: int) -> int:
     si := g_block_stmt_count
     grow_block_stmts(si + 1)
-    cell_store(g_block_stmts, si * 8, stmt)
+    encodeField(g_block_stmts, si * 8, stmt, littleEndianField(8))
     g_block_stmt_count = si + 1
     return alloc_node(EXPR_BLOCK, si, 1, 0, 0, 0, 0, ast_lo(src), ast_hi(src))
 
@@ -1581,16 +1552,16 @@ fn graph_ret_code(ti: int) -> int:
 // resolve through the function-table fallback when their scope symbol is gone.
 // User-visible names can never contain '$', so the prefix is unambiguous.
 fn is_graph_hidden_name(name: string) -> bool:
-    if str_len(name) < 8:
+    if strlen(name) < 8:
         return false
-    return str_eq(str_sub(name, 0, 8), "__graph$") != 0
+    return streq(substr(name, 0, 8), "__graph$") != 0
 
 // A graph reference may resolve through the function table only when the name
 // is a visible declaration or a compiler-generated hidden graph function.
 // `find_func` has a link-name fallback that intentionally ignores source
 // visibility; graph syntax must not use that fallback for user names.
 fn graph_func_resolvable(name_ni: int) -> bool:
-    si := find_gsym(name_ni)
+    si := find_gsym_kind(name_ni, SYM_FN)
     if si >= 0 && sym_kind(si) == SYM_FN:
         return true
     if is_graph_hidden_name(istr_get(name_ni)):
@@ -1615,7 +1586,7 @@ fn make_go_thunk(orig_fi: int, arg_count: int, src: int) -> int:
     raw_ret := fi_return_type(orig_fi)
     ret_node := alloc_node(0, 0, 0, 0, 0, raw_ret, 0, ast_lo(src), ast_hi(src))
     g_fn_graph_seq = g_fn_graph_seq + 1
-    name := "__go$" + int_str(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi))
+    name := "__go$" + intStr(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi))
     name_ni := str_intern(name)
     fn_node := alloc_node(EXPR_FN, name_ni, pnode, 1, raw_ret, ret_node, dummy_ret, ast_lo(src), ast_hi(src))
     fi := add_func(name, 1, raw_ret, fn_node)
@@ -1630,16 +1601,16 @@ fn make_go_thunk(orig_fi: int, arg_count: int, src: int) -> int:
         grow_func_ret(fi + 1)
         if fi + 1 > g_func_ret_count:
             g_func_ret_count = fi + 1
-    cell_store(g_func_ret_ti, fi * 8, raw_ret)
+    encodeField(g_func_ret_ti, fi * 8, raw_ret, littleEndianField(8))
     if g_go_thunk_alloc == 0:
         g_go_thunk_fis = alloc(256 * 8)
         g_go_thunk_origs = alloc(256 * 8)
         g_go_thunk_argcs = alloc(256 * 8)
         g_go_thunk_alloc = 1
     if g_go_thunk_count < 256:
-        cell_store(g_go_thunk_fis, g_go_thunk_count * 8, fi)
-        cell_store(g_go_thunk_origs, g_go_thunk_count * 8, orig_fi)
-        cell_store(g_go_thunk_argcs, g_go_thunk_count * 8, arg_count)
+        encodeField(g_go_thunk_fis, g_go_thunk_count * 8, fi, littleEndianField(8))
+        encodeField(g_go_thunk_origs, g_go_thunk_count * 8, orig_fi, littleEndianField(8))
+        encodeField(g_go_thunk_argcs, g_go_thunk_count * 8, arg_count, littleEndianField(8))
         g_go_thunk_count = g_go_thunk_count + 1
     return fi
 
@@ -1662,16 +1633,16 @@ fn rewrite_multi_go(node: int, body: int, arg_count: int):
 
 fn make_graph_func(prefix: string, param_names: string, param_tis: string, pc: int, ret_ti: int, body: int, src: int) -> int:
     g_fn_graph_seq = g_fn_graph_seq + 1
-    name := "__graph$" + int_str(g_fn_graph_seq) + "$" + prefix
+    name := "__graph$" + intStr(g_fn_graph_seq) + "$" + prefix
     name_ni := str_intern(name)
-    first_param : ., mut = -1
-    i : ., mut = 0
+    first_param: mut = -1
+    i: mut = 0
     loop:
         if i >= pc:
             break
-        tn := graph_type_node(cell_load(param_tis, i * 8), src)
+        tn := graph_type_node(decodeField(param_tis, i * 8, signedLittleEndianField(8)), src)
         tv := unpack_type(tn)
-        pn := alloc_node(EXPR_PARAM, cell_load(param_names, i * 8), 0, 0, 0, tv, tn, ast_lo(src), ast_hi(src))
+        pn := alloc_node(EXPR_PARAM, decodeField(param_names, i * 8, signedLittleEndianField(8)), 0, 0, 0, tv, tn, ast_lo(src), ast_hi(src))
         if first_param < 0:
             first_param = pn
         i = i + 1
@@ -1684,13 +1655,13 @@ fn make_graph_func(prefix: string, param_names: string, param_tis: string, pc: i
     loop:
         if i >= pc:
             break
-        fi_set_param_type(fi, i, graph_ret_code(cell_load(param_tis, i * 8)))
+        fi_set_param_type(fi, i, graph_ret_code(decodeField(param_tis, i * 8, signedLittleEndianField(8))))
         i = i + 1
     if fi >= g_func_ret_count:
         grow_func_ret(fi + 1)
         if fi + 1 > g_func_ret_count:
             g_func_ret_count = fi + 1
-    cell_store(g_func_ret_ti, fi * 8, ret_ti)
+    encodeField(g_func_ret_ti, fi * 8, ret_ti, littleEndianField(8))
     def_sym(name_ni, SYM_FN, ret_ti, fn_node)
     si := g_sym_count - 1
     sym_set_owner(si, lib_of_node(fn_node))
@@ -1699,15 +1670,15 @@ fn make_graph_func(prefix: string, param_names: string, param_tis: string, pc: i
     return fi
 
 fn lambda_cap_add(name_ni: int, ti: int, mflag: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_lambda_cap_count:
-            cell_store(g_lambda_cap_names, g_lambda_cap_count * 8, name_ni)
-            cell_store(g_lambda_cap_tis, g_lambda_cap_count * 8, ti)
-            cell_store(g_lambda_cap_muts, g_lambda_cap_count * 8, mflag)
+            encodeField(g_lambda_cap_names, g_lambda_cap_count * 8, name_ni, littleEndianField(8))
+            encodeField(g_lambda_cap_tis, g_lambda_cap_count * 8, ti, littleEndianField(8))
+            encodeField(g_lambda_cap_muts, g_lambda_cap_count * 8, mflag, littleEndianField(8))
             g_lambda_cap_count = g_lambda_cap_count + 1
             return
-        if cell_load(g_lambda_cap_names, i * 8) == name_ni:
+        if decodeField(g_lambda_cap_names, i * 8, signedLittleEndianField(8)) == name_ni:
             return
         i = i + 1
 
@@ -1721,10 +1692,10 @@ fn lambda_cap_reset():
 
 fn closure_cap_add(fi: int, name_ni: int, ti: int, mflag: int):
     grow_closure_caps(g_closure_cap_count + 1)
-    cell_store(g_closure_caps, g_closure_cap_count * 32, fi)
-    cell_store(g_closure_caps, g_closure_cap_count * 32 + 8, name_ni)
-    cell_store(g_closure_caps, g_closure_cap_count * 32 + 16, ti)
-    cell_store(g_closure_caps, g_closure_cap_count * 32 + 24, mflag)
+    encodeField(g_closure_caps, g_closure_cap_count * 32, fi, littleEndianField(8))
+    encodeField(g_closure_caps, g_closure_cap_count * 32 + 8, name_ni, littleEndianField(8))
+    encodeField(g_closure_caps, g_closure_cap_count * 32 + 16, ti, littleEndianField(8))
+    encodeField(g_closure_caps, g_closure_cap_count * 32 + 24, mflag, littleEndianField(8))
     g_closure_cap_count = g_closure_cap_count + 1
 
 fn grow_closure_caps(needed: int):
@@ -1735,50 +1706,50 @@ fn grow_closure_caps(needed: int):
         g_closure_caps_alloc = 1
 
 fn closure_cap_count_of(fi: int) -> int:
-    n : ., mut = 0
-    i : ., mut = 0
+    n: mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_cap_count:
             return n
-        if cell_load(g_closure_caps, i * 32) == fi:
+        if decodeField(g_closure_caps, i * 32, signedLittleEndianField(8)) == fi:
             n = n + 1
         i = i + 1
 
 fn closure_cap_name_at(fi: int, slot: int) -> int:
-    k : ., mut = 0
-    i : ., mut = 0
+    k: mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_cap_count:
             return -1
-        if cell_load(g_closure_caps, i * 32) == fi:
+        if decodeField(g_closure_caps, i * 32, signedLittleEndianField(8)) == fi:
             if k == slot:
-                return cell_load(g_closure_caps, i * 32 + 8)
+                return decodeField(g_closure_caps, i * 32 + 8, signedLittleEndianField(8))
             k = k + 1
         i = i + 1
     return -1
 
 fn closure_cap_ti_at(fi: int, slot: int) -> int:
-    k : ., mut = 0
-    i : ., mut = 0
+    k: mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_cap_count:
             return TI_UNIT
-        if cell_load(g_closure_caps, i * 32) == fi:
+        if decodeField(g_closure_caps, i * 32, signedLittleEndianField(8)) == fi:
             if k == slot:
-                return cell_load(g_closure_caps, i * 32 + 16)
+                return decodeField(g_closure_caps, i * 32 + 16, signedLittleEndianField(8))
             k = k + 1
         i = i + 1
     return TI_UNIT
 
 fn closure_cap_mut_at(fi: int, slot: int) -> int:
-    k : ., mut = 0
-    i : ., mut = 0
+    k: mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_cap_count:
             return 0
-        if cell_load(g_closure_caps, i * 32) == fi:
+        if decodeField(g_closure_caps, i * 32, signedLittleEndianField(8)) == fi:
             if k == slot:
-                return cell_load(g_closure_caps, i * 32 + 24)
+                return decodeField(g_closure_caps, i * 32 + 24, signedLittleEndianField(8))
             k = k + 1
         i = i + 1
     return 0
@@ -1794,7 +1765,7 @@ fn closure_mat_grow(needed: int):
         g_closure_mat_decision = alloc(g_closure_mat_cap * 8)
     if needed <= g_closure_mat_cap:
         return
-    nc : ., mut = g_closure_mat_cap
+    nc: mut = g_closure_mat_cap
     loop:
         if nc >= needed:
             break
@@ -1802,13 +1773,13 @@ fn closure_mat_grow(needed: int):
     nfi := alloc(nc * 8)
     nbo := alloc(nc * 8)
     ndc := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_mat_count:
             break
-        cell_store(nfi, i * 8, cell_load(g_closure_mat_fi, i * 8))
-        cell_store(nbo, i * 8, cell_load(g_closure_mat_bound, i * 8))
-        cell_store(ndc, i * 8, cell_load(g_closure_mat_decision, i * 8))
+        encodeField(nfi, i * 8, decodeField(g_closure_mat_fi, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(nbo, i * 8, decodeField(g_closure_mat_bound, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(ndc, i * 8, decodeField(g_closure_mat_decision, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 1
     g_closure_mat_fi = nfi
     g_closure_mat_bound = nbo
@@ -1818,18 +1789,18 @@ fn closure_mat_grow(needed: int):
 fn closure_mat_add(fi: int) -> int:
     closure_mat_grow(g_closure_mat_count + 1)
     idx := g_closure_mat_count
-    cell_store(g_closure_mat_fi, idx * 8, fi)
-    cell_store(g_closure_mat_bound, idx * 8, -1)
-    cell_store(g_closure_mat_decision, idx * 8, -1)
+    encodeField(g_closure_mat_fi, idx * 8, fi, littleEndianField(8))
+    encodeField(g_closure_mat_bound, idx * 8, -1, littleEndianField(8))
+    encodeField(g_closure_mat_decision, idx * 8, -1, littleEndianField(8))
     g_closure_mat_count = g_closure_mat_count + 1
     return idx
 
 fn closure_mat_find(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_mat_count:
             return -1
-        if cell_load(g_closure_mat_fi, i * 8) == fi:
+        if decodeField(g_closure_mat_fi, i * 8, signedLittleEndianField(8)) == fi:
             return i
         i = i + 1
     return -1
@@ -1837,21 +1808,21 @@ fn closure_mat_find(fi: int) -> int:
 fn closure_mat_bind(fi: int, var_ni: int):
     idx := closure_mat_find(fi)
     if idx >= 0:
-        cell_store(g_closure_mat_bound, idx * 8, var_ni)
+        encodeField(g_closure_mat_bound, idx * 8, var_ni, littleEndianField(8))
 
 fn closure_mat_decision_of(fi: int) -> int:
     idx := closure_mat_find(fi)
     if idx < 0:
         return -1
-    return cell_load(g_closure_mat_decision, idx * 8)
+    return decodeField(g_closure_mat_decision, idx * 8, signedLittleEndianField(8))
 
 fn fnuse_flags_of_name(name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_fnuse_count:
             return 0
-        if cell_load(g_fnuse_names, i * 8) == name_ni:
-            return cell_load(g_fnuse_flags, i * 8)
+        if decodeField(g_fnuse_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            return decodeField(g_fnuse_flags, i * 8, signedLittleEndianField(8))
         i = i + 1
     return 0
 
@@ -1875,8 +1846,8 @@ fn closure_mat_evidence(fi: int, bound: int, caps: int, decision: int) -> string
 
 fn closure_mat_caps_text(fi: int) -> string:
     cc := closure_cap_count_of(fi)
-    s : ., mut = ""
-    i : ., mut = 0
+    s: mut = ""
+    i: mut = 0
     loop:
         if i >= cc:
             break
@@ -1884,7 +1855,7 @@ fn closure_mat_caps_text(fi: int) -> string:
             s = s + ","
         s = s + istr_get(closure_cap_name_at(fi, i))
         i = i + 1
-    return int_str(cc) + ":" + s
+    return intStr(cc) + ":" + s
 
 // Whole-program analysis after every body is checked. Uses the existing
 // call/pass/return/other use-set to decide:
@@ -1893,14 +1864,14 @@ fn closure_mat_caps_text(fi: int) -> string:
 //   long: passed/returned/stored/unknown (escapes; arena lifetime is a blocker,
 //         not a claim that stack placement exists).
 fn closure_materialize_analyze():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_mat_count:
             break
-        fi := cell_load(g_closure_mat_fi, i * 8)
-        bound := cell_load(g_closure_mat_bound, i * 8)
+        fi := decodeField(g_closure_mat_fi, i * 8, signedLittleEndianField(8))
+        bound := decodeField(g_closure_mat_bound, i * 8, signedLittleEndianField(8))
         caps := closure_cap_count_of(fi)
-        dec : ., mut = 2
+        dec: mut = 2
         if caps == 0:
             dec = 0
         else if bound >= 0:
@@ -1909,20 +1880,20 @@ fn closure_materialize_analyze():
                 dec = 0
             else if f == 1:
                 dec = 1
-        cell_store(g_closure_mat_decision, i * 8, dec)
+        encodeField(g_closure_mat_decision, i * 8, dec, littleEndianField(8))
         i = i + 1
-    if str_eq(get_env("CORE_M2_ESCAPE"), "1") != 0:
+    if streq(getEnv("CORE_M2_ESCAPE"), "1") != 0:
         i = 0
         loop:
             if i >= g_closure_mat_count:
                 break
-            fi := cell_load(g_closure_mat_fi, i * 8)
-            bound := cell_load(g_closure_mat_bound, i * 8)
+            fi := decodeField(g_closure_mat_fi, i * 8, signedLittleEndianField(8))
+            bound := decodeField(g_closure_mat_bound, i * 8, signedLittleEndianField(8))
             caps := closure_cap_count_of(fi)
-            dec := cell_load(g_closure_mat_decision, i * 8)
-            dtext : ., mut = "long"
-            env : ., mut = "arena"
-            blocker : ., mut = "arena-lifetime"
+            dec := decodeField(g_closure_mat_decision, i * 8, signedLittleEndianField(8))
+            dtext: mut = "long"
+            env: mut = "arena"
+            blocker: mut = "arena-lifetime"
             if dec == 0:
                 dtext = "eliminated"
                 env = "none"
@@ -1931,7 +1902,7 @@ fn closure_materialize_analyze():
                 dtext = "local"
                 blocker = "none"
             ev := closure_mat_evidence(fi, bound, caps, dec)
-            println("[materialize] lambda=" + int_str(fi) + " caps=" + closure_mat_caps_text(fi) + " decision=" + dtext + " env=" + env + " evidence=" + ev + " blocker=" + blocker)
+            println("[materialize] lambda=" + intStr(fi) + " caps=" + closure_mat_caps_text(fi) + " decision=" + dtext + " env=" + env + " evidence=" + ev + " blocker=" + blocker)
             i = i + 1
 
 fn closure_caps_reset():
@@ -1953,17 +1924,17 @@ fn closure_sig_set(fi: int, sig: int):
     if g_closure_sigs_alloc == 0:
         g_closure_sigs = alloc(1024 * 16)
         g_closure_sigs_alloc = 1
-    cell_store(g_closure_sigs, g_closure_sig_count * 16, fi)
-    cell_store(g_closure_sigs, g_closure_sig_count * 16 + 8, sig)
+    encodeField(g_closure_sigs, g_closure_sig_count * 16, fi, littleEndianField(8))
+    encodeField(g_closure_sigs, g_closure_sig_count * 16 + 8, sig, littleEndianField(8))
     g_closure_sig_count = g_closure_sig_count + 1
 
 fn closure_user_sig(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_closure_sig_count:
             return -1
-        if cell_load(g_closure_sigs, i * 16) == fi:
-            return cell_load(g_closure_sigs, i * 16 + 8)
+        if decodeField(g_closure_sigs, i * 16, signedLittleEndianField(8)) == fi:
+            return decodeField(g_closure_sigs, i * 16 + 8, signedLittleEndianField(8))
         i = i + 1
     return -1
 
@@ -1972,16 +1943,16 @@ fn closure_user_sig(fi: int) -> int:
 // body check can resolve them.
 fn make_closure_func(param_names: string, param_tis: string, pc: int, ret_ti: int, body: int, src: int) -> int:
     g_fn_graph_seq = g_fn_graph_seq + 1
-    name := "__closure$" + int_str(g_fn_graph_seq) + "$lambda"
+    name := "__closure$" + intStr(g_fn_graph_seq) + "$lambda"
     name_ni := str_intern(name)
     env_tn := alloc_node(0, 0, 0, 0, 0, TY_INT, 0, ast_lo(src), ast_hi(src))
     env_pn := alloc_node(EXPR_PARAM, str_intern("__fnval_env"), 0, 0, 0, TY_INT, env_tn, ast_lo(src), ast_hi(src))
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= pc:
             break
-        tn := graph_type_node(cell_load(param_tis, i * 8), src)
-        alloc_node(EXPR_PARAM, cell_load(param_names, i * 8), 0, 0, 0, unpack_type(tn), tn, ast_lo(src), ast_hi(src))
+        tn := graph_type_node(decodeField(param_tis, i * 8, signedLittleEndianField(8)), src)
+        alloc_node(EXPR_PARAM, decodeField(param_names, i * 8, signedLittleEndianField(8)), 0, 0, 0, unpack_type(tn), tn, ast_lo(src), ast_hi(src))
         i = i + 1
     ret_node := graph_type_node(ret_ti, src)
     fn_node := alloc_node(EXPR_FN, name_ni, env_pn, pc + 1, graph_ret_code(ret_ti), ret_node, body, ast_lo(src), ast_hi(src))
@@ -1993,13 +1964,13 @@ fn make_closure_func(param_names: string, param_tis: string, pc: int, ret_ti: in
     loop:
         if i >= pc + 1:
             break
-        fi_set_param_type(fi, i, graph_ret_code(cell_load(param_tis, (i - 1) * 8)))
+        fi_set_param_type(fi, i, graph_ret_code(decodeField(param_tis, (i - 1) * 8, signedLittleEndianField(8))))
         i = i + 1
     if fi >= g_func_ret_count:
         grow_func_ret(fi + 1)
         if fi + 1 > g_func_ret_count:
             g_func_ret_count = fi + 1
-    cell_store(g_func_ret_ti, fi * 8, graph_ret_code(ret_ti))
+    encodeField(g_func_ret_ti, fi * 8, graph_ret_code(ret_ti), littleEndianField(8))
     def_sym(name_ni, SYM_FN, graph_ret_code(ret_ti), fn_node)
     si := g_sym_count - 1
     sym_set_owner(si, lib_of_node(fn_node))
@@ -2013,8 +1984,8 @@ fn fnval_param_node(fi: int, i: int) -> int:
     fnode := fi_ast_node(fi)
     if fnode < 0:
         return -1
-    pn : ., mut = ast_b(fnode)
-    k : ., mut = 0
+    pn: mut = ast_b(fnode)
+    k: mut = 0
     loop:
         if k >= i:
             return pn
@@ -2039,33 +2010,33 @@ fn make_fnval_adapter(orig_fi: int, src: int) -> int:
     pc := fi_param_count(orig_fi)
     if pc > 0:
         p0 := fnval_param_node(orig_fi, 0)
-        if p0 >= 0 && str_eq(istr_get(ast_int_val(p0)), "self") != 0:
+        if p0 >= 0 && streq(istr_get(ast_int_val(p0)), "self") != 0:
             return -1
     env_tn := alloc_node(0, 0, 0, 0, 0, TY_INT, 0, ast_lo(fnode), ast_hi(fnode))
     env_pn := alloc_node(EXPR_PARAM, str_intern("__fnval_env"), 0, 0, 0, TY_INT, env_tn, ast_lo(fnode), ast_hi(fnode))
     pnames := alloc((pc + 1) * 8)
-    cell_store(pnames, 0, str_intern("__fnval_env"))
-    i : ., mut = 0
+    encodeField(pnames, 0, str_intern("__fnval_env"), littleEndianField(8))
+    i: mut = 0
     loop:
         if i >= pc:
             break
         // Adapter parameters are synthesized from the original function's
         // signature, never copied from the function-value reference's AST.
-        pni := str_intern("__fnval_p" + int_str(i))
+        pni := str_intern("__fnval_p" + intStr(i))
         tv := fi_param_type(orig_fi, i)
         tn := alloc_node(0, 0, 0, 0, 0, tv, 0, ast_lo(fnode), ast_hi(fnode))
         alloc_node(EXPR_PARAM, pni, 0, 0, 0, tv, tn, ast_lo(fnode), ast_hi(fnode))
-        cell_store(pnames, (i + 1) * 8, pni)
+        encodeField(pnames, (i + 1) * 8, pni, littleEndianField(8))
         i = i + 1
     // Call original with its own parameters.
-    first_arg : ., mut = -1
-    last_arg : ., mut = -1
+    first_arg: mut = -1
+    last_arg: mut = -1
     i = 0
     loop:
         if i >= pc:
             break
-        an : ., mut = -1
-        arg_expr := alloc_node(EXPR_IDENT, 0, 0, 0, cell_load(pnames, (i + 1) * 8), 0, 0, ast_lo(fnode), ast_hi(fnode))
+        an: mut = -1
+        arg_expr := alloc_node(EXPR_IDENT, 0, 0, 0, decodeField(pnames, (i + 1) * 8, signedLittleEndianField(8)), 0, 0, ast_lo(fnode), ast_hi(fnode))
         an = alloc_node(EXPR_ARG, arg_expr, -1, 0, 0, 0, 0, ast_lo(fnode), ast_hi(fnode))
         if an >= 0:
             if first_arg < 0:
@@ -2080,7 +2051,7 @@ fn make_fnval_adapter(orig_fi: int, src: int) -> int:
     // not be emitted as a value return by IR gen.
     body := alloc_node(EXPR_RETURN, call_expr, 0, 0, 0, 0, 0, ast_lo(fnode), ast_hi(fnode))
     g_fn_graph_seq = g_fn_graph_seq + 1
-    name := "__fnval$" + int_str(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi))
+    name := "__fnval$" + intStr(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi))
     raw_ret := fi_return_type(orig_fi)
     ret_node := alloc_node(0, 0, 0, 0, 0, raw_ret, 0, ast_lo(fnode), ast_hi(fnode))
     afn := alloc_node(EXPR_FN, str_intern(name), env_pn, pc + 1, raw_ret, ret_node, body, ast_lo(fnode), ast_hi(fnode))
@@ -2101,9 +2072,9 @@ fn make_fnval_adapter(orig_fi: int, src: int) -> int:
         grow_func_ret(af + 1)
         if af + 1 > g_func_ret_count:
             g_func_ret_count = af + 1
-    cell_store(g_func_ret_ti, af * 8, raw_ret)
-    if str_eq(get_env("CORE_DEBUG_FNVAL"), "1") != 0:
-        println("[fnval] orig=" + istr_get(fi_name(orig_fi)) + " adapter=" + name + " link=" + istr_get(func_link(af)) + " explicit=" + int_str(pc) + " total=" + int_str(pc + 1) + " ret=" + int_str(raw_ret))
+    encodeField(g_func_ret_ti, af * 8, raw_ret, littleEndianField(8))
+    if streq(getEnv("CORE_DEBUG_FNVAL"), "1") != 0:
+        println("[fnval] orig=" + istr_get(fi_name(orig_fi)) + " adapter=" + name + " link=" + istr_get(func_link(af)) + " explicit=" + intStr(pc) + " total=" + intStr(pc + 1) + " ret=" + intStr(raw_ret))
     return af
 
 // Type a function-value expression. The node caches the adapter fi (+1) in the
@@ -2112,7 +2083,7 @@ fn fnval_type_of_ref(ref_node: int) -> int:
     ni := ast_int_val(ref_node)
     fi := find_func(ni)
     if fi < 0:
-        if prelude_builtin_return_ti(ni) < 0 && find_so_fn(ni) < 0:
+        if prelude_builtin_return_ti(ni) == none && find_so_fn(ni) < 0:
             check_error(EC_N_FUNC, "Undefined function reference", ast_line(ref_node), ast_col(ref_node))
         return ti_error()
     if fi_generic_count(fi) > 0:
@@ -2142,24 +2113,24 @@ fn make_fnval_adapter_sig(orig_fi: int, sig: int, src: int) -> int:
     env_tn := alloc_node(0, 0, 0, 0, 0, TY_INT, 0, ast_lo(src), ast_hi(src))
     env_pn := alloc_node(EXPR_PARAM, str_intern("__fnval_env"), 0, 0, 0, TY_INT, env_tn, ast_lo(src), ast_hi(src))
     pnames := alloc((pc + 1) * 8)
-    cell_store(pnames, 0, str_intern("__fnval_env"))
-    i : ., mut = 0
+    encodeField(pnames, 0, str_intern("__fnval_env"), littleEndianField(8))
+    i: mut = 0
     loop:
         if i >= pc:
             break
         pti := fn_sig_param_ti(sig, i)
         ptn := graph_type_node(pti, src)
-        pni := str_intern("__fnval_p" + int_str(i))
+        pni := str_intern("__fnval_p" + intStr(i))
         alloc_node(EXPR_PARAM, pni, 0, 0, 0, unpack_type(ptn), ptn, ast_lo(src), ast_hi(src))
-        cell_store(pnames, (i + 1) * 8, pni)
+        encodeField(pnames, (i + 1) * 8, pni, littleEndianField(8))
         i = i + 1
-    first_arg : ., mut = -1
-    last_arg : ., mut = -1
+    first_arg: mut = -1
+    last_arg: mut = -1
     i = 0
     loop:
         if i >= pc:
             break
-        arg_expr := alloc_node(EXPR_IDENT, 0, 0, 0, cell_load(pnames, (i + 1) * 8), 0, 0, ast_lo(src), ast_hi(src))
+        arg_expr := alloc_node(EXPR_IDENT, 0, 0, 0, decodeField(pnames, (i + 1) * 8, signedLittleEndianField(8)), 0, 0, ast_lo(src), ast_hi(src))
         an := alloc_node(EXPR_ARG, arg_expr, -1, 0, 0, 0, 0, ast_lo(src), ast_hi(src))
         if first_arg < 0:
             first_arg = an
@@ -2173,7 +2144,7 @@ fn make_fnval_adapter_sig(orig_fi: int, sig: int, src: int) -> int:
     ret_ti := fn_sig_ret_ti(sig)
     ret_node := graph_type_node(ret_ti, src)
     g_fn_graph_seq = g_fn_graph_seq + 1
-    name := "__fnval$" + int_str(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi)) + "$sig"
+    name := "__fnval$" + intStr(g_fn_graph_seq) + "$" + istr_get(fi_name(orig_fi)) + "$sig"
     afn := alloc_node(EXPR_FN, str_intern(name), env_pn, pc + 1, unpack_type(ret_node), ret_node, body, ast_lo(src), ast_hi(src))
     af := add_func(name, pc + 1, ret_ti, afn)
     func_set_link(af, str_intern(name))
@@ -2189,7 +2160,7 @@ fn make_fnval_adapter_sig(orig_fi: int, sig: int, src: int) -> int:
         grow_func_ret(af + 1)
         if af + 1 > g_func_ret_count:
             g_func_ret_count = af + 1
-    cell_store(g_func_ret_ti, af * 8, ret_ti)
+    encodeField(g_func_ret_ti, af * 8, ret_ti, littleEndianField(8))
     return af
 
 // Resolve a graph expression to a direct-call function index. The expression is
@@ -2278,8 +2249,8 @@ fn make_compose_func(left_fi: int, right_fi: int, src: int) -> int:
     x_ni := str_intern("__graph$x")
     names := alloc(8)
     tis := alloc(8)
-    cell_store(names, 0, x_ni)
-    cell_store(tis, 0, a)
+    encodeField(names, 0, x_ni, littleEndianField(8))
+    encodeField(tis, 0, a, littleEndianField(8))
     x := graph_ident(x_ni, src)
     inner := graph_call1(left_fi, x, src)
     outer := graph_call1(right_fi, inner, src)
@@ -2297,9 +2268,9 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
         return -1
     names := alloc((pc + 1) * 8)
     tis := alloc((pc + 1) * 8)
-    pi : ., mut = 0
-    pn : ., mut = first
-    exp_pc : ., mut = -1
+    pi: mut = 0
+    pn: mut = first
+    exp_pc: mut = -1
     if expected_ti >= 0 && is_fn_ti(expected_ti):
         exp_pc = fn_sig_param_count(expected_ti)
     loop:
@@ -2307,9 +2278,9 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
             break
         if ast_kind(pn) == EXPR_PARAM:
             pname := ast_a(pn)
-            cell_store(names, pi * 8, pname)
+            encodeField(names, pi * 8, pname, littleEndianField(8))
             tn := ast_data(pn)
-            ti : ., mut = TI_UNIT
+            ti: mut = TI_UNIT
             if tn >= 0:
                 ti = res_type_node(tn)
             else if exp_pc == pc:
@@ -2320,14 +2291,14 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
             if exp_pc == pc && !graph_type_equal(ti, fn_sig_param_ti(expected_ti, pi)):
                 check_error(EC_TF_ARG_TYPE, "Lambda parameter type mismatch: expected '" + type_display(fn_sig_param_ti(expected_ti, pi)) + "', got '" + type_display(ti) + "'", ast_line(src), ast_col(src))
                 return -1
-            cell_store(tis, pi * 8, ti)
+            encodeField(tis, pi * 8, ti, littleEndianField(8))
             pi = pi + 1
         pn = pn + 1
     if pi != pc:
         check_error(EC_TF_ARG_TYPE, "Malformed lambda parameter list", ast_line(src), ast_col(src))
         return -1
-    ret_ti : ., mut = TI_UNIT
-    block_body : ., mut = -1
+    ret_ti: mut = TI_UNIT
+    block_body: mut = -1
     if ret_node >= 0:
         ret_ti = res_type_node(ret_node)
         if ast_kind(body) == EXPR_BLOCK:
@@ -2337,11 +2308,11 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
             // only records which outer locals/params it references.
             push_scope()
             g_lambda_outer_sym_count = g_sym_count
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= pc:
                     break
-                def_sym(cell_load(names, j * 8), SYM_PARAM, cell_load(tis, j * 8), -1)
+                def_sym(decodeField(names, j * 8, signedLittleEndianField(8)), SYM_PARAM, decodeField(tis, j * 8, signedLittleEndianField(8)), -1)
                 j = j + 1
             lambda_cap_reset()
             saved_active0 := g_lambda_capture_active
@@ -2364,11 +2335,11 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
         // so the body can use them; any other local/parameter is a capture.
         push_scope()
         g_lambda_outer_sym_count = g_sym_count
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= pc:
                 break
-            def_sym(cell_load(names, j * 8), SYM_PARAM, cell_load(tis, j * 8), -1)
+            def_sym(decodeField(names, j * 8, signedLittleEndianField(8)), SYM_PARAM, decodeField(tis, j * 8, signedLittleEndianField(8)), -1)
             j = j + 1
         saved_active := g_lambda_capture_active
         saved_count := g_lambda_param_count
@@ -2381,7 +2352,7 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
         loop:
             if j >= pc:
                 break
-            cell_store(g_lambda_param_names, j * 8, cell_load(names, j * 8))
+            encodeField(g_lambda_param_names, j * 8, decodeField(names, j * 8, signedLittleEndianField(8)), littleEndianField(8))
             j = j + 1
         g_lambda_param_count = pc
         bti := infer_expr(body)
@@ -2399,11 +2370,11 @@ fn make_lambda_func_impl(node: int, expected_ti: int, src: int) -> int:
         block_body = graph_block_one(rn, src)
     if g_lambda_cap_count > 0:
         cf := make_closure_func(names, tis, pc, ret_ti, block_body, src)
-        cj : ., mut = 0
+        cj: mut = 0
         loop:
             if cj >= g_lambda_cap_count:
                 break
-            closure_cap_add(cf, cell_load(g_lambda_cap_names, cj * 8), cell_load(g_lambda_cap_tis, cj * 8), cell_load(g_lambda_cap_muts, cj * 8))
+            closure_cap_add(cf, decodeField(g_lambda_cap_names, cj * 8, signedLittleEndianField(8)), decodeField(g_lambda_cap_tis, cj * 8, signedLittleEndianField(8)), decodeField(g_lambda_cap_muts, cj * 8, signedLittleEndianField(8)))
             cj = cj + 1
         return cf
     return make_graph_func("lambda", names, tis, pc, ret_ti, block_body, src)
@@ -2423,21 +2394,21 @@ fn res_fn_type_node(node: int, func_fi: int) -> int:
     pc := ast_b(node)
     ret_node := ast_c(node)
     params := alloc((pc + 1) * 8)
-    i : ., mut = 0
-    cur : ., mut = ast_a(node)
+    i: mut = 0
+    cur: mut = ast_a(node)
     loop:
         if i >= pc || cur < 0:
             break
         tn := ast_a(cur)
-        ti : ., mut = TI_UNIT
+        ti: mut = TI_UNIT
         if func_fi >= 0:
             ti = res_call_type(tn, func_fi)
         else:
             ti = res_type_node(tn)
-        cell_store(params, i * 8, ti)
+        encodeField(params, i * 8, ti, littleEndianField(8))
         cur = ast_b(cur)
         i = i + 1
-    ret_ti : ., mut = TI_UNIT
+    ret_ti: mut = TI_UNIT
     if func_fi >= 0:
         ret_ti = res_call_type(ret_node, func_fi)
     else:
@@ -2455,14 +2426,14 @@ fn res_type_node(node: int) -> int:
         //  本站点域 = {INT,DEX,BOOL,STRING,UNIT,NEVER,CHAR} ∪ {7 = dyn 码}，与 res_call_type 的
         //  唯一语义差 = NEVER 格（该函数无此格，见其注）。域外（如 TY_DEX_S=8/未知码）落 TI_UNIT。
         tv := ast_type_val(node)
-        mapped : ., mut = ty_code_to_ti(tv)
+        mapped: mut = ty_code_to_ti(tv)
         if mapped < 0:
             mapped = TI_UNIT
         return mapped
     if ast_kind(node) == EXPR_IDENT:
         // Named type: int_val = name string index
         name_idx := ast_int_val(node)
-        if str_eq(istr_get(name_idx), "Self") != 0:
+        if streq(istr_get(name_idx), "Self") != 0:
             // `Self` is the enclosing impl type. It is derived from the current
             // method's mangled name "Type.method"; there is no separate table.
             self_ti := self_type_of_current_fn()
@@ -2470,7 +2441,7 @@ fn res_type_node(node: int) -> int:
                 return self_ti
             check_error(EC_N_UNDEFINED, "Self is only available inside an impl method", ast_line(node), ast_col(node))
             return ti_error()
-        si := find_gsym(name_idx)
+        si := find_gsym_kind(name_idx, SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return sym_type(si)
         // Declaration collection runs with g_cur_lib = -1: forward references
@@ -2490,19 +2461,19 @@ fn res_type_node(node: int) -> int:
         tis : string, mut
         if cnt > 0:
             tis = alloc(cnt * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            cell_store(tis, i * 8, res_type_node(ast_a(w0 + i)))
+            encodeField(tis, i * 8, res_type_node(ast_a(w0 + i)), littleEndianField(8))
             i = i + 1
         ns := g_gen_apply_data_count
         grow_gen_apply_data(ns + cnt)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= cnt:
                 break
-            cell_store(g_gen_apply_data, (ns + i2) * 8, cell_load(tis, i2 * 8))
+            encodeField(g_gen_apply_data, (ns + i2) * 8, decodeField(tis, i2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             i2 = i2 + 1
         g_gen_apply_data_count = ns + cnt
         return alloc_type(TYP_TUPLE, cnt, ns)
@@ -2547,7 +2518,7 @@ fn res_type_node(node: int) -> int:
         name_idx := ast_a(node)
         first_arg_node := ast_b(node)
         arg_count := ast_c(node)
-        si := find_gsym(name_idx)
+        si := find_gsym_kind(name_idx, SYM_TYPE)
         if si < 0 || sym_kind(si) != SYM_TYPE:
             check_error(EC_N_GENERIC_TYPE, "Undefined type in generic application", ast_line(node), ast_col(node))
             return TI_UNIT
@@ -2558,12 +2529,12 @@ fn res_type_node(node: int) -> int:
         args : string, mut
         if arg_count > 0:
             args = alloc(arg_count * 8)
-            ai : ., mut = 0
-            an : ., mut = first_arg_node
+            ai: mut = 0
+            an: mut = first_arg_node
             loop:
                 if ai >= arg_count:
                     break
-                cell_store(args, ai * 8, res_type_node(an))
+                encodeField(args, ai * 8, res_type_node(an), littleEndianField(8))
                 ai = ai + 1
                 an = an + 1
         // 实例化点的结构/枚举泛型约束检查（`Box[T: I]` 的 `Box[P]`）。
@@ -2572,39 +2543,103 @@ fn res_type_node(node: int) -> int:
         // Store args in g_gen_apply_data: [count, arg1, arg2, ...]
         data_start := g_gen_apply_data_count
         grow_gen_apply_data(data_start + 1 + arg_count)
-        cell_store(g_gen_apply_data, data_start * 8, arg_count)
-        ai2 : ., mut = 0
+        encodeField(g_gen_apply_data, data_start * 8, arg_count, littleEndianField(8))
+        ai2: mut = 0
         loop:
             if ai2 >= arg_count:
                 break
-            cell_store(g_gen_apply_data, (data_start + 1 + ai2) * 8, cell_load(args, ai2 * 8))
+            encodeField(g_gen_apply_data, (data_start + 1 + ai2) * 8, decodeField(args, ai2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             ai2 = ai2 + 1
         g_gen_apply_data_count = data_start + 1 + arg_count
         return alloc_type(TYP_GENERIC_APPLY, base_ti, data_start)
     return TI_UNIT
 
+fn struct_hash_rebuild():
+    ncap: mut = 64
+    if g_struct_count * 2 > ncap:
+        ncap = g_struct_count * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(heads, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    nexts := alloc((g_struct_count + 1) * 8)
+    i = g_struct_count - 1
+    loop:
+        if i < 0:
+            break
+        ni := si_name(i)
+        if ni >= 0:
+            b := bitAnd(ni, ncap - 1)
+            encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(heads, b * 8, i, littleEndianField(8))
+        else:
+            encodeField(nexts, i * 8, -1, littleEndianField(8))
+        i = i - 1
+    g_struct_hash = heads
+    g_struct_next = nexts
+    g_struct_hash_cap = ncap
+    g_struct_indexed_count = g_struct_count
+
 fn find_struct(name_idx: int) -> int:
     if name_idx < 0:
         return -1
-    i : ., mut = 0
+    if g_struct_hash_cap == 0 || g_struct_indexed_count != g_struct_count:
+        struct_hash_rebuild()
+    b := bitAnd(name_idx, g_struct_hash_cap - 1)
+    i := decodeField(g_struct_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_struct_count:
+        if i < 0:
             return -1
         if si_hidden_gen(i) == 0 && si_name(i) == name_idx:
             return i
-        i = i + 1
+        i = decodeField(g_struct_next, i * 8, signedLittleEndianField(8))
     return -1
+
+fn enum_hash_rebuild():
+    ncap: mut = 64
+    if g_enum_count * 2 > ncap:
+        ncap = g_enum_count * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(heads, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    nexts := alloc((g_enum_count + 1) * 8)
+    i = g_enum_count - 1
+    loop:
+        if i < 0:
+            break
+        ni := ei_name(i)
+        if ni >= 0:
+            b := bitAnd(ni, ncap - 1)
+            encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(heads, b * 8, i, littleEndianField(8))
+        else:
+            encodeField(nexts, i * 8, -1, littleEndianField(8))
+        i = i - 1
+    g_enum_hash = heads
+    g_enum_next = nexts
+    g_enum_hash_cap = ncap
+    g_enum_indexed_count = g_enum_count
 
 fn find_enum_by_ni(name_idx: int) -> int:
     if name_idx < 0:
         return -1
-    i : ., mut = 0
+    if g_enum_hash_cap == 0 || g_enum_indexed_count != g_enum_count:
+        enum_hash_rebuild()
+    b := bitAnd(name_idx, g_enum_hash_cap - 1)
+    i := decodeField(g_enum_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_enum_count:
+        if i < 0:
             return -1
         if ei_hidden_gen(i) == 0 && ei_name(i) == name_idx:
             return i
-        i = i + 1
+        i = decodeField(g_enum_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn find_enum(name_idx: int) -> int:
@@ -2612,9 +2647,9 @@ fn find_enum(name_idx: int) -> int:
         return find_enum_by_ni(name_idx)
     rec := decl_map_find_unique(name_idx)
     if rec >= 0:
-        if cell_load(g_decl_map, rec * 40 + 8) == DECL_ENUM && cell_load(g_decl_map, rec * 40) != name_idx:
+        if decodeField(g_decl_map, rec * 40 + 8, signedLittleEndianField(8)) == DECL_ENUM && decodeField(g_decl_map, rec * 40, signedLittleEndianField(8)) != name_idx:
             return find_enum_by_ni(name_idx)
-    si := find_gsym(name_idx)
+    si := find_gsym_kind(name_idx, SYM_TYPE)
     if si < 0 || sym_kind(si) != SYM_TYPE:
         if g_cur_lib < 0:
             return find_enum_by_ni(name_idx)
@@ -2630,20 +2665,20 @@ fn find_enum(name_idx: int) -> int:
 // method call. Returns the interface name index when exactly one interface
 // declares the method; -1 when none or multiple (ambiguous).
 fn infer_iface_for_method(method_ni: int) -> int:
-    found : ., mut = -1
-    hits : ., mut = 0
-    ii : ., mut = 0
+    found: mut = -1
+    hits: mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mb := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            if cell_load(g_ifaces, mb + OFF_IFM_NAME) == method_ni:
-                found = cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME)
+            if decodeField(g_ifaces, mb + OFF_IFM_NAME, signedLittleEndianField(8)) == method_ni:
+                found = decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8))
                 hits = hits + 1
                 break
             mi = mi + 1
@@ -2655,18 +2690,18 @@ fn infer_iface_for_method(method_ni: int) -> int:
 // Number of interfaces that declare this method name. Used to distinguish
 // "no constraint can be inferred" (0) from a genuinely ambiguous method set.
 fn count_iface_for_method(method_ni: int) -> int:
-    hits : ., mut = 0
-    ii : ., mut = 0
+    hits: mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mb := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            if cell_load(g_ifaces, mb + OFF_IFM_NAME) == method_ni:
+            if decodeField(g_ifaces, mb + OFF_IFM_NAME, signedLittleEndianField(8)) == method_ni:
                 hits = hits + 1
                 break
             mi = mi + 1
@@ -2677,22 +2712,22 @@ fn count_iface_for_method(method_ni: int) -> int:
 // matches the enclosing function's declared/inferred return type. This is the
 // V4 disambiguation rule when several interfaces declare the same method name.
 fn infer_iface_for_method_ret(method_ni: int, want_ti: int) -> int:
-    found : ., mut = -1
-    hits : ., mut = 0
-    ii : ., mut = 0
+    found: mut = -1
+    hits: mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_iface_count:
             break
-        mc := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        mc := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= mc:
                 break
             mb := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            if cell_load(g_ifaces, mb + OFF_IFM_NAME) == method_ni:
-                rti := ty_code_to_ti(cell_load(g_ifaces, mb + OFF_IFM_RET_TI))
+            if decodeField(g_ifaces, mb + OFF_IFM_NAME, signedLittleEndianField(8)) == method_ni:
+                rti := ty_code_to_ti(decodeField(g_ifaces, mb + OFF_IFM_RET_TI, signedLittleEndianField(8)))
                 if rti >= 0 && rti == want_ti:
-                    found = cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME)
+                    found = decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8))
                     hits = hits + 1
                 break
             mi = mi + 1
@@ -2701,16 +2736,48 @@ fn infer_iface_for_method_ret(method_ni: int, want_ti: int) -> int:
         return found
     return -1
 
+fn iface_hash_rebuild():
+    ncap: mut = 64
+    if g_iface_count * 2 > ncap:
+        ncap = g_iface_count * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(heads, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    nexts := alloc((g_iface_count + 1) * 8)
+    i = g_iface_count - 1
+    loop:
+        if i < 0:
+            break
+        ni := decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8))
+        if ni >= 0:
+            b := bitAnd(ni, ncap - 1)
+            encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(heads, b * 8, i, littleEndianField(8))
+        else:
+            encodeField(nexts, i * 8, -1, littleEndianField(8))
+        i = i - 1
+    g_iface_hash = heads
+    g_iface_next = nexts
+    g_iface_hash_cap = ncap
+    g_iface_indexed_count = g_iface_count
+
 fn find_iface_by_ni(name_ni: int) -> int:
     if name_ni < 0:
         return -1
-    i : ., mut = 0
+    if g_iface_hash_cap == 0 || g_iface_indexed_count != g_iface_count:
+        iface_hash_rebuild()
+    b := bitAnd(name_ni, g_iface_hash_cap - 1)
+    i := decodeField(g_iface_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_iface_count:
+        if i < 0:
             return -1
-        if iface_hidden_gen(i) == 0 && cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME) == name_ni:
+        if iface_hidden_gen(i) == 0 && decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)) == name_ni:
             return i
-        i = i + 1
+        i = decodeField(g_iface_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn find_iface(name_ni: int) -> int:
@@ -2718,9 +2785,9 @@ fn find_iface(name_ni: int) -> int:
         return find_iface_by_ni(name_ni)
     rec := decl_map_find_unique(name_ni)
     if rec >= 0:
-        if cell_load(g_decl_map, rec * 40 + 8) == DECL_IFACE && cell_load(g_decl_map, rec * 40) != name_ni:
+        if decodeField(g_decl_map, rec * 40 + 8, signedLittleEndianField(8)) == DECL_IFACE && decodeField(g_decl_map, rec * 40, signedLittleEndianField(8)) != name_ni:
             return find_iface_by_ni(name_ni)
-    si := find_gsym(name_ni)
+    si := find_gsym_kind(name_ni, SYM_TYPE)
     if si < 0 || sym_kind(si) != SYM_TYPE:
         if g_cur_lib < 0:
             return find_iface_by_ni(name_ni)
@@ -2820,23 +2887,23 @@ fn gen_constr_type_ti(c_ni: int) -> int:
     if c_ni < 0:
         return -1
     s := istr_get(c_ni)
-    if str_eq(s, "int") != 0:
+    if streq(s, "int") != 0:
         return TI_INT
-    if str_eq(s, "dex") != 0:
+    if streq(s, "dex") != 0:
         return TI_DEX
-    if str_eq(s, "bool") != 0:
+    if streq(s, "bool") != 0:
         return TI_BOOL
-    if str_eq(s, "string") != 0:
+    if streq(s, "string") != 0:
         return TI_STR
-    if str_eq(s, "char") != 0:
+    if streq(s, "char") != 0:
         return TI_CHAR
-    if str_eq(s, "unit") != 0:
+    if streq(s, "unit") != 0:
         return TI_UNIT
-    if str_eq(s, "never") != 0:
+    if streq(s, "never") != 0:
         return TI_NEVER
-    if str_eq(s, "dyn") != 0:
+    if streq(s, "dyn") != 0:
         return TI_DYN
-    si := find_gsym(c_ni)
+    si := find_gsym_kind(c_ni, SYM_TYPE)
     if si >= 0 && sym_kind(si) == SYM_TYPE:
         return sym_type(si)
     return -1
@@ -2903,9 +2970,9 @@ fn gen_constr_raise(arg_ti: int, c_ni: int, line: int, col: int):
         msg_i := "Type '" + type_display(arg_ti) + "' does not satisfy interface '" + istr_get(c_ni) + "'"
         check_error(EC_TG_BOUND, msg_i, line, col)
         return
-    msg : ., mut = "Type '" + type_display(arg_ti) + "' does not satisfy constraint '" + istr_get(c_ni) + "'"
+    msg: mut = "Type '" + type_display(arg_ti) + "' does not satisfy constraint '" + istr_get(c_ni) + "'"
     w := gen_constr_witness_str(arg_ti, c_ni)
-    if str_len(w) > 0:
+    if strlen(w) > 0:
         msg = msg + " (counterexample: " + w + ")"
     check_error(EC_TG_BOUND, msg, line, col)
 
@@ -2919,11 +2986,11 @@ fn gen_constr_seen_init():
         return
     nc := 1024
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     g_constr_seen = nb
     g_constr_seen_cap = nc
@@ -2935,10 +3002,10 @@ fn gen_constr_seen_reset():
 
 fn gen_constr_seen_probe(k: int) -> int:
     cap := g_constr_seen_cap
-    p : ., mut = tt_mod(k, cap)
-    ret : ., mut = -1
+    p: mut = tt_mod(k, cap)
+    ret: mut = -1
     loop:
-        kk := cell_load(g_constr_seen, p * 16)
+        kk := decodeField(g_constr_seen, p * 16, signedLittleEndianField(8))
         if kk < 0:
             ret = p
             break
@@ -2953,26 +3020,26 @@ fn gen_constr_seen_probe(k: int) -> int:
 fn gen_constr_seen_rehash():
     old := g_constr_seen
     old_cap := g_constr_seen_cap
-    nc : ., mut = old_cap * 2
+    nc: mut = old_cap * 2
     nb := alloc(nc * 16)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 16, -1)
+        encodeField(nb, i * 16, -1, littleEndianField(8))
         i = i + 1
     g_constr_seen = nb
     g_constr_seen_cap = nc
     g_constr_seen_count = 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= old_cap:
             break
-        kk := cell_load(old, j * 16)
+        kk := decodeField(old, j * 16, signedLittleEndianField(8))
         if kk >= 0:
             s := gen_constr_seen_probe(kk)
-            cell_store(g_constr_seen, s * 16, kk)
-            cell_store(g_constr_seen, s * 16 + 8, 1)
+            encodeField(g_constr_seen, s * 16, kk, littleEndianField(8))
+            encodeField(g_constr_seen, s * 16 + 8, 1, littleEndianField(8))
             g_constr_seen_count = g_constr_seen_count + 1
         j = j + 1
 
@@ -2982,11 +3049,11 @@ fn gen_constr_seen_add(k: int) -> int:
     gen_constr_seen_init()
     if (g_constr_seen_count + 1) * 2 >= g_constr_seen_cap:
         gen_constr_seen_rehash()
-    s : ., mut = gen_constr_seen_probe(k)
-    if cell_load(g_constr_seen, s * 16) == k:
+    s: mut = gen_constr_seen_probe(k)
+    if decodeField(g_constr_seen, s * 16, signedLittleEndianField(8)) == k:
         return 0
-    cell_store(g_constr_seen, s * 16, k)
-    cell_store(g_constr_seen, s * 16 + 8, 1)
+    encodeField(g_constr_seen, s * 16, k, littleEndianField(8))
+    encodeField(g_constr_seen, s * 16 + 8, 1, littleEndianField(8))
     g_constr_seen_count = g_constr_seen_count + 1
     return 1
 
@@ -2996,26 +3063,26 @@ fn gen_constr_seen_add(k: int) -> int:
 // 实参缺位不判（不越界读）；arg_ti < 0 不判（未解析）；用户接口约束经
 // gen_constr_satisfied 回 -1，因此零动作。
 fn gen_inst_constr_check(app_node: int, sa: int, ea: int, args: string, arg_count: int):
-    gc : ., mut = 0
+    gc: mut = 0
     if sa >= 0:
         gc = si_generic_count(sa)
     else if ea >= 0:
         gc = ei_generic_count(ea)
     else:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= gc:
             break
         if i >= arg_count:
             break
-        c_ni : ., mut = -1
+        c_ni: mut = -1
         if sa >= 0:
             c_ni = si_gen_constr(sa, i)
         else:
             c_ni = ei_gen_constr(ea, i)
         if c_ni >= 0:
-            arg_ti := cell_load(args, i * 8)
+            arg_ti := decodeField(args, i * 8, signedLittleEndianField(8))
             if arg_ti >= 0:
                 if gen_inst_constr_satisfied(c_ni, arg_ti) == 0:
                     if gen_constr_seen_add(app_node * MAX_GENERICS + i) != 0:
@@ -3032,11 +3099,11 @@ fn def_type_sym(name_idx: int, ti: int, line: int):
     si := g_sym_count - 1
     // Types have no declaration node of their own. The owner comes straight from
     // the declaration line; a synthetic node would have no span.
-    owner : ., mut = -1
+    owner: mut = -1
     if line > 0:
         owner = lib_of_line(line)
     sym_set_owner(si, owner)
-    type_pub : ., mut = 0
+    type_pub: mut = 0
     if owner >= 0 && lib_export_find_kind(owner, name_idx, SYM_TYPE) >= 0:
         type_pub = 1
     sym_set_pub(si, type_pub)
@@ -3052,19 +3119,19 @@ fn def_type_sym(name_idx: int, ti: int, line: int):
 fn type_has_public_member(name_ni: int, owner: int) -> int:
     sti := find_struct_by_name(name_ni)
     if sti >= 0:
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= si_field_count(sti):
                 break
             if si_field_pub(sti, j) != 0:
                 return 1
             j = j + 1
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
-        if mi >= g_method_count:
+        if mi >= state.methods.methodCount:
             return 0
-        if cell_load(g_methods, mi * 24) == name_ni:
-            cand_ni := cell_load(g_methods, mi * 24 + 16)
+        if methodRowType(state, mi) == name_ni:
+            cand_ni := methodRowMangled(state, mi)
             fi := find_func(cand_ni)
             if fi >= 0 && fn_node_is_pub(fi_ast_node(fi)) != 0:
                 return 1
@@ -3074,7 +3141,7 @@ fn type_has_public_member(name_ni: int, owner: int) -> int:
 fn export_decl_type_closure(name_ni: int, owner: int, depth: int, force: int):
     if name_ni < 0 || owner < 0 || depth > 8:
         return
-    si := find_gsym(name_ni)
+    si := find_gsym_kind(name_ni, SYM_TYPE)
     if si < 0 || sym_kind(si) != SYM_TYPE || sym_owner_field(si) != owner:
         return
     if force == 0 && type_has_public_member(name_ni, owner) == 0:
@@ -3084,7 +3151,7 @@ fn export_decl_type_closure(name_ni: int, owner: int, depth: int, force: int):
     sym_set_pub(si, 1)
     sti := find_struct_by_name(name_ni)
     if sti >= 0:
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= si_field_count(sti):
                 break
@@ -3104,13 +3171,13 @@ fn export_type_node_closure(node: int, owner: int, depth: int, force: int):
 // parser has no visibility context. Validate each edge from its declaration
 // line so a private interface cannot be implemented across libraries.
 fn check_impl_visibility():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_impl_for_count:
             break
-        line := cell_load(g_impl_for_line, i * 8)
+        line := decodeField(g_impl_for_line, i * 8, signedLittleEndianField(8))
         if line > 0:
-            trait_ni := cell_load(g_impl_for, i * 16)
+            trait_ni := decodeField(g_impl_for, i * 16, signedLittleEndianField(8))
             ctx := lib_of_line(line)
             towner := decl_owner_for_unique(trait_ni)
             if towner >= 0 && towner != ctx:
@@ -3140,11 +3207,11 @@ fn bind_bare_generic_type(node: int, fi: int) -> int:
         return node
     ga := alloc_node(EXPR_GENERIC_APPLY, name_ni, -1, need, 0, 0, 0, ast_lo(node), ast_hi(node))
     first_arg := g_ast_count
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= need:
             break
-        bname := str_intern("__bind" + int_str(g_infer_name_seq))
+        bname := str_intern("__bind" + intStr(g_infer_name_seq))
         g_infer_name_seq = g_infer_name_seq + 1
         alloc_node(EXPR_IDENT, 0, 0, 0, bname, 0, 0, ast_lo(node), ast_hi(node))
         fi_set_generic_name(fi, gc + gi, bname)
@@ -3155,7 +3222,7 @@ fn bind_bare_generic_type(node: int, fi: int) -> int:
 
 fn bind_bare_generic_params():
     saved_lib := g_cur_lib
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_func_count:
             break
@@ -3163,8 +3230,8 @@ fn bind_bare_generic_params():
         if fn_node >= 0 && ast_kind(fn_node) == EXPR_FN:
             g_cur_lib = lib_of_node(fn_node)
             pc := ast_c(fn_node)
-            pn : ., mut = ast_b(fn_node)
-            pi : ., mut = 0
+            pn: mut = ast_b(fn_node)
+            pi: mut = 0
             loop:
                 if pi >= pc || pn < 0 || pn >= g_ast_count:
                     break
@@ -3188,53 +3255,127 @@ fn bind_bare_generic_params():
 
 // Declaration kinds for the library declaration map.
 
+fn decl_hash_rebuild():
+    ncap: mut = 64
+    if g_decl_map_count * 2 > ncap:
+        ncap = g_decl_map_count * 2
+    kh := alloc(ncap * 8)
+    uh := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(kh, i * 8, -1, littleEndianField(8))
+        encodeField(uh, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    kn := alloc((g_decl_map_count + 1) * 8)
+    un := alloc((g_decl_map_count + 1) * 8)
+    i = g_decl_map_count - 1
+    loop:
+        if i < 0:
+            break
+        off := i * 40
+        src := decodeField(g_decl_map, off, signedLittleEndianField(8))
+        kind := decodeField(g_decl_map, off + 8, signedLittleEndianField(8))
+        lib := decodeField(g_decl_map, off + 16, signedLittleEndianField(8))
+        uniq := decodeField(g_decl_map, off + 24, signedLittleEndianField(8))
+        kb := bitAnd(((src * 131 + kind) * 131 + lib), ncap - 1)
+        encodeField(kn, i * 8, decodeField(kh, kb * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(kh, kb * 8, i, littleEndianField(8))
+        ub := bitAnd(uniq, ncap - 1)
+        encodeField(un, i * 8, decodeField(uh, ub * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(uh, ub * 8, i, littleEndianField(8))
+        i = i - 1
+    g_decl_key_hash = kh
+    g_decl_key_next = kn
+    g_decl_key_cap = ncap
+    g_decl_key_indexed = g_decl_map_count
+    g_decl_uniq_hash = uh
+    g_decl_uniq_next = un
+    g_decl_uniq_cap = ncap
+    g_decl_uniq_indexed = g_decl_map_count
+
+fn decl_hash_insert(idx: int):
+    off := idx * 40
+    src := decodeField(g_decl_map, off, signedLittleEndianField(8))
+    kind := decodeField(g_decl_map, off + 8, signedLittleEndianField(8))
+    lib := decodeField(g_decl_map, off + 16, signedLittleEndianField(8))
+    uniq := decodeField(g_decl_map, off + 24, signedLittleEndianField(8))
+    kb := bitAnd(((src * 131 + kind) * 131 + lib), g_decl_key_cap - 1)
+    encodeField(g_decl_key_next, idx * 8, decodeField(g_decl_key_hash, kb * 8, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(g_decl_key_hash, kb * 8, idx, littleEndianField(8))
+    ub := bitAnd(uniq, g_decl_uniq_cap - 1)
+    encodeField(g_decl_uniq_next, idx * 8, decodeField(g_decl_uniq_hash, ub * 8, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(g_decl_uniq_hash, ub * 8, idx, littleEndianField(8))
+
 fn decl_map_add(src: int, kind: int, lib: int, unique: int, ti: int):
+    if g_decl_map_count == 0:
+        g_decl_key_cap = 0
+        g_decl_uniq_cap = 0
+        g_decl_key_indexed = 0
+        g_decl_uniq_indexed = 0
     grow_decl_map(g_decl_map_count + 1)
     off := g_decl_map_count * 40
-    cell_store(g_decl_map, off, src)
-    cell_store(g_decl_map, off + 8, kind)
-    cell_store(g_decl_map, off + 16, lib)
-    cell_store(g_decl_map, off + 24, unique)
-    cell_store(g_decl_map, off + 32, ti)
+    encodeField(g_decl_map, off, src, littleEndianField(8))
+    encodeField(g_decl_map, off + 8, kind, littleEndianField(8))
+    encodeField(g_decl_map, off + 16, lib, littleEndianField(8))
+    encodeField(g_decl_map, off + 24, unique, littleEndianField(8))
+    encodeField(g_decl_map, off + 32, ti, littleEndianField(8))
     g_decl_map_count = g_decl_map_count + 1
+    if g_decl_key_cap == 0 || g_decl_map_count * 2 > g_decl_key_cap:
+        decl_hash_rebuild()
+    else:
+        decl_hash_insert(g_decl_map_count - 1)
+        g_decl_key_indexed = g_decl_map_count
+        g_decl_uniq_indexed = g_decl_map_count
 
 fn decl_map_find(src: int, kind: int, lib: int) -> int:
-    i : ., mut = 0
+    if g_decl_map_count == 0:
+        return -1
+    if g_decl_key_indexed != g_decl_map_count:
+        decl_hash_rebuild()
+    b := bitAnd(((src * 131 + kind) * 131 + lib), g_decl_key_cap - 1)
+    i := decodeField(g_decl_key_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_decl_map_count:
+        if i < 0:
             return -1
         off := i * 40
-        if cell_load(g_decl_map, off) == src && cell_load(g_decl_map, off + 8) == kind && cell_load(g_decl_map, off + 16) == lib:
+        if decodeField(g_decl_map, off, signedLittleEndianField(8)) == src && decodeField(g_decl_map, off + 8, signedLittleEndianField(8)) == kind && decodeField(g_decl_map, off + 16, signedLittleEndianField(8)) == lib:
             return i
-        i = i + 1
+        i = decodeField(g_decl_key_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn decl_map_find_unique(unique: int) -> int:
-    i : ., mut = 0
+    if g_decl_map_count == 0:
+        return -1
+    if g_decl_uniq_indexed != g_decl_map_count:
+        decl_hash_rebuild()
+    b := bitAnd(unique, g_decl_uniq_cap - 1)
+    i := decodeField(g_decl_uniq_hash, b * 8, signedLittleEndianField(8))
     loop:
-        if i >= g_decl_map_count:
+        if i < 0:
             return -1
-        if cell_load(g_decl_map, i * 40 + 24) == unique:
+        if decodeField(g_decl_map, i * 40 + 24, signedLittleEndianField(8)) == unique:
             return i
-        i = i + 1
+        i = decodeField(g_decl_uniq_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn decl_src_for_unique(unique: int) -> int:
     rec := decl_map_find_unique(unique)
     if rec < 0:
         return unique
-    return cell_load(g_decl_map, rec * 40)
+    return decodeField(g_decl_map, rec * 40, signedLittleEndianField(8))
 
 fn decl_owner_for_unique(unique: int) -> int:
     rec := decl_map_find_unique(unique)
     if rec < 0:
         return -1
-    return cell_load(g_decl_map, rec * 40 + 16)
+    return decodeField(g_decl_map, rec * 40 + 16, signedLittleEndianField(8))
 
 fn decl_set_type_ti(src: int, kind: int, lib: int, ti: int):
     rec := decl_map_find(src, kind, lib)
     if rec >= 0:
-        cell_store(g_decl_map, rec * 40 + 32, ti)
+        encodeField(g_decl_map, rec * 40 + 32, ti, littleEndianField(8))
 
 // Resolve a source-level declaration name to its internal unique name for the
 // given library. The exact (source, kind, lib) row wins; otherwise a single
@@ -3242,21 +3383,21 @@ fn decl_set_type_ti(src: int, kind: int, lib: int, ti: int):
 fn decl_unique_for(src: int, kind: int, lid: int) -> int:
     rec := decl_map_find(src, kind, lid)
     if rec >= 0:
-        return cell_load(g_decl_map, rec * 40 + 24)
+        return decodeField(g_decl_map, rec * 40 + 24, signedLittleEndianField(8))
     if lid < 0:
         return -1
-    cand : ., mut = -1
-    i : ., mut = 0
+    cand: mut = -1
+    i: mut = 0
     loop:
         if i >= g_decl_map_count:
             break
         off := i * 40
-        if cell_load(g_decl_map, off) == src && cell_load(g_decl_map, off + 8) == kind:
-            olib := cell_load(g_decl_map, off + 16)
+        if decodeField(g_decl_map, off, signedLittleEndianField(8)) == src && decodeField(g_decl_map, off + 8, signedLittleEndianField(8)) == kind:
+            olib := decodeField(g_decl_map, off + 16, signedLittleEndianField(8))
             if olib != lid && lib_can_import(lid, olib) != 0 && lib_export_find_kind(olib, src, SYM_TYPE) >= 0:
                 if cand >= 0:
                     return -1
-                cand = cell_load(g_decl_map, off + 24)
+                cand = decodeField(g_decl_map, off + 24, signedLittleEndianField(8))
         i = i + 1
     return cand
 
@@ -3272,41 +3413,41 @@ DECL_IFACE : int = 2
 DECL_ALIAS : int = 3
 
 fn decl_collides(srcs: string, libs: string, n: int, i: int) -> int:
-    src := cell_load(srcs, i * 8)
-    lib := cell_load(libs, i * 8)
-    j : ., mut = 0
+    src := decodeField(srcs, i * 8, signedLittleEndianField(8))
+    lib := decodeField(libs, i * 8, signedLittleEndianField(8))
+    j: mut = 0
     loop:
         if j >= n:
             return 0
-        if j != i && cell_load(srcs, j * 8) == src && cell_load(libs, j * 8) != lib:
+        if j != i && decodeField(srcs, j * 8, signedLittleEndianField(8)) == src && decodeField(libs, j * 8, signedLittleEndianField(8)) != lib:
             return 1
         j = j + 1
     return 0
 
 fn unique_type_name(src: int, lib: int, suffix: string, i: int) -> int:
-    return str_intern(istr_get(src) + "@" + lib_name(lib) + "#" + suffix + int_str(i))
+    return str_intern(istr_get(src) + "@" + lib_name(lib) + "#" + suffix + intStr(i))
 
 fn assign_unique_struct_names():
     n := g_struct_count
     srcs := alloc(n * 8)
     libs := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(srcs, i * 8, si_name(i))
-        cell_store(libs, i * 8, lib_of_line(si_decl_line(i)))
+        encodeField(srcs, i * 8, si_name(i), littleEndianField(8))
+        encodeField(libs, i * 8, lib_of_line(si_decl_line(i)), littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= n:
             break
-        src := cell_load(srcs, i * 8)
-        lib := cell_load(libs, i * 8)
-        unique : ., mut = src
+        src := decodeField(srcs, i * 8, signedLittleEndianField(8))
+        lib := decodeField(libs, i * 8, signedLittleEndianField(8))
+        unique: mut = src
         if decl_collides(srcs, libs, n, i) != 0:
             unique = unique_type_name(src, lib, "struct", i)
-            cell_store(g_structs, i * ESZ_STRUCTINFO + OFF_SI_NAME, unique)
+            encodeField(g_structs, i * ESZ_STRUCTINFO + OFF_SI_NAME, unique, littleEndianField(8))
         decl_map_add(src, DECL_STRUCT, lib, unique, -1)
         i = i + 1
 
@@ -3314,23 +3455,23 @@ fn assign_unique_enum_names():
     n := g_enum_count
     srcs := alloc(n * 8)
     libs := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(srcs, i * 8, ei_name(i))
-        cell_store(libs, i * 8, lib_of_line(ei_decl_line(i)))
+        encodeField(srcs, i * 8, ei_name(i), littleEndianField(8))
+        encodeField(libs, i * 8, lib_of_line(ei_decl_line(i)), littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= n:
             return
-        src := cell_load(srcs, i * 8)
-        lib := cell_load(libs, i * 8)
-        unique : ., mut = src
+        src := decodeField(srcs, i * 8, signedLittleEndianField(8))
+        lib := decodeField(libs, i * 8, signedLittleEndianField(8))
+        unique: mut = src
         if decl_collides(srcs, libs, n, i) != 0:
             unique = unique_type_name(src, lib, "enum", i)
-            cell_store(g_enums, i * ESZ_ENUMINFO + OFF_EI_NAME, unique)
+            encodeField(g_enums, i * ESZ_ENUMINFO + OFF_EI_NAME, unique, littleEndianField(8))
         decl_map_add(src, DECL_ENUM, lib, unique, -1)
         i = i + 1
 
@@ -3338,23 +3479,23 @@ fn assign_unique_iface_names():
     n := g_iface_count
     srcs := alloc(n * 8)
     libs := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(srcs, i * 8, cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME))
-        cell_store(libs, i * 8, lib_of_line(cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE)))
+        encodeField(srcs, i * 8, decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(libs, i * 8, lib_of_line(decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE, signedLittleEndianField(8))), littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= n:
             return
-        src := cell_load(srcs, i * 8)
-        lib := cell_load(libs, i * 8)
-        unique : ., mut = src
+        src := decodeField(srcs, i * 8, signedLittleEndianField(8))
+        lib := decodeField(libs, i * 8, signedLittleEndianField(8))
+        unique: mut = src
         if decl_collides(srcs, libs, n, i) != 0:
             unique = unique_type_name(src, lib, "iface", i)
-            cell_store(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, unique)
+            encodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, unique, littleEndianField(8))
         decl_map_add(src, DECL_IFACE, lib, unique, -1)
         i = i + 1
 
@@ -3362,59 +3503,59 @@ fn assign_unique_alias_names():
     n := g_type_alias_count
     srcs := alloc(n * 8)
     libs := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(srcs, i * 8, cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME))
-        cell_store(libs, i * 8, lib_of_line(cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE)))
+        encodeField(srcs, i * 8, decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(libs, i * 8, lib_of_line(decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE, signedLittleEndianField(8))), littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= n:
             return
-        src := cell_load(srcs, i * 8)
-        lib := cell_load(libs, i * 8)
-        unique : ., mut = src
+        src := decodeField(srcs, i * 8, signedLittleEndianField(8))
+        lib := decodeField(libs, i * 8, signedLittleEndianField(8))
+        unique: mut = src
         if decl_collides(srcs, libs, n, i) != 0:
             unique = unique_type_name(src, lib, "alias", i)
-            cell_store(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME, unique)
+            encodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME, unique, littleEndianField(8))
         decl_map_add(src, DECL_ALIAS, lib, unique, -1)
         i = i + 1
 
 fn remap_method_type_keys():
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
-        if mi >= g_method_count:
+        if mi >= state.methods.methodCount:
             return
-        type_ni := cell_load(g_methods, mi * 24)
-        owner := cell_load(g_method_lib, mi * 8)
+        type_ni := methodRowType(state, mi)
+        owner := methodRowLibrary(state, mi)
         if owner >= 0:
             unique := decl_unique_for(type_ni, DECL_STRUCT, owner)
             if unique >= 0:
-                cell_store(g_methods, mi * 24, unique)
+                methodRowSetType(state, mi, unique)
         mi = mi + 1
 
 fn remap_impl_pairs():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_impl_for_count:
             return
-        line := cell_load(g_impl_for_line, i * 8)
+        line := decodeField(g_impl_for_line, i * 8, signedLittleEndianField(8))
         if line > 0:
             lid := lib_of_line(line)
-            tr := cell_load(g_impl_for, i * 16)
-            ty := cell_load(g_impl_for, i * 16 + 8)
-            utr : ., mut = decl_unique_for(tr, DECL_IFACE, lid)
+            tr := decodeField(g_impl_for, i * 16, signedLittleEndianField(8))
+            ty := decodeField(g_impl_for, i * 16 + 8, signedLittleEndianField(8))
+            utr: mut = decl_unique_for(tr, DECL_IFACE, lid)
             if utr < 0:
                 utr = decl_unique_for(tr, DECL_STRUCT, lid)
-            uty : ., mut = decl_unique_for(ty, DECL_STRUCT, lid)
+            uty: mut = decl_unique_for(ty, DECL_STRUCT, lid)
             if uty < 0:
                 uty = decl_unique_for(ty, DECL_ENUM, lid)
             if utr >= 0:
-                cell_store(g_impl_for, i * 16, utr)
+                encodeField(g_impl_for, i * 16, utr, littleEndianField(8))
             if uty >= 0:
-                cell_store(g_impl_for, i * 16 + 8, uty)
+                encodeField(g_impl_for, i * 16 + 8, uty, littleEndianField(8))
         i = i + 1
 
 // Coherence: an impl may be foreign only when at least one side is declared in
@@ -3432,12 +3573,12 @@ fn type_exposes_hidden(ti: int, owner: int) -> int:
         if type_exposes_hidden(get_type_data(ti), owner) != 0:
             return 1
         start := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, start * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            if type_exposes_hidden(cell_load(g_gen_apply_data, (start + 1 + i) * 8), owner) != 0:
+            if type_exposes_hidden(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8)), owner) != 0:
                 return 1
             i = i + 1
         return 0
@@ -3450,18 +3591,18 @@ fn node_exposes_hidden(node: int, owner: int) -> int:
         return 0
     k := ast_kind(node)
     if k == EXPR_IDENT:
-        si := find_gsym(ast_int_val(node))
+        si := find_gsym_kind(ast_int_val(node), SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return type_exposes_hidden(sym_type(si), owner)
         return 0
     if k == EXPR_GENERIC_APPLY:
-        si := find_gsym(ast_a(node))
+        si := find_gsym_kind(ast_a(node), SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             if type_exposes_hidden(sym_type(si), owner) != 0:
                 return 1
         cnt := ast_c(node)
-        an : ., mut = ast_b(node)
-        i : ., mut = 0
+        an: mut = ast_b(node)
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
@@ -3476,7 +3617,7 @@ fn node_exposes_hidden(node: int, owner: int) -> int:
 
 fn check_public_api_exposure():
     saved_lib := g_cur_lib
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -3493,9 +3634,9 @@ fn check_public_api_exposure():
                     print("warning: public function '")
                     print(istr_get(fi_name(i)))
                     println("' exposes a library-private type")
-                pn : ., mut = ast_b(fn_node)
+                pn: mut = ast_b(fn_node)
                 pc := ast_c(fn_node)
-                pi : ., mut = 0
+                pi: mut = 0
                 loop:
                     if pi >= pc || pn < 0:
                         break
@@ -3518,11 +3659,11 @@ fn check_public_api_exposure():
     loop:
         if i >= g_global_let_count:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         owner := lib_of_node(node)
         if owner >= 0:
             g_cur_lib = owner
-            si := find_gsym(ast_a(node))
+            si := find_gsym_kind(ast_a(node), SYM_GLOBAL)
             if si >= 0 && sym_kind(si) == SYM_GLOBAL && sym_pub_field(si) != 0:
                 tn := ast_b(node)
                 if tn >= 0 && node_exposes_hidden(tn, owner) != 0:
@@ -3533,75 +3674,137 @@ fn check_public_api_exposure():
     g_cur_lib = saved_lib
 
 fn check_impl_coherence():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_impl_for_count:
             return
-        line := cell_load(g_impl_for_line, i * 8)
+        line := decodeField(g_impl_for_line, i * 8, signedLittleEndianField(8))
         if line > 0:
             ctx := lib_of_line(line)
-            trait_ni := cell_load(g_impl_for, i * 16)
-            type_ni := cell_load(g_impl_for, i * 16 + 8)
+            trait_ni := decodeField(g_impl_for, i * 16, signedLittleEndianField(8))
+            type_ni := decodeField(g_impl_for, i * 16 + 8, signedLittleEndianField(8))
             towner := decl_owner_for_unique(trait_ni)
             yowner := decl_owner_for_unique(type_ni)
             if towner >= 0 && towner != ctx:
                 if yowner < 0 || yowner != ctx:
                     check_error(EC_N_UNDEFINED, "Orphan impl: interface '" + istr_get(decl_src_for_unique(trait_ni)) + "' and type '" + istr_get(decl_src_for_unique(type_ni)) + "' are both foreign", line, 1)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= i:
                     break
-                if cell_load(g_impl_for, j * 16) == trait_ni && cell_load(g_impl_for, j * 16 + 8) == type_ni:
+                if decodeField(g_impl_for, j * 16, signedLittleEndianField(8)) == trait_ni && decodeField(g_impl_for, j * 16 + 8, signedLittleEndianField(8)) == type_ni:
                     check_error(EC_N_DUPLICATE, "Conflicting impl for interface '" + istr_get(decl_src_for_unique(trait_ni)) + "' and type '" + istr_get(decl_src_for_unique(type_ni)) + "'", line, 1)
                     break
                 j = j + 1
         i = i + 1
 
+fn func_hash_rebuild():
+    ncap: mut = 64
+    if g_func_count * 2 > ncap:
+        ncap = g_func_count * 2
+    heads := alloc(ncap * 8)
+    i: mut = 0
+    loop:
+        if i >= ncap:
+            break
+        encodeField(heads, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    nexts := alloc((g_func_count + 1) * 8)
+    i = g_func_count - 1
+    loop:
+        if i < 0:
+            break
+        b := bitAnd((fi_name(i) * 131 + func_owner(i)), ncap - 1)
+        encodeField(nexts, i * 8, decodeField(heads, b * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(heads, b * 8, i, littleEndianField(8))
+        i = i - 1
+    g_func_hash = heads
+    g_func_next = nexts
+    g_func_hash_cap = ncap
+    g_func_indexed_count = g_func_count
+
 fn find_func_owned(name_idx: int, owner: int) -> int:
-    i : ., mut = 0
-    loop:
-        if i >= g_func_count:
-            return -1
-        if fi_name(i) == name_idx && func_owner(i) == owner:
-            return i
-        i = i + 1
-    return -1
-
-fn func_name_collides(i: int) -> int:
-    src := fi_name(i)
-    owner := func_owner(i)
-    j : ., mut = 0
-    loop:
-        if j >= g_func_count:
-            return 0
-        if j != i && fi_name(j) == src && func_owner(j) != owner:
-            return 1
-        j = j + 1
-    return 0
-
-fn assign_unique_func_links():
-    i : ., mut = 0
-    loop:
-        if i >= g_func_count:
-            return
-        if func_name_collides(i) != 0:
-            owner := func_owner(i)
-            func_set_link(i, str_intern(istr_get(fi_name(i)) + "@" + lib_name(owner) + "#fn" + int_str(i)))
-        i = i + 1
-
-fn find_decl_fn_sym(name_idx: int, owner: int) -> int:
-    i : ., mut = g_sym_count - 1
+    if g_func_hash_cap == 0 || g_func_indexed_count != g_func_count:
+        func_hash_rebuild()
+    b := bitAnd((name_idx * 131 + owner), g_func_hash_cap - 1)
+    i := decodeField(g_func_hash, b * 8, signedLittleEndianField(8))
     loop:
         if i < 0:
             return -1
-        if sym_name(i) == name_idx && sym_kind(i) == SYM_FN && sym_owner_field(i) == owner:
+        if fi_name(i) == name_idx && func_owner(i) == owner:
             return i
-        i = i - 1
+        i = decodeField(g_func_next, i * 8, signedLittleEndianField(8))
+    return -1
+
+fn assign_unique_func_links():
+    if g_func_count == 0:
+        return
+    cap: mut = 64
+    loop:
+        if cap >= g_func_count * 2:
+            break
+        cap = cap * 2
+    names := alloc(cap * 8)
+    owners := alloc(cap * 8)
+    multi := alloc(cap * 8)
+    i: mut = 0
+    loop:
+        if i >= cap:
+            break
+        encodeField(names, i * 8, -1, littleEndianField(8))
+        encodeField(owners, i * 8, -1, littleEndianField(8))
+        encodeField(multi, i * 8, 0, littleEndianField(8))
+        i = i + 1
+    i = 0
+    loop:
+        if i >= g_func_count:
+            break
+        ni := fi_name(i)
+        ow := func_owner(i)
+        b := bitAnd(ni, cap - 1)
+        loop:
+            seen := decodeField(names, b * 8, signedLittleEndianField(8))
+            if seen < 0:
+                encodeField(names, b * 8, ni, littleEndianField(8))
+                encodeField(owners, b * 8, ow, littleEndianField(8))
+                break
+            if seen == ni:
+                if decodeField(owners, b * 8, signedLittleEndianField(8)) != ow:
+                    encodeField(multi, b * 8, 1, littleEndianField(8))
+                break
+            b = bitAnd(b + 1, cap - 1)
+        i = i + 1
+    i = 0
+    loop:
+        if i >= g_func_count:
+            break
+        ni := fi_name(i)
+        b := bitAnd(ni, cap - 1)
+        loop:
+            seen := decodeField(names, b * 8, signedLittleEndianField(8))
+            if seen == ni:
+                if decodeField(multi, b * 8, signedLittleEndianField(8)) != 0:
+                    owner := func_owner(i)
+                    func_set_link(i, str_intern(istr_get(ni) + "@" + lib_name(owner) + "#fn" + intStr(i)))
+                break
+            b = bitAnd(b + 1, cap - 1)
+        i = i + 1
+
+fn find_decl_fn_sym(name_idx: int, owner: int) -> int:
+    if name_idx < 0 || name_idx >= g_sym_name_cap:
+        return -1
+    i := decodeField(g_sym_name_last, name_idx * 8, signedLittleEndianField(8))
+    loop:
+        if i < 0:
+            return -1
+        if sym_kind(i) == SYM_FN && sym_owner_field(i) == owner:
+            return i
+        i = decodeField(g_sym_next, i * 8, signedLittleEndianField(8))
     return -1
 
 fn collect_decls():
     saved_lib := g_cur_lib
-    i : ., mut = 0
+    i: mut = 0
     assign_unique_struct_names()
     assign_unique_enum_names()
     assign_unique_iface_names()
@@ -3625,7 +3828,7 @@ fn collect_decls():
     loop:
         if i >= g_struct_count:
             break
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= si_field_count(i):
                 break
@@ -3641,15 +3844,15 @@ fn collect_decls():
             break
         gc := si_generic_count(i)
         if gc > 0:
-            gj : ., mut = 0
+            gj: mut = 0
             loop:
                 if gj >= gc:
                     break
                 gname_ni := si_generic_name(i, gj)
                 g_ti := alloc_type(TYP_GENERIC_PARAM, gname_ni, 0)
                 grow_gen_params(g_gen_param_count + 2)
-                cell_store(g_gen_params, g_gen_param_count * 8, gname_ni)
-                cell_store(g_gen_params, (g_gen_param_count + 1) * 8, g_ti)
+                encodeField(g_gen_params, g_gen_param_count * 8, gname_ni, littleEndianField(8))
+                encodeField(g_gen_params, (g_gen_param_count + 1) * 8, g_ti, littleEndianField(8))
                 g_gen_param_count = g_gen_param_count + 2
                 def_sym(gname_ni, SYM_TYPE, g_ti, -1)
                 gj = gj + 1
@@ -3662,10 +3865,10 @@ fn collect_decls():
         if iface_hidden_gen(i) != 0:
             i = i + 1
             next
-        unique_name := cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME)
+        unique_name := decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8))
         src_name := decl_src_for_unique(unique_name)
         type_idx := alloc_named_type(unique_name)
-        iface_line := cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE)
+        iface_line := decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE, signedLittleEndianField(8))
         def_type_sym(src_name, type_idx, iface_line)
         decl_set_type_ti(src_name, DECL_IFACE, lib_of_line(iface_line), type_idx)
         i = i + 1
@@ -3691,7 +3894,7 @@ fn collect_decls():
         def_type_sym(src_name, type_idx, ei_decl_line(i))
         decl_set_type_ti(src_name, DECL_ENUM, lib_of_line(ei_decl_line(i)), type_idx)
         // Register each variant as a function returning the enum type
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(i):
                 break
@@ -3707,15 +3910,15 @@ fn collect_decls():
             break
         gc := ei_generic_count(i)
         if gc > 0:
-            gj : ., mut = 0
+            gj: mut = 0
             loop:
                 if gj >= gc:
                     break
                 gname_ni := ei_generic_name(i, gj)
                 g_ti := alloc_type(TYP_GENERIC_PARAM, gname_ni, 0)
                 grow_gen_params(g_gen_param_count + 2)
-                cell_store(g_gen_params, g_gen_param_count * 8, gname_ni)
-                cell_store(g_gen_params, (g_gen_param_count + 1) * 8, g_ti)
+                encodeField(g_gen_params, g_gen_param_count * 8, gname_ni, littleEndianField(8))
+                encodeField(g_gen_params, (g_gen_param_count + 1) * 8, g_ti, littleEndianField(8))
                 g_gen_param_count = g_gen_param_count + 2
                 def_sym(gname_ni, SYM_TYPE, g_ti, -1)
                 gj = gj + 1
@@ -3726,13 +3929,13 @@ fn collect_decls():
     loop:
         if i >= g_type_alias_count:
             break
-        unique_name := cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS)
+        unique_name := decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS, signedLittleEndianField(8))
         src_name := decl_src_for_unique(unique_name)
-        type_node := cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_TYPE)
+        type_node := decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_TYPE, signedLittleEndianField(8))
         if ai_hidden_gen(i) != 0:
             i = i + 1
             next
-        alias_line := cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE)
+        alias_line := decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE, signedLittleEndianField(8))
         g_cur_lib = lib_of_line(alias_line)
         ti := res_type_node(type_node)
         def_type_sym(src_name, ti, alias_line)
@@ -3755,20 +3958,20 @@ fn collect_decls():
         g_cur_lib = lib_of_node(fn_node)
         hotpatch_ver := (ast_int_val(fn_node) % 65536) / 256
         rt := fi_return_type(i)
-        rt_ti : ., mut = TI_UNIT
+        rt_ti: mut = TI_UNIT
         // For generic functions, skip return type resolution (depends on call site)
         if fi_generic_count(i) > 0:
             rt_ti = TI_UNIT
             // Register function generic params for type resolution
-            gj : ., mut = 0
+            gj: mut = 0
             loop:
                 if gj >= fi_generic_count(i):
                     break
                 gname_ni := fi_generic_name(i, gj)
                 g_ti := alloc_type(TYP_GENERIC_PARAM, gname_ni, 0)
                 grow_gen_params(g_gen_param_count + 2)
-                cell_store(g_gen_params, g_gen_param_count * 8, gname_ni)
-                cell_store(g_gen_params, (g_gen_param_count + 1) * 8, g_ti)
+                encodeField(g_gen_params, g_gen_param_count * 8, gname_ni, littleEndianField(8))
+                encodeField(g_gen_params, (g_gen_param_count + 1) * 8, g_ti, littleEndianField(8))
                 g_gen_param_count = g_gen_param_count + 2
                 def_sym(gname_ni, SYM_TYPE, g_ti, -1)
                 gj = gj + 1
@@ -3792,20 +3995,20 @@ fn collect_decls():
         if hotpatch_ver > 0:
             // @hotpatch function: register with mangled name fn_name.vN
             fn_name_str := istr_get(name_idx)
-            mangled_name := fn_name_str + ".v" + int_str(hotpatch_ver)
+            mangled_name := fn_name_str + ".v" + intStr(hotpatch_ver)
             mangled_ni := str_intern(mangled_name)
             def_decl_fn_sym(mangled_ni, rt_ti, fn_node)
             register_pub_export(mangled_ni, fn_node)
 
             // Verify signature matches the first version
-            fj : ., mut = 0
+            fj: mut = 0
             loop:
                 if fj >= i:
                     break
                 if fi_name(fj) == name_idx:
                     first_fn := fi_ast_node(fj)
                     first_rt := fi_return_type(fj)
-                    first_rt_ti : ., mut = TI_UNIT
+                    first_rt_ti: mut = TI_UNIT
                     type_node2 := ast_type_val(first_fn)
                     if type_node2 > 0 && ast_kind(type_node2) != 0:
                         first_rt_ti = res_type_node(type_node2)
@@ -3835,7 +4038,7 @@ fn collect_decls():
             existing_si := find_decl_fn_sym(name_idx, lib_of_node(fn_node))
             if existing_si >= 0 && sym_kind(existing_si) == SYM_FN:
                 existing_node := sym_node(existing_si)
-                existing_is_hotpatch : ., mut = 0
+                existing_is_hotpatch: mut = 0
                 if existing_node >= 0 && ast_kind(existing_node) == EXPR_FN:
                     existing_is_hotpatch = (ast_int_val(existing_node) % 65536) / 256
                 if existing_is_hotpatch == 0:
@@ -3862,8 +4065,8 @@ fn collect_decls():
             if owner >= 0:
                 pf := ast_b(fn_node)
                 pc := ast_c(fn_node)
-                found : ., mut = 0
-                pn : ., mut = pf
+                found: mut = 0
+                pn: mut = pf
                 loop:
                     if found >= pc || pn < 0 || pn >= g_ast_count:
                         break
@@ -3874,7 +4077,7 @@ fn collect_decls():
                 export_type_node_closure(ast_type_val(fn_node), owner, 0, 0)
         i = i + 1
     // Register extern function declarations (EXPR_EXTERN nodes not yet in g_funcs)
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_ast_count:
             break
@@ -3889,7 +4092,7 @@ fn collect_decls():
             // 值经单表 `ty_code_to_ti`；本站点域 = {INT,DEX,BOOL,STRING,UNIT,CHAR}
             //  （含 CHAR，缺 NEVER 和 7；与上方 hotpatch 注册站点的域不同且携带值：
             //  extern fn f() -> char 的符号类型是 char，而非 extern 同形是 unit）
-            rt_ti : ., mut = TI_UNIT
+            rt_ti: mut = TI_UNIT
             ext_mapped := ty_code_to_ti(ret_type)
             if ext_mapped >= 0 && ext_mapped != TI_NEVER && ext_mapped != TI_DYN:
                 rt_ti = ext_mapped
@@ -3916,39 +4119,39 @@ fn collect_decls():
     loop:
         if i >= g_global_let_count:
             break
-        node := cell_load(g_global_lets, i * 8)
+        node := decodeField(g_global_lets, i * 8, signedLittleEndianField(8))
         g_cur_lib = lib_of_node(node)
         name_idx := ast_a(node)  // EXPR_LET: a = name idx
         type_node := ast_b(node)  // EXPR_LET: b = type node (-1 if none)
-        ti : ., mut = TI_UNIT
+        ti: mut = TI_UNIT
         if type_node >= 0:
             ti = res_type_node(type_node)
         def_decl_global_sym(name_idx, ti, node)
         i = i + 1
     // Register module aliases (from imports)
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
-        if mi >= g_mod_count:
+        if mi >= state.mods.moduleCount:
             break
-        alias_ni := cell_load(g_mods, mi * 24)
-        fileid_ni := cell_load(g_mods, mi * 24 + 8)
+        alias_ni := modRowAlias(state, mi)
+        fileid_ni := modRowFile(state, mi)
         def_sym(alias_ni, SYM_MODULE, fileid_ni, -1)
         mi = mi + 1
     // Register mod path declarations (mod foo::bar;)
-    pi : ., mut = 0
+    pi: mut = 0
     loop:
         if pi >= g_mod_path_count:
             break
-        mpn := cell_load(g_mod_path_names, pi * 8)
+        mpn := decodeField(g_mod_path_names, pi * 8, signedLittleEndianField(8))
         def_sym(mpn, SYM_MODULE, mpn, -1)
         pi = pi + 1
     // Build module function lookup table for qualified access (e.g., mymath.add)
-    main_fni : ., mut = 0
-    if g_file_count > 0:
-        main_fni = cell_load(g_files, 0)
+    main_fni: mut = 0
+    if state.files.fileCount > 0:
+        main_fni = fileRowName(state, 0)
     g_mod_func_count = 0
     g_mod_func_cap = 0
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_func_count:
             break
@@ -3958,11 +4161,11 @@ fn collect_decls():
             fileid_ni := fileid_of_line(fn_line)
             if fileid_ni >= 0 && fileid_ni != main_fni && fileid_ni != 0 && g_line_count > 0:
                 grow_mod_funcs(g_mod_func_count + 1)
-                cell_store(g_mod_func_fileids, g_mod_func_count * 8, fileid_ni)
-                cell_store(g_mod_func_names, g_mod_func_count * 8, fi_name(fi))
+                encodeField(g_mod_func_fileids, g_mod_func_count * 8, fileid_ni, littleEndianField(8))
+                encodeField(g_mod_func_names, g_mod_func_count * 8, fi_name(fi), littleEndianField(8))
                 fn_si := find_sym(fi_name(fi))
                 if fn_si >= 0:
-                    cell_store(g_mod_func_tis, g_mod_func_count * 8, sym_type(fn_si))
+                    encodeField(g_mod_func_tis, g_mod_func_count * 8, sym_type(fn_si), littleEndianField(8))
                 g_mod_func_count = g_mod_func_count + 1
         fi = fi + 1
     g_cur_lib = saved_lib
@@ -3972,11 +4175,11 @@ fn collect_decls():
 fn is_func_generic(fi: int, name_idx: int) -> bool:
     if fi < 0 || fi >= g_func_count:
         return false
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= fi_generic_count(fi):
             return false
-        if cell_load(g_funcs, fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8) == name_idx:
+        if decodeField(g_funcs, fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8, signedLittleEndianField(8)) == name_idx:
             return true
         gi = gi + 1
     return false
@@ -4006,14 +4209,14 @@ fn func_name_map_reset():
     g_func_name_indexed = 0
 
 fn func_name_map_alloc(need_cap: int, need_rows: int):
-    cap : ., mut = g_func_name_cap
+    cap: mut = g_func_name_cap
     if cap < 64:
         cap = 64
     loop:
         if cap >= need_cap:
             break
         cap = cap * 2
-    rows : ., mut = g_func_lib_rows
+    rows: mut = g_func_lib_rows
     if rows < need_rows:
         rows = need_rows
     if rows < 1:
@@ -4023,18 +4226,18 @@ fn func_name_map_alloc(need_cap: int, need_rows: int):
     a := alloc(cap * 8)
     b := alloc(cap * 8)
     c := alloc(cap * rows * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(a, i * 8, -1)
-        cell_store(b, i * 8, -1)
+        encodeField(a, i * 8, -1, littleEndianField(8))
+        encodeField(b, i * 8, -1, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= cap * rows:
             break
-        cell_store(c, i * 8, -1)
+        encodeField(c, i * 8, -1, littleEndianField(8))
         i = i + 1
     g_func_name_first = a
     g_func_link_first = b
@@ -4048,17 +4251,17 @@ fn func_name_map_insert(fi: int):
         return
     ni := fi_name(fi)
     if ni >= 0 && ni < g_func_name_cap:
-        if cell_load(g_func_name_first, ni * 8) < 0:
-            cell_store(g_func_name_first, ni * 8, fi)
+        if decodeField(g_func_name_first, ni * 8, signedLittleEndianField(8)) < 0:
+            encodeField(g_func_name_first, ni * 8, fi, littleEndianField(8))
     ln := func_link(fi)
     if ln >= 0 && ln < g_func_name_cap:
-        if cell_load(g_func_link_first, ln * 8) < 0:
-            cell_store(g_func_link_first, ln * 8, fi)
+        if decodeField(g_func_link_first, ln * 8, signedLittleEndianField(8)) < 0:
+            encodeField(g_func_link_first, ln * 8, fi, littleEndianField(8))
     ow := func_owner(fi)
     if ow >= 0 && ow < g_func_lib_rows && ni >= 0 && ni < g_func_name_cap:
         slot := ow * g_func_name_cap + ni
-        if cell_load(g_func_lib_first, slot * 8) < 0:
-            cell_store(g_func_lib_first, slot * 8, fi)
+        if decodeField(g_func_lib_first, slot * 8, signedLittleEndianField(8)) < 0:
+            encodeField(g_func_lib_first, slot * 8, fi, littleEndianField(8))
 
 fn func_name_map_sync():
     if g_func_count <= 0:
@@ -4067,13 +4270,13 @@ fn func_name_map_sync():
         func_name_map_alloc(g_str_count, g_lib_count + 1)
     if g_str_count > g_func_name_cap || g_lib_count + 1 > g_func_lib_rows:
         func_name_map_alloc(g_str_count, g_lib_count + 1)
-    i : ., mut = g_func_name_indexed
+    i: mut = g_func_name_indexed
     loop:
         if i >= g_func_count:
             break
         ni := fi_name(i)
         ln := func_link(i)
-        need : ., mut = ni
+        need: mut = ni
         if ln > need:
             need = ln
         if need >= g_func_name_cap:
@@ -4086,14 +4289,14 @@ fn func_name_map_sync():
 
 fn find_func_linear(name_idx: int) -> int:
     if g_cur_lib >= 0:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_func_count:
                 break
             if fi_name(i) == name_idx && func_visible(i) != 0 && func_owner(i) == g_cur_lib:
                 return i
             i = i + 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -4115,15 +4318,15 @@ fn find_func(name_idx: int) -> int:
     func_name_map_sync()
     if name_idx < g_func_name_cap:
         if g_cur_lib >= 0 && g_cur_lib < g_func_lib_rows:
-            cand := cell_load(g_func_lib_first, (g_cur_lib * g_func_name_cap + name_idx) * 8)
+            cand := decodeField(g_func_lib_first, (g_cur_lib * g_func_name_cap + name_idx) * 8, signedLittleEndianField(8))
             if cand >= 0:
                 if fi_name(cand) == name_idx && func_visible(cand) != 0 && func_owner(cand) == g_cur_lib:
                     return cand
-        cand2 := cell_load(g_func_name_first, name_idx * 8)
+        cand2 := decodeField(g_func_name_first, name_idx * 8, signedLittleEndianField(8))
         if cand2 >= 0:
             if fi_name(cand2) == name_idx && func_visible(cand2) != 0:
                 return cand2
-        lcand := cell_load(g_func_link_first, name_idx * 8)
+        lcand := decodeField(g_func_link_first, name_idx * 8, signedLittleEndianField(8))
         if lcand >= 0:
             if func_link(lcand) == name_idx:
                 return lcand
@@ -4132,7 +4335,7 @@ fn find_func(name_idx: int) -> int:
 // Unfiltered lookup for diagnostics: a method-table hit must be able to ask
 // "does this method exist but belong to another library without pub?".
 fn find_func_raw(name_idx: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             return -1
@@ -4148,7 +4351,7 @@ fn find_func_raw(name_idx: int) -> int:
 fn struct_field_index_by_name(si: int, name_ni: int) -> int:
     if si < 0 || name_ni < 0:
         return -1
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= si_field_count(si):
             return -1
@@ -4168,14 +4371,14 @@ fn structpat_subst_ti(si: int, ti: int, scrut_ti: int) -> int:
         pni := get_type_data(ti)
         if get_type_kind(scrut_ti) == TYP_GENERIC_APPLY:
             ga_start := get_type_extra(scrut_ti)
-            ga_count := cell_load(g_gen_apply_data, ga_start * 8)
-            gpi : ., mut = 0
+            ga_count := decodeField(g_gen_apply_data, ga_start * 8, signedLittleEndianField(8))
+            gpi: mut = 0
             loop:
                 if gpi >= si_generic_count(si):
                     break
                 if si_generic_name(si, gpi) == pni:
                     if gpi < ga_count:
-                        return cell_load(g_gen_apply_data, (ga_start + 1 + gpi) * 8)
+                        return decodeField(g_gen_apply_data, (ga_start + 1 + gpi) * 8, signedLittleEndianField(8))
                     break
                 gpi = gpi + 1
         return ti
@@ -4195,42 +4398,42 @@ fn structpat_subst_ti(si: int, ti: int, scrut_ti: int) -> int:
         subs : string, mut
         if cnt > 0:
             subs = alloc(cnt * 8)
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= cnt:
                     break
-                cell_store(subs, i * 8, structpat_subst_ti(si, cell_load(g_gen_apply_data, (st + i) * 8), scrut_ti))
+                encodeField(subs, i * 8, structpat_subst_ti(si, decodeField(g_gen_apply_data, (st + i) * 8, signedLittleEndianField(8)), scrut_ti), littleEndianField(8))
                 i = i + 1
         ns := g_gen_apply_data_count
         grow_gen_apply_data(ns + cnt)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= cnt:
                 break
-            cell_store(g_gen_apply_data, (ns + i2) * 8, cell_load(subs, i2 * 8))
+            encodeField(g_gen_apply_data, (ns + i2) * 8, decodeField(subs, i2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             i2 = i2 + 1
         g_gen_apply_data_count = ns + cnt
         return alloc_type(TYP_TUPLE, cnt, ns)
     if k == TYP_GENERIC_APPLY:
         st2 := get_type_extra(ti)
-        cnt2 := cell_load(g_gen_apply_data, st2 * 8)
+        cnt2 := decodeField(g_gen_apply_data, st2 * 8, signedLittleEndianField(8))
         subs2 : string, mut
         if cnt2 > 0:
             subs2 = alloc(cnt2 * 8)
-            i3 : ., mut = 0
+            i3: mut = 0
             loop:
                 if i3 >= cnt2:
                     break
-                cell_store(subs2, i3 * 8, structpat_subst_ti(si, cell_load(g_gen_apply_data, (st2 + 1 + i3) * 8), scrut_ti))
+                encodeField(subs2, i3 * 8, structpat_subst_ti(si, decodeField(g_gen_apply_data, (st2 + 1 + i3) * 8, signedLittleEndianField(8)), scrut_ti), littleEndianField(8))
                 i3 = i3 + 1
         ns2 := g_gen_apply_data_count
         grow_gen_apply_data(ns2 + 1 + cnt2)
-        cell_store(g_gen_apply_data, ns2 * 8, cnt2)
-        i4 : ., mut = 0
+        encodeField(g_gen_apply_data, ns2 * 8, cnt2, littleEndianField(8))
+        i4: mut = 0
         loop:
             if i4 >= cnt2:
                 break
-            cell_store(g_gen_apply_data, (ns2 + 1 + i4) * 8, cell_load(subs2, i4 * 8))
+            encodeField(g_gen_apply_data, (ns2 + 1 + i4) * 8, decodeField(subs2, i4 * 8, signedLittleEndianField(8)), littleEndianField(8))
             i4 = i4 + 1
         g_gen_apply_data_count = ns2 + 1 + cnt2
         return alloc_type(TYP_GENERIC_APPLY, get_type_data(ti), ns2)
@@ -4243,7 +4446,7 @@ fn structpat_subst_ti(si: int, ti: int, scrut_ti: int) -> int:
 fn structpat_field_ti(si: int, jdi: int, scrut_ti: int) -> int:
     if si < 0 || jdi < 0:
         return -1
-    ft : ., mut = res_type_node(si_field_type_node(si, jdi))
+    ft: mut = res_type_node(si_field_type_node(si, jdi))
     if ft < 0:
         return -1
     if ti_has_generic_param(ft) == 0:
@@ -4264,26 +4467,26 @@ fn check_enum_payload_patterns(match_ti: int, pat: int) -> int:
     if c <= 0:
         return 0
     ea := find_enum_row_of(match_ti)
-    vi : ., mut = -1
+    vi: mut = -1
     if ea >= 0:
         vi = sh_match_pat_variant(match_ti, pat)
-    opt_inner : ., mut = -1
+    opt_inner: mut = -1
     if vi < 0 && get_type_kind(match_ti) == TYP_OPTIONAL:
         if sh_match_opt_pat(match_ti, pat) == 0:
             opt_inner = get_type_data(match_ti)
     if vi < 0 && opt_inner < 0:
         return 0
-    vcount : ., mut = 0
+    vcount: mut = 0
     if vi >= 0:
         vcount = ei_variant_type_count(ea, vi)
     else:
         vcount = 1
-    bad : ., mut = 0
-    i : ., mut = 0
+    bad: mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return bad
-        sub : ., mut = sh_match_payload_root(pat, i)
+        sub: mut = sh_match_payload_root(pat, i)
         if sub < 0:
             check_error(EC_TM_NESTED, "Nested match patterns are not supported yet", ast_line(pat), ast_col(pat))
             return 1
@@ -4291,7 +4494,7 @@ fn check_enum_payload_patterns(match_ti: int, pat: int) -> int:
         if k == EXPR_IDENT || k == EXPR_WILDCARD:
             i = i + 1
             next
-        ft : ., mut = -1
+        ft: mut = -1
         if i < vcount:
             if vi >= 0:
                 tn := ei_variant_type_node(ea, vi, i)
@@ -4352,7 +4555,7 @@ fn check_enum_payload_patterns(match_ti: int, pat: int) -> int:
 fn check_struct_pattern(pat: int, scrut_ti: int) -> int:
     if pat < 0:
         return 1
-    name_ni : ., mut = ast_a(pat)
+    name_ni: mut = ast_a(pat)
     if name_ni == v6_rel_pending_ni():
         // V6 named relation pattern `<field: pat>`: the record is the scrutinee
         // shape, so resolve the name from the matched type.
@@ -4397,20 +4600,20 @@ fn check_struct_pattern(pat: int, scrut_ti: int) -> int:
         return 1
     fc := si_field_count(si)
     used : string, mut = alloc((fc + 1) * 8)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= fc:
             break
-        cell_store(used, j * 8, 0)
+        encodeField(used, j * 8, 0, littleEndianField(8))
         j = j + 1
-    bad : ., mut = 0
-    i : ., mut = 0
+    bad: mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return bad
         w := w0 + i
-        sub : ., mut = -1
-        fni : ., mut = -1
+        sub: mut = -1
+        fni: mut = -1
         if w >= 0:
             sub = ast_a(w)
             fni = ast_b(w)
@@ -4420,10 +4623,10 @@ fn check_struct_pattern(pat: int, scrut_ti: int) -> int:
             bad = 1
             i = i + 1
             next
-        if cell_load(used, jdi * 8) != 0:
+        if decodeField(used, jdi * 8, signedLittleEndianField(8)) != 0:
             check_error(EC_TS_FIELD_DUP, "Field '" + istr_get(fni) + "' matched more than once in struct pattern " + istr_get(name_ni), ast_line(w), ast_col(w))
             bad = 1
-        cell_store(used, jdi * 8, 1)
+        encodeField(used, jdi * 8, 1, littleEndianField(8))
         if sub >= 0:
             k := ast_kind(sub)
             if k == EXPR_IDENT || k == EXPR_WILDCARD || k == EXPR_INT || k == EXPR_BOOL || k == EXPR_CHAR || k == EXPR_STRING:
@@ -4451,7 +4654,7 @@ fn check_struct_pattern(pat: int, scrut_ti: int) -> int:
                             diag_type_incompatible(verdict, EC_TS_FIELD_TYPE, "Field '" + istr_get(fni) + "' in struct pattern " + istr_get(name_ni) + ": expected " + type_display(ft) + ", got " + type_display(st), ast_line(sub), ast_col(sub))
                             bad = 1
             else:
-                ft : ., mut = structpat_field_ti(si, jdi, scrut_ti)
+                ft: mut = structpat_field_ti(si, jdi, scrut_ti)
                 if ft >= 0:
                     ast_set_data(w, ft + 1)
                 if k == EXPR_STRUCTPAT:
@@ -4482,26 +4685,26 @@ fn bind_enum_pattern_idents(pat: int, scrut_ti: int):
     if c <= 0:
         return
     ea := find_enum_row_of(scrut_ti)
-    vi : ., mut = -1
+    vi: mut = -1
     if ea >= 0:
         vi = sh_match_pat_variant(scrut_ti, pat)
-    opt_inner : ., mut = -1
+    opt_inner: mut = -1
     if vi < 0 && get_type_kind(scrut_ti) == TYP_OPTIONAL:
         if sh_match_opt_pat(scrut_ti, pat) == 0:
             opt_inner = get_type_data(scrut_ti)
     // 无法解析枚举/可选行时仍绑定顶层 ident（旧行为）：scrutinee 类型可能因
     // 别的错误（如切片下标 TK01）不可用，但绑定臂体不应额外制造 N01。
-    resolved : ., mut = 1
+    resolved: mut = 1
     if vi < 0 && opt_inner < 0:
         resolved = 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
         sub := sh_match_payload_root(pat, i)
         if sub < 0:
             break
-        ft : ., mut = -1
+        ft: mut = -1
         if resolved == 0:
             ft = TI_INT
         else if vi >= 0:
@@ -4513,7 +4716,7 @@ fn bind_enum_pattern_idents(pat: int, scrut_ti: int):
         k := ast_kind(sub)
         if k == EXPR_IDENT:
             nn := ast_int_val(sub)
-            if str_eq(istr_get(nn), "_") == 0:
+            if streq(istr_get(nn), "_") == 0:
                 def_sym(nn, SYM_LOCAL, ft, -1)
         else if k == EXPR_STRUCTPAT:
             bind_struct_pattern_idents(sub, ft)
@@ -4528,28 +4731,28 @@ fn bind_enum_pattern_idents(pat: int, scrut_ti: int):
 fn bind_struct_pattern_idents(pat: int, scrut_ti: int):
     if pat < 0:
         return
-    name_ni : ., mut = ast_a(pat)
+    name_ni: mut = ast_a(pat)
     si := find_struct_by_name(name_ni)
     c := ast_c(pat)
     w0 := ast_b(pat)
     if si < 0 || (c > 0 && w0 < 0):
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
         w := w0 + i
         if w >= 0:
-            sub : ., mut = ast_a(w)
+            sub: mut = ast_a(w)
             if sub >= 0:
                 jdi := struct_field_index_by_name(si, ast_b(w))
-                ft : ., mut = TI_INT
+                ft: mut = TI_INT
                 if jdi >= 0:
                     ft = structpat_field_ti(si, jdi, scrut_ti)
                 k := ast_kind(sub)
                 if k == EXPR_IDENT:
                     nn := ast_int_val(sub)
-                    if str_eq(istr_get(nn), "_") == 0:
+                    if streq(istr_get(nn), "_") == 0:
                         def_sym(nn, SYM_LOCAL, ft, -1)
                 else if k == EXPR_STRUCTPAT:
                     bind_struct_pattern_idents(sub, ft)
@@ -4580,7 +4783,7 @@ fn check_tuple_pattern(pat: int, scrut_ti: int) -> int:
         return 1
     arity := get_type_data(scrut_ti)
     if c != arity:
-        check_error(EC_TA_TUPLE_ARITY, "Tuple pattern has " + int_str(c) + " elements, but the scrutinee has " + int_str(arity), ast_line(pat), ast_col(pat))
+        check_error(EC_TA_TUPLE_ARITY, "Tuple pattern has " + intStr(c) + " elements, but the scrutinee has " + intStr(arity), ast_line(pat), ast_col(pat))
         return 1
     // A generic element has no concrete load form at codegen time. Keep the same
     // conservative rule as struct patterns: require a fully concrete tuple.
@@ -4588,14 +4791,14 @@ fn check_tuple_pattern(pat: int, scrut_ti: int) -> int:
         check_error(EC_TS_FIELD_TYPE, "Tuple pattern requires a concrete tuple type; use a wildcard or binding arm", ast_line(pat), ast_col(pat))
         return 1
     start := get_type_extra(scrut_ti)
-    bad : ., mut = 0
-    i : ., mut = 0
+    bad: mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             return bad
         w := w0 + i
-        sub : ., mut = -1
-        idx : ., mut = -1
+        sub: mut = -1
+        idx: mut = -1
         if w >= 0:
             sub = ast_a(w)
             idx = ast_b(w)
@@ -4604,9 +4807,9 @@ fn check_tuple_pattern(pat: int, scrut_ti: int) -> int:
             bad = 1
             i = i + 1
             next
-        ft : ., mut = -1
+        ft: mut = -1
         if start >= 0:
-            ft = cell_load(g_gen_apply_data, (start + i) * 8)
+            ft = decodeField(g_gen_apply_data, (start + i) * 8, signedLittleEndianField(8))
         if ft >= 0:
             // Cache the element type on the wrapper for IR lowering and monomorph
             // clones. +1 keeps 0 as the "absent" sentinel because TI_INT is 0.
@@ -4621,19 +4824,19 @@ fn check_tuple_pattern(pat: int, scrut_ti: int) -> int:
             next
         if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_CHAR || k == EXPR_STRING:
             if ft < 0:
-                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + int_str(i) + " has no resolvable type", ast_line(sub), ast_col(sub))
+                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + intStr(i) + " has no resolvable type", ast_line(sub), ast_col(sub))
                 bad = 1
             else if ti_has_generic_param(ft) != 0:
-                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + int_str(i) + " has an unresolved generic type; literal patterns are not supported", ast_line(sub), ast_col(sub))
+                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + intStr(i) + " has an unresolved generic type; literal patterns are not supported", ast_line(sub), ast_col(sub))
                 bad = 1
             else if get_type_kind(ft) == TYP_OPTIONAL:
-                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + int_str(i) + " has an optional type; use a wildcard or binding arm", ast_line(sub), ast_col(sub))
+                check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + intStr(i) + " has an optional type; use a wildcard or binding arm", ast_line(sub), ast_col(sub))
                 bad = 1
             else:
                 st := infer_expr(sub)
                 verdict := type_compat_strict(st, ft)
                 if verdict != 1:
-                    diag_type_incompatible(verdict, EC_TS_FIELD_TYPE, "Tuple pattern element " + int_str(i) + ": expected " + type_display(ft) + ", got " + type_display(st), ast_line(sub), ast_col(sub))
+                    diag_type_incompatible(verdict, EC_TS_FIELD_TYPE, "Tuple pattern element " + intStr(i) + ": expected " + type_display(ft) + ", got " + type_display(st), ast_line(sub), ast_col(sub))
                     bad = 1
         else:
             if k == EXPR_STRUCTPAT:
@@ -4644,7 +4847,7 @@ fn check_tuple_pattern(pat: int, scrut_ti: int) -> int:
                     bad = 1
             else if k == EXPR_ENUMPAT:
                 if find_enum_row_of(ft) < 0:
-                    check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + int_str(i) + " is not an enum; nested enum pattern is not valid", ast_line(sub), ast_col(sub))
+                    check_error(EC_TS_FIELD_TYPE, "Tuple pattern element " + intStr(i) + " is not an enum; nested enum pattern is not valid", ast_line(sub), ast_col(sub))
                     bad = 1
                 else if check_enum_payload_patterns(ft, sub) != 0:
                     bad = 1
@@ -4665,7 +4868,7 @@ fn bind_tuple_pattern_idents(pat: int, scrut_ti: int):
     start := get_type_extra(scrut_ti)
     if w0 < 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= c:
             break
@@ -4673,13 +4876,13 @@ fn bind_tuple_pattern_idents(pat: int, scrut_ti: int):
         if w >= 0:
             sub := ast_a(w)
             if sub >= 0:
-                et : ., mut = TI_INT
+                et: mut = TI_INT
                 if start >= 0 && i < arity:
-                    et = cell_load(g_gen_apply_data, (start + i) * 8)
+                    et = decodeField(g_gen_apply_data, (start + i) * 8, signedLittleEndianField(8))
                 k := ast_kind(sub)
                 if k == EXPR_IDENT:
                     nn := ast_int_val(sub)
-                    if str_eq(istr_get(nn), "_") == 0:
+                    if streq(istr_get(nn), "_") == 0:
                         def_sym(nn, SYM_LOCAL, et, -1)
                 else if k == EXPR_STRUCTPAT:
                     bind_struct_pattern_idents(sub, et)
@@ -4707,22 +4910,22 @@ fn ti_has_generic_param(ti: int) -> int:
     if k == TYP_TUPLE:
         cnt := get_type_data(ti)
         st := get_type_extra(ti)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            if ti_has_generic_param(cell_load(g_gen_apply_data, (st + i) * 8)) != 0:
+            if ti_has_generic_param(decodeField(g_gen_apply_data, (st + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
     if k == TYP_GENERIC_APPLY:
         st := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, st * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, st * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            if ti_has_generic_param(cell_load(g_gen_apply_data, (st + 1 + i) * 8)) != 0:
+            if ti_has_generic_param(decodeField(g_gen_apply_data, (st + 1 + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -4747,8 +4950,8 @@ fn type_node_mentions_struct_param(si: int, tn: int) -> int:
         if is_struct_generic(si, ast_a(tn)):
             return 1
         cnt := ast_c(tn)
-        an : ., mut = ast_b(tn)
-        i : ., mut = 0
+        an: mut = ast_b(tn)
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
@@ -4764,9 +4967,9 @@ fn type_node_mentions_struct_param(si: int, tn: int) -> int:
 // 未识别 -> "?"（不伪造名字）。
 fn type_display(ti: int) -> string:
     if is_fn_ti(ti):
-        s : ., mut = "fn("
+        s: mut = "fn("
         pc := fn_sig_param_count(ti)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= pc:
                 break
@@ -4787,14 +4990,14 @@ fn type_display(ti: int) -> string:
         s = type_display(base)
         s = s + "["
         start := get_type_extra(ti)
-        cnt : ., mut = cell_load(g_gen_apply_data, start * 8)
-        i : ., mut = 0
+        cnt: mut = decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
             if i > 0:
                 s = s + ", "
-            s = s + type_display(cell_load(g_gen_apply_data, (start + 1 + i) * 8))
+            s = s + type_display(decodeField(g_gen_apply_data, (start + 1 + i) * 8, signedLittleEndianField(8)))
             i = i + 1
         s = s + "]"
         return s
@@ -4802,7 +5005,7 @@ fn type_display(ti: int) -> string:
     if ni >= 0:
         return istr_get(ni)
     if k == TYP_ARRAY:
-        return "[" + type_display(get_type_data(ti)) + "; " + int_str(get_type_extra(ti)) + "]"
+        return "[" + type_display(get_type_data(ti)) + "; " + intStr(get_type_extra(ti)) + "]"
     if k == TYP_SLICE:
         return "[" + type_display(get_type_data(ti)) + "]"
     if k == TYP_PTR:
@@ -4825,7 +5028,7 @@ fn type_display(ti: int) -> string:
 fn is_struct_generic(si: int, name_idx: int) -> bool:
     if si < 0 || si >= g_struct_count:
         return false
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= si_generic_count(si):
             return false
@@ -4842,15 +5045,15 @@ fn find_struct_by_name(name_idx: int) -> int:
     // shadows a library type falls through to the library's entry.
     own := decl_map_find(name_idx, DECL_STRUCT, g_cur_lib)
     if own >= 0:
-        uniq_own := cell_load(g_decl_map, own * 40 + 24)
+        uniq_own := decodeField(g_decl_map, own * 40 + 24, signedLittleEndianField(8))
         so := find_struct(uniq_own)
         if so >= 0:
             return so
     rec := decl_map_find_unique(name_idx)
     if rec >= 0:
-        if cell_load(g_decl_map, rec * 40 + 8) == DECL_STRUCT && cell_load(g_decl_map, rec * 40) != name_idx:
+        if decodeField(g_decl_map, rec * 40 + 8, signedLittleEndianField(8)) == DECL_STRUCT && decodeField(g_decl_map, rec * 40, signedLittleEndianField(8)) != name_idx:
             return find_struct(name_idx)
-    si := find_gsym(name_idx)
+    si := find_gsym_kind(name_idx, SYM_TYPE)
     if si < 0 || sym_kind(si) != SYM_TYPE:
         if g_cur_lib < 0:
             return find_struct(name_idx)
@@ -4905,7 +5108,7 @@ fn resolve_container_elements(node: int, expected_ti: int) -> int:
     cnt := ast_b(node)
     if w0 < 0 || cnt <= 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cnt:
             break
@@ -4932,8 +5135,8 @@ fn relation_structurally_compatible(src_ti: int, tgt_ti: int) -> int:
     if g_relation_compat_depth >= 8:
         return 0
     g_relation_compat_depth = g_relation_compat_depth + 1
-    res : ., mut = 1
-    fi : ., mut = 0
+    res: mut = 1
+    fi: mut = 0
     loop:
         if fi >= si_field_count(tsi):
             break
@@ -4961,7 +5164,7 @@ fn res_call_type(node: int, func_fi: int) -> int:
         // 单表 ty_code_to_ti。本站点与 res_type_node 的唯一差别是 NEVER：ty_code_to_ti 没有
         // TY_NEVER 分支时落到 TI_UNIT。该差异显式保留：never 在调用位点按 unit 处理。
         tv := ast_type_val(node)
-        mapped : ., mut = ty_code_to_ti(tv)
+        mapped: mut = ty_code_to_ti(tv)
         if mapped < 0 || tv == TY_NEVER:
             mapped = TI_UNIT
         return mapped
@@ -4970,7 +5173,7 @@ fn res_call_type(node: int, func_fi: int) -> int:
         if is_func_generic(func_fi, name_idx):
             return alloc_type(TYP_GENERIC_PARAM, name_idx, 0)
         // Regular named type
-        si := find_gsym(name_idx)
+        si := find_gsym_kind(name_idx, SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return sym_type(si)
         return alloc_named_type(name_idx)
@@ -4978,7 +5181,7 @@ fn res_call_type(node: int, func_fi: int) -> int:
         name_idx := ast_a(node)
         first_an := ast_b(node)
         ac := ast_c(node)
-        si := find_gsym(name_idx)
+        si := find_gsym_kind(name_idx, SYM_TYPE)
         if si < 0 || sym_kind(si) != SYM_TYPE:
             return TI_UNIT
         base_ti := sym_type(si)
@@ -4986,12 +5189,12 @@ fn res_call_type(node: int, func_fi: int) -> int:
         args : string, mut
         if ac > 0:
             args = alloc(ac * 8)
-            ai : ., mut = 0
-            an : ., mut = first_an
+            ai: mut = 0
+            an: mut = first_an
             loop:
                 if ai >= ac:
                     break
-                cell_store(args, ai * 8, res_call_type(an, func_fi))
+                encodeField(args, ai * 8, res_call_type(an, func_fi), littleEndianField(8))
                 ai = ai + 1
                 an = an + 1
         // 调用位点的实例化检查（与 res_type_node 同源；本节的存在理由
@@ -4999,12 +5202,12 @@ fn res_call_type(node: int, func_fi: int) -> int:
         gen_inst_constr_check(node, find_struct(name_idx), find_enum(name_idx), args, ac)
         ds := g_gen_apply_data_count
         grow_gen_apply_data(ds + 1 + ac)
-        cell_store(g_gen_apply_data, ds * 8, ac)
-        ai2 : ., mut = 0
+        encodeField(g_gen_apply_data, ds * 8, ac, littleEndianField(8))
+        ai2: mut = 0
         loop:
             if ai2 >= ac:
                 break
-            cell_store(g_gen_apply_data, (ds + 1 + ai2) * 8, cell_load(args, ai2 * 8))
+            encodeField(g_gen_apply_data, (ds + 1 + ai2) * 8, decodeField(args, ai2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             ai2 = ai2 + 1
         g_gen_apply_data_count = ds + 1 + ac
         return alloc_type(TYP_GENERIC_APPLY, base_ti, ds)
@@ -5039,25 +5242,25 @@ fn res_call_type(node: int, func_fi: int) -> int:
 fn solve_grow(needed: int):
     if needed <= g_solve_cap:
         return
-    nc : ., mut = g_solve_cap * 2
+    nc: mut = g_solve_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     rb := alloc(nc * 8)
-    cell_copy(g_solve_rows, g_solve_cap * 8, rb)
+    byteCopy(g_solve_rows, 0, rb, 0, g_solve_cap * 8)
     g_solve_rows = rb
     sb := alloc(nc * 8)
-    cell_copy(g_solve_slots, g_solve_cap * 8, sb)
+    byteCopy(g_solve_slots, 0, sb, 0, g_solve_cap * 8)
     g_solve_slots = sb
     ub := alloc(nc * 8)
-    cell_copy(g_solve_used, g_solve_cap * 8, ub)
+    byteCopy(g_solve_used, 0, ub, 0, g_solve_cap * 8)
     g_solve_used = ub
     lb := alloc(nc * 8)
-    cell_copy(g_solve_lines, g_solve_cap * 8, lb)
+    byteCopy(g_solve_lines, 0, lb, 0, g_solve_cap * 8)
     g_solve_lines = lb
     cb := alloc(nc * 8)
-    cell_copy(g_solve_cols, g_solve_cap * 8, cb)
+    byteCopy(g_solve_cols, 0, cb, 0, g_solve_cap * 8)
     g_solve_cols = cb
     g_solve_cap = nc
 
@@ -5070,15 +5273,15 @@ fn solve_is_var(ti: int) -> int:
     if ni < 0:
         return 0
     name := istr_get(ni)
-    if str_len(name) < 7:
+    if strlen(name) < 7:
         return 0
-    if str_sub(name, 0, 7) == "__solve":
+    if substr(name, 0, 7) == "__solve":
         return 1
     return 0
 
 fn solve_new(line: int, col: int) -> int:
     g_solve_seq = g_solve_seq + 1
-    ni := str_intern("__solve" + int_str(g_solve_seq))
+    ni := str_intern("__solve" + intStr(g_solve_seq))
     ti := alloc_type(TYP_GENERIC_PARAM, ni, 0)
     // The row is registered by solve_register_slot once the apply-data block
     // exists. Creation without a slot is a compiler bug; keep it out of the
@@ -5088,11 +5291,11 @@ fn solve_new(line: int, col: int) -> int:
 fn solve_register_slot(row: int, slot: int, line: int, col: int):
     solve_grow(g_solve_count + 1)
     n := g_solve_count
-    cell_store(g_solve_rows, n * 8, row)
-    cell_store(g_solve_slots, n * 8, slot)
-    cell_store(g_solve_used, n * 8, 0)
-    cell_store(g_solve_lines, n * 8, line)
-    cell_store(g_solve_cols, n * 8, col)
+    encodeField(g_solve_rows, n * 8, row, littleEndianField(8))
+    encodeField(g_solve_slots, n * 8, slot, littleEndianField(8))
+    encodeField(g_solve_used, n * 8, 0, littleEndianField(8))
+    encodeField(g_solve_lines, n * 8, line, littleEndianField(8))
+    encodeField(g_solve_cols, n * 8, col, littleEndianField(8))
     g_solve_count = n + 1
 
 fn solve_mark_used(ti: int):
@@ -5102,12 +5305,12 @@ fn solve_mark_used(ti: int):
     if k == TYP_GENERIC_PARAM:
         if solve_is_var(ti) == 0:
             return
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_solve_count:
                 break
-            if cell_load(g_solve_rows, i * 8) == ti:
-                cell_store(g_solve_used, i * 8, 1)
+            if decodeField(g_solve_rows, i * 8, signedLittleEndianField(8)) == ti:
+                encodeField(g_solve_used, i * 8, 1, littleEndianField(8))
             i = i + 1
         return
     if k == TYP_ARRAY || k == TYP_SLICE || k == TYP_REF || k == TYP_PTR || k == TYP_OPTIONAL:
@@ -5115,33 +5318,33 @@ fn solve_mark_used(ti: int):
         return
     if k == TYP_GENERIC_APPLY:
         st := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, st * 8)
-        i2 : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, st * 8, signedLittleEndianField(8))
+        i2: mut = 0
         loop:
             if i2 >= cnt:
                 break
-            solve_mark_used(cell_load(g_gen_apply_data, (st + 1 + i2) * 8))
+            solve_mark_used(decodeField(g_gen_apply_data, (st + 1 + i2) * 8, signedLittleEndianField(8)))
             i2 = i2 + 1
         return
     if k == TYP_TUPLE:
         st2 := get_type_extra(ti)
         cnt2 := get_type_data(ti)
-        i3 : ., mut = 0
+        i3: mut = 0
         loop:
             if i3 >= cnt2:
                 break
-            solve_mark_used(cell_load(g_gen_apply_data, (st2 + i3) * 8))
+            solve_mark_used(decodeField(g_gen_apply_data, (st2 + i3) * 8, signedLittleEndianField(8)))
             i3 = i3 + 1
 
 fn solve_resolve(ti: int) -> int:
     if solve_is_var(ti) == 0:
         return ti
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_solve_count:
             return ti
-        if cell_load(g_solve_rows, i * 8) == ti:
-            cur := cell_load(g_gen_apply_data, cell_load(g_solve_slots, i * 8))
+        if decodeField(g_solve_rows, i * 8, signedLittleEndianField(8)) == ti:
+            cur := decodeField(g_gen_apply_data, decodeField(g_solve_slots, i * 8, signedLittleEndianField(8)), signedLittleEndianField(8))
             if solve_is_var(cur) == 0:
                 return cur
         i = i + 1
@@ -5157,22 +5360,22 @@ fn ti_has_solver(ti: int) -> int:
         return ti_has_solver(get_type_data(ti))
     if k == TYP_GENERIC_APPLY:
         st := get_type_extra(ti)
-        cnt := cell_load(g_gen_apply_data, st * 8)
-        i : ., mut = 0
+        cnt := decodeField(g_gen_apply_data, st * 8, signedLittleEndianField(8))
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            if ti_has_solver(cell_load(g_gen_apply_data, (st + 1 + i) * 8)) != 0:
+            if ti_has_solver(decodeField(g_gen_apply_data, (st + 1 + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
     if k == TYP_TUPLE:
         st2 := get_type_extra(ti)
         cnt2 := get_type_data(ti)
-        i2 : ., mut = 0
+        i2: mut = 0
         loop:
             if i2 >= cnt2:
                 break
-            if ti_has_solver(cell_load(g_gen_apply_data, (st2 + i2) * 8)) != 0:
+            if ti_has_solver(decodeField(g_gen_apply_data, (st2 + i2) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i2 = i2 + 1
     return 0
@@ -5186,18 +5389,18 @@ fn solve_bind(row: int, concrete: int) -> bool:
         // Two unbound variables stay independent (the language rule); accepting
         // them is not a binding.
         return true
-    found : ., mut = 0
-    conflict : ., mut = 0
-    i : ., mut = 0
+    found: mut = 0
+    conflict: mut = 0
+    i: mut = 0
     loop:
         if i >= g_solve_count:
             break
-        if cell_load(g_solve_rows, i * 8) == row:
-            slot := cell_load(g_solve_slots, i * 8)
-            cur := cell_load(g_gen_apply_data, slot)
+        if decodeField(g_solve_rows, i * 8, signedLittleEndianField(8)) == row:
+            slot := decodeField(g_solve_slots, i * 8, signedLittleEndianField(8))
+            cur := decodeField(g_gen_apply_data, slot, signedLittleEndianField(8))
             if cur == row || solve_is_var(cur) != 0:
-                cell_store(g_gen_apply_data, slot, concrete)
-                cell_store(g_solve_used, i * 8, 1)
+                encodeField(g_gen_apply_data, slot, concrete, littleEndianField(8))
+                encodeField(g_solve_used, i * 8, 1, littleEndianField(8))
                 found = 1
             else:
                 if type_compat_strict(concrete, cur) != 1:
@@ -5209,41 +5412,41 @@ fn solve_bind(row: int, concrete: int) -> bool:
     return found != 0
 
 fn solve_finalize():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_solve_count:
             return
-        row := cell_load(g_solve_rows, i * 8)
-        slot := cell_load(g_solve_slots, i * 8)
-        cur := cell_load(g_gen_apply_data, slot)
+        row := decodeField(g_solve_rows, i * 8, signedLittleEndianField(8))
+        slot := decodeField(g_solve_slots, i * 8, signedLittleEndianField(8))
+        cur := decodeField(g_gen_apply_data, slot, signedLittleEndianField(8))
         if solve_is_var(cur) != 0:
-            if cell_load(g_solve_used, i * 8) != 0:
-                check_error(EC_TG_BOUND, "type variable of an omitted generic field is still unbound at scope end", cell_load(g_solve_lines, i * 8), cell_load(g_solve_cols, i * 8))
+            if decodeField(g_solve_used, i * 8, signedLittleEndianField(8)) != 0:
+                check_error(EC_TG_BOUND, "type variable of an omitted generic field is still unbound at scope end", decodeField(g_solve_lines, i * 8, signedLittleEndianField(8)), decodeField(g_solve_cols, i * 8, signedLittleEndianField(8)))
             else:
                 // An unused type-variable field is a witness. A concrete unit
                 // binding keeps unbound rows out of the .ccr TYPE segment.
-                cell_store(g_gen_apply_data, slot, TI_UNIT)
+                encodeField(g_gen_apply_data, slot, TI_UNIT, littleEndianField(8))
         i = i + 1
 
 fn rel_grow(needed: int):
     if needed <= g_rel_cap:
         return
-    nc : ., mut = g_rel_cap * 2
+    nc: mut = g_rel_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     a := alloc(nc * 8)
-    cell_copy(g_rel_fi, g_rel_cap * 8, a)
+    byteCopy(g_rel_fi, 0, a, 0, g_rel_cap * 8)
     g_rel_fi = a
     b := alloc(nc * 8)
-    cell_copy(g_rel_struct, g_rel_cap * 8, b)
+    byteCopy(g_rel_struct, 0, b, 0, g_rel_cap * 8)
     g_rel_struct = b
     c := alloc(nc * 8)
-    cell_copy(g_rel_field, g_rel_cap * 8, c)
+    byteCopy(g_rel_field, 0, c, 0, g_rel_cap * 8)
     g_rel_field = c
     d := alloc(nc * 8)
-    cell_copy(g_rel_val, g_rel_cap * 8, d)
+    byteCopy(g_rel_val, 0, d, 0, g_rel_cap * 8)
     g_rel_val = d
     g_rel_cap = nc
 
@@ -5252,28 +5455,28 @@ fn rel_add(fi: int, struct_ni: int, field_idx: int, val_ti: int):
         return
     rel_grow(g_rel_count + 1)
     n := g_rel_count
-    cell_store(g_rel_fi, n * 8, fi)
-    cell_store(g_rel_struct, n * 8, struct_ni)
-    cell_store(g_rel_field, n * 8, field_idx)
-    cell_store(g_rel_val, n * 8, val_ti)
+    encodeField(g_rel_fi, n * 8, fi, littleEndianField(8))
+    encodeField(g_rel_struct, n * 8, struct_ni, littleEndianField(8))
+    encodeField(g_rel_field, n * 8, field_idx, littleEndianField(8))
+    encodeField(g_rel_val, n * 8, val_ti, littleEndianField(8))
     g_rel_count = n + 1
 
 fn call_recv_grow(needed: int):
     if needed <= g_call_recv_cap:
         return
-    nc : ., mut = g_call_recv_cap * 2
+    nc: mut = g_call_recv_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nc:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
-    cell_copy(g_call_recv, g_call_recv_cap * 8, nb)
+    byteCopy(g_call_recv, 0, nb, 0, g_call_recv_cap * 8)
     g_call_recv = nb
     g_call_recv_cap = nc
 
@@ -5281,12 +5484,12 @@ fn call_recv_set(node: int, ti: int):
     if node < 0:
         return
     call_recv_grow(node + 1)
-    cell_store(g_call_recv, node * 8, ti)
+    encodeField(g_call_recv, node * 8, ti, littleEndianField(8))
 
 fn call_recv_get(node: int) -> int:
     if node < 0 || node >= g_call_recv_cap:
         return -1
-    return cell_load(g_call_recv, node * 8)
+    return decodeField(g_call_recv, node * 8, signedLittleEndianField(8))
 
 // Apply the template's `self.field = param` relations to a concrete receiver
 // application. `g_gen_map` already holds the method's argument bindings.
@@ -5303,32 +5506,32 @@ fn rel_apply(fi: int, recv_ti: int, line: int, col: int):
     if si < 0:
         return
     start := get_type_extra(recv_ti)
-    cnt := cell_load(g_gen_apply_data, start * 8)
-    i : ., mut = 0
+    cnt := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
+    i: mut = 0
     loop:
         if i >= g_rel_count:
             return
-        if cell_load(g_rel_fi, i * 8) == fi && cell_load(g_rel_struct, i * 8) == struct_ni:
-            fld := cell_load(g_rel_field, i * 8)
-            v : ., mut = cell_load(g_rel_val, i * 8)
+        if decodeField(g_rel_fi, i * 8, signedLittleEndianField(8)) == fi && decodeField(g_rel_struct, i * 8, signedLittleEndianField(8)) == struct_ni:
+            fld := decodeField(g_rel_field, i * 8, signedLittleEndianField(8))
+            v: mut = decodeField(g_rel_val, i * 8, signedLittleEndianField(8))
             if get_type_kind(v) == TYP_GENERIC_PARAM:
                 vn := get_type_data(v)
-                found : ., mut = -1
-                mi : ., mut = 0
+                found: mut = -1
+                mi: mut = 0
                 loop:
                     if mi >= g_gen_map_count:
                         break
-                    if cell_load(g_gen_map_names, mi * 8) == vn:
-                        found = cell_load(g_gen_map_types, mi * 8)
+                    if decodeField(g_gen_map_names, mi * 8, signedLittleEndianField(8)) == vn:
+                        found = decodeField(g_gen_map_types, mi * 8, signedLittleEndianField(8))
                         break
                     mi = mi + 1
                 v = found
             if v >= 0 && fld < si_field_count(si):
                 tn := si_field_type_node(si, fld)
-                gi : ., mut = -1
+                gi: mut = -1
                 if tn >= 0 && ast_kind(tn) == EXPR_IDENT:
                     gname := ast_int_val(tn)
-                    g : ., mut = 0
+                    g: mut = 0
                     loop:
                         if g >= si_generic_count(si):
                             break
@@ -5338,7 +5541,7 @@ fn rel_apply(fi: int, recv_ti: int, line: int, col: int):
                         g = g + 1
                 if gi >= 0 && gi < cnt:
                     slot := (start + 1 + gi) * 8
-                    cur := cell_load(g_gen_apply_data, slot)
+                    cur := decodeField(g_gen_apply_data, slot, signedLittleEndianField(8))
                     if solve_is_var(cur) != 0:
                         if !solve_bind(cur, v):
                             check_error(EC_TG_BOUND, "generic field solution conflicts with an earlier solution", line, col)
@@ -5375,17 +5578,17 @@ fn unify_types(pattern: int, concrete: int) -> bool:
         return unify_types(inner_p, concrete)
     if pk == TYP_GENERIC_PARAM:
         name_idx := get_type_data(pattern)
-        mi : ., mut = 0
+        mi: mut = 0
         loop:
             if mi >= g_gen_map_count:
                 break
-            if cell_load(g_gen_map_names, mi * 8) == name_idx:
+            if decodeField(g_gen_map_names, mi * 8, signedLittleEndianField(8)) == name_idx:
                 // 参序归一：源 = concrete（实参），目标 = 已绑定项
-                return type_compat_strict(concrete, cell_load(g_gen_map_types, mi * 8)) == 1
+                return type_compat_strict(concrete, decodeField(g_gen_map_types, mi * 8, signedLittleEndianField(8))) == 1
             mi = mi + 1
         grow_gen_map(g_gen_map_count + 1)
-        cell_store(g_gen_map_names, g_gen_map_count * 8, name_idx)
-        cell_store(g_gen_map_types, g_gen_map_count * 8, concrete)
+        encodeField(g_gen_map_names, g_gen_map_count * 8, name_idx, littleEndianField(8))
+        encodeField(g_gen_map_types, g_gen_map_count * 8, concrete, littleEndianField(8))
         g_gen_map_count = g_gen_map_count + 1
         return true
         return false
@@ -5395,15 +5598,15 @@ fn unify_types(pattern: int, concrete: int) -> bool:
             return false
         ps := get_type_extra(pattern)
         cs := get_type_extra(concrete)
-        pc := cell_load(g_gen_apply_data, ps * 8)
-        cc := cell_load(g_gen_apply_data, cs * 8)
+        pc := decodeField(g_gen_apply_data, ps * 8, signedLittleEndianField(8))
+        cc := decodeField(g_gen_apply_data, cs * 8, signedLittleEndianField(8))
         if pc != cc:
             return false
-        ai : ., mut = 0
+        ai: mut = 0
         loop:
             if ai >= pc:
                 break
-            if !unify_types(cell_load(g_gen_apply_data, (ps + 1 + ai) * 8), cell_load(g_gen_apply_data, (cs + 1 + ai) * 8)):
+            if !unify_types(decodeField(g_gen_apply_data, (ps + 1 + ai) * 8, signedLittleEndianField(8)), decodeField(g_gen_apply_data, (cs + 1 + ai) * 8, signedLittleEndianField(8))):
                 return false
             ai = ai + 1
         return true
@@ -5414,39 +5617,39 @@ fn substitute_return_type(ti: int) -> int:
     // Substitute generic params using g_gen_map
     if g_gen_map_count == 0:
         return ti
-    k : ., mut = get_type_kind(ti)
+    k: mut = get_type_kind(ti)
     if k == TYP_GENERIC_PARAM:
         name_idx := get_type_data(ti)
-        mi : ., mut = 0
+        mi: mut = 0
         loop:
             if mi >= g_gen_map_count:
                 break
-            if cell_load(g_gen_map_names, mi * 8) == name_idx:
-                return cell_load(g_gen_map_types, mi * 8)
+            if decodeField(g_gen_map_names, mi * 8, signedLittleEndianField(8)) == name_idx:
+                return decodeField(g_gen_map_types, mi * 8, signedLittleEndianField(8))
             mi = mi + 1
         return ti
     if k == TYP_GENERIC_APPLY:
         base := get_type_data(ti)
-        start : ., mut = get_type_extra(ti)
-        count := cell_load(g_gen_apply_data, start * 8)
+        start: mut = get_type_extra(ti)
+        count := decodeField(g_gen_apply_data, start * 8, signedLittleEndianField(8))
         // 两趟（同 res_type_node：递归代换会追加嵌套应用携带值，因此先算进暂存再认领块）
         subs : string, mut
         if count > 0:
             subs = alloc(count * 8)
-            ai : ., mut = 0
+            ai: mut = 0
             loop:
                 if ai >= count:
                     break
-                cell_store(subs, ai * 8, substitute_return_type(cell_load(g_gen_apply_data, (start + 1 + ai) * 8)))
+                encodeField(subs, ai * 8, substitute_return_type(decodeField(g_gen_apply_data, (start + 1 + ai) * 8, signedLittleEndianField(8))), littleEndianField(8))
                 ai = ai + 1
         new_start := g_gen_apply_data_count
         grow_gen_apply_data(new_start + 1 + count)
-        cell_store(g_gen_apply_data, new_start * 8, count)
-        ai2 : ., mut = 0
+        encodeField(g_gen_apply_data, new_start * 8, count, littleEndianField(8))
+        ai2: mut = 0
         loop:
             if ai2 >= count:
                 break
-            cell_store(g_gen_apply_data, (new_start + 1 + ai2) * 8, cell_load(subs, ai2 * 8))
+            encodeField(g_gen_apply_data, (new_start + 1 + ai2) * 8, decodeField(subs, ai2 * 8, signedLittleEndianField(8)), littleEndianField(8))
             ai2 = ai2 + 1
         g_gen_apply_data_count = new_start + 1 + count
         return alloc_type(TYP_GENERIC_APPLY, base, new_start)
@@ -5471,15 +5674,15 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
     g_gen_map_cap = 0
 
     // First pass: infer arg types and build mapping
-    pi : ., mut = 0
-    pn : ., mut = first_param
-    an : ., mut = first_arg
+    pi: mut = 0
+    pn: mut = first_param
+    an: mut = first_arg
     if recv_ti >= 0 && pn >= 0:
         orig_recv_node := ast_data(pn)
         if orig_recv_node >= 0:
             recv_pattern := res_call_type(orig_recv_node, fi)
             if !unify_types(recv_pattern, recv_ti):
-                println("[S1-RECV] line=" + int_str(ast_line(call_node)) + " p=" + type_display(recv_pattern) + " r=" + type_display(recv_ti))
+                println("[S1-RECV] line=" + intStr(ast_line(call_node)) + " p=" + type_display(recv_pattern) + " r=" + type_display(recv_ti))
         pn = pn + 1
         loop:
             if pn >= g_ast_count:
@@ -5490,7 +5693,7 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
             pn = pn + 1
         pi = 1
     loop:
-        ai_guard : ., mut = pi
+        ai_guard: mut = pi
         if recv_ti >= 0:
             ai_guard = pi - 1
         if pi >= param_count || ai_guard >= arg_count:
@@ -5502,21 +5705,21 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
 
         if orig_type_node >= 0:
             pattern_ti := res_call_type(orig_type_node, fi)
-            concrete_ti : ., mut = infer_expr(ast_a(an))
+            concrete_ti: mut = infer_expr(ast_a(an))
             // This path records the discarded result but does not block. It skips
             // two false-positive shapes: an integer literal passed to a numeric
             // parameter (literal polymorphism, where unify_types rejects int to dex
             // or int?), and an unresolved TI_UNIT form. Generic T to T and None to
             // T? are handled by unify_types. Method receiver offsets and variadic
             // arguments are out of scope. All decisions go through unify_types.
-            s1_skip : ., mut = 0
+            s1_skip: mut = 0
             if ast_kind(ast_a(an)) == EXPR_INT:
                 s1_skip = 1
             if concrete_ti == TI_UNIT:
                 s1_skip = 1
             if !unify_types(pattern_ti, concrete_ti):
                 if s1_skip == 0:
-                    println("[S1-ARG] line=" + int_str(ast_line(ast_a(an))) + " col=" + int_str(ast_col(ast_a(an))) + " pi=" + int_str(pi) + " p=" + type_display(pattern_ti) + " a=" + type_display(concrete_ti))
+                    println("[S1-ARG] line=" + intStr(ast_line(ast_a(an))) + " col=" + intStr(ast_col(ast_a(an))) + " pi=" + intStr(pi) + " p=" + type_display(pattern_ti) + " a=" + type_display(concrete_ti))
         else:
             infer_expr(ast_a(an))
 
@@ -5539,7 +5742,7 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
         an = ast_b(an)  // next EXPR_ARG
 
     if recv_ti >= 0:
-        recv_base : ., mut = recv_ti
+        recv_base: mut = recv_ti
         if get_type_kind(recv_base) == TYP_REF:
             recv_base = get_type_data(recv_base)
         call_recv_set(call_node, recv_base)
@@ -5548,22 +5751,22 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
     // Check generic constraints (if any)
     gc := fi_generic_count(fi)
     if gc > 0:
-        gci : ., mut = 0
+        gci: mut = 0
         loop:
             if gci >= gc:
                 break
             constr_idx := fi * MAX_GENERICS + gci
             if constr_idx < g_generic_constr_count:
-                iface_ni := cell_load(g_generic_constr, constr_idx * 8)
+                iface_ni := decodeField(g_generic_constr, constr_idx * 8, signedLittleEndianField(8))
                 if iface_ni >= 0:
                     pname_ni := fi_generic_name(fi, gci)
-                    concrete_ti : ., mut = -1
-                    hmi : ., mut = 0
+                    concrete_ti: mut = -1
+                    hmi: mut = 0
                     loop:
                         if hmi >= g_gen_map_count:
                             break
-                        if cell_load(g_gen_map_names, hmi * 8) == pname_ni:
-                            concrete_ti = cell_load(g_gen_map_types, hmi * 8)
+                        if decodeField(g_gen_map_names, hmi * 8, signedLittleEndianField(8)) == pname_ni:
+                            concrete_ti = decodeField(g_gen_map_types, hmi * 8, signedLittleEndianField(8))
                             break
                         hmi = hmi + 1
                     if concrete_ti >= 0:
@@ -5594,19 +5797,19 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
         if gc_b > 0:
             bstart := g_gen_binds_count
             grow_gen_binds(bstart + 1 + gc_b)
-            cell_store(g_gen_binds, bstart * 8, gc_b)
-            gi_b : ., mut = 0
+            encodeField(g_gen_binds, bstart * 8, gc_b, littleEndianField(8))
+            gi_b: mut = 0
             loop:
                 if gi_b >= gc_b:
                     break
                 pname_b := fi_generic_name(fi, gi_b)
-                tv_b : ., mut = -1
-                hmi_b : ., mut = 0
+                tv_b: mut = -1
+                hmi_b: mut = 0
                 loop:
                     if hmi_b >= g_gen_map_count:
                         break
-                    if cell_load(g_gen_map_names, hmi_b * 8) == pname_b:
-                        tv_b = cell_load(g_gen_map_types, hmi_b * 8)
+                    if decodeField(g_gen_map_names, hmi_b * 8, signedLittleEndianField(8)) == pname_b:
+                        tv_b = decodeField(g_gen_map_types, hmi_b * 8, signedLittleEndianField(8))
                         break
                     hmi_b = hmi_b + 1
                 // `__ret` is a synthesized output parameter, not an argument.
@@ -5615,18 +5818,18 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
                 // otherwise IR generics fall back to `int`.
                 if tv_b < 0:
                     pname_str := istr_get(pname_b)
-                    if str_len(pname_str) >= 5:
-                        if str_sub(pname_str, 0, 5) == "__ret":
-                            rr : ., mut = -2
+                    if strlen(pname_str) >= 5:
+                        if substr(pname_str, 0, 5) == "__ret":
+                            rr: mut = -2
                             if fi >= 0 && fi < g_func_ret_count:
-                                rr = cell_load(g_func_ret_ti, fi * 8)
+                                rr = decodeField(g_func_ret_ti, fi * 8, signedLittleEndianField(8))
                             if rr == -2:
                                 rr = ty_code_to_ti(fi_return_type(fi))
                             if rr >= 0:
                                 tv_b = substitute_return_type(rr)
                 if tv_b >= 0:
                     tv_b = solve_resolve(tv_b)
-                cell_store(g_gen_binds, (bstart + 1 + gi_b) * 8, tv_b)
+                encodeField(g_gen_binds, (bstart + 1 + gi_b) * 8, tv_b, littleEndianField(8))
                 gi_b = gi_b + 1
             g_gen_binds_count = bstart + 1 + gc_b
             ast_set_int_val(call_node, bstart + 1)
@@ -5634,7 +5837,7 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
     // Inferred return: the checker stored the body-derived row. Substitute the
     // current call's generic bindings before the explicit return-node path.
     if fi >= 0 && fi < g_func_ret_count:
-        rt_row := cell_load(g_func_ret_ti, fi * 8)
+        rt_row := decodeField(g_func_ret_ti, fi * 8, signedLittleEndianField(8))
         if rt_row != -2:
             return substitute_return_type(rt_row)
 
@@ -5644,8 +5847,8 @@ fn infer_gen_call_recv(fi: int, call_node: int, first_arg: int, arg_count: int, 
         return substitute_return_type(resolved_ret)
 
     // Fallback: look up from symbol table
-    func_ni : ., mut = ast_a(fn_node)
-    si := find_gsym(func_ni)
+    func_ni: mut = ast_a(fn_node)
+    si := find_gsym_kind(func_ni, SYM_FN)
     if si >= 0 && sym_kind(si) == SYM_FN:
         return sym_type(si)
     return TI_UNIT
@@ -5676,17 +5879,17 @@ fn check_func(fi: int):
     push_scope()
     // Register generic params if any
     if fi_generic_count(fi) > 0:
-        gi : ., mut = 0
+        gi: mut = 0
         loop:
             if gi >= fi_generic_count(fi):
                 break
-            gname_idx := cell_load(g_funcs, fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8)
+            gname_idx := decodeField(g_funcs, fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8, signedLittleEndianField(8))
             g_ti := alloc_type(TYP_GENERIC_PARAM, gname_idx, 0)
             def_sym(gname_idx, SYM_TYPE, g_ti, -1)
             gi = gi + 1
     // Add params to scope
-    pi : ., mut = 0
-    pn : ., mut = first_param
+    pi: mut = 0
+    pn: mut = first_param
     loop:
         if pi >= param_count:
             break
@@ -5698,7 +5901,7 @@ fn check_func(fi: int):
             pi = pi + 1
             pn = pn + 1
             next
-        ti : ., mut = TI_UNIT
+        ti: mut = TI_UNIT
         if self_mode == 0:
             // Regular param: resolve using original type node if it's non-base (named/generic)
             orig_type_node := ast_data(pn)
@@ -5715,33 +5918,33 @@ fn check_func(fi: int):
                     ti = ptype_mapped
         else:
             fn_name := istr_get(fi_name(fi))
-            fn_len := str_len(fn_name)
-            dot_pos : ., mut = -1
-            di : ., mut = 0
+            fn_len := strlen(fn_name)
+            dot_pos: mut = -1
+            di: mut = 0
             loop:
                 if di >= fn_len:
                     break
-                if cell_load_byte(fn_name, di) == 46:
+                if byteLoad(fn_name, di) == 46:
                     dot_pos = di
                     break
                 // '.' = 46
                 di = di + 1
             if dot_pos > 0:
-                struct_name := str_sub(fn_name, 0, dot_pos)
+                struct_name := substr(fn_name, 0, dot_pos)
                 // Primitive impl receivers are keyed by the same names used in
                 // the method table; there is no named-type symbol to resolve.
-                if str_eq(struct_name, "int") != 0:
+                if streq(struct_name, "int") != 0:
                     ti = TI_INT
-                else if str_eq(struct_name, "string") != 0:
+                else if streq(struct_name, "string") != 0:
                     ti = TI_STR
-                else if str_eq(struct_name, "bool") != 0:
+                else if streq(struct_name, "bool") != 0:
                     ti = TI_BOOL
-                else if str_eq(struct_name, "char") != 0:
+                else if streq(struct_name, "char") != 0:
                     ti = TI_CHAR
-                else if str_eq(struct_name, "dex") != 0:
+                else if streq(struct_name, "dex") != 0:
                     ti = TI_DEX
                 struct_ni := str_intern(struct_name)
-                si := find_gsym(struct_ni)
+                si := find_gsym_kind(struct_ni, SYM_TYPE)
                 if si >= 0 && sym_kind(si) == SYM_TYPE:
                     // Resolve through a type node, not sym_type: a generic struct
                     // written as a bare name becomes a generic apply there, which
@@ -5753,7 +5956,7 @@ fn check_func(fi: int):
                         ti = struct_ti
                     else:
                         // &self (mode 2) or &mut self (mode 3)
-                        mut_flag : ., mut = 0
+                        mut_flag: mut = 0
                         if self_mode == 3:
                             mut_flag = 1
                         ti = alloc_type(TYP_REF, struct_ti, mut_flag)
@@ -5767,7 +5970,7 @@ fn check_func(fi: int):
                 if self_mode == 1:
                     ti = base_ti
                 else:
-                    ann_mut : ., mut = 0
+                    ann_mut: mut = 0
                     if self_mode == 3:
                         ann_mut = 1
                     ti = alloc_type(TYP_REF, base_ti, ann_mut)
@@ -5786,7 +5989,7 @@ fn check_func(fi: int):
         // Closure environment bindings: captured names are readable in the
         // hidden lambda body (IR gen loads them from the environment slot).
         cc := closure_cap_count_of(fi)
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
             if ci >= cc:
                 break
@@ -5794,7 +5997,7 @@ fn check_func(fi: int):
             if closure_cap_mut_at(fi, ci) != 0:
                 sym_set_mut(g_sym_count - 1, 1)
             ci = ci + 1
-        ret_ti : ., mut = TI_UNIT
+        ret_ti: mut = TI_UNIT
         // First check for named type via the stored type node (kind != 0)
         type_node := ast_type_val(fn_node)
         if type_node > 0 && ast_kind(type_node) != 0:
@@ -5807,16 +6010,16 @@ fn check_func(fi: int):
                 ret_ti = ret_ti_mapped
         // The parser synthesizes `__ret` when `->` is omitted. Record that this
         // function needs body-derived return inference.
-        ret_inferred : ., mut = 0
+        ret_inferred: mut = 0
         if get_type_kind(ret_ti) == TYP_GENERIC_PARAM:
             rn := istr_get(get_type_data(ret_ti))
-            if str_len(rn) >= 5:
-                if str_sub(rn, 0, 5) == "__ret":
+            if strlen(rn) >= 5:
+                if substr(rn, 0, 5) == "__ret":
                     ret_inferred = 1
         // nail3：先算 ret_ti / flow 检查，再推体， 逐 `return` 核对需要这两个值在手。
         //  次序改动是安全的：`res_type_node`/`ty_code_to_ti`/`scan_for_yield` 都只看
         //  声明与 AST，不依赖 `infer_expr(body)` 的结果。
-        is_flow_fn : ., mut = 0
+        is_flow_fn: mut = 0
         if scan_for_yield(body) != 0:
             is_flow_fn = 1
         saved_ret_ti := g_cur_fn_ret_ti
@@ -5832,10 +6035,10 @@ fn check_func(fi: int):
         body_ti := infer_expr(body)
         g_callsite_enabled = saved_callsite_enabled
         if ret_inferred != 0:
-            iti : ., mut = g_infer_ret_ti
+            iti: mut = g_infer_ret_ti
             if iti == -2:
                 iti = body_ti
-            cell_store(g_func_ret_ti, fi * 8, iti)
+            encodeField(g_func_ret_ti, fi * 8, iti, littleEndianField(8))
         g_infer_ret_active = 0
         g_cur_fn_ret_ti = saved_ret_ti
         g_cur_fn_ret_checked = saved_ret_ok
@@ -5869,26 +6072,26 @@ fn check_func(fi: int):
 fn fn_has_spec_label(fi: int) -> int:
     if fi < 0:
         return 0
-    row : ., mut = -1
-    i : ., mut = 0
+    row: mut = -1
+    i: mut = 0
     loop:
         if i >= g_fn_label_count:
             break
-        if cell_load(g_fn_labels, i * 16) == fi:
+        if decodeField(g_fn_labels, i * 16, signedLittleEndianField(8)) == fi:
             row = i
             break
         i = i + 1
     if row < 0:
         return 0
-    lbls := cell_load(g_fn_labels, row * 16 + 8)
+    lbls := decodeField(g_fn_labels, row * 16 + 8, signedLittleEndianField(8))
     lst := ast_a(lbls)
     n := v6_list_count(lst)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= n:
             return 0
         lbl := v6_list_at(lst, j)
-        if str_eq(istr_get(ast_int_val(lbl)), "spec") != 0:
+        if streq(istr_get(ast_int_val(lbl)), "spec") != 0:
             return 1
         j = j + 1
     return 0
@@ -5901,7 +6104,7 @@ fn spec_ns_callee_fi(fn_node: int) -> int:
     obj := ast_a(fn_node)
     if obj < 0 || ast_kind(obj) != EXPR_IDENT:
         return -1
-    if str_eq(istr_get(ast_int_val(obj)), "spec") == 0:
+    if streq(istr_get(ast_int_val(obj)), "spec") == 0:
         return -1
     fi := find_func(ast_int_val(fn_node))
     if fi >= 0 && fn_has_spec_label(fi) != 0:
@@ -5920,18 +6123,18 @@ fn proof_mark_unsupported(fnode: int):
     if g_tac_bad_count >= g_tac_bad_cap:
         nc := g_tac_bad_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_tac_bad_fnode, g_tac_bad_cap * 8, nn)
+        byteCopy(g_tac_bad_fnode, 0, nn, 0, g_tac_bad_cap * 8)
         g_tac_bad_fnode = nn
         g_tac_bad_cap = nc
-    cell_store(g_tac_bad_fnode, g_tac_bad_count * 8, fnode)
+    encodeField(g_tac_bad_fnode, g_tac_bad_count * 8, fnode, littleEndianField(8))
     g_tac_bad_count = g_tac_bad_count + 1
 
 fn proof_fn_unsupported(fnode: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_tac_bad_count:
             return 0
-        if cell_load(g_tac_bad_fnode, i * 8) == fnode:
+        if decodeField(g_tac_bad_fnode, i * 8, signedLittleEndianField(8)) == fnode:
             return 1
         i = i + 1
     return 0
@@ -5940,7 +6143,7 @@ fn proof_check_func(fn_node: int, fi: int):
     if g_tac_count == 0:
         return
     is_spec := fn_has_spec_label(fi)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_tac_count:
             break
@@ -5964,7 +6167,7 @@ fn proof_check_func(fn_node: int, fi: int):
 // complete. No proof search, no cross-branch merging.
 fn proof_param_is_bool(fi: int, name_ni: int) -> int:
     pc := fi_param_count(fi)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= pc:
             break
@@ -5984,7 +6187,7 @@ fn proof_param_is_bool(fi: int, name_ni: int) -> int:
 // -1 = not an enum parameter.
 fn proof_param_enum_ni(fi: int, name_ni: int) -> int:
     pc := fi_param_count(fi)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= pc:
             break
@@ -5996,7 +6199,7 @@ fn proof_param_enum_ni(fi: int, name_ni: int) -> int:
             eni := find_enum(ast_int_val(tn))
             if eni < 0:
                 return -1
-            vi : ., mut = 0
+            vi: mut = 0
             loop:
                 if vi >= ei_variant_count(eni):
                     return eni
@@ -6010,9 +6213,9 @@ fn proof_cases_expand(fn_node: int, fi: int):
     if fn_has_spec_label(fi) == 0:
         return
     // Exactly one #cases tactic.
-    cases_row : ., mut = -1
-    ncases : ., mut = 0
-    i : ., mut = 0
+    cases_row: mut = -1
+    ncases: mut = 0
+    i: mut = 0
     loop:
         if i >= g_tac_count:
             break
@@ -6026,7 +6229,7 @@ fn proof_cases_expand(fn_node: int, fi: int):
     if arg < 0:
         return
     is_bool := proof_param_is_bool(fi, arg)
-    eni : ., mut = -1
+    eni: mut = -1
     if is_bool == 0:
         eni = proof_param_enum_ni(fi, arg)
         if eni == -2:
@@ -6036,8 +6239,8 @@ fn proof_cases_expand(fn_node: int, fi: int):
             check_error(EC_V_TACTIC_UNSUP, "'#cases' argument must be a bool or payload-free enum parameter", tac_line(cases_row), tac_col(cases_row))
             return
     // Exactly one applicable #ensure row.
-    ens : ., mut = -1
-    nens : ., mut = 0
+    ens: mut = -1
+    nens: mut = 0
     i = 0
     loop:
         if i >= g_spec_count:
@@ -6056,14 +6259,14 @@ fn proof_cases_expand(fn_node: int, fi: int):
     col := spec_col(ens)
     fnode := spec_fnode(ens)
     names := alloc(8)
-    cell_store(names, 0, arg)
+    encodeField(names, 0, arg, littleEndianField(8))
     if is_bool != 0:
         fargs := alloc(8)
         targs := alloc(8)
         litf := alloc_node(EXPR_BOOL, 0, 0, 0, 0, TY_BOOL, 0, line, col)
         litt := alloc_node(EXPR_BOOL, 0, 0, 0, 1, TY_BOOL, 0, line, col)
-        cell_store(fargs, 0, litf)
-        cell_store(targs, 0, litt)
+        encodeField(fargs, 0, litf, littleEndianField(8))
+        encodeField(targs, 0, litt, littleEndianField(8))
         subf := spec_subst_args(ex, names, fargs, 1, -1)
         subt := spec_subst_args(ex, names, targs, 1, -1)
         spec_set_expr(ens, subf)
@@ -6076,15 +6279,15 @@ fn proof_cases_expand(fn_node: int, fi: int):
         nv := ei_variant_count(eni)
         if nv <= 0:
             return
-        first : ., mut = 1
-        vi2 : ., mut = 0
+        first: mut = 1
+        vi2: mut = 0
         loop:
             if vi2 >= nv:
                 break
             vni := ei_variant_name(eni, vi2)
             vnode := alloc_node(EXPR_ENUM_CONSTRUCTOR, vni, -1, 0, 0, 0, 0, line, col)
             vargs := alloc(8)
-            cell_store(vargs, 0, vnode)
+            encodeField(vargs, 0, vnode, littleEndianField(8))
             sub := spec_subst_args(ex, names, vargs, 1, -1)
             if first != 0:
                 spec_set_expr(ens, sub)
@@ -6100,15 +6303,15 @@ fn proof_cases_expand(fn_node: int, fi: int):
 // Finalize #cases groups after normal folding: only all-true becomes green.
 // A false/unknown branch leaves the whole group open (never V01/red).
 fn proof_cases_finalize():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
         if spec_cases(i) == 1 && spec_kind(i) == 1:
             fnode := spec_fnode(i)
-            allok : ., mut = 1
-            cnt : ., mut = 0
-            j : ., mut = i
+            allok: mut = 1
+            cnt: mut = 0
+            j: mut = i
             loop:
                 if j >= g_spec_count:
                     break
@@ -6142,8 +6345,8 @@ fn proof_cases_finalize():
 fn proof_simp_expand(fn_node: int, fi: int):
     if fn_has_spec_label(fi) == 0:
         return
-    nsimp : ., mut = 0
-    i : ., mut = 0
+    nsimp: mut = 0
+    i: mut = 0
     loop:
         if i >= g_tac_count:
             break
@@ -6152,8 +6355,8 @@ fn proof_simp_expand(fn_node: int, fi: int):
         i = i + 1
     if nsimp != 1:
         return
-    ens : ., mut = -1
-    nens : ., mut = 0
+    ens: mut = -1
+    nens: mut = 0
     i = 0
     loop:
         if i >= g_spec_count:
@@ -6169,7 +6372,7 @@ fn proof_simp_expand(fn_node: int, fi: int):
     spec_set_simp(ens, 1)
 
 fn proof_simp_finalize():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -6183,8 +6386,8 @@ fn proof_simp_finalize():
 fn spec_check_func(fn_node: int, return_type: int):
     if g_spec_count == 0:
         return
-    hit : ., mut = 0
-    i : ., mut = 0
+    hit: mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -6197,8 +6400,8 @@ fn spec_check_func(fn_node: int, return_type: int):
     push_scope()
     // #ensure 的 result 绑定：与既有作用域名冲突时报错并终止编译，不任选一个，也不遮蔽。
     // result 只在确需绑定时调用 str_intern；无条件调用会让 STR 段凭空增加 10 字节。
-    ri : ., mut = -1
-    j : ., mut = 0
+    ri: mut = -1
+    j: mut = 0
     loop:
         if j >= g_spec_count:
             break
@@ -6216,7 +6419,7 @@ fn spec_check_func(fn_node: int, return_type: int):
     // 逐条检查：1. 表达式不得包含调用，按 C1 子集处理；纯度时序问题尚未解决，当前只绕开。
     // 2. 表达式必须恰为 bool。
     saved_result_active := g_spec_result_active
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= g_spec_count:
             break
@@ -6243,7 +6446,7 @@ fn spec_check_func(fn_node: int, return_type: int):
                 // scope so the VC is checked in the loop-local context instead
                 // of reporting N01. (Precise element type is later work.)
                 lv := spec_loop_var(k)
-                t : ., mut = -1
+                t: mut = -1
                 if lv >= 0:
                     push_scope()
                     def_sym(lv, SYM_LOCAL, TI_DYN, -1)
@@ -6262,7 +6465,7 @@ fn spec_check_func(fn_node: int, return_type: int):
                 else:
                     if t != TI_BOOL:
                         spec_set_status(k, SPEC_ST_RED)
-                        msg : ., mut = "annotation expression must be bool"
+                        msg: mut = "annotation expression must be bool"
                         if kk >= SPEC_KIND_INVARIANT_INIT && kk <= SPEC_KIND_INVARIANT_EXIT:
                             msg = "#invariant expression must be bool"
                         check_error(EC_V_NOT_BOOL, msg, spec_line(k), spec_col(k))
@@ -6275,7 +6478,7 @@ fn spec_check_func(fn_node: int, return_type: int):
 fn spec_has_call(e: int) -> int:
     if e < 0:
         return 0
-    k : ., mut = ast_kind(e)
+    k: mut = ast_kind(e)
     if k == EXPR_CALL:
         return 1
     if k == EXPR_BINARY:
@@ -6298,7 +6501,7 @@ fn spec_has_call(e: int) -> int:
 fn spec_has_old(e: int) -> int:
     if e < 0:
         return 0
-    k : ., mut = ast_kind(e)
+    k: mut = ast_kind(e)
     if k == EXPR_OLD:
         return 1
     if k == EXPR_BINARY:
@@ -6322,11 +6525,11 @@ fn spec_has_old(e: int) -> int:
 // caller, and keep source/graph/assumes. Nested calls are not substituted into
 // the obligation text (argument expressions stay as written).
 fn callsite_note_node(node: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_callsite_seen_count:
             break
-        if cell_load(g_callsite_seen, i * 8) == node:
+        if decodeField(g_callsite_seen, i * 8, signedLittleEndianField(8)) == node:
             return 1
         i = i + 1
     if g_callsite_seen_cap == 0:
@@ -6335,10 +6538,10 @@ fn callsite_note_node(node: int) -> int:
     if g_callsite_seen_count >= g_callsite_seen_cap:
         nc := g_callsite_seen_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_callsite_seen, g_callsite_seen_cap * 8, nn)
+        byteCopy(g_callsite_seen, 0, nn, 0, g_callsite_seen_cap * 8)
         g_callsite_seen = nn
         g_callsite_seen_cap = nc
-    cell_store(g_callsite_seen, g_callsite_seen_count * 8, node)
+    encodeField(g_callsite_seen, g_callsite_seen_count * 8, node, littleEndianField(8))
     g_callsite_seen_count = g_callsite_seen_count + 1
     return 0
 
@@ -6351,12 +6554,12 @@ fn spec_subst_args(e: int, names: string, args: string, n: int, shadow: int) -> 
     if k == EXPR_IDENT:
         name := ast_int_val(e)
         if name != shadow:
-            i : ., mut = 0
+            i: mut = 0
             loop:
                 if i >= n:
                     break
-                if cell_load(names, i * 8) == name && cell_load(args, i * 8) >= 0:
-                    return cell_load(args, i * 8)
+                if decodeField(names, i * 8, signedLittleEndianField(8)) == name && decodeField(args, i * 8, signedLittleEndianField(8)) >= 0:
+                    return decodeField(args, i * 8, signedLittleEndianField(8))
                 i = i + 1
         return e
     if k == EXPR_BINARY:
@@ -6386,24 +6589,24 @@ fn callsite_specs_add(callee_fi: int, call_node: int, first_arg: int, arg_count:
     if caller_fnode < 0 || callee_fnode < 0:
         return
     pc := fi_param_count(callee_fi)
-    cap : ., mut = pc
+    cap: mut = pc
     if cap < 1:
         cap = 1
     names := alloc(cap * 8)
     args := alloc(cap * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(names, i * 8, -1)
-        cell_store(args, i * 8, -1)
+        encodeField(names, i * 8, -1, littleEndianField(8))
+        encodeField(args, i * 8, -1, littleEndianField(8))
         i = i + 1
-    ai : ., mut = 0
-    an : ., mut = first_arg
+    ai: mut = 0
+    an: mut = first_arg
     loop:
         if an < 0 || ai >= pc || ai >= arg_count:
             break
-        cell_store(args, ai * 8, ast_a(an))
+        encodeField(args, ai * 8, ast_a(an), littleEndianField(8))
         ai = ai + 1
         an = ast_b(an)
     i = 0
@@ -6412,10 +6615,10 @@ fn callsite_specs_add(callee_fi: int, call_node: int, first_arg: int, arg_count:
             break
         pn := fnval_param_node(callee_fi, i)
         if pn >= 0:
-            cell_store(names, i * 8, ast_a(pn))
+            encodeField(names, i * 8, ast_a(pn), littleEndianField(8))
         i = i + 1
     total := g_spec_count
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= total:
             break
@@ -6449,18 +6652,18 @@ fn check_path_push(n: int, cond: int, loopvar: int):
     if g_check_return_path_count >= g_check_return_path_cap:
         nc := g_check_return_path_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_check_return_paths, g_check_return_path_cap * 8, nn)
+        byteCopy(g_check_return_paths, 0, nn, 0, g_check_return_path_cap * 8)
         g_check_return_paths = nn
         cn := alloc(nc * 8)
-        cell_copy(g_check_return_conds, g_check_return_path_cap * 8, cn)
+        byteCopy(g_check_return_conds, 0, cn, 0, g_check_return_path_cap * 8)
         g_check_return_conds = cn
         ln := alloc(nc * 8)
-        cell_copy(g_check_return_loopvars, g_check_return_path_cap * 8, ln)
+        byteCopy(g_check_return_loopvars, 0, ln, 0, g_check_return_path_cap * 8)
         g_check_return_loopvars = ln
         g_check_return_path_cap = nc
-    cell_store(g_check_return_paths, g_check_return_path_count * 8, n)
-    cell_store(g_check_return_conds, g_check_return_path_count * 8, cond)
-    cell_store(g_check_return_loopvars, g_check_return_path_count * 8, loopvar)
+    encodeField(g_check_return_paths, g_check_return_path_count * 8, n, littleEndianField(8))
+    encodeField(g_check_return_conds, g_check_return_path_count * 8, cond, littleEndianField(8))
+    encodeField(g_check_return_loopvars, g_check_return_path_count * 8, loopvar, littleEndianField(8))
     g_check_return_path_count = g_check_return_path_count + 1
 
 // Precise predicate for a literal match pattern: `scrutinee == literal`.
@@ -6488,11 +6691,11 @@ fn collect_return_paths(n: int, cond: int, loopvar: int):
     if k == EXPR_BLOCK:
         start := ast_a(n)
         cnt := ast_b(n)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            collect_return_paths(cell_load(g_block_stmts, (start + i) * 8), cond, loopvar)
+            collect_return_paths(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8)), cond, loopvar)
             i = i + 1
         return
     if k == EXPR_IF || k == V6_IF_EXPR:
@@ -6509,7 +6712,7 @@ fn collect_return_paths(n: int, cond: int, loopvar: int):
     if k == EXPR_FOR:
         vn := ast_a(n)
         iter := ast_b(n)
-        fcond : ., mut = cond
+        fcond: mut = cond
         if iter >= 0 && ast_kind(iter) == EXPR_RANGE:
             start := ast_a(iter)
             end := ast_b(iter)
@@ -6521,13 +6724,13 @@ fn collect_return_paths(n: int, cond: int, loopvar: int):
         return
     if k == EXPR_MATCH:
         sc := ast_a(n)
-        arm : ., mut = ast_b(n)
+        arm: mut = ast_b(n)
         loop:
             if arm < 0:
                 break
             pat := ast_a(arm)
             pred := spec_pattern_pred(sc, pat)
-            ac : ., mut = spec_cond_and(cond, pred)
+            ac: mut = spec_cond_and(cond, pred)
             grd := ast_int_val(arm)
             // Guards on binding patterns can reference pattern-bound names; only
             // combine a guard when the pattern itself has a precise predicate.
@@ -6538,7 +6741,7 @@ fn collect_return_paths(n: int, cond: int, loopvar: int):
         return
     if k == V6_CATCH_STMT:
         collect_return_paths(ast_a(n), cond, loopvar)
-        arm2 : ., mut = ast_b(n)
+        arm2: mut = ast_b(n)
         loop:
             if arm2 < 0:
                 break
@@ -6558,7 +6761,7 @@ fn spec_expr_closed(e: int) -> int:
     if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_STRING || k == EXPR_CHAR || k == EXPR_NONE:
         return 1
     if k == EXPR_IDENT:
-        si := find_gsym(ast_int_val(e))
+        si := find_gsym_kind(ast_int_val(e), SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return 1
         return 0
@@ -6573,7 +6776,7 @@ fn spec_expr_closed(e: int) -> int:
     if k == EXPR_CALL:
         if spec_expr_closed(ast_a(e)) == 0:
             return 0
-        arg : ., mut = ast_b(e)
+        arg: mut = ast_b(e)
         loop:
             if arg < 0:
                 return 1
@@ -6582,7 +6785,7 @@ fn spec_expr_closed(e: int) -> int:
             arg = ast_b(arg)
         return 1
     if k == EXPR_ENUM_CONSTRUCTOR:
-        arg2 : ., mut = ast_b(e)
+        arg2: mut = ast_b(e)
         loop:
             if arg2 < 0:
                 return 1
@@ -6599,10 +6802,10 @@ fn spec_err_push(e: int):
     if g_callee_err_count >= g_callee_err_cap:
         nc := g_callee_err_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_callee_err_payloads, g_callee_err_cap * 8, nn)
+        byteCopy(g_callee_err_payloads, 0, nn, 0, g_callee_err_cap * 8)
         g_callee_err_payloads = nn
         g_callee_err_cap = nc
-    cell_store(g_callee_err_payloads, g_callee_err_count * 8, e)
+    encodeField(g_callee_err_payloads, g_callee_err_count * 8, e, littleEndianField(8))
     g_callee_err_count = g_callee_err_count + 1
 
 fn direct_callee_fi(call_node: int) -> int:
@@ -6628,7 +6831,7 @@ fn collect_callee_errs_node(n: int, depth: int):
     if k == EXPR_RETURN || k == V6_RETURN_EXPR:
         rv := ast_a(n)
         if rv >= 0 && ast_kind(rv) == EXPR_ENUM_CONSTRUCTOR:
-            if str_eq(istr_get(ast_a(rv)), "Err") != 0:
+            if streq(istr_get(ast_a(rv)), "Err") != 0:
                 arg := ast_b(rv)
                 payload := ast_a(arg)
                 if spec_expr_closed(payload) != 0:
@@ -6642,11 +6845,11 @@ fn collect_callee_errs_node(n: int, depth: int):
     if k == EXPR_BLOCK:
         start := ast_a(n)
         cnt := ast_b(n)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            collect_callee_errs_node(cell_load(g_block_stmts, (start + i) * 8), depth)
+            collect_callee_errs_node(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8)), depth)
             i = i + 1
         return
     if k == EXPR_IF || k == V6_IF_EXPR:
@@ -6663,7 +6866,7 @@ fn collect_callee_errs_node(n: int, depth: int):
         collect_callee_errs_node(ast_c(n), depth)
         return
     if k == EXPR_MATCH:
-        arm : ., mut = ast_b(n)
+        arm: mut = ast_b(n)
         loop:
             if arm < 0:
                 break
@@ -6687,11 +6890,11 @@ fn spec_path_no_fallthrough(n: int) -> int:
     if k == EXPR_BLOCK:
         start := ast_a(n)
         cnt := ast_b(n)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 return 0
-            if spec_path_no_fallthrough(cell_load(g_block_stmts, (start + i) * 8)) != 0:
+            if spec_path_no_fallthrough(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -6702,8 +6905,8 @@ fn spec_path_no_fallthrough(n: int) -> int:
             return 0
         return spec_path_no_fallthrough(ast_c(n))
     if k == EXPR_MATCH:
-        arm : ., mut = ast_b(n)
-        any : ., mut = 0
+        arm: mut = ast_b(n)
+        any: mut = 0
         loop:
             if arm < 0:
                 break
@@ -6725,16 +6928,16 @@ fn spec_implicit_path(fn_node: int) -> int:
         return -1
     if spec_path_no_fallthrough(body) != 0:
         return -1
-    last : ., mut = -1
+    last: mut = -1
     cnt := ast_b(body)
     if cnt > 0:
-        last = cell_load(g_block_stmts, (ast_a(body) + cnt - 1) * 8)
+        last = decodeField(g_block_stmts, (ast_a(body) + cnt - 1) * 8, signedLittleEndianField(8))
         if ast_kind(last) == EXPR_RETURN || ast_kind(last) == V6_RETURN_EXPR:
             return -1
         if ast_kind(last) == EXPR_STMT && ast_a(last) >= 0:
             last = ast_a(last)
-    uline : ., mut = ast_hi(body)
-    ucol : ., mut = 1
+    uline: mut = ast_hi(body)
+    ucol: mut = 1
     if last >= 0:
         uline = ast_line(last)
         ucol = ast_col(last)
@@ -6744,14 +6947,14 @@ fn spec_implicit_path(fn_node: int) -> int:
 // Emit one path VC into `j` (first path rewrites the original ensure row) or as
 // a new appended row. Caller updates `first` after each call.
 fn spec_emit_path(j: int, fn_node: int, arm: int, bind: int, payload: int, rn: int, cond: int, loopvar: int, first: int):
-    pv : ., mut = payload
+    pv: mut = payload
     if pv < 0:
         pv = alloc_node(0, 0, 0, 0, 0, TY_UNIT, 0, ast_line(rn), ast_col(rn))
     names := alloc(8)
     args := alloc(8)
-    cell_store(names, 0, bind)
-    cell_store(args, 0, pv)
-    sub : ., mut = spec_subst_args(arm, names, args, 1, -1)
+    encodeField(names, 0, bind, littleEndianField(8))
+    encodeField(args, 0, pv, littleEndianField(8))
+    sub: mut = spec_subst_args(arm, names, args, 1, -1)
     // Path condition is recorded as an implication in the VC proposition:
     //   pathcond ==> postcondition-arm
     // For exact if/while branches this is the branch predicate; where no exact
@@ -6787,7 +6990,7 @@ fn spec_paths_expand(fn_node: int):
     if g_check_return_path_count == 0:
         return
     total := g_spec_count
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= total:
             break
@@ -6798,19 +7001,19 @@ fn spec_paths_expand(fn_node: int):
                 err_expr := ast_b(ex)
                 ok_bind := ast_c(ex)
                 err_bind := ast_int_val(ex)
-                first : ., mut = 1
-                p : ., mut = 0
+                first: mut = 1
+                p: mut = 0
                 loop:
                     if p >= g_check_return_path_count:
                         break
-                    rn := cell_load(g_check_return_paths, p * 8)
-                    cond := cell_load(g_check_return_conds, p * 8)
-                    lv := cell_load(g_check_return_loopvars, p * 8)
+                    rn := decodeField(g_check_return_paths, p * 8, signedLittleEndianField(8))
+                    cond := decodeField(g_check_return_conds, p * 8, signedLittleEndianField(8))
+                    lv := decodeField(g_check_return_loopvars, p * 8, signedLittleEndianField(8))
                     rv := ast_a(rn)
-                    is_err : ., mut = 0
-                    payload : ., mut = rv
+                    is_err: mut = 0
+                    payload: mut = rv
                     if rv >= 0 && ast_kind(rv) == EXPR_ENUM_CONSTRUCTOR:
-                        if str_eq(istr_get(ast_a(rv)), "Err") != 0:
+                        if streq(istr_get(ast_a(rv)), "Err") != 0:
                             is_err = 1
                             arg := ast_b(rv)
                             payload = ast_a(arg)
@@ -6827,11 +7030,11 @@ fn spec_paths_expand(fn_node: int):
                             if cfi >= 0:
                                 g_callee_err_count = 0
                                 collect_callee_errs(cfi, 0)
-                                q : ., mut = 0
+                                q: mut = 0
                                 loop:
                                     if q >= g_callee_err_count:
                                         break
-                                    ep := cell_load(g_callee_err_payloads, q * 8)
+                                    ep := decodeField(g_callee_err_payloads, q * 8, signedLittleEndianField(8))
                                     spec_emit_path(j, fn_node, err_expr, err_bind, ep, rn, cond, lv, first)
                                     first = 0
                                     q = q + 1
@@ -6839,12 +7042,12 @@ fn spec_paths_expand(fn_node: int):
         j = j + 1
 
 fn check_impl_for():
-    pi : ., mut = 0
+    pi: mut = 0
     loop:
         if pi >= g_impl_for_count:
             break
-        iface_ni := cell_load(g_impl_for, pi * 16)
-        type_ni := cell_load(g_impl_for, pi * 16 + 8)
+        iface_ni := decodeField(g_impl_for, pi * 16, signedLittleEndianField(8))
+        type_ni := decodeField(g_impl_for, pi * 16 + 8, signedLittleEndianField(8))
         // Find interface by name
         ii := find_iface(iface_ni)
         if ii < 0:
@@ -6852,21 +7055,21 @@ fn check_impl_for():
             check_error(EC_N_UNDEFINED, "Undefined interface '" + iface_name + "'", 0, 0)
             pi = pi + 1
             next
-        method_count := cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-        mi : ., mut = 0
+        method_count := decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mi: mut = 0
         loop:
             if mi >= method_count:
                 break
             mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-            method_ni := cell_load(g_ifaces, mbase + OFF_IFM_NAME)
-            method_pc := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT)
+            method_ni := decodeField(g_ifaces, mbase + OFF_IFM_NAME, signedLittleEndianField(8))
+            method_pc := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
             method_name := istr_get(method_ni)
             iface_name2 := istr_get(iface_ni)
 
             // 方法解析 = 表查询
             // （`g_methods` 三元组 -> 函数名 ni -> 函数行），不再拼 "Type.method" 串。
-            func_ni : ., mut = iface_find_method(type_ni, method_ni)
-            fi : ., mut = -1
+            func_ni: mut = iface_find_method(type_ni, method_ni)
+            fi: mut = -1
             if func_ni >= 0:
                 fi = find_func(func_ni)
             if fi < 0:
@@ -6879,9 +7082,9 @@ fn check_impl_for():
             // 参数计数
             actual_pc := fi_param_count(fi)
             if actual_pc != method_pc:
-                check_error(EC_TF_METHOD_ARG_CNT, "Param count mismatch for method '" + method_name + "': expected " + int_str(method_pc) + " got " + int_str(actual_pc), 0, 0)
+                check_error(EC_TF_METHOD_ARG_CNT, "Param count mismatch for method '" + method_name + "': expected " + intStr(method_pc) + " got " + intStr(actual_pc), 0, 0)
             // 逐参类型（签名项比较：N 不入项 / 泛型应用展开 / 命名行按名， 取代旧裸码相等）
-            pti : ., mut = 0
+            pti: mut = 0
             loop:
                 if pti >= method_pc || pti >= MAX_IFACE_METHOD_PARAMS:
                     break
@@ -6891,7 +7094,7 @@ fn check_impl_for():
                     // 判定 = 引擎的不变槽结构比较原语（0/1 全域；理由见 type_engine.cr 的
                     // iface_user_satisfies_ii 注，ty_sub 会把确定不同上抛为 -1 = 未覆盖情形）
                     if tt_list_same(apt, ept) != 1:
-                        pnum_str := int_str(pti + 1)
+                        pnum_str := intStr(pti + 1)
                         check_error(EC_TF_METHOD_ARG_TYP, "Param " + pnum_str + " type mismatch for method '" + method_name + "' in interface '" + iface_name2 + "'", 0, 0)
                 pti = pti + 1
             // 返回类型（签名项比较；同上）
@@ -6908,12 +7111,12 @@ fn check_global_let(node: int):
     g_cur_lib = lib_of_node(node)
     val_node := ast_c(node)  // EXPR_LET: c = value
     type_node := ast_b(node) // EXPR_LET: b = 注解类型节点（-1 = 无）
-    val_ti : ., mut = TI_UNIT
+    val_ti: mut = TI_UNIT
     if val_node >= 0:
         val_ti = infer_expr(val_node)
     // 全局初始化器的值/注解兼容检查，与局部站点共用本函数。全局符号类型在注册趟
     // check_global_lets 就取注解行，不检查同样会产生错误产物。
-    ti : ., mut = val_ti
+    ti: mut = val_ti
     if type_node >= 0:
         ti = res_type_node(type_node)
     ti = adjust_ptr_annotation(type_node, ti, val_ti)
@@ -6922,7 +7125,7 @@ fn check_global_let(node: int):
         // Global symbols were registered from the annotation row before the
         // initializer was inferred; carry the address-space/mutability row back
         // so later uses and the IR generator agree.
-        gsi := find_gsym(ast_a(node))
+        gsi := find_gsym_kind(ast_a(node), SYM_GLOBAL)
         if gsi >= 0:
             sym_set_type(gsi, ti)
     g_cur_lib = saved_lib
@@ -6932,40 +7135,40 @@ fn check_global_let(node: int):
 fn grow_dyn_type_sets(needed: int):
     if needed < g_dyn_type_set_cap:
         return
-    nc : ., mut = g_dyn_type_set_cap * 2
+    nc: mut = g_dyn_type_set_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_dyn_type_sets, g_dyn_type_set_cap * 8, nb)
+    byteCopy(g_dyn_type_sets, 0, nb, 0, g_dyn_type_set_cap * 8)
     g_dyn_type_sets = nb
     g_dyn_type_set_cap = nc
 
 fn dyn_set_type(var_idx: int, ti: int):
     grow_dyn_type_sets(var_idx + 1)
-    old_bits := cell_load(g_dyn_type_sets, var_idx * 8)
-    bit : ., mut = 1
+    old_bits := decodeField(g_dyn_type_sets, var_idx * 8, signedLittleEndianField(8))
+    bit: mut = 1
     if ti >= 0 && ti < 64:
         bit = 1
-        shl : ., mut = ti
+        shl: mut = ti
         loop:
             if shl <= 0:
                 break
             bit = bit * 2
             shl = shl - 1
-    cell_store(g_dyn_type_sets, var_idx * 8, old_bits + bit)
+    encodeField(g_dyn_type_sets, var_idx * 8, old_bits + bit, littleEndianField(8))
     if var_idx >= g_dyn_type_set_count:
         g_dyn_type_set_count = var_idx + 1
 
 fn dyn_has_type(var_idx: int, ti: int) -> int:
     if var_idx < 0 || var_idx >= g_dyn_type_set_count:
         return 0
-    set := cell_load(g_dyn_type_sets, var_idx * 8)
-    bit : ., mut = 1
+    set := decodeField(g_dyn_type_sets, var_idx * 8, signedLittleEndianField(8))
+    bit: mut = 1
     if ti >= 0 && ti < 64:
         bit = 1
-        shl : ., mut = ti
+        shl: mut = ti
         loop:
             if shl <= 0:
                 break
@@ -6976,13 +7179,13 @@ fn dyn_has_type(var_idx: int, ti: int) -> int:
     return 0
 
 fn union_bitmaps(a: int, b: int) -> int:
-    r : ., mut = 0
-    pos : ., mut = 0
+    r: mut = 0
+    pos: mut = 0
     loop:
         if pos >= 64:
             break
-        bit : ., mut = 1
-        shl : ., mut = pos
+        bit: mut = 1
+        shl: mut = pos
         loop:
             if shl <= 0:
                 break
@@ -6996,17 +7199,17 @@ fn union_bitmaps(a: int, b: int) -> int:
 fn validate_dyn_method(si: int, method_ni: int, line: int, col: int):
     if si < 0 || si >= g_dyn_type_set_count:
         return
-    set := cell_load(g_dyn_type_sets, si * 8)
+    set := decodeField(g_dyn_type_sets, si * 8, signedLittleEndianField(8))
     if set == 0:
         return
-    ti : ., mut = 0
+    ti: mut = 0
     loop:
         if ti >= g_type_count:
             break
         if ti >= 64:
             break
-        bit : ., mut = 1
-        shl : ., mut = ti
+        bit: mut = 1
+        shl: mut = ti
         loop:
             if shl <= 0:
                 break
@@ -7037,36 +7240,36 @@ fn fnuse_mark(si: int, flag: int):
     if si < 0 || g_checker_current_fi < 0:
         return
     name_ni := sym_name(si)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_fnuse_count:
-            cell_store(g_fnuse_names, g_fnuse_count * 8, name_ni)
-            cell_store(g_fnuse_flags, g_fnuse_count * 8, flag)
+            encodeField(g_fnuse_names, g_fnuse_count * 8, name_ni, littleEndianField(8))
+            encodeField(g_fnuse_flags, g_fnuse_count * 8, flag, littleEndianField(8))
             g_fnuse_count = g_fnuse_count + 1
             return
-        if cell_load(g_fnuse_names, i * 8) == name_ni:
-            cell_store(g_fnuse_flags, i * 8, cell_load(g_fnuse_flags, i * 8) + flag)
+        if decodeField(g_fnuse_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            encodeField(g_fnuse_flags, i * 8, decodeField(g_fnuse_flags, i * 8, signedLittleEndianField(8)) + flag, littleEndianField(8))
             return
         i = i + 1
 
 fn fnuse_dump():
-    if str_eq(get_env("CORE_M2_ESCAPE"), "1") != 0:
-        i : ., mut = 0
+    if streq(getEnv("CORE_M2_ESCAPE"), "1") != 0:
+        i: mut = 0
         loop:
             if i >= g_fnuse_count:
                 break
-            f := cell_load(g_fnuse_flags, i * 8)
-            status : ., mut = "UNKNOWN"
+            f := decodeField(g_fnuse_flags, i * 8, signedLittleEndianField(8))
+            status: mut = "UNKNOWN"
             if f == 1:
                 status = "NONESC"
-            println("[escape] value=" + istr_get(cell_load(g_fnuse_names, i * 8)) + " env=ARENA status=" + status)
+            println("[escape] value=" + istr_get(decodeField(g_fnuse_names, i * 8, signedLittleEndianField(8))) + " env=ARENA status=" + status)
             i = i + 1
 
 fn fnval_cand_add(name_ni: int, target_ni: int):
     if g_fnval_cand_count >= 1024:
         return
-    cell_store(g_fnval_cand_names, g_fnval_cand_count * 8, name_ni)
-    cell_store(g_fnval_cand_targets, g_fnval_cand_count * 8, target_ni)
+    encodeField(g_fnval_cand_names, g_fnval_cand_count * 8, name_ni, littleEndianField(8))
+    encodeField(g_fnval_cand_targets, g_fnval_cand_count * 8, target_ni, littleEndianField(8))
     g_fnval_cand_count = g_fnval_cand_count + 1
 
 fn fnval_collect_cand(name_ni: int, node: int):
@@ -7086,11 +7289,11 @@ fn fnval_collect_cand(name_ni: int, node: int):
     if k == EXPR_BLOCK:
         st := ast_a(node)
         cnt := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 return
-            fnval_collect_cand(name_ni, cell_load(g_block_stmts, (st + i) * 8))
+            fnval_collect_cand(name_ni, decodeField(g_block_stmts, (st + i) * 8, signedLittleEndianField(8)))
             i = i + 1
 
 fn fnval_let_record(var_ni: int, val_node: int):
@@ -7099,17 +7302,17 @@ fn fnval_let_record(var_ni: int, val_node: int):
     fnval_collect_cand(var_ni, val_node)
 
 fn fnval_cand_display(name_ni: int) -> string:
-    out : ., mut = ""
-    i : ., mut = 0
+    out: mut = ""
+    i: mut = 0
     loop:
         if i >= g_fnval_cand_count:
             break
-        if cell_load(g_fnval_cand_names, i * 8) == name_ni:
-            if str_len(out) > 0:
+        if decodeField(g_fnval_cand_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            if strlen(out) > 0:
                 out = out + ","
-            out = out + istr_get(cell_load(g_fnval_cand_targets, i * 8))
+            out = out + istr_get(decodeField(g_fnval_cand_targets, i * 8, signedLittleEndianField(8)))
         i = i + 1
-    if str_len(out) == 0:
+    if strlen(out) == 0:
         return "UNKNOWN"
     return "SET(" + out + ")"
 
@@ -7122,7 +7325,7 @@ fn infer_one_call_arg(anode: int) -> int:
         fni := ast_int_val(anode)
         fi := find_func(fni)
         if fi < 0:
-            if prelude_builtin_return_ti(fni) < 0 && find_so_fn(fni) < 0:
+            if prelude_builtin_return_ti(fni) == none && find_so_fn(fni) < 0:
                 check_error(EC_N_FUNC, "Undefined function reference", ast_line(anode), ast_col(anode))
             return TI_UNIT
         if fn_sig_of_func(fi) < 0:
@@ -7156,9 +7359,9 @@ fn infer_fnval_call(node: int, fsi: int, first_arg: int, arg_count: int) -> int:
     sig := sym_type(fsi)
     pc := fn_sig_param_count(sig)
     if arg_count != pc:
-        check_error(EC_TF_ARG_COUNT, "Function value expects " + int_str(pc) + " arguments, got " + int_str(arg_count), ast_line(node), ast_col(node))
-    an : ., mut = first_arg
-    i : ., mut = 0
+        check_error(EC_TF_ARG_COUNT, "Function value expects " + intStr(pc) + " arguments, got " + intStr(arg_count), ast_line(node), ast_col(node))
+    an: mut = first_arg
+    i: mut = 0
     loop:
         if an < 0:
             break
@@ -7168,7 +7371,7 @@ fn infer_fnval_call(node: int, fsi: int, first_arg: int, arg_count: int) -> int:
             if pti >= 0:
                 if call_arg_skip_check(ast_a(an), ati, pti) == 0:
                     if type_compat_strict(ati, pti) != 1:
-                        check_error(EC_TF_ARG_TYPE, "Argument " + int_str(i + 1) + " type mismatch for function value call", ast_line(ast_a(an)), ast_col(ast_a(an)))
+                        check_error(EC_TF_ARG_TYPE, "Argument " + intStr(i + 1) + " type mismatch for function value call", ast_line(ast_a(an)), ast_col(ast_a(an)))
         i = i + 1
         an = ast_b(an)
     ast_set_type_val(node, CALL_FLAG_FNVAL)
@@ -7176,7 +7379,7 @@ fn infer_fnval_call(node: int, fsi: int, first_arg: int, arg_count: int) -> int:
     return fn_sig_ret_ti(sig)
 
 fn infer_call_args(first_arg: int):
-    an : ., mut = first_arg
+    an: mut = first_arg
     loop:
         if an < 0:
             break
@@ -7202,15 +7405,6 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
     // parameter matches the established `f42('}')` corpus.
     if ati == TI_CHAR && pti == TI_INT:
         return 1
-    // Runtime handle ABI: raw-word loads are the channel/scheduler handle
-    // model (typed int at the producer, string at the runtime parameter).
-    // Keep this narrow: ordinary user int/string mismatches still fail.
-    if ati == TI_INT && pti == TI_STR && argn >= 0 && ast_kind(argn) == EXPR_CALL:
-        hc := ast_a(argn)
-        if hc >= 0 && ast_kind(hc) == EXPR_IDENT:
-            hn := istr_get(ast_int_val(hc))
-            if str_eq(hn, "cell_load") != 0 || str_eq(hn, "load64") != 0 || str_eq(hn, "load8") != 0:
-                return 1
     // Implicit dereference at argument positions: a `&T` / `&mut T` value is
     // accepted where `T` is expected (e.g. `intMapGrow(&mut this)` against
     // `m: IntMap`), and symmetrically the reference parameter accepts the inner
@@ -7244,7 +7438,7 @@ fn call_arg_skip_check(argn: int, ati: int, pti: int) -> int:
     if ak == EXPR_FNREF:
         return 1
     if ak == EXPR_ENUM_CONSTRUCTOR:
-        if str_eq(istr_get(ast_a(argn)), "None") != 0:
+        if streq(istr_get(ast_a(argn)), "None") != 0:
             return 1
         if enum_variant_owner_count(ast_a(argn)) > 1:
             return 1
@@ -7267,8 +7461,8 @@ fn call_param_ti(fi: int, slot: int, param_skip: int) -> int:
     fnode := fi_ast_node(fi)
     if fnode < 0:
         return -1
-    pn : ., mut = ast_b(fnode)
-    k : ., mut = 0
+    pn: mut = ast_b(fnode)
+    k: mut = 0
     loop:
         if k >= pi:
             break
@@ -7291,7 +7485,7 @@ fn call_param_ti(fi: int, slot: int, param_skip: int) -> int:
 
 // 推断并核对单个实参。返回实参类型（调用方可能丢弃）。
 fn check_one_call_arg(fi: int, argn: int, slot: int, param_skip: int, counts_ok: int) -> int:
-    pti : ., mut = -1
+    pti: mut = -1
     if counts_ok != 0:
         pti = call_param_ti(fi, slot, param_skip)
     // 实参位置的期望类型传播（M1-B1）：歧义关系字面量/序列元素按形参类型解析。
@@ -7303,14 +7497,14 @@ fn check_one_call_arg(fi: int, argn: int, slot: int, param_skip: int, counts_ok:
         if is_fn_ti(pti) && argn >= 0 && ast_kind(argn) == EXPR_FNREF && ast_data(argn) == 0:
             ofi := find_func(ast_int_val(argn))
             if ofi >= 0:
-                ad : ., mut = -1
+                ad: mut = -1
                 if fi_generic_count(ofi) > 0:
                     ad = make_fnval_adapter_sig(ofi, pti, argn)
                 else:
                     ad = make_fnval_adapter(ofi, argn)
                 if ad >= 0:
                     ast_set_data(argn, ad + 1)
-    ati : ., mut = -1
+    ati: mut = -1
     if is_fn_ti(pti) && argn >= 0 && ast_kind(argn) == EXPR_FNREF && ast_data(argn) > 0:
         // A generic reference was adapted to this concrete signature.
         ati = pti
@@ -7319,7 +7513,7 @@ fn check_one_call_arg(fi: int, argn: int, slot: int, param_skip: int, counts_ok:
     if pti >= 0 && counts_ok != 0:
         if call_arg_skip_check(argn, ati, pti) == 0:
             if type_compat_strict(ati, pti) != 1:
-                check_error(EC_TF_ARG_TYPE, "Argument " + int_str(slot + 1) + " type mismatch for '" + istr_get(fi_name(fi)) + "'", ast_line(argn), ast_col(argn))
+                check_error(EC_TF_ARG_TYPE, "Argument " + intStr(slot + 1) + " type mismatch for '" + istr_get(fi_name(fi)) + "'", ast_line(argn), ast_col(argn))
     return ati
 
 fn infer_call_args_checked(fi: int, first_arg: int, arg_count: int, param_skip: int):
@@ -7328,12 +7522,12 @@ fn infer_call_args_checked(fi: int, first_arg: int, arg_count: int, param_skip: 
         return
     m2_note_call(g_checker_current_fi, fi)
     fnode := fi_ast_node(fi)
-    counts_ok : ., mut = 0
+    counts_ok: mut = 0
     if fnode >= 0 && ast_kind(fnode) == EXPR_FN:
         if arg_count + param_skip == fi_param_count(fi):
             counts_ok = 1
-    an : ., mut = first_arg
-    slot : ., mut = 0
+    an: mut = first_arg
+    slot: mut = 0
     loop:
         if an < 0:
             break
@@ -7341,10 +7535,10 @@ fn infer_call_args_checked(fi: int, first_arg: int, arg_count: int, param_skip: 
         slot = slot + 1
         an = ast_b(an)
 
-// bool 洞的转换节点：改写为 `bool_str(x)` 调用（`fmt.cr`）。抽成函数是为了让 `infer_expr` 的
-// 分支保持单行、便于审计（转换表：string 恒等 · int->int_str · bool->bool_str · 其它 P028）。
+// bool 洞的转换节点：改写为 `boolStr(x)` 调用（`fmt.cr`）。抽成函数是为了让 `infer_expr` 的
+// 分支保持单行、便于审计（转换表：string 恒等 · int->intStr · bool->boolStr · 其它 P028）。
 fn interp_bool_node(node: int, inner: int) -> int:
-    callee := alloc_node(EXPR_IDENT, 0, 0, 0, str_intern("bool_str"), 0, 0, ast_lo(node), ast_hi(node))
+    callee := alloc_node(EXPR_IDENT, 0, 0, 0, str_intern("boolStr"), 0, 0, ast_lo(node), ast_hi(node))
     wrapper := alloc_node(EXPR_NONE, inner, -1, 0, 0, 0, 0, ast_lo(node), ast_hi(node))
     ast_set_kind(node, EXPR_CALL)
     ast_set_a(node, callee)
@@ -7358,15 +7552,15 @@ fn interp_bool_node(node: int, inner: int) -> int:
 // 目的 = 把 S1P 的流行号映射回真实源文本。只用于测量：默认位不被调用，因此产物
 // 零足迹不受影响；`sm_line_text` 走 alloc（不 intern），不向 STR 段写入额外数据。
 fn s1p_src_frag(line: int) -> string:
-    sm : ., mut = file_sm_id(diag_fileid_for_line(line))
+    sm: mut = file_sm_id(diag_fileid_for_line(line))
     if sm < 0:
         sm = sm_for_line(line)
     if sm < 0:
         return ""
     local := line - sm_file_line_base(sm)
     txt := sm_line_text(sm, local)
-    if str_len(txt) > 48:
-        return str_sub(txt, 0, 48)
+    if strlen(txt) > 48:
+        return substr(txt, 0, 48)
     return txt
 
 // ─── S1P 台账三件：检查、单实参判定、枚举环，与 s1p_arg_ring 同一契约 ───
@@ -7380,7 +7574,7 @@ fn s1p_gate() -> int:
 // 单实参：跳过规则（2`None`->`T?` / 3字面量多态 / 形参型不可得 / 未推断出形），因此否则 `unify_types`
 //  判定，因此失配则只打数值台账一行（格式见 `s1p_arg_ring`；`call_ni` = 被调名 intern 下标）。
 fn s1p_arg_one(arg_n: int, pi2: int, pti: int, ati: int, is_ext: int, call_ni: int):
-    skip : ., mut = 0
+    skip: mut = 0
     if pti < 0:
         skip = 1
     // 形参型不可得
@@ -7417,14 +7611,14 @@ fn s1p_arg_one(arg_n: int, pi2: int, pti: int, ati: int, is_ext: int, call_ni: i
     // 泛型形参：声明期不可验证
     if ast_kind(arg_n) == EXPR_ENUM_CONSTRUCTOR:
         nm2 := istr_get(ast_a(arg_n))
-        if str_eq(nm2, "None") != 0:
+        if streq(nm2, "None") != 0:
             // 2. None->T?（不用 `ti_is_optional`：该符号不在 corelsp 单元，因此本文件为
             //  corec+corelsp 共享单元，只能用两侧皆有的符号）
             if pti >= 0 && get_type_kind(pti) == TYP_OPTIONAL:
                 skip = 1
     if skip == 0:
         if !unify_types(pti, ati):
-            println(int_str(9917 + is_ext) + " " + int_str(ast_line(arg_n)) + " " + int_str(ast_col(arg_n)) + " " + int_str(pi2) + " " + int_str(pti) + " " + int_str(ati) + " " + istr_get(call_ni) + " @@ " + s1p_src_frag(ast_line(arg_n)))
+            println(intStr(9917 + is_ext) + " " + intStr(ast_line(arg_n)) + " " + intStr(ast_col(arg_n)) + " " + intStr(pi2) + " " + intStr(pti) + " " + intStr(ati) + " " + istr_get(call_ni) + " @@ " + s1p_src_frag(ast_line(arg_n)))
 
 // 枚举构造器环：形参型来自枚举声明的变体携带值（变体不注册 FuncInfo，因此不能用 `s1p_arg_ring`）。
 //  携带值类型节点 = `ei_variant_type_node(enum_i, vi, k)`，因此`res_type_node` 取类型项（检查通过后执行）。
@@ -7433,19 +7627,19 @@ fn s1p_enum_ring(name_idx: int, first_arg: int, arg_count: int):
         return
     if s1p_gate() == 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_enum_count:
             break
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(i):
                 break
             if ei_variant_name(i, vi) == name_idx:
                 tc := ei_variant_type_count(i, vi)
                 if arg_count == tc:
-                    an2 : ., mut = first_arg
-                    k2 : ., mut = 0
+                    an2: mut = first_arg
+                    k2: mut = 0
                     loop:
                         if an2 < 0:
                             break
@@ -7454,7 +7648,7 @@ fn s1p_enum_ring(name_idx: int, first_arg: int, arg_count: int):
                         arg_n := ast_a(an2)
                         ati := infer_expr(arg_n)
                         tn := ei_variant_type_node(i, vi, k2)
-                        pti : ., mut = -1
+                        pti: mut = -1
                         if tn >= 0:
                             pti = res_type_node(tn)
                         s1p_arg_one(arg_n, k2, pti, ati, 0, name_idx)
@@ -7473,11 +7667,11 @@ fn check_enum_ctor_args(node: int, name_idx: int, first_arg: int, arg_count: int
     // and the existing inference path decides the value type.
     if enum_variant_owner_count(name_idx) > 1:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_enum_count:
             return 0
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(i):
                 break
@@ -7486,14 +7680,14 @@ fn check_enum_ctor_args(node: int, name_idx: int, first_arg: int, arg_count: int
                 if arg_count != tc:
                     check_error(EC_TM_ARG_CNT, "Constructor argument count mismatch for variant '" + istr_get(name_idx) + "'", ast_line(node), ast_col(node))
                     return 1
-                an : ., mut = first_arg
-                k : ., mut = 0
+                an: mut = first_arg
+                k: mut = 0
                 loop:
                     if an < 0 || k >= tc:
                         break
                     argn := ast_a(an)
                     tn := ei_variant_type_node(i, vi, k)
-                    pti : ., mut = -1
+                    pti: mut = -1
                     if tn >= 0:
                         pti = res_type_node(tn)
                     if pti >= 0:
@@ -7503,7 +7697,7 @@ fn check_enum_ctor_args(node: int, name_idx: int, first_arg: int, arg_count: int
                     if pti >= 0:
                         if call_arg_skip_check(argn, ati, pti) == 0:
                             if type_compat_strict(ati, pti) != 1:
-                                check_error(EC_TM_ARG_TYPE, "Constructor argument " + int_str(k + 1) + " type mismatch for variant '" + istr_get(name_idx) + "'", ast_line(argn), ast_col(argn))
+                                check_error(EC_TM_ARG_TYPE, "Constructor argument " + intStr(k + 1) + " type mismatch for variant '" + istr_get(name_idx) + "'", ast_line(argn), ast_col(argn))
                     k = k + 1
                     an = ast_b(an)
                 return 1
@@ -7512,12 +7706,12 @@ fn check_enum_ctor_args(node: int, name_idx: int, first_arg: int, arg_count: int
     return 0
 
 fn enum_variant_owner_count(name_ni: int) -> int:
-    count : ., mut = 0
-    i : ., mut = 0
+    count: mut = 0
+    i: mut = 0
     loop:
         if i >= g_enum_count:
             return count
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(i):
                 break
@@ -7532,17 +7726,17 @@ fn enum_variant_owner_count(name_ni: int) -> int:
 // types can be checked here (receiver is param index 0, skipped).
 fn check_iface_method_checked_args(ii: int, mi: int, first_arg: int, arg_count: int):
     mbase := ii * ESZ_IFACEINFO + OFF_IF_METHODS + mi * ESZ_IFMETHOD
-    pc := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_COUNT)
+    pc := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
     if arg_count + 1 != pc:
         return
-    an : ., mut = first_arg
-    k : ., mut = 0
+    an: mut = first_arg
+    k: mut = 0
     loop:
         if an < 0 || k >= arg_count:
             break
         argn := ast_a(an)
-        tn := cell_load(g_ifaces, mbase + OFF_IFM_PARAM_NODES + (k + 1) * 8)
-        pti : ., mut = -1
+        tn := decodeField(g_ifaces, mbase + OFF_IFM_PARAM_NODES + (k + 1) * 8, signedLittleEndianField(8))
+        pti: mut = -1
         if tn >= 0:
             pti = res_type_node(tn)
         if pti >= 0:
@@ -7552,7 +7746,7 @@ fn check_iface_method_checked_args(ii: int, mi: int, first_arg: int, arg_count: 
         if pti >= 0:
             if call_arg_skip_check(argn, ati, pti) == 0:
                 if type_compat_strict(ati, pti) != 1:
-                    check_error(EC_TF_METHOD_ARG_TYP, "Method argument " + int_str(k + 2) + " type mismatch", ast_line(argn), ast_col(argn))
+                    check_error(EC_TF_METHOD_ARG_TYP, "Method argument " + intStr(k + 2) + " type mismatch", ast_line(argn), ast_col(argn))
         k = k + 1
         an = ast_b(an)
 
@@ -7577,7 +7771,7 @@ fn s1p_arg_ring(fi: int, first_arg: int, arg_count: int, param_skip: int, is_ext
     fnode := fi_ast_node(fi)
     if fnode < 0:
         return
-    fn_kind : ., mut = 0
+    fn_kind: mut = 0
     if ast_kind(fnode) == EXPR_FN:
         fn_kind = 1
     if fn_kind == 0 && is_ext == 0:
@@ -7585,10 +7779,10 @@ fn s1p_arg_ring(fi: int, first_arg: int, arg_count: int, param_skip: int, is_ext
     pc := fi_param_count(fi)
     if arg_count + param_skip != pc:
         return
-    pn2 : ., mut = ast_b(fnode)
+    pn2: mut = ast_b(fnode)
     // 跳过参数列表首的接收者位。parser 先分配形参的类型子树，再分配形参节点，因此形参在
     // AST 中不连续；游标要扫到下一个 EXPR_PARAM。
-    k : ., mut = 0
+    k: mut = 0
     loop:
         if k >= param_skip:
             break
@@ -7603,8 +7797,8 @@ fn s1p_arg_ring(fi: int, first_arg: int, arg_count: int, param_skip: int, is_ext
                 break
             pn2 = pn2 + 1
         k = k + 1
-    pi2 : ., mut = param_skip
-    an2 : ., mut = first_arg
+    pi2: mut = param_skip
+    an2: mut = first_arg
     loop:
         if an2 < 0:
             break
@@ -7622,7 +7816,7 @@ fn s1p_arg_ring(fi: int, first_arg: int, arg_count: int, param_skip: int, is_ext
             arg_n := ast_a(an2)
             ati := infer_expr(arg_n)
             ptn := ast_data(pn2)
-            pti : ., mut = -1
+            pti: mut = -1
             if ptn >= 0:
                 pti = res_call_type(ptn, fi)
             // 单实参判定与打点（跳过规则 23 + `unify_types` + 只打数值台账），三件共用
@@ -7646,12 +7840,12 @@ fn bind_catch_pattern_idents(pat: int):
     k := ast_kind(pat)
     if k == EXPR_IDENT:
         nn := ast_int_val(pat)
-        if str_eq(istr_get(nn), "_") == 0:
+        if streq(istr_get(nn), "_") == 0:
             def_sym(nn, SYM_LOCAL, TI_DYN, -1)
         return
     if k == EXPR_ENUMPAT:
         c := ast_c(pat)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 return
@@ -7660,7 +7854,7 @@ fn bind_catch_pattern_idents(pat: int):
     if k == EXPR_TUPLEPAT:
         w0 := ast_a(pat)
         c := ast_b(pat)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 return
@@ -7669,7 +7863,7 @@ fn bind_catch_pattern_idents(pat: int):
     if k == EXPR_STRUCTPAT:
         w0 := ast_b(pat)
         c := ast_c(pat)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 return
@@ -7687,17 +7881,17 @@ fn tuple_bool_arity(ti: int) -> int:
     st := get_type_extra(ti)
     if cnt <= 0 || cnt > 8:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cnt:
             return cnt
-        if cell_load(g_gen_apply_data, (st + i) * 8) != TI_BOOL:
+        if decodeField(g_gen_apply_data, (st + i) * 8, signedLittleEndianField(8)) != TI_BOOL:
             return -1
         i = i + 1
 
 fn pow2i_mask(n: int) -> int:
-    r : ., mut = 1
-    i : ., mut = 0
+    r: mut = 1
+    i: mut = 0
     loop:
         if i >= n:
             return r
@@ -7711,21 +7905,21 @@ fn tuplepat_bool_mask(pat: int, arity: int) -> int:
     c := ast_b(pat)
     if c != arity || w0 < 0:
         return -1
-    mask : ., mut = 0
-    comb : ., mut = 0
+    mask: mut = 0
+    comb: mut = 0
     total := pow2i_mask(arity)
     loop:
         if comb >= total:
             return mask
-        ok : ., mut = 1
-        j : ., mut = 0
-        pj : ., mut = 1
+        ok: mut = 1
+        j: mut = 0
+        pj: mut = 1
         loop:
             if j >= arity:
                 break
             sub := ast_a(w0 + j)
             bit := (comb / pj) % 2
-            sk : ., mut = -1
+            sk: mut = -1
             if sub >= 0:
                 sk = ast_kind(sub)
             if sk == EXPR_BOOL:
@@ -7752,7 +7946,7 @@ fn tuple_pos_is_bool(ti: int, j: int) -> int:
     if j < 0 || j >= cnt:
         return 0
     st := get_type_extra(ti)
-    return cell_load(g_gen_apply_data, (st + j) * 8) == TI_BOOL
+    return decodeField(g_gen_apply_data, (st + j) * 8, signedLittleEndianField(8)) == TI_BOOL
 
 fn tuple_bool_pos_count(ti: int) -> int:
     if ti < 0 || ti >= g_type_count || get_type_kind(ti) != TYP_TUPLE:
@@ -7760,8 +7954,8 @@ fn tuple_bool_pos_count(ti: int) -> int:
     cnt := get_type_data(ti)
     if cnt <= 0 || cnt > 8:
         return -1
-    k : ., mut = 0
-    j : ., mut = 0
+    k: mut = 0
+    j: mut = 0
     loop:
         if j >= cnt:
             return k
@@ -7775,13 +7969,13 @@ fn tuple_nonbool_all_wild(pat: int, ti: int) -> int:
     cnt := get_type_data(ti)
     if w0 < 0 || c != cnt:
         return 0
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= cnt:
             return 1
         if tuple_pos_is_bool(ti, j) == 0:
             sub := ast_a(w0 + j)
-            sk : ., mut = -1
+            sk: mut = -1
             if sub >= 0:
                 sk = ast_kind(sub)
             if sk != EXPR_IDENT && sk != EXPR_WILDCARD:
@@ -7794,22 +7988,22 @@ fn tuple_bool_pos_mask(pat: int, ti: int, k: int) -> int:
     cnt := get_type_data(ti)
     if w0 < 0 || c != cnt:
         return -1
-    mask : ., mut = 0
-    comb : ., mut = 0
+    mask: mut = 0
+    comb: mut = 0
     total := pow2i_mask(k)
     loop:
         if comb >= total:
             return mask
-        ok : ., mut = 1
-        j : ., mut = 0
-        bi : ., mut = 0
-        pj : ., mut = 1
+        ok: mut = 1
+        j: mut = 0
+        bi: mut = 0
+        pj: mut = 1
         loop:
             if j >= cnt:
                 break
             if tuple_pos_is_bool(ti, j) != 0:
                 sub := ast_a(w0 + j)
-                sk : ., mut = -1
+                sk: mut = -1
                 if sub >= 0:
                     sk = ast_kind(sub)
                 bit := (comb / pj) % 2
@@ -7913,52 +8107,52 @@ CT_ST_CELLS : int = 10
 // The scalar evaluator state stays in one per-site cell block.
 fn ct_state_new() -> string:
     g_ct_trace = 0
-    if str_eq(get_env("CORE_COMPTIME_TRACE"), "1") != 0:
+    if streq(getEnv("CORE_COMPTIME_TRACE"), "1") != 0:
         g_ct_trace = 1
     ct_arena_reset()
     g_ct_env_names = alloc(64 * 8)
     g_ct_env_values = alloc(64 * 8)
     st := alloc(CT_ST_CELLS * 8)
-    cell_store(st, CT_ST_BUDGET * 8, CT_FUEL_MIN)
-    cell_store(st, CT_ST_ENV_COUNT * 8, 0)
-    cell_store(st, CT_ST_ENV_CAP * 8, 64)
-    cell_store(st, CT_ST_DEPTH * 8, 0)
-    cell_store(st, CT_ST_FAIL * 8, 0)
-    cell_store(st, CT_ST_VALUE * 8, -1)
-    cell_store(st, CT_ST_RETURNED * 8, 0)
-    cell_store(st, CT_ST_DETAIL * 8, 0)
-    cell_store(st, CT_ST_FUEL_INIT * 8, CT_FUEL_MIN)
-    cell_store(st, CT_ST_DEPTH_INIT * 8, CT_DEPTH_MIN)
+    encodeField(st, CT_ST_BUDGET * 8, CT_FUEL_MIN, littleEndianField(8))
+    encodeField(st, CT_ST_ENV_COUNT * 8, 0, littleEndianField(8))
+    encodeField(st, CT_ST_ENV_CAP * 8, 64, littleEndianField(8))
+    encodeField(st, CT_ST_DEPTH * 8, 0, littleEndianField(8))
+    encodeField(st, CT_ST_FAIL * 8, 0, littleEndianField(8))
+    encodeField(st, CT_ST_VALUE * 8, -1, littleEndianField(8))
+    encodeField(st, CT_ST_RETURNED * 8, 0, littleEndianField(8))
+    encodeField(st, CT_ST_DETAIL * 8, 0, littleEndianField(8))
+    encodeField(st, CT_ST_FUEL_INIT * 8, CT_FUEL_MIN, littleEndianField(8))
+    encodeField(st, CT_ST_DEPTH_INIT * 8, CT_DEPTH_MIN, littleEndianField(8))
     return st
 
 // Materialize explicit overrides from the environment once. CLI values take
 // precedence because main.cr sets the globals before the frontend runs.
 fn ct_budget_apply_env():
     if g_ct_fuel_override == 0:
-        s := get_env("CORE_COMPTIME_FUEL")
-        if str_len(s) > 0:
-            if str_eq(s, "unbounded") != 0:
+        s := getEnv("CORE_COMPTIME_FUEL")
+        if strlen(s) > 0:
+            if streq(s, "unbounded") != 0:
                 g_ct_fuel_override = -1
             else:
-                v := str_int(s)
+                v := atoi(s)
                 if v > 0:
                     g_ct_fuel_override = v
     if g_ct_depth_override <= 0:
-        s2 := get_env("CORE_COMPTIME_MAX_DEPTH")
-        if str_len(s2) > 0:
-            g_ct_depth_override = str_int(s2)
+        s2 := getEnv("CORE_COMPTIME_MAX_DEPTH")
+        if strlen(s2) > 0:
+            g_ct_depth_override = atoi(s2)
 
 // Deterministic size measure: the `@comptime` expression plus the AST of the
 // ordinary function bodies reachable from it. Visited functions are counted
 // once, so recursive and mutually recursive programs terminate.
 fn ct_meas_mark_fi(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ct_meas_vcount:
-            cell_store(g_ct_meas_visited, g_ct_meas_vcount * 8, fi)
+            encodeField(g_ct_meas_visited, g_ct_meas_vcount * 8, fi, littleEndianField(8))
             g_ct_meas_vcount = g_ct_meas_vcount + 1
             return 1
-        if cell_load(g_ct_meas_visited, i * 8) == fi:
+        if decodeField(g_ct_meas_visited, i * 8, signedLittleEndianField(8)) == fi:
             return 0
         i = i + 1
     return 0
@@ -7973,7 +8167,7 @@ fn ct_measure(node: int) -> int:
         g_ct_meas_stop = 1
         return 1
     k := ast_kind(node)
-    count : ., mut = 1
+    count: mut = 1
     if k == EXPR_UNARY:
         count = count + ct_measure(ast_a(node))
     else if k == EXPR_BINARY:
@@ -7985,11 +8179,11 @@ fn ct_measure(node: int) -> int:
     else if k == EXPR_BLOCK:
         start := ast_a(node)
         n := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
-            count = count + ct_measure(cell_load(g_block_stmts, (start + i) * 8))
+            count = count + ct_measure(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8)))
             i = i + 1
     else if k == EXPR_COMPTIME_BLOCK:
         count = count + ct_measure(ast_a(node))
@@ -8004,7 +8198,7 @@ fn ct_measure(node: int) -> int:
     else if k == EXPR_FIELD:
         count = count + ct_measure(ast_a(node))
     else if k == EXPR_AT:
-        args : ., mut = ast_b(node)
+        args: mut = ast_b(node)
         loop:
             if args < 0:
                 break
@@ -8020,12 +8214,12 @@ fn ct_measure(node: int) -> int:
                         body := ast_data(fi_ast_node(fi))
                         count = count + ct_measure(body)
             else if ast_kind(func_node) == EXPR_AT:
-                a : ., mut = ast_b(func_node)
+                a: mut = ast_b(func_node)
                 if a < 0:
                     a = ast_b(node)
                 if a >= 0:
                     count = count + ct_measure(ast_a(a))
-        args2 : ., mut = ast_b(node)
+        args2: mut = ast_b(node)
         loop:
             if args2 < 0:
                 break
@@ -8053,9 +8247,9 @@ fn ct_plan_budget(st: string, expr: int):
     g_ct_meas_nodes = 0
     g_ct_meas_stop = 0
     nodes := ct_measure(expr)
-    fuel : ., mut = nodes * CT_FUEL_PER_NODE
+    fuel: mut = nodes * CT_FUEL_PER_NODE
     fuel = ct_clamp(fuel, CT_FUEL_MIN, CT_FUEL_MAX)
-    depth : ., mut = fuel / CT_FUEL_PER_NODE
+    depth: mut = fuel / CT_FUEL_PER_NODE
     depth = ct_clamp(depth, CT_DEPTH_MIN, CT_DEPTH_MAX)
     if g_ct_fuel_override != 0:
         fuel = g_ct_fuel_override
@@ -8065,9 +8259,9 @@ fn ct_plan_budget(st: string, expr: int):
         depth = CT_DEPTH_MAX
         if g_ct_depth_override > 0:
             depth = g_ct_depth_override
-    cell_store(st, CT_ST_FUEL_INIT * 8, fuel)
-    cell_store(st, CT_ST_BUDGET * 8, fuel)
-    cell_store(st, CT_ST_DEPTH_INIT * 8, depth)
+    encodeField(st, CT_ST_FUEL_INIT * 8, fuel, littleEndianField(8))
+    encodeField(st, CT_ST_BUDGET * 8, fuel, littleEndianField(8))
+    encodeField(st, CT_ST_DEPTH_INIT * 8, depth, littleEndianField(8))
 
 // Cache identity suffix for explicit budget overrides. Default derivation is
 // deterministic from the source AST and is already covered by the source hash;
@@ -8078,13 +8272,13 @@ fn ct_budget_cache_suffix() -> string:
     d := g_ct_depth_override
     if f == 0 && d <= 0:
         return ""
-    return "_ctf" + int_str(f) + "_ctd" + int_str(d)
+    return "_ctf" + intStr(f) + "_ctd" + intStr(d)
 
 fn ct_get(st: string, slot: int) -> int:
-    return cell_load(st, slot * 8)
+    return decodeField(st, slot * 8, signedLittleEndianField(8))
 
 fn ct_set(st: string, slot: int, v: int):
-    cell_store(st, slot * 8, v)
+    encodeField(st, slot * 8, v, littleEndianField(8))
 
 fn ct_fail(st: string, code: int, detail: int) -> int:
     ct_set(st, CT_ST_FAIL, code)
@@ -8110,12 +8304,12 @@ fn ct_env_grow(st: string):
     oldv := g_ct_env_values
     nn := alloc(nc * 8)
     nv := alloc(nc * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= cap:
             break
-        cell_store(nn, i * 8, cell_load(oldn, i * 8))
-        cell_store(nv, i * 8, cell_load(oldv, i * 8))
+        encodeField(nn, i * 8, decodeField(oldn, i * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(nv, i * 8, decodeField(oldv, i * 8, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 1
     g_ct_env_names = nn
     g_ct_env_values = nv
@@ -8125,20 +8319,20 @@ fn ct_env_push(st: string, name_ni: int, val: int):
     c := ct_get(st, CT_ST_ENV_COUNT)
     if c >= ct_get(st, CT_ST_ENV_CAP):
         ct_env_grow(st)
-    cell_store(g_ct_env_names, c * 8, name_ni)
-    cell_store(g_ct_env_values, c * 8, val)
+    encodeField(g_ct_env_names, c * 8, name_ni, littleEndianField(8))
+    encodeField(g_ct_env_values, c * 8, val, littleEndianField(8))
     ct_set(st, CT_ST_ENV_COUNT, c + 1)
 
 fn ct_env_lookup(st: string, name_ni: int) -> int:
-    i : ., mut = ct_get(st, CT_ST_ENV_COUNT) - 1
+    i: mut = ct_get(st, CT_ST_ENV_COUNT) - 1
     loop:
         if i < 0:
             // A name that survives type checking but is not a compile-time
             // binding is a global / external value. Reading it would make the
             // result depend on runtime state.
             return ct_fail(st, CT_EVAL_STATE, name_ni)
-        if cell_load(g_ct_env_names, i * 8) == name_ni:
-            g_ct_value = cell_load(g_ct_env_values, i * 8)
+        if decodeField(g_ct_env_names, i * 8, signedLittleEndianField(8)) == name_ni:
+            g_ct_value = decodeField(g_ct_env_values, i * 8, signedLittleEndianField(8))
             ct_set(st, CT_ST_FAIL, 0)
             return 1
         i = i - 1
@@ -8212,7 +8406,7 @@ fn ct_arena_reset():
 fn ct_val_grow(needed: int):
     if needed <= g_ct_val_cap:
         return
-    nc : ., mut = g_ct_val_cap * 2
+    nc: mut = g_ct_val_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -8221,10 +8415,10 @@ fn ct_val_grow(needed: int):
     na := alloc(nc * 8)
     nb := alloc(nc * 8)
     ncc := alloc(nc * 8)
-    cell_copy(g_ct_val_kind, g_ct_val_cap * 8, nk)
-    cell_copy(g_ct_val_a, g_ct_val_cap * 8, na)
-    cell_copy(g_ct_val_b, g_ct_val_cap * 8, nb)
-    cell_copy(g_ct_val_c, g_ct_val_cap * 8, ncc)
+    byteCopy(g_ct_val_kind, 0, nk, 0, g_ct_val_cap * 8)
+    byteCopy(g_ct_val_a, 0, na, 0, g_ct_val_cap * 8)
+    byteCopy(g_ct_val_b, 0, nb, 0, g_ct_val_cap * 8)
+    byteCopy(g_ct_val_c, 0, ncc, 0, g_ct_val_cap * 8)
     g_ct_val_kind = nk
     g_ct_val_a = na
     g_ct_val_b = nb
@@ -8234,26 +8428,26 @@ fn ct_val_grow(needed: int):
 fn ct_field_grow(needed: int):
     if needed <= g_ct_field_cap:
         return
-    nc : ., mut = g_ct_field_cap * 2
+    nc: mut = g_ct_field_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nf := alloc(nc * 16)
-    cell_copy(g_ct_fields, g_ct_field_cap * 16, nf)
+    byteCopy(g_ct_fields, 0, nf, 0, g_ct_field_cap * 16)
     g_ct_fields = nf
     g_ct_field_cap = nc
 
 fn ct_elem_grow(needed: int):
     if needed <= g_ct_elem_cap:
         return
-    nc : ., mut = g_ct_elem_cap * 2
+    nc: mut = g_ct_elem_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     ne := alloc(nc * 8)
-    cell_copy(g_ct_elems, g_ct_elem_cap * 8, ne)
+    byteCopy(g_ct_elems, 0, ne, 0, g_ct_elem_cap * 8)
     g_ct_elems = ne
     g_ct_elem_cap = nc
 
@@ -8261,10 +8455,10 @@ fn ct_val_alloc(kind: int, a: int, b: int, c: int) -> int:
     if g_ct_val_count >= g_ct_val_cap:
         ct_val_grow(g_ct_val_count + 1)
     h := g_ct_val_count
-    cell_store(g_ct_val_kind, h * 8, kind)
-    cell_store(g_ct_val_a, h * 8, a)
-    cell_store(g_ct_val_b, h * 8, b)
-    cell_store(g_ct_val_c, h * 8, c)
+    encodeField(g_ct_val_kind, h * 8, kind, littleEndianField(8))
+    encodeField(g_ct_val_a, h * 8, a, littleEndianField(8))
+    encodeField(g_ct_val_b, h * 8, b, littleEndianField(8))
+    encodeField(g_ct_val_c, h * 8, c, littleEndianField(8))
     g_ct_val_count = h + 1
     return h
 
@@ -8286,8 +8480,8 @@ fn ct_rec_new(tag: int) -> int:
 fn ct_rec_put(rec: int, name_ni: int, val: int):
     if rec < 0 || ct_vkind(rec) != CTV_REC:
         return
-    base : ., mut = cell_load(g_ct_val_a, rec * 8)
-    cnt := cell_load(g_ct_val_b, rec * 8)
+    base: mut = decodeField(g_ct_val_a, rec * 8, signedLittleEndianField(8))
+    cnt := decodeField(g_ct_val_b, rec * 8, signedLittleEndianField(8))
     // Records are a contiguous field run. A nested value (for example a list of
     // FieldInfo records) may append its own fields between two puts of the
     // parent, so relocate the parent's run when the next row is not adjacent.
@@ -8295,41 +8489,41 @@ fn ct_rec_put(rec: int, name_ni: int, val: int):
         newbase := g_ct_field_count
         if newbase + cnt >= g_ct_field_cap:
             ct_field_grow(newbase + cnt + 1)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= cnt:
                 break
-            cell_store(g_ct_fields, (newbase + i) * 16, cell_load(g_ct_fields, (base + i) * 16))
-            cell_store(g_ct_fields, (newbase + i) * 16 + 8, cell_load(g_ct_fields, (base + i) * 16 + 8))
+            encodeField(g_ct_fields, (newbase + i) * 16, decodeField(g_ct_fields, (base + i) * 16, signedLittleEndianField(8)), littleEndianField(8))
+            encodeField(g_ct_fields, (newbase + i) * 16 + 8, decodeField(g_ct_fields, (base + i) * 16 + 8, signedLittleEndianField(8)), littleEndianField(8))
             i = i + 1
         base = newbase
-        cell_store(g_ct_val_a, rec * 8, base)
+        encodeField(g_ct_val_a, rec * 8, base, littleEndianField(8))
     row := base + cnt
     if row >= g_ct_field_cap:
         ct_field_grow(row + 1)
-    cell_store(g_ct_fields, row * 16, name_ni)
-    cell_store(g_ct_fields, row * 16 + 8, val)
+    encodeField(g_ct_fields, row * 16, name_ni, littleEndianField(8))
+    encodeField(g_ct_fields, row * 16 + 8, val, littleEndianField(8))
     g_ct_field_count = row + 1
-    cell_store(g_ct_val_b, rec * 8, cnt + 1)
+    encodeField(g_ct_val_b, rec * 8, cnt + 1, littleEndianField(8))
 
 fn ct_rec_count(rec: int) -> int:
     if rec < 0 || ct_vkind(rec) != CTV_REC:
         return 0
-    return cell_load(g_ct_val_b, rec * 8)
+    return decodeField(g_ct_val_b, rec * 8, signedLittleEndianField(8))
 
 fn ct_rec_name(rec: int, i: int) -> int:
-    base := cell_load(g_ct_val_a, rec * 8)
-    return cell_load(g_ct_fields, (base + i) * 16)
+    base := decodeField(g_ct_val_a, rec * 8, signedLittleEndianField(8))
+    return decodeField(g_ct_fields, (base + i) * 16, signedLittleEndianField(8))
 
 fn ct_rec_val(rec: int, i: int) -> int:
-    base := cell_load(g_ct_val_a, rec * 8)
-    return cell_load(g_ct_fields, (base + i) * 16 + 8)
+    base := decodeField(g_ct_val_a, rec * 8, signedLittleEndianField(8))
+    return decodeField(g_ct_fields, (base + i) * 16 + 8, signedLittleEndianField(8))
 
 fn ct_rec_get(rec: int, name_ni: int) -> int:
     if rec < 0 || ct_vkind(rec) != CTV_REC:
         return -1
     n := ct_rec_count(rec)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return -1
@@ -8347,24 +8541,24 @@ fn ct_list_add(list: int, val: int):
     row := g_ct_elem_count
     if row >= g_ct_elem_cap:
         ct_elem_grow(row + 1)
-    cell_store(g_ct_elems, row * 8, val)
+    encodeField(g_ct_elems, row * 8, val, littleEndianField(8))
     g_ct_elem_count = row + 1
-    cnt := cell_load(g_ct_val_b, list * 8)
-    cell_store(g_ct_val_b, list * 8, cnt + 1)
+    cnt := decodeField(g_ct_val_b, list * 8, signedLittleEndianField(8))
+    encodeField(g_ct_val_b, list * 8, cnt + 1, littleEndianField(8))
 
 fn ct_list_count(list: int) -> int:
     if list < 0 || ct_vkind(list) != CTV_LIST:
         return 0
-    return cell_load(g_ct_val_b, list * 8)
+    return decodeField(g_ct_val_b, list * 8, signedLittleEndianField(8))
 
 fn ct_list_get(list: int, i: int) -> int:
-    base := cell_load(g_ct_val_a, list * 8)
-    return cell_load(g_ct_elems, (base + i) * 8)
+    base := decodeField(g_ct_val_a, list * 8, signedLittleEndianField(8))
+    return decodeField(g_ct_elems, (base + i) * 8, signedLittleEndianField(8))
 
 fn ct_vkind(h: int) -> int:
     if h < 0 || h >= g_ct_val_count:
         return -1
-    return cell_load(g_ct_val_kind, h * 8)
+    return decodeField(g_ct_val_kind, h * 8, signedLittleEndianField(8))
 
 fn ct_need_int(st: string, h: int, node: int) -> int:
     k := ct_vkind(h)
@@ -8374,7 +8568,7 @@ fn ct_need_int(st: string, h: int, node: int) -> int:
     return 0
 
 fn ct_num(h: int) -> int:
-    return cell_load(g_ct_val_a, h * 8)
+    return decodeField(g_ct_val_a, h * 8, signedLittleEndianField(8))
 
 fn ct_render_value(h: int, depth: int) -> string:
     if h < 0:
@@ -8383,16 +8577,16 @@ fn ct_render_value(h: int, depth: int) -> string:
         return "..."
     k := ct_vkind(h)
     if k == CTV_INT || k == CTV_BOOL:
-        return int_str(cell_load(g_ct_val_a, h * 8))
+        return intStr(decodeField(g_ct_val_a, h * 8, signedLittleEndianField(8)))
     if k == CTV_STR:
-        return "\"" + istr_get(cell_load(g_ct_val_a, h * 8)) + "\""
+        return "\"" + istr_get(decodeField(g_ct_val_a, h * 8, signedLittleEndianField(8))) + "\""
     if k == CTV_UNIT:
         return "unit"
     if k == CTV_REC:
-        tag := cell_load(g_ct_val_c, h * 8)
+        tag := decodeField(g_ct_val_c, h * 8, signedLittleEndianField(8))
         n := ct_rec_count(h)
-        out : ., mut = "rec(" + int_str(tag)
-        i : ., mut = 0
+        out: mut = "rec(" + intStr(tag)
+        i: mut = 0
         loop:
             if i >= n:
                 break
@@ -8401,8 +8595,8 @@ fn ct_render_value(h: int, depth: int) -> string:
         return out + ")"
     if k == CTV_LIST:
         n2 := ct_list_count(h)
-        out2 : ., mut = "list(" + int_str(n2) + " ["
-        j : ., mut = 0
+        out2: mut = "list(" + intStr(n2) + " ["
+        j: mut = 0
         loop:
             if j >= n2:
                 break
@@ -8443,23 +8637,23 @@ fn ct_reflect_ti(st: string, node: int) -> int:
     if ast_kind(node) == EXPR_IDENT:
         ni := ast_int_val(node)
         nm := istr_get(ni)
-        if str_eq(nm, "int") != 0:
+        if streq(nm, "int") != 0:
             return TI_INT
-        if str_eq(nm, "bool") != 0:
+        if streq(nm, "bool") != 0:
             return TI_BOOL
-        if str_eq(nm, "dex") != 0:
+        if streq(nm, "dex") != 0:
             return TI_DEX
-        if str_eq(nm, "string") != 0:
+        if streq(nm, "string") != 0:
             return TI_STR
-        if str_eq(nm, "char") != 0:
+        if streq(nm, "char") != 0:
             return TI_CHAR
-        if str_eq(nm, "unit") != 0:
+        if streq(nm, "unit") != 0:
             return TI_UNIT
-        if str_eq(nm, "never") != 0:
+        if streq(nm, "never") != 0:
             return TI_NEVER
-        if str_eq(nm, "dyn") != 0:
+        if streq(nm, "dyn") != 0:
             return TI_DYN
-        si := find_gsym(ni)
+        si := find_gsym_kind(ni, SYM_TYPE)
         if si >= 0 && sym_kind(si) == SYM_TYPE:
             return sym_type(si)
         if find_struct(ni) >= 0 || find_enum(ni) >= 0 || find_iface(ni) >= 0:
@@ -8520,10 +8714,10 @@ fn ct_reflect_type_info(st: string, node: int) -> int:
         ct_schema_state(r, CT_UNKNOWN, CT_RSN_TYPE_UNKNOWN, 0)
         return r
     ct_schema_state(r, CT_KNOWN, CT_RSN_NONE, 0)
-    kind : ., mut = CT_TK_OTHER
-    fc : ., mut = 0
-    mc : ., mut = 0
-    vc : ., mut = 0
+    kind: mut = CT_TK_OTHER
+    fc: mut = 0
+    mc: mut = 0
+    vc: mut = 0
     si := ct_struct_of_ti(ti)
     ei := ct_enum_of_ti(ti)
     ii := ct_iface_of_ti(ti)
@@ -8537,16 +8731,16 @@ fn ct_reflect_type_info(st: string, node: int) -> int:
         vc = ei_variant_count(ei)
     else if ii >= 0:
         kind = CT_TK_INTERFACE
-        mc = cell_load(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
+        mc = decodeField(g_ifaces, ii * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
     nm := ct_ti_name(ti)
     ct_rec_put(r, str_intern("kind"), ct_int(kind))
     ct_rec_put(r, str_intern("name"), ct_str(str_intern(nm)))
-    ct_rec_put(r, str_intern("name_len"), ct_int(str_len(nm)))
+    ct_rec_put(r, str_intern("name_len"), ct_int(strlen(nm)))
     ct_rec_put(r, str_intern("field_count"), ct_int(fc))
     ct_rec_put(r, str_intern("method_count"), ct_int(mc))
     ct_rec_put(r, str_intern("variant_count"), ct_int(vc))
-    ct_rec_put(r, str_intern("size"), ct_int(target_introspect_size(ti)))
-    ct_rec_put(r, str_intern("align"), ct_int(target_introspect_align(ti)))
+    ct_rec_put(r, str_intern("size"), ct_int(targetIntrospectSize(ti)))
+    ct_rec_put(r, str_intern("align"), ct_int(targetIntrospectAlign(ti)))
     return r
 
 fn ct_field_info(state: int, reason: int, name_ni: int, has: int, off: int, width: int, idx: int) -> int:
@@ -8555,7 +8749,7 @@ fn ct_field_info(state: int, reason: int, name_ni: int, has: int, off: int, widt
     ct_rec_put(r, str_intern("state"), ct_int(state))
     ct_rec_put(r, str_intern("reason"), ct_int(reason))
     ct_rec_put(r, str_intern("name"), ct_str(name_ni))
-    ct_rec_put(r, str_intern("name_len"), ct_int(str_len(istr_get(name_ni))))
+    ct_rec_put(r, str_intern("name_len"), ct_int(strlen(istr_get(name_ni))))
     ct_rec_put(r, str_intern("has"), ct_int(has))
     ct_rec_put(r, str_intern("offset"), ct_int(off))
     ct_rec_put(r, str_intern("width"), ct_int(width))
@@ -8576,13 +8770,13 @@ fn ct_reflect_fields(st: string, node: int) -> int:
     ct_schema_state(r, CT_KNOWN, CT_RSN_NONE, 0)
     items := ct_list_new(CT_RT_FIELD_INFO)
     n := si_field_count(si)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
         fni := si_field_name(si, i)
-        off := target_introspect_field_offset(ti, i)
-        width := target_introspect_field_width(ti, i)
+        off := targetIntrospectFieldOffset(ti, i)
+        width := targetIntrospectFieldWidth(ti, i)
         ct_list_add(items, ct_field_info(CT_KNOWN, CT_RSN_NONE, fni, 1, off, width, i))
         i = i + 1
     ct_rec_put(r, str_intern("count"), ct_int(n))
@@ -8599,8 +8793,8 @@ fn ct_reflect_field(st: string, node: int, name_ni: int) -> int:
     if si < 0:
         ct_schema_state(r, CT_NOT_APPLICABLE, CT_RSN_NOT_A_STRUCT, 0)
         return r
-    fi : ., mut = -1
-    i : ., mut = 0
+    fi: mut = -1
+    i: mut = 0
     loop:
         if i >= si_field_count(si):
             break
@@ -8615,10 +8809,10 @@ fn ct_reflect_field(st: string, node: int, name_ni: int) -> int:
         return r
     ct_schema_state(r, CT_KNOWN, CT_RSN_NONE, 0)
     ct_rec_put(r, str_intern("name"), ct_str(name_ni))
-    ct_rec_put(r, str_intern("name_len"), ct_int(str_len(istr_get(name_ni))))
+    ct_rec_put(r, str_intern("name_len"), ct_int(strlen(istr_get(name_ni))))
     ct_rec_put(r, str_intern("has"), ct_int(1))
-    ct_rec_put(r, str_intern("offset"), ct_int(target_introspect_field_offset(ti, fi)))
-    ct_rec_put(r, str_intern("width"), ct_int(target_introspect_field_width(ti, fi)))
+    ct_rec_put(r, str_intern("offset"), ct_int(targetIntrospectFieldOffset(ti, fi)))
+    ct_rec_put(r, str_intern("width"), ct_int(targetIntrospectFieldWidth(ti, fi)))
     ct_rec_put(r, str_intern("index"), ct_int(fi))
     return r
 
@@ -8632,8 +8826,8 @@ fn ct_reflect_has_field(st: string, node: int, name_ni: int) -> int:
     if si < 0:
         ct_schema_state(r, CT_NOT_APPLICABLE, CT_RSN_NOT_A_STRUCT, 0)
         return r
-    exists : ., mut = 0
-    i : ., mut = 0
+    exists: mut = 0
+    i: mut = 0
     loop:
         if i >= si_field_count(si):
             break
@@ -8651,12 +8845,12 @@ fn ct_decl_info(name_ni: int, kind: int) -> int:
     ct_rec_put(r, str_intern("state"), ct_int(CT_KNOWN))
     ct_rec_put(r, str_intern("reason"), ct_int(CT_RSN_NONE))
     ct_rec_put(r, str_intern("name"), ct_str(name_ni))
-    ct_rec_put(r, str_intern("name_len"), ct_int(str_len(istr_get(name_ni))))
+    ct_rec_put(r, str_intern("name_len"), ct_int(strlen(istr_get(name_ni))))
     ct_rec_put(r, str_intern("kind"), ct_int(kind))
     return r
 
 fn ct_decl_scan_file(items: int, fid: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -8682,19 +8876,19 @@ fn ct_decl_scan_file(items: int, fid: int):
     loop:
         if i >= g_iface_count:
             break
-        if fileid_of_line(cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE)) == fid:
-            ct_list_add(items, ct_decl_info(cell_load(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME), SYM_TYPE))
+        if fileid_of_line(decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_DECL_LINE, signedLittleEndianField(8))) == fid:
+            ct_list_add(items, ct_decl_info(decodeField(g_ifaces, i * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)), SYM_TYPE))
         i = i + 1
     i = 0
     loop:
         if i >= g_type_alias_count:
             break
-        if fileid_of_line(cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE)) == fid:
-            ct_list_add(items, ct_decl_info(cell_load(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME), SYM_TYPE))
+        if fileid_of_line(decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_LINE, signedLittleEndianField(8))) == fid:
+            ct_list_add(items, ct_decl_info(decodeField(g_type_aliases, i * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8)), SYM_TYPE))
         i = i + 1
 
 fn ct_decl_scan_lib(items: int, lid: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= lib_export_count(lid):
             break
@@ -8703,7 +8897,7 @@ fn ct_decl_scan_lib(items: int, lid: int):
 
 fn ct_reflect_decls(st: string, node: int, site: int) -> int:
     r := ct_schema_new(CT_RT_DECL_LIST, "decls")
-    is_scope_ident : ., mut = 0
+    is_scope_ident: mut = 0
     if node >= 0:
         if ast_kind(node) == EXPR_IDENT:
             is_scope_ident = 1
@@ -8722,8 +8916,8 @@ fn ct_reflect_decls(st: string, node: int, site: int) -> int:
         ct_decl_scan_lib(items, lid)
         ct_schema_state(r, CT_KNOWN, CT_RSN_NONE, 0)
     else:
-        gsi := find_gsym(name_ni)
-        found : ., mut = 0
+        gsi := find_gsym_kind(name_ni, SYM_TYPE)
+        found: mut = 0
         if gsi >= 0 && sym_kind(gsi) == SYM_TYPE:
             ct_list_add(items, ct_decl_info(name_ni, SYM_TYPE))
             found = 1
@@ -8777,7 +8971,7 @@ fn ct_annotation_rec(name_ni: int, force: int, neg: int, scope: int, domain_ni: 
     ct_rec_put(r, str_intern("reason"), ct_int(CT_RSN_NONE))
     ct_rec_put(r, str_intern("name"), ct_str(name_ni))
     // direction/strength: 0 PREFER, 1 AVOID, 2 REQUIRE, 3 FORBID.
-    tag : ., mut = 0
+    tag: mut = 0
     if force != 0:
         tag = 2
         if neg != 0:
@@ -8803,8 +8997,8 @@ fn ct_label_domain_ni2(lbl: int) -> int:
 
 fn ct_reflect_annotations_of(st: string, node: int) -> int:
     r := ct_schema_new(CT_RT_ANNOTATION_LIST, "annotationsOf")
-    fi : ., mut = -1
-    ref_ni : ., mut = -1
+    fi: mut = -1
+    ref_ni: mut = -1
     if node >= 0:
         if ast_kind(node) == EXPR_FNREF:
             ref_ni = ast_int_val(node)
@@ -8817,20 +9011,20 @@ fn ct_reflect_annotations_of(st: string, node: int) -> int:
         ct_rec_put(r, str_intern("count"), ct_int(0))
         return r
     items := ct_list_new(CT_RT_ANNOTATION_LIST + 100)
-    row : ., mut = -1
-    i : ., mut = 0
+    row: mut = -1
+    i: mut = 0
     loop:
         if i >= g_fn_label_count:
             break
-        if cell_load(g_fn_labels, i * 16) == fi:
+        if decodeField(g_fn_labels, i * 16, signedLittleEndianField(8)) == fi:
             row = i
             break
         i = i + 1
     if row >= 0:
-        lbls := cell_load(g_fn_labels, i * 16 + 8)
+        lbls := decodeField(g_fn_labels, i * 16 + 8, signedLittleEndianField(8))
         lst := ast_a(lbls)
         n := v6_list_count(lst)
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= n:
                 break
@@ -8857,8 +9051,8 @@ fn ct_obligation_rec(kind: int, line: int, status: int) -> int:
 
 fn ct_reflect_obligations_of(st: string, node: int) -> int:
     r := ct_schema_new(CT_RT_OBLIGATION_LIST, "obligationsOf")
-    fi : ., mut = -1
-    ref_ni : ., mut = -1
+    fi: mut = -1
+    ref_ni: mut = -1
     if node >= 0:
         if ast_kind(node) == EXPR_FNREF:
             ref_ni = ast_int_val(node)
@@ -8872,7 +9066,7 @@ fn ct_reflect_obligations_of(st: string, node: int) -> int:
         return r
     fnode := fi_ast_node(fi)
     items := ct_list_new(CT_RT_OBLIGATION_LIST + 100)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -8897,11 +9091,11 @@ fn ct_reflect_name_arg(st: string, args: int) -> int:
     if ct_vkind(g_ct_value) != CTV_STR:
         ct_fail(st, CT_EVAL_UNSUPPORTED, 0)
         return -1
-    return cell_load(g_ct_val_a, g_ct_value * 8)
+    return decodeField(g_ct_val_a, g_ct_value * 8, signedLittleEndianField(8))
 
 fn ct_arg_node(first: int, idx: int) -> int:
-    n : ., mut = first
-    i : ., mut = 0
+    n: mut = first
+    i: mut = 0
     loop:
         if n < 0 || i >= idx:
             break
@@ -8912,49 +9106,49 @@ fn ct_arg_node(first: int, idx: int) -> int:
     return ast_a(n)
 
 fn ct_reflect_query(st: string, name: string, args: int, site: int) -> int:
-    if str_eq(name, "typeInfo") != 0:
+    if streq(name, "typeInfo") != 0:
         g_ct_value = ct_reflect_type_info(st, ct_arg_node(args, 0))
-    else if str_eq(name, "fields") != 0:
+    else if streq(name, "fields") != 0:
         g_ct_value = ct_reflect_fields(st, ct_arg_node(args, 0))
-    else if str_eq(name, "field") != 0:
+    else if streq(name, "field") != 0:
         if args < 0:
             return ct_fail(st, CT_EVAL_UNSUPPORTED, 0)
         name_ni := ct_reflect_name_arg(st, args)
         if name_ni < 0:
             return 0
         g_ct_value = ct_reflect_field(st, ct_arg_node(args, 0), name_ni)
-    else if str_eq(name, "hasField") != 0:
+    else if streq(name, "hasField") != 0:
         if args < 0:
             return ct_fail(st, CT_EVAL_UNSUPPORTED, 0)
         name_ni2 := ct_reflect_name_arg(st, args)
         if name_ni2 < 0:
             return 0
         g_ct_value = ct_reflect_has_field(st, ct_arg_node(args, 0), name_ni2)
-    else if str_eq(name, "decls") != 0:
+    else if streq(name, "decls") != 0:
         rc_d := ct_reflect_decls(st, ct_arg_node(args, 0), site)
         if rc_d == 0:
             // The builder returns 0 on a forbidden scope (fail already set).
             if ct_get(st, CT_ST_FAIL) != 0:
                 return 0
         g_ct_value = rc_d
-    else if str_eq(name, "graphInfo") != 0:
+    else if streq(name, "graphInfo") != 0:
         g_ct_value = ct_reflect_graph_info()
-    else if str_eq(name, "existenceInfo") != 0:
+    else if streq(name, "existenceInfo") != 0:
         g_ct_value = ct_reflect_existence_info()
-    else if str_eq(name, "annotationsOf") != 0:
+    else if streq(name, "annotationsOf") != 0:
         g_ct_value = ct_reflect_annotations_of(st, ct_arg_node(args, 0))
-    else if str_eq(name, "obligationsOf") != 0:
+    else if streq(name, "obligationsOf") != 0:
         g_ct_value = ct_reflect_obligations_of(st, ct_arg_node(args, 0))
-    else if str_eq(name, "sizeOf") != 0:
+    else if streq(name, "sizeOf") != 0:
         ti := ct_reflect_ti(st, ct_arg_node(args, 0))
         if ti < 0:
             return 0
-        g_ct_value = ct_int(target_introspect_size(ti))
-    else if str_eq(name, "alignOf") != 0:
+        g_ct_value = ct_int(targetIntrospectSize(ti))
+    else if streq(name, "alignOf") != 0:
         ti2 := ct_reflect_ti(st, ct_arg_node(args, 0))
         if ti2 < 0:
             return 0
-        g_ct_value = ct_int(target_introspect_align(ti2))
+        g_ct_value = ct_int(targetIntrospectAlign(ti2))
     else:
         return -1
     if ct_get(st, CT_ST_FAIL) != 0:
@@ -8994,7 +9188,7 @@ fn ct_eval_binary(st: string, node: int) -> int:
     if ct_need_int(st, rh, node) == 0:
         return 0
     r := ct_num(rh)
-    res : ., mut = 0
+    res: mut = 0
     if op == OP_ADD:
         res = l + r
     else if op == OP_SUB:
@@ -9050,7 +9244,7 @@ fn ct_eval_if(st: string, node: int) -> int:
     if ct_need_int(st, g_ct_value, node) == 0:
         return 0
     cond := ct_num(g_ct_value)
-    branch : ., mut = ast_c(node)
+    branch: mut = ast_c(node)
     if cond != 0:
         branch = ast_b(node)
     if branch < 0:
@@ -9073,11 +9267,11 @@ fn ct_eval_block(st: string, blk: int) -> int:
     saved := ct_get(st, CT_ST_ENV_COUNT)
     start := ast_a(blk)
     count := ast_b(blk)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= count:
             break
-        sn := cell_load(g_block_stmts, (start + i) * 8)
+        sn := decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8))
         k := ast_kind(sn)
         if k == EXPR_LET:
             if ast_c(sn) < 0:
@@ -9111,7 +9305,7 @@ fn ct_eval_block(st: string, blk: int) -> int:
 fn ct_find_callee(node: int, name_ni: int) -> int:
     link := ast_data(node)
     if link >= 0:
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_func_count:
                 break
@@ -9124,9 +9318,9 @@ fn ct_find_callee(node: int, name_ni: int) -> int:
                 if fi_name(i) == name_ni:
                     return i
             i = i + 1
-    found : ., mut = -1
-    count : ., mut = 0
-    j : ., mut = 0
+    found: mut = -1
+    count: mut = 0
+    j: mut = 0
     loop:
         if j >= g_func_count:
             break
@@ -9155,7 +9349,7 @@ fn ct_eval_call(st: string, node: int) -> int:
         rc := ct_reflect_query(st, nm, ast_b(node), node)
         if rc >= 0:
             return rc
-        if str_eq(nm, "comptime") != 0:
+        if streq(nm, "comptime") != 0:
             a := ast_b(node)
             if a < 0:
                 return ct_fail(st, CT_EVAL_UNSUPPORTED, fk)
@@ -9169,7 +9363,7 @@ fn ct_eval_call(st: string, node: int) -> int:
         // `inspect(value)` is the compile-time inspection action used by the
         // §17 examples. It prints the canonical schema text and has no runtime
         // effect; a user-defined `inspect` takes priority (found above).
-        if fi == -1 && str_eq(istr_get(name_ni), "inspect") != 0:
+        if fi == -1 && streq(istr_get(name_ni), "inspect") != 0:
             if ast_c(node) != 1:
                 return ct_fail(st, CT_EVAL_UNSUPPORTED, name_ni)
             an := ast_b(node)
@@ -9194,7 +9388,7 @@ fn ct_eval_call(st: string, node: int) -> int:
     if pc != ast_c(node):
         return ct_fail(st, CT_EVAL_UNSUPPORTED, name_ni)
     if g_ct_trace != 0:
-        println("[ct] call " + istr_get(name_ni) + " fi=" + int_str(fi) + " pc=" + int_str(pc) + " line=" + int_str(ast_line(node)))
+        println("[ct] call " + istr_get(name_ni) + " fi=" + intStr(fi) + " pc=" + intStr(pc) + " line=" + intStr(ast_line(node)))
     d := ct_get(st, CT_ST_DEPTH)
     depth_limit := ct_get(st, CT_ST_DEPTH_INIT)
     if depth_limit > 0:
@@ -9202,9 +9396,9 @@ fn ct_eval_call(st: string, node: int) -> int:
             return ct_fail(st, CT_EVAL_DEPTH, name_ni)
     ct_set(st, CT_ST_DEPTH, d + 1)
     saved := ct_get(st, CT_ST_ENV_COUNT)
-    pn : ., mut = ast_b(fnnode)
-    an : ., mut = ast_b(node)
-    pi : ., mut = 0
+    pn: mut = ast_b(fnnode)
+    an: mut = ast_b(node)
+    pi: mut = 0
     loop:
         if pi >= pc:
             break
@@ -9293,7 +9487,7 @@ fn ct_eval(st: string, node: int) -> int:
         rc := ct_reflect_query(st, nm, ast_b(node), node)
         if rc >= 0:
             return rc
-        if str_eq(nm, "comptime") != 0:
+        if streq(nm, "comptime") != 0:
             args := ast_b(node)
             if args < 0:
                 return ct_fail(st, CT_EVAL_UNSUPPORTED, k)
@@ -9330,13 +9524,13 @@ fn ct_eval(st: string, node: int) -> int:
         start_i := ast_a(node)
         cnt_i := ast_b(node)
         grow_gen_impl_bits(1)
-        jj : ., mut = 0
+        jj: mut = 0
         loop:
             if jj >= cnt_i:
                 break
             gen_activate(start_i + jj)
             if start_i + jj >= 0 && start_i + jj < g_func_count + 64:
-                cell_store(g_gen_impl_bits, (start_i + jj) * 8, 1)
+                encodeField(g_gen_impl_bits, (start_i + jj) * 8, 1, littleEndianField(8))
             jj = jj + 1
         g_ct_value = ct_unit()
         return 1
@@ -9372,11 +9566,11 @@ fn ct_reason_text(code: int, detail: int) -> string:
             node := enc % 100000000
             ln := ast_line(node)
             fid := fileid_of_line(ln)
-            where : ., mut = ""
+            where: mut = ""
             if fid >= 0:
                 where = " file=" + istr_get(fid)
-            return "unsupported construct in the deterministic compile-time subset (node kind " + int_str(kind) + " at " + int_str(ln) + ":" + int_str(ast_col(node)) + where + ")"
-    return "unsupported construct in the deterministic compile-time subset (node kind " + int_str(detail) + ")"
+            return "unsupported construct in the deterministic compile-time subset (node kind " + intStr(kind) + " at " + intStr(ln) + ":" + intStr(ast_col(node)) + where + ")"
+    return "unsupported construct in the deterministic compile-time subset (node kind " + intStr(detail) + ")"
 
 fn ct_report_failure(st: string, site: int, what: string):
     code := ct_get(st, CT_ST_FAIL)
@@ -9384,25 +9578,25 @@ fn ct_report_failure(st: string, site: int, what: string):
     if code == CT_EVAL_FUEL:
         init := ct_get(st, CT_ST_FUEL_INIT)
         left := ct_get(st, CT_ST_BUDGET)
-        used : ., mut = init - left
+        used: mut = init - left
         if used < 0:
             used = init
-        via : ., mut = ""
+        via: mut = ""
         if detail > 0:
             via = " while evaluating '" + istr_get(detail) + "'"
-        check_error(EC_CT_BUDGET, what + ": compile-time fuel used " + int_str(used) + " of " + int_str(init) + " steps" + via + " (limit is a resource policy; use --comptime-fuel=N or --comptime-fuel=unbounded to change it)", ast_line(site), ast_col(site))
+        check_error(EC_CT_BUDGET, what + ": compile-time fuel used " + intStr(used) + " of " + intStr(init) + " steps" + via + " (limit is a resource policy; use --comptime-fuel=N or --comptime-fuel=unbounded to change it)", ast_line(site), ast_col(site))
         return
     if code == CT_EVAL_REFLECT:
         check_error(EC_CT_REFLECT, what + ": invalid reflection query (scope must be the current module, an explicit module path, or a declaration reference)", ast_line(site), ast_col(site))
         return
     if code == CT_EVAL_DEPTH:
         init2 := ct_get(st, CT_ST_DEPTH_INIT)
-        via2 : ., mut = ""
+        via2: mut = ""
         if detail > 0:
             via2 = " while calling '" + istr_get(detail) + "'"
-        check_error(EC_CT_BUDGET, what + ": compile-time call depth exceeded " + int_str(init2) + " frames" + via2 + " (raise with --comptime-max-depth=N)", ast_line(site), ast_col(site))
+        check_error(EC_CT_BUDGET, what + ": compile-time call depth exceeded " + intStr(init2) + " frames" + via2 + " (raise with --comptime-max-depth=N)", ast_line(site), ast_col(site))
         return
-    ec : ., mut = EC_CT_NOT_EVALUABLE
+    ec: mut = EC_CT_NOT_EVALUABLE
     if code == CT_EVAL_EXTERN || code == CT_EVAL_STATE || code == CT_EVAL_MUTATION || code == CT_EVAL_IO:
         ec = EC_CT_FORBIDDEN
     check_error(ec, what + ": " + ct_reason_text(code, detail), ast_line(site), ast_col(site))
@@ -9546,15 +9740,15 @@ fn chan_local_mark(name_ni: int):
         g_chan_local_names = alloc(512 * 8)
         g_chan_local_alloc = 1
     if g_chan_local_count < 512:
-        cell_store(g_chan_local_names, g_chan_local_count * 8, name_ni)
+        encodeField(g_chan_local_names, g_chan_local_count * 8, name_ni, littleEndianField(8))
         g_chan_local_count = g_chan_local_count + 1
 
 fn chan_local_is(name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_chan_local_count:
             return 0
-        if cell_load(g_chan_local_names, i * 8) == name_ni:
+        if decodeField(g_chan_local_names, i * 8, signedLittleEndianField(8)) == name_ni:
             return 1
         i = i + 1
     return 0
@@ -9681,11 +9875,11 @@ fn infer_expr(node: int) -> int:
         return ti_error()
     if ast_kind(node) == EXPR_INTERP_HOLE:
         // 字符串插值洞：就地改写本节点为带类型转换的表达式，父节点只存索引
-        // 因此无需父指针（扁平 AST 的天然便利）。转换表（维护者签字）：string 恒等 · int->`int_str` ·
+        // 因此无需父指针（扁平 AST 的天然便利）。转换表（维护者签字）：string 恒等 · int->`intStr` ·
         // char->chr，bool->if b {"true"} else {"false"}，不经过 int，保持 bool 不隐式转 int；
         // 其它类型（含 dex 两形态）报 P028 并终止编译（fail-closed；dex 见下方说明）。洞表达式由 parser
         // 末尾统一解析到 a 槽；解析失败（a<0），因此退化为空串（错误已由 parser 报过，不级联）。
-        inner : ., mut = ast_a(node)
+        inner: mut = ast_a(node)
         if inner < 0 || inner == node:
             ast_set_kind(node, EXPR_STRING)
             ast_set_a(node, 0)
@@ -9697,7 +9891,7 @@ fn infer_expr(node: int) -> int:
         hti := infer_expr(inner)
         // 两条约束：
         //  1. bool 洞不合成 if 表达式：分支需要 EXPR_BLOCK，且 rc=139，因此改走 stdlib
-        //   bool_str(b)（fmt.cr），不经过 int，返回 "true" 或 "false"。
+        //   boolStr(b)（fmt.cr），不经过 int，返回 "true" 或 "false"。
         //  2. char 暂不放开（见下方 P028 注）：签名表原写 char->chr，但 char 的运行期值是
         //   字符串（`ir_gen` EXPR_CHAR 发串常量），`chr(char)` 把串指针当码点，因此输出空；改走恒等则
         //   触发预存缺口 `string + char` = rc=139（`"c=" + ch` 独立复现），因此须先修那条，属另案。
@@ -9714,7 +9908,7 @@ fn infer_expr(node: int) -> int:
         if hti == TI_BOOL:
             return interp_bool_node(node, inner)
         if hti == TI_INT:
-            cname := "int_str"
+            cname := "intStr"
             callee := alloc_node(EXPR_IDENT, 0, 0, 0, str_intern(cname), 0, 0, ast_lo(node), ast_hi(node))
             wrapper := alloc_node(EXPR_NONE, inner, -1, 0, 0, 0, 0, ast_lo(node), ast_hi(node))
             ast_set_kind(node, EXPR_CALL)
@@ -9729,7 +9923,7 @@ fn infer_expr(node: int) -> int:
         //  · char：运行期值虽然是字符串，但 string + char 会 rc=139（"c=" + ch 可独立复现），
         //   洞路径会踩同一个问题，因此暂不放开；
         //  · 其它（struct/enum/optional/array/函数…）本就不该插值。
-        check_error(EC_P_INTERP_TYPE, "string interpolation supports string/int/bool here; for dex/char or other types convert explicitly (dex: int_str(@raw_int(d)); char: pre-existing 'string + char' defect, separately registered)", ast_line(node), ast_col(node))
+        check_error(EC_P_INTERP_TYPE, "string interpolation supports string/int/bool here; for dex/char or other types convert explicitly (dex: intStr(@raw_int(d)); char: pre-existing 'string + char' defect, separately registered)", ast_line(node), ast_col(node))
         ast_set_kind(node, EXPR_STRING)
         ast_set_a(node, 0)
         ast_set_b(node, 0)
@@ -9807,7 +10001,7 @@ fn infer_expr(node: int) -> int:
         if op == UOP_REF:
             operand := ast_a(node)
             is_mut := ast_int_val(node)
-            inner : ., mut = TI_UNIT
+            inner: mut = TI_UNIT
             if ast_kind(operand) == EXPR_IDENT:
                 vi := ast_int_val(operand)
                 if !check_borrow(vi, is_mut):
@@ -9837,10 +10031,10 @@ fn infer_expr(node: int) -> int:
         return infer_expr(ast_a(node))
 
     if ast_kind(node) == EXPR_CALL:
-        func_node : ., mut = ast_a(node)
+        func_node: mut = ast_a(node)
         first_arg := ast_b(node)
         arg_count := ast_c(node)
-        func_ni : ., mut = -1
+        func_ni: mut = -1
         // Proof namespace `spec.name(...)`: only a proof function may call it.
         sfi := spec_ns_callee_fi(func_node)
         if sfi >= 0:
@@ -9854,14 +10048,14 @@ fn infer_expr(node: int) -> int:
         // EXPR_AT node. Evaluation must either fold the whole call into a
         // literal or fail; it must never leave the call for IR generation.
         if func_node >= 0 && ast_kind(func_node) == EXPR_AT:
-            if str_eq(istr_get(ast_a(func_node)), "comptime") != 0:
+            if streq(istr_get(ast_a(func_node)), "comptime") != 0:
                 return infer_comptime_call(node, first_arg, arg_count)
         // A callable graph expression is resolved to a direct function before
         // the normal call paths. Runtime function values do not exist in this
         // version: aliases/lambdas/compositions are compile-time call targets.
         if func_node >= 0:
             fk := ast_kind(func_node)
-            graph_callee : ., mut = 0
+            graph_callee: mut = 0
             if fk == EXPR_FNREF || fk == EXPR_LAMBDA || fk == EXPR_COMPOSE:
                 graph_callee = 1
             else if fk == EXPR_IDENT:
@@ -9885,24 +10079,24 @@ fn infer_expr(node: int) -> int:
             method_ni := ast_int_val(func_node)
 
             // Module-qualified call: module.func(args)
-            mod_call_done : ., mut = 0
-            mod_found_mfi : ., mut = -1
-            mod_found_hidden : ., mut = 0
+            mod_call_done: mut = 0
+            mod_found_mfi: mut = -1
+            mod_found_hidden: mut = 0
             if ast_kind(obj) == EXPR_IDENT:
                 mod_name_ni := ast_int_val(obj)
                 si := find_sym(mod_name_ni)
                 if si >= 0 && sym_kind(si) == SYM_MODULE:
                     fileid_ni := sym_type(si)
                     // Look up (fileid, method) in module function table
-                    mfi : ., mut = 0
+                    mfi: mut = 0
                     loop:
                         if mfi >= g_mod_func_count:
                             break
-                        if cell_load(g_mod_func_fileids, mfi * 8) == fileid_ni && cell_load(g_mod_func_names, mfi * 8) == method_ni:
+                        if decodeField(g_mod_func_fileids, mfi * 8, signedLittleEndianField(8)) == fileid_ni && decodeField(g_mod_func_names, mfi * 8, signedLittleEndianField(8)) == method_ni:
                             if mod_func_visible(fileid_ni, method_ni) == 0:
                                 mod_found_hidden = 1
                                 break
-                            func_ni = cell_load(g_mod_func_names, mfi * 8)
+                            func_ni = decodeField(g_mod_func_names, mfi * 8, signedLittleEndianField(8))
                             ast_set_data(node, func_ni)
                             call_flags := ast_type_val(node)
                             if call_flags == CALL_FLAG_INLINE:
@@ -9918,7 +10112,7 @@ fn infer_expr(node: int) -> int:
                 return ti_error()
             if mod_call_done == 1:
                 // Infer arg types
-                an : ., mut = first_arg
+                an: mut = first_arg
                 loop:
                     if an < 0:
                         break
@@ -9931,7 +10125,7 @@ fn infer_expr(node: int) -> int:
                 if fi_mod >= 0 && fi_generic_count(fi_mod) > 0:
                     return infer_gen_call(fi_mod, node, first_arg, arg_count)
                 if mod_found_mfi >= 0:
-                    return cell_load(g_mod_func_tis, mod_found_mfi * 8)
+                    return decodeField(g_mod_func_tis, mod_found_mfi * 8, signedLittleEndianField(8))
                 return TI_UNIT
 
             obj_ti := infer_expr(obj)
@@ -9946,14 +10140,14 @@ fn infer_expr(node: int) -> int:
                     if obj_si >= 0:
                         validate_dyn_method(obj_si, method_ni, ast_line(node), ast_col(node))
                 // Infer arg types (for side effects)
-                an_dyn : ., mut = first_arg
+                an_dyn: mut = first_arg
                 loop:
                     if an_dyn < 0:
                         break
                     infer_expr(ast_a(an_dyn))
                     an_dyn = ast_b(an_dyn)
                 return TI_UNIT
-            lookup_ti : ., mut = obj_ti
+            lookup_ti: mut = obj_ti
             // A `&self` / `&mut self` receiver has type TYP_REF(struct); the
             // method table is keyed by the named struct, so dereference first.
             if lookup_ti >= 0 && lookup_ti < g_type_count && get_type_kind(lookup_ti) == TYP_REF:
@@ -9963,12 +10157,12 @@ fn infer_expr(node: int) -> int:
                 lookup_ti = get_type_data(lookup_ti)
             if lookup_ti >= 0 && lookup_ti < g_type_count && get_type_kind(lookup_ti) == TYP_BASE:
                 base_ni := get_type_name(lookup_ti)
-                mi : ., mut = 0
+                mi: mut = 0
                 loop:
-                    if mi >= g_method_count:
+                    if mi >= state.methods.methodCount:
                         break
-                    if cell_load(g_methods, mi * 24) == base_ni && cell_load(g_methods, mi * 24 + 8) == method_ni:
-                        cand_ni := cell_load(g_methods, mi * 24 + 16)
+                    if methodRowType(state, mi) == base_ni && methodRowName(state, mi) == method_ni:
+                        cand_ni := methodRowMangled(state, mi)
                         cand_fi := find_func(cand_ni)
                         if cand_fi >= 0:
                             cand_node := fi_ast_node(cand_fi)
@@ -9986,12 +10180,12 @@ fn infer_expr(node: int) -> int:
             if lookup_ti >= 0 && lookup_ti < g_type_count && get_type_kind(lookup_ti) == TYP_NAMED:
                 struct_ni := get_type_data(lookup_ti)
                 // Look up method in method table
-                mi : ., mut = 0
+                mi: mut = 0
                 loop:
-                    if mi >= g_method_count:
+                    if mi >= state.methods.methodCount:
                         break
-                    if cell_load(g_methods, mi * 24) == struct_ni && cell_load(g_methods, mi * 24 + 8) == method_ni:
-                        cand_ni := cell_load(g_methods, mi * 24 + 16)
+                    if methodRowType(state, mi) == struct_ni && methodRowName(state, mi) == method_ni:
+                        cand_ni := methodRowMangled(state, mi)
                         cand_fi := find_func_owned(cand_ni, decl_owner_for_unique(struct_ni))
                         if cand_fi >= 0:
                             cand_node := fi_ast_node(cand_fi)
@@ -10012,7 +10206,7 @@ fn infer_expr(node: int) -> int:
                 // the generic parameter itself (`a.show()`). A field projection
                 // (`e.payload.show()`) has a different type that is unknown at
                 // template time; defer it to the monomorphized instance check.
-                direct_recv : ., mut = 0
+                direct_recv: mut = 0
                 if ast_kind(node) == EXPR_CALL:
                     callee := ast_a(node)
                     if ast_kind(callee) == EXPR_FIELD:
@@ -10023,16 +10217,16 @@ fn infer_expr(node: int) -> int:
                     return TI_UNIT
                 gen_ni := get_type_data(lookup_ti)
                 gc2 := cur_fn_is_generic()
-                gci2 : ., mut = 0
+                gci2: mut = 0
                 loop:
                     if gci2 >= gc2:
                         break
-                    gname_idx2 := cell_load(g_funcs, g_checker_current_fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gci2 * 8)
+                    gname_idx2 := decodeField(g_funcs, g_checker_current_fi * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gci2 * 8, signedLittleEndianField(8))
                     if gname_idx2 == gen_ni:
                         constr_idx2 := g_checker_current_fi * MAX_GENERICS + gci2
-                        iface_ni2 : ., mut = -1
+                        iface_ni2: mut = -1
                         if constr_idx2 < g_generic_constr_count:
-                            iface_ni2 = cell_load(g_generic_constr, constr_idx2 * 8)
+                            iface_ni2 = decodeField(g_generic_constr, constr_idx2 * 8, signedLittleEndianField(8))
                         // V4 automatic constraint inference: an unconstrained
                         // parameter calling `a.m()` adopts the unique interface
                         // that declares `m`. Ambiguous matches stay unresolved
@@ -10043,7 +10237,7 @@ fn infer_expr(node: int) -> int:
                                 iface_ni2 = infer_iface_for_method_ret(method_ni, g_cur_fn_ret_ti)
                             if iface_ni2 >= 0:
                                 grow_gen_constr(constr_idx2 + 1)
-                                cell_store(g_generic_constr, constr_idx2 * 8, iface_ni2)
+                                encodeField(g_generic_constr, constr_idx2 * 8, iface_ni2, littleEndianField(8))
                                 if constr_idx2 + 1 > g_generic_constr_count:
                                     g_generic_constr_count = constr_idx2 + 1
                             else if count_iface_for_method(method_ni) > 1:
@@ -10055,13 +10249,13 @@ fn infer_expr(node: int) -> int:
                         if iface_ni2 >= 0:
                                 ii2 := find_iface(iface_ni2)
                                 if ii2 >= 0:
-                                    imc2 := cell_load(g_ifaces, ii2 * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT)
-                                    imi2 : ., mut = 0
+                                    imc2 := decodeField(g_ifaces, ii2 * ESZ_IFACEINFO + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+                                    imi2: mut = 0
                                     loop:
                                         if imi2 >= imc2:
                                             break
                                         imbase2 := ii2 * ESZ_IFACEINFO + OFF_IF_METHODS + imi2 * ESZ_IFMETHOD
-                                        if cell_load(g_ifaces, imbase2 + OFF_IFM_NAME) == method_ni:
+                                        if decodeField(g_ifaces, imbase2 + OFF_IFM_NAME, signedLittleEndianField(8)) == method_ni:
                                             // Generic-receiver method: check the
                                             // concrete Interface signature's
                                             // argument types (TF10 on mismatch).
@@ -10072,7 +10266,7 @@ fn infer_expr(node: int) -> int:
                                             // 实例体内的调用目标悬空。
                                             ast_set_data(node, gen_ni)
                                             ast_set_type_val(node, CALL_FLAG_IFACE_METHOD)
-                                            iface_ret2 := cell_load(g_ifaces, imbase2 + OFF_IFM_RET_TI)
+                                            iface_ret2 := decodeField(g_ifaces, imbase2 + OFF_IFM_RET_TI, signedLittleEndianField(8))
                                             // 值经单表 `ty_code_to_ti`；本站点值域 = parser 写入的
                                             //  `unpack_type(返回型节点)`（parser.cr:1701，即 TY_* 码）；域 = {INT..CHAR}
                                             //  （缺 NEVER/7，因此落尾 TI_UNIT）。显式化：现状 6 行用的是 `iface_ret2 == TY_*`
@@ -10090,15 +10284,15 @@ fn infer_expr(node: int) -> int:
                     gci2 = gci2 + 1
             // Infer arg types (walk EXPR_ARG chain)
             // M1-B5：非泛型方法同样核对实参类型（接收者占形参第 0 位，skip=1）。
-            fi_pre : ., mut = -1
+            fi_pre: mut = -1
             if func_ni >= 0:
                 fi_pre = find_func(func_ni)
-            m_counts_ok : ., mut = 0
+            m_counts_ok: mut = 0
             if fi_pre >= 0 && fi_generic_count(fi_pre) == 0:
                 if arg_count + 1 == fi_param_count(fi_pre):
                     m_counts_ok = 1
-            an : ., mut = first_arg
-            mslot : ., mut = 0
+            an: mut = first_arg
+            mslot: mut = 0
             loop:
                 if an < 0:
                     break
@@ -10109,7 +10303,7 @@ fn infer_expr(node: int) -> int:
                 mslot = mslot + 1
                 an = ast_b(an)
             if func_ni >= 0:
-                si := find_gsym(func_ni)
+                si := find_gsym_kind(func_ni, SYM_FN)
                 if si >= 0 && sym_kind(si) == SYM_FN:
                     // a（E-11，姊妹站点）：与直调站点检查同形，
                     //  `func_ni` = parser impl 分支写入的 mangled ni（"S.m"，
@@ -10161,7 +10355,7 @@ fn infer_expr(node: int) -> int:
                 // Region row travels in the call node's integer slot; `data`
                 // is the linked-function slot used by ordinary direct calls.
                 ast_set_int_val(node, ri + 1)
-                rw : ., mut = 0
+                rw: mut = 0
                 if platform_region_access(ri) == 2:
                     rw = 1
                 return allocat_ptr_ti(rw)
@@ -10172,20 +10366,22 @@ fn infer_expr(node: int) -> int:
         // ABI restricted to @std/@core — no .cr body). Arguments are inferred
         // here as well: the symbol-table path is gone for internal builtins.
         prelude_ti := prelude_builtin_return_ti(func_ni)
-        if prelude_ti >= 0:
+        if prelude_ti != none:
+            resolved_ti := match prelude_ti:
+                | none => TI_UNIT
+                | found => found
             infer_call_args(first_arg)
-            return prelude_ti
+            return resolved_ti
         // Check for SYM_SO_FN (.so extension registered)
-        so_fn_fi : ., mut = -1
+        so_fn_fi: mut = -1
         if func_ni >= 0:
-            si := find_gsym(func_ni)
+            si := find_gsym_kind(func_ni, SYM_SO_FN)
             if si >= 0 && sym_kind(si) == SYM_SO_FN:
                 so_fn_fi = si
-                tag_flags2 := sym_type(si)  // stores tag_flags
                 type_enc2 := sym_node(si)   // stores type encoding
 
                 // Infer arg types (walk EXPR_ARG chain)
-                an : ., mut = first_arg
+                an: mut = first_arg
                 loop:
                     if an < 0:
                         break
@@ -10193,7 +10389,7 @@ fn infer_expr(node: int) -> int:
                     an = ast_b(an)
 
                 // Decode return type (type_enc2 % 100)
-                ret_code2 : ., mut = type_enc2 - (type_enc2 / 100) * 100
+                ret_code2: mut = type_enc2 - (type_enc2 / 100) * 100
                 // Map back to TI_*
                 if ret_code2 == 0:
                     return TI_INT
@@ -10208,10 +10404,10 @@ fn infer_expr(node: int) -> int:
                 return TI_UNIT
         // Look up function
         if func_ni >= 0 && so_fn_fi < 0:
-            si := find_gsym(func_ni)
+            si := find_gsym_kind(func_ni, SYM_FN)
             if si >= 0 && sym_kind(si) == SYM_FN:
                 // Check if generic function
-                fi : ., mut = find_func(func_ni)
+                fi: mut = find_func(func_ni)
                 if fi >= 0 && fn_has_spec_label(fi) != 0 && fn_has_spec_label(g_checker_current_fi) == 0:
                     check_error(EC_V_SPEC_CALL, "proof function '" + istr_get(func_ni) + "' cannot be called from runtime code", ast_line(node), ast_col(node))
                     infer_call_args(first_arg)
@@ -10260,7 +10456,7 @@ fn infer_expr(node: int) -> int:
                 // 不要只 grep 9917 裸串，会命中源码回显。
                 if fi >= 0:
                     fnode := fi_ast_node(fi)
-                    is_ext2 : ., mut = 0
+                    is_ext2: mut = 0
                     if fnode >= 0 && ast_kind(fnode) == EXPR_EXTERN:
                         is_ext2 = 1
                     s1p_arg_ring(fi, first_arg, arg_count, 0, is_ext2)
@@ -10272,9 +10468,9 @@ fn infer_expr(node: int) -> int:
             hfi := find_func(func_ni)
             if hfi >= 0 && fi_generic_count(hfi) == 0 && is_graph_hidden_name(istr_get(func_ni)):
                 infer_call_args(first_arg)
-                hret : ., mut = -2
+                hret: mut = -2
                 if hfi < g_func_ret_count:
-                    hret = cell_load(g_func_ret_ti, hfi * 8)
+                    hret = decodeField(g_func_ret_ti, hfi * 8, signedLittleEndianField(8))
                 if hret >= 0:
                     return hret
                 return ty_code_to_ti(fi_return_type(hfi))
@@ -10292,13 +10488,13 @@ fn infer_expr(node: int) -> int:
     if ast_kind(node) == EXPR_BLOCK:
         stmt_start := ast_a(node)
         stmt_count := ast_b(node)
-        res : ., mut = TI_UNIT
+        res: mut = TI_UNIT
         push_borrow_scope()
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= stmt_count:
                 break
-            sn := cell_load(g_block_stmts, (stmt_start + i) * 8)
+            sn := decodeField(g_block_stmts, (stmt_start + i) * 8, signedLittleEndianField(8))
             res = infer_expr(sn)
             i = i + 1
         // Track the last-statement type for debugging
@@ -10317,30 +10513,30 @@ fn infer_expr(node: int) -> int:
             if iface_permits(iface_kind_of(cond_ti), IP_COND) == 0:
                 check_error(EC_TC_IF_COND, "If condition must be bool", ast_line(node), ast_col(node))
         // --- Dyn type set merge: save pre-if state ---
-        pre_dyn_count : ., mut = g_dyn_type_set_count
+        pre_dyn_count: mut = g_dyn_type_set_count
         pre_dyn_save : string, mut = ""
         if pre_dyn_count > 0:
             pre_dyn_save = alloc(pre_dyn_count * 8)
-            cell_copy(g_dyn_type_sets, pre_dyn_count * 8, pre_dyn_save)
+            byteCopy(g_dyn_type_sets, 0, pre_dyn_save, 0, pre_dyn_count * 8)
         // --- Process then branch ---
         push_borrow_scope()
         then_ti := infer_expr(then_node)
         pop_borrow_scope()
         // --- Save then-branch dyn state ---
-        then_dyn_count : ., mut = g_dyn_type_set_count
+        then_dyn_count: mut = g_dyn_type_set_count
         then_dyn_save : string, mut = ""
         if then_dyn_count > 0:
             then_dyn_save = alloc(then_dyn_count * 8)
-            cell_copy(g_dyn_type_sets, then_dyn_count * 8, then_dyn_save)
+            byteCopy(g_dyn_type_sets, 0, then_dyn_save, 0, then_dyn_count * 8)
         // --- Restore pre-if state (zero stale entries beyond pre_dyn_count) ---
         g_dyn_type_set_count = pre_dyn_count
         if pre_dyn_count > 0:
-            cell_copy(pre_dyn_save, pre_dyn_count * 8, g_dyn_type_sets)
-        iz : ., mut = pre_dyn_count
+            byteCopy(pre_dyn_save, 0, g_dyn_type_sets, 0, pre_dyn_count * 8)
+        iz: mut = pre_dyn_count
         loop:
             if iz >= then_dyn_count:
                 break
-            cell_store(g_dyn_type_sets, iz * 8, 0)
+            encodeField(g_dyn_type_sets, iz * 8, 0, littleEndianField(8))
             iz = iz + 1
         // --- Process else branch (if any) ---
         if else_node >= 0:
@@ -10348,23 +10544,23 @@ fn infer_expr(node: int) -> int:
             else_ti := infer_expr(else_node)
             pop_borrow_scope()
             // --- Merge dyn type sets from both branches ---
-            merge_count : ., mut = then_dyn_count
+            merge_count: mut = then_dyn_count
             if g_dyn_type_set_count > merge_count:
                 merge_count = g_dyn_type_set_count
             grow_dyn_type_sets(merge_count)
             g_dyn_type_set_count = merge_count
-            mi : ., mut = 0
+            mi: mut = 0
             loop:
                 if mi >= merge_count:
                     break
-                then_bits : ., mut = 0
+                then_bits: mut = 0
                 if mi < then_dyn_count:
-                    then_bits = cell_load(then_dyn_save, mi * 8)
-                else_bits : ., mut = 0
+                    then_bits = decodeField(then_dyn_save, mi * 8, signedLittleEndianField(8))
+                else_bits: mut = 0
                 if mi < g_dyn_type_set_count:
-                    else_bits = cell_load(g_dyn_type_sets, mi * 8)
+                    else_bits = decodeField(g_dyn_type_sets, mi * 8, signedLittleEndianField(8))
                 merged := union_bitmaps(then_bits, else_bits)
-                cell_store(g_dyn_type_sets, mi * 8, merged)
+                encodeField(g_dyn_type_sets, mi * 8, merged, littleEndianField(8))
                 mi = mi + 1
             g_dyn_type_set_count = merge_count
             // 参序归一：合并结果类型 = then_ti（下方 return then_ti），因此源 = else 侧，
@@ -10402,12 +10598,12 @@ fn infer_expr(node: int) -> int:
 
     if ast_kind(node) == EXPR_GO:
         // a=-1, b=body; c=iter_ni (>=0 for range mode)
-        body : ., mut = ast_b(node)
+        body: mut = ast_b(node)
         // range-go 迭代变量绑定：go i a..b body 绑定 int 局部 i，ir_gen 侧按 EXPR_GO.c
         // 使用该名。作用域严格限制在 body 内，进入前绑定，退出后恢复。绑定语义与 for 同源，
         // 与 ir_gen 的 iter_var_ni 用法一致。ast_c(node) <= 0 的单发形 go f(x) 不绑定。
         iter_ni := ast_c(node)
-        scoped : ., mut = 0
+        scoped: mut = 0
         push_borrow_scope()
         if iter_ni > 0:
             push_scope()
@@ -10436,7 +10632,7 @@ fn infer_expr(node: int) -> int:
 
     if ast_kind(node) == EXPR_YIELD:
         val := ast_a(node)
-        val_ti : ., mut = TI_UNIT
+        val_ti: mut = TI_UNIT
         if val >= 0:
             val_ti = infer_expr(val)
         // In a flow, the yield type is the flow's result type; return the value type
@@ -10462,7 +10658,7 @@ fn infer_expr(node: int) -> int:
 
     if ast_kind(node) == EXPR_WHILE:
         cond := ast_a(node)
-        body : ., mut = ast_b(node)
+        body: mut = ast_b(node)
         cond_ti := infer_expr(cond)
         // 查表（检查条件 = ONE）。IP_COND 格只含 bool，例如 while 1 报 TC04。
         if iface_permits(iface_kind_of(cond_ti), IP_COND) == 0:
@@ -10477,7 +10673,7 @@ fn infer_expr(node: int) -> int:
         iter := ast_b(node)
         body := ast_c(node)
         iter_ti := infer_expr(iter)
-        elem_ti : ., mut = TI_INT
+        elem_ti: mut = TI_INT
         k_iter := get_type_kind(iter_ti)
         if k_iter == TYP_ARRAY || k_iter == TYP_SLICE:
             elem_ti = get_type_data(iter_ti)
@@ -10507,7 +10703,7 @@ fn infer_expr(node: int) -> int:
     // are M2.
     if ast_kind(node) == V6_CATCH_STMT || ast_kind(node) == V6_CATCH_EXPR:
         inner := ast_a(node)
-        cti : ., mut = infer_expr(inner)
+        cti: mut = infer_expr(inner)
         // `x := call()` is a statement whose produced value is the binding's
         // type, not the statement's unit type; the recovery result must fit the
         // bound value.
@@ -10515,7 +10711,7 @@ fn infer_expr(node: int) -> int:
             si_bind := find_sym(ast_a(inner))
             if si_bind >= 0:
                 cti = sym_type(si_bind)
-        arms : ., mut = ast_b(node)
+        arms: mut = ast_b(node)
         loop:
             if arms < 0:
                 break
@@ -10537,22 +10733,22 @@ fn infer_expr(node: int) -> int:
         match_expr := ast_a(node)
         first_arm := ast_b(node)
         match_ti := infer_expr(match_expr)
-        res : ., mut = TI_UNIT
-        ai : ., mut = 0
-        an : ., mut = first_arm
+        res: mut = TI_UNIT
+        ai: mut = 0
+        an: mut = first_arm
         // 穷穷尽性判定（补集空性 + 具体变体反例）。收集与臂体推断同趟：
         // 模式类别/归属 -> 模式项 CONS 列表（m_pats）+ 覆盖位（m_cover）+ 不可映射标记
         // （m_unmappable）；臂体推断后统一判（判断逻辑本体与消费点封装见 ty_shadow.cr 末段）。
-        m_pats : ., mut = tt_nil()
+        m_pats: mut = tt_nil()
         mc_save := mc_begin()     // 覆盖位图入栈，容量无界
-        m_unmappable : ., mut = 0
-        m_wild : ., mut = 0      // 通配/绑定已见（冗余臂判断用；非穷尽性判断本体）
-        m_literal : ., mut = 0   // 任一 int/bool/string/char 字面量臂已见（无限域 -> 需 irrefutable 臂）
-        m_order_rep : ., mut = 0 // 通配/绑定后仍有臂（TM05 只报一次）
-        m_dup : ., mut = -1      // 首个冗余臂模式节点（-1 = 无）
-        m_seen_none : ., mut = 0 // `none` 臂已见：后续绑定臂可精化到 T
-        m_bool_mask : ., mut = 0 // bool 有限域覆盖：1=true, 2=false
-        m_tuple_mask : ., mut = 0 // bool 元组 product 覆盖位图
+        m_unmappable: mut = 0
+        m_wild: mut = 0      // 通配/绑定已见（冗余臂判断用；非穷尽性判断本体）
+        m_literal: mut = 0   // 任一 int/bool/string/char 字面量臂已见（无限域 -> 需 irrefutable 臂）
+        m_order_rep: mut = 0 // 通配/绑定后仍有臂（TM05 只报一次）
+        m_dup: mut = -1      // 首个冗余臂模式节点（-1 = 无）
+        m_seen_none: mut = 0 // `none` 臂已见：后续绑定臂可精化到 T
+        m_bool_mask: mut = 0 // bool 有限域覆盖：1=true, 2=false
+        m_tuple_mask: mut = 0 // bool 元组 product 覆盖位图
         loop:
             if an < 0:
                 break
@@ -10563,11 +10759,11 @@ fn infer_expr(node: int) -> int:
                 // Guarded arms (`Pattern if cond`) are refutable even when the
                 // pattern is irrefutable: they do not cover their pattern for
                 // exhaustiveness. Bindings still exist inside the arm body.
-                guarded : ., mut = 0
+                guarded: mut = 0
                 if ast_int_val(an) >= 0:
                     guarded = 1
                 if ast_kind(arm_pat) == EXPR_ENUMPAT:
-                    if str_eq(istr_get(ast_a(arm_pat)), "None") != 0:
+                    if streq(istr_get(ast_a(arm_pat)), "None") != 0:
                         m_seen_none = 1
                 // 通配/绑定模式吞掉后续所有臂：后续臂不可达，报 TM05。
                 if m_wild != 0 && m_order_rep == 0:
@@ -10587,12 +10783,12 @@ fn infer_expr(node: int) -> int:
                     if check_enum_payload_patterns(match_ti, arm_pat) != 0:
                         m_unmappable = 1
                     vi := sh_match_pat_variant(match_ti, arm_pat)
-                    vt : ., mut = -1
+                    vt: mut = -1
                     if vi >= 0:
                         vt = sh_match_variant_term(match_ti, vi)
                     // 可选域（`T?`），枚举归属不成立时试 `Some`/`None` 两分支
                     // （sh_match_opt_pat 对非可选 scrutinee 恒 -1，因此既有枚举/非枚举零变化）。
-                    oi : ., mut = -1
+                    oi: mut = -1
                     if vi < 0:
                         oi = sh_match_opt_pat(match_ti, arm_pat)
                         if oi >= 0:
@@ -10600,7 +10796,7 @@ fn infer_expr(node: int) -> int:
                     if vt < 0:
                         m_unmappable = 1      // 非本枚举/非本域/未声明变体名，因此不判（不得当 ∅/⊤）
                     else:
-                        ci : ., mut = vi
+                        ci: mut = vi
                         if vi < 0:
                             ci = oi
                         if guarded == 0:
@@ -10647,7 +10843,7 @@ fn infer_expr(node: int) -> int:
                     if lit_k >= 0:
                         if guarded == 0:
                             if lit_k == EXPR_BOOL:
-                                bit : ., mut = 2
+                                bit: mut = 2
                                 if ast_int_val(arm_pat) != 0:
                                     bit = 1
                                 if m_bool_mask / bit % 2 == 0:
@@ -10684,7 +10880,7 @@ fn infer_expr(node: int) -> int:
                     // 一律 TI_INT，字符串/char/bool  scrutinee 会错型）。
                     // `T?` 匹配在 none 臂之后，绑定臂拿到的是值分支并已精化为 T
                     //（§10.13）；IR 侧同步做表示位解包。
-                    bind_ti : ., mut = match_ti
+                    bind_ti: mut = match_ti
                     if match_ti >= 0 && match_ti < g_type_count:
                         if get_type_kind(match_ti) == TYP_OPTIONAL:
                             if m_seen_none != 0:
@@ -10712,7 +10908,7 @@ fn infer_expr(node: int) -> int:
         // 判定结果：0 = 不穷尽（诊断 + 具体反例变体名）；1 = 穷尽；-1 = 不判（非枚举域/不可映射
         // 模式/引擎未知），零诊断（判定约定：未知不得当不穷尽，也不得当穷尽）。
         ty_budget_reset(200000)
-        m_verdict : ., mut = -1
+        m_verdict: mut = -1
         if m_unmappable == 0 && m_literal != 0:
             // 字面量域（int/string/char）无限；bool 也按设计要求显式列出 `_`/绑定臂。
             // 没有 irrefutable 臂 -> 不穷尽，不再静默放行。
@@ -10740,8 +10936,8 @@ fn infer_expr(node: int) -> int:
             else:
                 m_verdict = 0
         if m_verdict == 0:
-            mi : ., mut = -1
-            msg : ., mut = "Non-exhaustive match"
+            mi: mut = -1
+            msg: mut = "Non-exhaustive match"
             if m_literal != 0:
                 // 字面量域没有具体变体可命名；保持与枚举反例同一诊断码。
                 msg = msg + ": add a wildcard or binding arm"
@@ -10776,16 +10972,16 @@ fn infer_expr(node: int) -> int:
             chan_local_mark(var_ni)
         // Graph/function aliases are compile-time call targets, not runtime
         // values. Recognize them before the normal let inference path.
-        ann_ti : ., mut = -1
-        annot_fn : ., mut = 0
+        ann_ti: mut = -1
+        annot_fn: mut = 0
         if type_node >= 0:
             ann_ti = res_type_node(type_node)
             if is_fn_ti(ann_ti):
                 annot_fn = 1
-        val_k : ., mut = -1
+        val_k: mut = -1
         if val_node >= 0:
             val_k = ast_kind(val_node)
-        graph_expr : ., mut = 0
+        graph_expr: mut = 0
         if val_k == EXPR_FNREF || val_k == EXPR_LAMBDA || val_k == EXPR_COMPOSE:
             graph_expr = 1
         else if val_k == EXPR_IDENT:
@@ -10802,7 +10998,7 @@ fn infer_expr(node: int) -> int:
             if ast_data(node) != 0:
                 check_error(EC_TF_ARG_TYPE, "Function alias cannot be mutable", ast_line(node), ast_col(node))
                 return TI_UNIT
-            expected : ., mut = -1
+            expected: mut = -1
             if annot_fn != 0:
                 expected = ann_ti
             fi := resolve_graph_func(val_node, expected, val_node)
@@ -10837,13 +11033,13 @@ fn infer_expr(node: int) -> int:
             return TI_UNIT
         // Resolve an ambiguous named relation literal from the binding's
         // explicit annotation before inferring the value (M1-B1).
-        ti : ., mut = TI_UNIT
+        ti: mut = TI_UNIT
         if type_node >= 0:
             ti = res_type_node(type_node)
         if val_node >= 0:
             resolve_container_elements(val_node, ti)
             resolve_pending_relation_literal(val_node, ti)
-        val_ti : ., mut = TI_UNIT
+        val_ti: mut = TI_UNIT
         if val_node >= 0:
             saved_expect := g_check_expect_value
             g_check_expect_value = 1
@@ -10864,7 +11060,7 @@ fn infer_expr(node: int) -> int:
             def_let_sym(var_ni, ti, ast_data(node))
             if ti == TI_DYN && val_node >= 0:
                 grow_dyn_type_sets(g_sym_count)
-                cell_store(g_dyn_type_sets, (g_sym_count - 1) * 8, 0)
+                encodeField(g_dyn_type_sets, (g_sym_count - 1) * 8, 0, littleEndianField(8))
                 dyn_set_type(g_sym_count - 1, val_ti)
         return TI_UNIT
 
@@ -10887,7 +11083,7 @@ fn infer_expr(node: int) -> int:
             // M2 error-set summary: `return Err e` contributes type(e).
             rvn := ast_a(node)
             if rvn >= 0 && ast_kind(rvn) == EXPR_ENUM_CONSTRUCTOR:
-                if str_eq(istr_get(ast_a(rvn)), "Err") != 0:
+                if streq(istr_get(ast_a(rvn)), "Err") != 0:
                     earg := ast_b(rvn)
                     if earg >= 0:
                         m2_note_err(g_checker_current_fi, m2_err_name_of_node(ast_a(earg)))
@@ -10902,7 +11098,7 @@ fn infer_expr(node: int) -> int:
             // 4. 既存语料的 bool 和 int 惯用法：比较表达式的类型是 bool，而声明返回型写 int。
             //    自源中存在这类代码。本检查的目标是类型族不匹配，例如 string 对 int，不覆盖
             //    0/1 惯用法，因此显式豁免 bool 和 int 互判。豁免只限这一对，不放宽其它组合。
-            bool_int_idiom : ., mut = 0
+            bool_int_idiom: mut = 0
             if (vt == TI_BOOL && g_cur_fn_ret_ti == TI_INT) || (vt == TI_INT && g_cur_fn_ret_ti == TI_BOOL):
                 bool_int_idiom = 1
             if g_cur_fn_ret_checked != 0 && bool_int_idiom == 0:
@@ -10912,7 +11108,7 @@ fn infer_expr(node: int) -> int:
                     // single type: the body fixes the instantiation. Naming the
                     // bare struct in `-> T` cannot match it, so point at the
                     // form that does work.
-                    family_hint : ., mut = 0
+                    family_hint: mut = 0
                     if get_type_kind(vt) == TYP_GENERIC_APPLY:
                         // TYP_GENERIC_APPLY stores the base type row in `data`,
                         // and the base row is TYP_NAMED, whose `data` is the name.
@@ -10935,26 +11131,31 @@ fn infer_expr(node: int) -> int:
         name_idx := ast_a(node)
         first_arg := ast_b(node)
         arg_count := ast_c(node)
+        // A qualified spelling `Enum::Variant` records the enum name in int_val
+        // (+1, so 0 = unqualified). It selects that enum even when the bare
+        // variant name is also declared by another enum; unqualified
+        // constructors keep the historical newest-symbol behaviour.
+        qual_ni := ast_int_val(node) - 1
         ctor_name := istr_get(name_idx)
-        if str_eq(ctor_name, "Err") != 0:
+        if streq(ctor_name, "Err") != 0:
             // V6 error-exit value: infer the error payload for diagnostics, but
             // the value is bottom (`never`) so any return slot accepts it. The
             // error-set/effect machinery is M2.
-            an_e : ., mut = first_arg
+            an_e: mut = first_arg
             loop:
                 if an_e < 0:
                     break
                 infer_one_call_arg(ast_a(an_e))
                 an_e = ast_b(an_e)
             return TI_NEVER
-        si := find_gsym(name_idx)
+        si := find_gsym_kind(name_idx, SYM_FN)
         if si >= 0 && sym_kind(si) == SYM_FN:
             // M1-B3: enum variant payload args are checked against the declared
             // payload types (TM06/TM07). A same-named user function keeps the
             // plain inference path.
             if check_enum_ctor_args(node, name_idx, first_arg, arg_count) == 0:
                 // Infer arg types (walk EXPR_ARG chain)
-                an : ., mut = first_arg
+                an: mut = first_arg
                 loop:
                     if an < 0:
                         break
@@ -10963,6 +11164,10 @@ fn infer_expr(node: int) -> int:
             // 枚举构造器接入 S1P 台账。本分支同样会早退，需要在这里记录。
             //  变体不注册 FuncInfo，因此形参型取自枚举声明的变体携带值（`s1p_enum_ring`）。
             s1p_enum_ring(name_idx, first_arg, arg_count)
+            if qual_ni >= 0:
+                qsi := find_gsym_kind(qual_ni, SYM_TYPE)
+                if qsi >= 0:
+                    return sym_type(qsi)
             return sym_type(si) // enum type
         name := istr_get(name_idx)
         // ─── 内建可选构造器（退役内建 Option 注册后的解析路径）───
@@ -10974,24 +11179,24 @@ fn infer_expr(node: int) -> int:
         // 表示方式：运行时形态沿用 EXPR_ENUM_CONSTRUCTOR 路径，ir_gen 生成 IR_MAKE_ENUM 和
         // 字段存；EXPR_TRY 的 IR 是内层表达式。本层只落实类型层的联合和可选语义，运行期
         // 表示统一（Some 值对裸值）尚未覆盖。
-        if str_eq(name, "Some") != 0:
-            at : ., mut = TI_UNIT
+        if streq(name, "Some") != 0:
+            at: mut = TI_UNIT
             if arg_count == 1 && first_arg >= 0:
                 at = infer_expr(ast_a(first_arg))
             else if arg_count > 1:
                 // 多携带值（`Some(a, b)`）：携带值行 = TYP_TUPLE（两趟落盘，照 EXPR_TUPLE 契约，
                 // 元素推断自身可向 g_gen_apply_data 追加数据，不得边推边写；见该分支注记）。
                 tis : string, mut = alloc(arg_count * 8)
-                ai : ., mut = 0
-                an2 : ., mut = first_arg
+                ai: mut = 0
+                an2: mut = first_arg
                 loop:
                     if ai >= arg_count:
                         break
-                    ev : ., mut = TI_UNIT
+                    ev: mut = TI_UNIT
                     if an2 >= 0:
                         ev = infer_expr(ast_a(an2))
                         an2 = ast_b(an2)
-                    cell_store(tis, ai * 8, ev)
+                    encodeField(tis, ai * 8, ev, littleEndianField(8))
                     ai = ai + 1
                 ds := g_gen_apply_data_count
                 grow_gen_apply_data(ds + arg_count)
@@ -10999,12 +11204,12 @@ fn infer_expr(node: int) -> int:
                 loop:
                     if ai >= arg_count:
                         break
-                    cell_store(g_gen_apply_data, (ds + ai) * 8, cell_load(tis, ai * 8))
+                    encodeField(g_gen_apply_data, (ds + ai) * 8, decodeField(tis, ai * 8, signedLittleEndianField(8)), littleEndianField(8))
                     ai = ai + 1
                 g_gen_apply_data_count = ds + arg_count
                 at = alloc_type(TYP_TUPLE, arg_count, ds)
             return alloc_type(TYP_OPTIONAL, at, 0)
-        if str_eq(name, "None") != 0:
+        if streq(name, "None") != 0:
             return alloc_type(TYP_NULL, 0, 0)
         check_error(EC_N_UNDEFINED, "Undefined enum constructor '" + name + "'", ast_line(node), ast_col(node))
         return TI_UNIT
@@ -11014,16 +11219,18 @@ fn infer_expr(node: int) -> int:
         field_ni := ast_int_val(node)
         obj_ti := infer_expr(obj)
         // Auto-deref: if obj is a reference type, unwrap to inner type
-        actual_ti : ., mut = obj_ti
+        actual_ti: mut = obj_ti
         if actual_ti >= 0 && actual_ti < g_type_count && get_type_kind(actual_ti) == TYP_REF:
             actual_ti = get_type_data(actual_ti)
-        // V4 `.len` on sequences. Named structs with a real `len` field fall
-        // through to the normal field lookup; the builtin only claims
-        // array/slice/string and unresolved generic receivers.
+        // `.len` on ordered sequences. Named structs with a real `len` field
+        // fall through to the normal field lookup; the builtin claims only
+        // array, slice and unresolved generic receivers. Strings deliberately
+        // have no `.len`: their length is `strlen` from the standard library,
+        // whose contract is a byte count and is not a character count.
         fnm := istr_get(field_ni)
-        if str_eq(fnm, "len") != 0:
+        if streq(fnm, "len") != 0:
             klen := get_type_kind(actual_ti)
-            if actual_ti == TI_STR || klen == TYP_ARRAY || klen == TYP_SLICE || klen == TYP_GENERIC_PARAM:
+            if klen == TYP_ARRAY || klen == TYP_SLICE || klen == TYP_GENERIC_PARAM:
                 ast_set_data(node, -1)
                 ast_set_type_val(node, 0)
                 ast_set_c(node, -1)
@@ -11032,7 +11239,7 @@ fn infer_expr(node: int) -> int:
         // `apply_ti` keeps the generic apply row: field substitution needs the
         // arguments, and a `&self` receiver only becomes an apply after the
         // auto-deref above.
-        apply_ti : ., mut = actual_ti
+        apply_ti: mut = actual_ti
         if actual_ti >= 0 && actual_ti < g_type_count && get_type_kind(actual_ti) == TYP_GENERIC_APPLY:
             actual_ti = get_type_data(actual_ti)
         if actual_ti >= 0 && actual_ti < g_type_count && get_type_kind(actual_ti) == TYP_NAMED:
@@ -11048,7 +11255,7 @@ fn infer_expr(node: int) -> int:
                         if lib_can_import(g_cur_lib, towner) == 0 || lib_export_find_kind(towner, decl_src_for_unique(struct_ni), SYM_TYPE) < 0:
                             check_error(EC_N_FIELD, "Undefined field '" + istr_get(field_ni) + "'", ast_line(node), ast_col(node))
                             return ti_error()
-                fi : ., mut = 0
+                fi: mut = 0
                 loop:
                     if fi >= si_field_count(si):
                         break
@@ -11069,16 +11276,16 @@ fn infer_expr(node: int) -> int:
                                 if is_struct_generic(si, ft_name_idx) && get_type_kind(apply_ti) == TYP_GENERIC_APPLY:
                                     base_ti := get_type_data(apply_ti)
                                     ga_start := get_type_extra(apply_ti)
-                                    ga_count := cell_load(g_gen_apply_data, ga_start * 8)
+                                    ga_count := decodeField(g_gen_apply_data, ga_start * 8, signedLittleEndianField(8))
                                         // Find which generic param index
-                                    gpi : ., mut = 0
+                                    gpi: mut = 0
                                     loop:
                                         if gpi >= si_generic_count(si):
                                             break
                                         if si_generic_name(si, gpi) == ft_name_idx:
                                                 // Use the corresponding arg from the generic apply
                                             if gpi < ga_count:
-                                                fti := cell_load(g_gen_apply_data, (ga_start + 1 + gpi) * 8)
+                                                fti := decodeField(g_gen_apply_data, (ga_start + 1 + gpi) * 8, signedLittleEndianField(8))
                                                 solve_mark_used(fti)
                                                 return solve_resolve(fti)
                                             break
@@ -11089,13 +11296,13 @@ fn infer_expr(node: int) -> int:
         // Tuple field access: t.0, t.1
         if actual_ti >= 0 && actual_ti < g_type_count && get_type_kind(actual_ti) == TYP_TUPLE:
             field_name := istr_get(field_ni)
-            idx := str_int(field_name)
+            idx := atoi(field_name)
             tc := get_type_data(actual_ti)
             if idx >= 0 && idx < tc:
                 data_start := get_type_extra(actual_ti)
                 if ast_data(node) != idx:
                     ast_set_data(node, idx)
-                elem_ti := cell_load(g_gen_apply_data, (data_start + idx) * 8)
+                elem_ti := decodeField(g_gen_apply_data, (data_start + idx) * 8, signedLittleEndianField(8))
                 // Numeric tuple indices reuse ast_c to carry the element type
                 // row to ir_gen. Tuple elements are stored in exact form, so a
                 // dex element must be read as TI_DEX_S: reading it as TI_INT
@@ -11120,10 +11327,10 @@ fn infer_expr(node: int) -> int:
             idx := ast_int_val(idx_node)
             tc := get_type_data(arr_ti)
             if idx < 0 || idx >= tc:
-                check_error(EC_R_OOB, "tuple index " + int_str(idx) + " out of bounds (arity " + int_str(tc) + ")", ast_line(node), ast_col(node))
+                check_error(EC_R_OOB, "tuple index " + intStr(idx) + " out of bounds (arity " + intStr(tc) + ")", ast_line(node), ast_col(node))
                 return TI_UNIT
             data_start := get_type_extra(arr_ti)
-            elem_ti := cell_load(g_gen_apply_data, (data_start + idx) * 8)
+            elem_ti := decodeField(g_gen_apply_data, (data_start + idx) * 8, signedLittleEndianField(8))
             ast_set_data(node, idx)
             ast_set_c(node, elem_ti)
             return elem_ti
@@ -11136,20 +11343,20 @@ fn infer_expr(node: int) -> int:
             // （数组）在 range 下产视图；切片/非序列现状 = TI_UNIT（IP_INDEX_RANGE 未接线，
             // 登记数据 A.2 #15）。判定约定：形状 -1（不可译行）不折算，回落旧 kind 直比
             // （该处改动前由 `arr_kind == TYP_ARRAY` 独判，因此回落后逐条记录结论相同）。
-            seq_ok : ., mut = iface_satisfies_term(arr_ti, sh_shape_seq())
+            seq_ok: mut = iface_satisfies_term(arr_ti, sh_shape_seq())
             if seq_ok == -1 && arr_kind == TYP_ARRAY:
                 seq_ok = 1
             if seq_ok == 1 && sh_seq_fixed_len_of_ti(arr_ti) >= 0:
                 // F11：字面量切片界编译期验证（TK05/06 既有错误码）
-                arr_len : ., mut = get_type_extra(arr_ti)
+                arr_len: mut = get_type_extra(arr_ti)
                 rn := ast_b(node)
                 if arr_len > 0 && ast_kind(ast_a(rn)) == EXPR_INT && ast_kind(ast_b(rn)) == EXPR_INT:
                     lo := ast_int_val(ast_a(rn))
                     hi := ast_int_val(ast_b(rn))
                     if lo < 0 || hi > arr_len:
-                        check_error(EC_TK_SLICE_BOUNDS, "slice out of bounds: [" + int_str(lo) + ".." + int_str(hi) + "] (array length " + int_str(arr_len) + ")", ast_line(node), ast_col(node))
+                        check_error(EC_TK_SLICE_BOUNDS, "slice out of bounds: [" + intStr(lo) + ".." + intStr(hi) + "] (array length " + intStr(arr_len) + ")", ast_line(node), ast_col(node))
                     else if lo > hi:
-                        check_error(EC_TK_SLICE_LEN, "slice length negative: [" + int_str(lo) + ".." + int_str(hi) + "]", ast_line(node), ast_col(node))
+                        check_error(EC_TK_SLICE_LEN, "slice length negative: [" + intStr(lo) + ".." + intStr(hi) + "]", ast_line(node), ast_col(node))
                 return alloc_type(TYP_SLICE, get_type_data(arr_ti), 0)
             return TI_UNIT
         // Regular index: arr[i] or slice[i] -> element type
@@ -11157,9 +11364,9 @@ fn infer_expr(node: int) -> int:
             // F2：字面量索引编译期越界检查（数组长度编译期可知时）
             if ast_kind(ast_b(node)) == EXPR_INT:
                 idx_val := ast_int_val(ast_b(node))
-                arr_len : ., mut = get_type_extra(arr_ti)
+                arr_len: mut = get_type_extra(arr_ti)
                 if arr_len > 0 && (idx_val < 0 || idx_val >= arr_len):
-                    check_error(EC_R_OOB, "index out of bounds: " + int_str(idx_val) + " (array length " + int_str(arr_len) + ")", ast_line(node), ast_col(node))
+                    check_error(EC_R_OOB, "index out of bounds: " + intStr(idx_val) + " (array length " + intStr(arr_len) + ")", ast_line(node), ast_col(node))
             return get_type_data(arr_ti)
         if arr_kind == TYP_SLICE:
             return get_type_data(arr_ti)  // slice[i] -> element type
@@ -11170,7 +11377,7 @@ fn infer_expr(node: int) -> int:
                 string_len := istr_len(ast_int_val(ast_a(node)))
                 string_idx := ast_int_val(ast_b(node))
                 if string_idx < 0 || string_idx >= string_len:
-                    check_error(EC_R_OOB, "string index out of bounds: " + int_str(string_idx) + " (length " + int_str(string_len) + ")", ast_line(node), ast_col(node))
+                    check_error(EC_R_OOB, "string index out of bounds: " + intStr(string_idx) + " (length " + intStr(string_len) + ")", ast_line(node), ast_col(node))
             return TI_INT  // string[i] -> byte value
         // 后备检查使用横切形状满足判定：可索引形状为 ⊤ₖ(SEQUENCE) ∪ ⊤ₖ(STRING)，
         // 定义在 iface_registry.cr 的横切形状段。可达集是上方三个结果分支
@@ -11185,7 +11392,7 @@ fn infer_expr(node: int) -> int:
         // element bodies are resolved on the specialized AST.
         if get_type_kind(arr_ti) == TYP_GENERIC_PARAM:
             return TI_INT
-        idx_ok : ., mut = iface_satisfies_term(arr_ti, sh_shape_indexable())
+        idx_ok: mut = iface_satisfies_term(arr_ti, sh_shape_indexable())
         if idx_ok == -1:
             idx_ok = iface_permits(iface_kind_of(arr_ti), IP_INDEX)
         if idx_ok != 1:
@@ -11205,7 +11412,7 @@ fn infer_expr(node: int) -> int:
         // Writes through a dereference require the writable pointer/reference
         // permission. `unsafe` only relaxes the address-source check; it does
         // not turn a read-only `*T` / `&T` into a writable view.
-        tt : ., mut = TI_UNIT
+        tt: mut = TI_UNIT
         if ast_kind(target) == EXPR_UNARY && ast_c(target) == UOP_DEREF:
             pt := infer_expr(ast_a(target))
             pk := get_type_kind(pt)
@@ -11229,7 +11436,7 @@ fn infer_expr(node: int) -> int:
         if ast_kind(target) == EXPR_FIELD:
             objn := ast_a(target)
             if objn >= 0 && ast_kind(objn) == EXPR_IDENT:
-                if str_eq(istr_get(ast_int_val(objn)), "self") != 0:
+                if streq(istr_get(ast_int_val(objn)), "self") != 0:
                     if cur_fn_is_generic() != 0:
                         rel_add(g_checker_current_fi, ast_c(target), ast_data(target), vt)
         if tt == TI_DYN:
@@ -11267,7 +11474,7 @@ fn infer_expr(node: int) -> int:
         // 值按名字绑定到声明下标，ir_gen 也按名字取字段位。名字缺失时回落位序，不做名字类校验。
         name_ni := ast_a(node)
         pre_si := ast_int_val(node)
-        si : ., mut = -1
+        si: mut = -1
         if pre_si >= 0:
             // Expected-type propagation already resolved this literal (M1-B1).
             si = pre_si
@@ -11282,10 +11489,10 @@ fn infer_expr(node: int) -> int:
         c := ast_c(node)
         w0 := ast_b(node)
         // 名字信息齐备？（parser 恒写；克隆体丢名字 -> 回落位序、不做名字类校验）
-        named : ., mut = 0
+        named: mut = 0
         if w0 >= 0 && c > 0:
             named = 1
-            ni2 : ., mut = 0
+            ni2: mut = 0
             loop:
                 if ni2 >= c:
                     break
@@ -11295,21 +11502,21 @@ fn infer_expr(node: int) -> int:
                 ni2 = ni2 + 1
         // didx[i] = 字面量第 i 个字段 -> 声明字段下标（默认位序 = 无名字信息时的既有语义）
         didx : string, mut = alloc((c + 1) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= c:
                 break
-            cell_store(didx, i * 8, i)
+            encodeField(didx, i * 8, i, littleEndianField(8))
             i = i + 1
         if si >= 0 && (named != 0 || c == 0):
             // ── 名字 -> 声明下标：未知字段 / 重复字段 / 缺字段 ──
             fc := si_field_count(si)
             used : string, mut = alloc((fc + 1) * 8)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= fc:
                     break
-                cell_store(used, j * 8, 0)
+                encodeField(used, j * 8, 0, littleEndianField(8))
                 j = j + 1
             if named != 0:
                 i = 0
@@ -11317,32 +11524,32 @@ fn infer_expr(node: int) -> int:
                     if i >= c:
                         break
                     nn := ast_b(w0 + i)
-                    jdi : ., mut = struct_field_index_by_name(si, nn)
+                    jdi: mut = struct_field_index_by_name(si, nn)
                     if jdi >= 0 && g_cur_lib >= 0:
                         sowner := decl_owner_for_unique(si_name(si))
                         if sowner >= 0 && sowner != g_cur_lib && si_field_pub(si, jdi) == 0:
                             check_error(EC_TS_UNKNOWN_FIELD, "Unknown field '" + istr_get(nn) + "' in struct literal " + istr_get(name_ni), ast_line(w0 + i), ast_col(w0 + i))
-                            cell_store(used, jdi * 8, 1)
+                            encodeField(used, jdi * 8, 1, littleEndianField(8))
                             jdi = -1
                     if jdi < 0:
                         check_error(EC_TS_UNKNOWN_FIELD, "Unknown field '" + istr_get(nn) + "' in struct literal " + istr_get(name_ni), ast_line(w0 + i), ast_col(w0 + i))
                     else:
-                        if cell_load(used, jdi * 8) != 0:
+                        if decodeField(used, jdi * 8, signedLittleEndianField(8)) != 0:
                             check_error(EC_TS_FIELD_DUP, "Field '" + istr_get(nn) + "' initialized more than once", ast_line(w0 + i), ast_col(w0 + i))
-                        cell_store(used, jdi * 8, 1)
-                        cell_store(didx, i * 8, jdi)
+                        encodeField(used, jdi * 8, 1, littleEndianField(8))
+                        encodeField(didx, i * 8, jdi, littleEndianField(8))
                     i = i + 1
             j = 0
             loop:
                 if j >= fc:
                     break
-                if cell_load(used, j * 8) == 0:
+                if decodeField(used, j * 8, signedLittleEndianField(8)) == 0:
                     // A generic-parameter field may be a witness: its value is
                     // omitted at construction and its size is zero when it is
                     // never read. Whether it really is a witness is decided by
                     // the whole-program field-use pass after checking, so the
                     // missing-field diagnostic waits for that pass.
-                    skip_missing : ., mut = 0
+                    skip_missing: mut = 0
                     dtn0 := si_field_type_node(si, j)
                     if dtn0 >= 0 && ast_kind(dtn0) == EXPR_IDENT:
                         if is_struct_generic(si, ast_int_val(dtn0)) != 0:
@@ -11360,7 +11567,7 @@ fn infer_expr(node: int) -> int:
             if i >= c:
                 break
             if w0 >= 0:
-                cell_store(vts, i * 8, infer_expr(w0 + i))
+                encodeField(vts, i * 8, infer_expr(w0 + i), littleEndianField(8))
             i = i + 1
         if si >= 0:
             gc := si_generic_count(si)
@@ -11372,27 +11579,27 @@ fn infer_expr(node: int) -> int:
                 loop:
                     if i >= c:
                         break
-                    jdi := cell_load(didx, i * 8)
+                    jdi := decodeField(didx, i * 8, signedLittleEndianField(8))
                     if jdi >= 0 && jdi < si_field_count(si):
                         dtn := si_field_type_node(si, jdi)
                         if dtn >= 0 && ast_kind(dtn) == EXPR_IDENT && is_struct_generic(si, ast_int_val(dtn)):
                             pt := alloc_type(TYP_GENERIC_PARAM, ast_int_val(dtn), 0)
-                            if !unify_types(pt, cell_load(vts, i * 8)):
-                                check_error(EC_TS_FIELD_TYPE, "Field '" + istr_get(si_field_name(si, jdi)) + "': expected " + istr_get(ast_int_val(dtn)) + ", got " + type_display(cell_load(vts, i * 8)), ast_line(w0 + i), ast_col(w0 + i))
+                            if !unify_types(pt, decodeField(vts, i * 8, signedLittleEndianField(8))):
+                                check_error(EC_TS_FIELD_TYPE, "Field '" + istr_get(si_field_name(si, jdi)) + "': expected " + istr_get(ast_int_val(dtn)) + ", got " + type_display(decodeField(vts, i * 8, signedLittleEndianField(8))), ast_line(w0 + i), ast_col(w0 + i))
                     i = i + 1
             // ── 非参数声明类型：值类型 vs 声明类型比对（两侧任一含未实例化泛型参数 -> 跳过）──
             i = 0
             loop:
                 if i >= c:
                     break
-                jdi := cell_load(didx, i * 8)
+                jdi := decodeField(didx, i * 8, signedLittleEndianField(8))
                 if jdi >= 0 && jdi < si_field_count(si):
                     dtn := si_field_type_node(si, jdi)
-                    is_param : ., mut = 0
+                    is_param: mut = 0
                     if dtn >= 0 && ast_kind(dtn) == EXPR_IDENT && is_struct_generic(si, ast_int_val(dtn)):
                         is_param = 1
                     if is_param == 0 && type_node_mentions_struct_param(si, dtn) == 0:
-                        vt := cell_load(vts, i * 8)
+                        vt := decodeField(vts, i * 8, signedLittleEndianField(8))
                         if ti_has_generic_param(vt) == 0:
                             dt := res_type_node(dtn)
                             if ti_has_generic_param(dt) == 0:
@@ -11408,19 +11615,19 @@ fn infer_expr(node: int) -> int:
                 ds := g_gen_apply_data_count
                 grow_gen_apply_data(ds + 1 + gc)
                 g_gen_apply_data_count = ds + 1
-                found : ., mut = 0
-                g : ., mut = 0
+                found: mut = 0
+                g: mut = 0
                 loop:
                     if g >= gc:
                         break
                     pni := si_generic_name(si, g)
-                    bind : ., mut = -1
-                    mi : ., mut = 0
+                    bind: mut = -1
+                    mi: mut = 0
                     loop:
                         if mi >= g_gen_map_count:
                             break
-                        if cell_load(g_gen_map_names, mi * 8) == pni:
-                            bind = cell_load(g_gen_map_types, mi * 8)
+                        if decodeField(g_gen_map_names, mi * 8, signedLittleEndianField(8)) == pni:
+                            bind = decodeField(g_gen_map_types, mi * 8, signedLittleEndianField(8))
                             break
                         mi = mi + 1
                     // A missing binding becomes a deferred solver variable.
@@ -11429,12 +11636,12 @@ fn infer_expr(node: int) -> int:
                     if bind < 0:
                         bind = solve_new(ast_line(node), ast_col(node))
                     slot := (ds + 1 + found) * 8
-                    cell_store(g_gen_apply_data, slot, bind)
+                    encodeField(g_gen_apply_data, slot, bind, littleEndianField(8))
                     if solve_is_var(bind) != 0:
                         solve_register_slot(bind, slot, ast_line(node), ast_col(node))
                     found = found + 1
                     g = g + 1
-                cell_store(g_gen_apply_data, ds * 8, found)
+                encodeField(g_gen_apply_data, ds * 8, found, littleEndianField(8))
                 g_gen_apply_data_count = ds + 1 + found
                 sti0 := alloc_type(TYP_GENERIC_APPLY, base_ti, ds)
                 ast_ti_set(node, sti0)
@@ -11478,13 +11685,13 @@ fn infer_expr(node: int) -> int:
             return TI_UNIT
         idxs : string, mut = alloc(n * 8)
         fnis : string, mut = alloc(n * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
             fni := ast_int_val(v6_list_at(fields, i))
-            fi : ., mut = -1
-            j : ., mut = 0
+            fi: mut = -1
+            j: mut = 0
             loop:
                 if j >= si_field_count(si):
                     break
@@ -11495,51 +11702,51 @@ fn infer_expr(node: int) -> int:
             if fi < 0:
                 check_error(EC_N_FIELD, "Undefined field '" + istr_get(fni) + "' in projection", ast_line(node), ast_col(node))
                 return TI_UNIT
-            cell_store(idxs, i * 8, fi)
-            cell_store(fnis, i * 8, fni)
+            encodeField(idxs, i * 8, fi, littleEndianField(8))
+            encodeField(fnis, i * 8, fni, littleEndianField(8))
             i = i + 1
         if n == 1:
-            fi0 := cell_load(idxs, 0)
+            fi0 := decodeField(idxs, 0, signedLittleEndianField(8))
             ftn0 := si_field_type_node(si, fi0)
-            fti0 : ., mut = si_field_type(si, fi0)
+            fti0: mut = si_field_type(si, fi0)
             if ftn0 >= 0:
                 fti0 = res_type_node(ftn0)
             ast_set_kind(node, EXPR_FIELD)
             ast_set_a(node, obj)
             ast_set_b(node, 0)
             ast_set_c(node, base_ni)
-            ast_set_int_val(node, cell_load(fnis, 0))
+            ast_set_int_val(node, decodeField(fnis, 0, signedLittleEndianField(8)))
             ast_set_type_val(node, 0)
             ast_set_data(node, fi0)
             ast_ti_set(node, fti0)
             return fti0
         // Multi-field: deterministic hidden struct name and field rows.
-        sname : ., mut = "$proj$" + istr_get(base_ni)
+        sname: mut = "$proj$" + istr_get(base_ni)
         i = 0
         loop:
             if i >= n:
                 break
-            sname = sname + "$" + istr_get(cell_load(fnis, i * 8))
+            sname = sname + "$" + istr_get(decodeField(fnis, i * 8, signedLittleEndianField(8)))
             i = i + 1
         synth_ni := str_intern(sname)
-        ssi : ., mut = find_struct(synth_ni)
+        ssi: mut = find_struct(synth_ni)
         if ssi < 0:
             ssi = add_struct(sname, ast_line(node))
             i = 0
             loop:
                 if i >= n:
                     break
-                fi2 := cell_load(idxs, i * 8)
-                fni2 := cell_load(fnis, i * 8)
+                fi2 := decodeField(idxs, i * 8, signedLittleEndianField(8))
+                fni2 := decodeField(fnis, i * 8, signedLittleEndianField(8))
                 ftn2 := si_field_type_node(si, fi2)
-                fti2 : ., mut = si_field_type(si, fi2)
+                fti2: mut = si_field_type(si, fi2)
                 if ftn2 >= 0:
                     fti2 = res_type_node(ftn2)
                 si_set_field_name(ssi, i, fni2)
                 si_set_field_type(ssi, i, fti2)
                 si_set_field_type_node(ssi, i, ftn2)
                 i = i + 1
-            cell_store(g_structs, ssi * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, n)
+            encodeField(g_structs, ssi * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, n, littleEndianField(8))
             si_commit_fields(ssi, n)
         // Field reads first, then contiguous EXPR_NONE wrappers (EXPR_STRUCT
         // contract: wrappers are a contiguous run).
@@ -11548,23 +11755,23 @@ fn infer_expr(node: int) -> int:
         loop:
             if i >= n:
                 break
-            fi3 := cell_load(idxs, i * 8)
+            fi3 := decodeField(idxs, i * 8, signedLittleEndianField(8))
             ftn3 := si_field_type_node(si, fi3)
-            fti3 : ., mut = si_field_type(si, fi3)
+            fti3: mut = si_field_type(si, fi3)
             if ftn3 >= 0:
                 fti3 = res_type_node(ftn3)
-            fn3 := alloc_node(EXPR_FIELD, obj, 0, 0, cell_load(fnis, i * 8), 0, 0, ast_line(node), ast_col(node))
+            fn3 := alloc_node(EXPR_FIELD, obj, 0, 0, decodeField(fnis, i * 8, signedLittleEndianField(8)), 0, 0, ast_line(node), ast_col(node))
             ast_set_c(fn3, base_ni)
             ast_set_data(fn3, fi3)
             ast_ti_set(fn3, fti3)
-            cell_store(vals, i * 8, fn3)
+            encodeField(vals, i * 8, fn3, littleEndianField(8))
             i = i + 1
-        first_wrapper : ., mut = -1
+        first_wrapper: mut = -1
         i = 0
         loop:
             if i >= n:
                 break
-            w := alloc_node(EXPR_NONE, cell_load(vals, i * 8), 0, 0, 0, 0, 0, ast_line(node), ast_col(node))
+            w := alloc_node(EXPR_NONE, decodeField(vals, i * 8, signedLittleEndianField(8)), 0, 0, 0, 0, 0, ast_line(node), ast_col(node))
             if i == 0:
                 first_wrapper = w
             i = i + 1
@@ -11586,7 +11793,7 @@ fn infer_expr(node: int) -> int:
         base_ti := infer_expr(ast_a(node))
         entries := ast_b(node)
         n := v6_list_count(entries)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
@@ -11597,9 +11804,9 @@ fn infer_expr(node: int) -> int:
                 if get_type_kind(base_ti) == TYP_NAMED:
                     si := find_struct(get_type_data(base_ti))
                     fni := ast_int_val(e)
-                    fi : ., mut = -1
+                    fi: mut = -1
                     if si >= 0:
-                        j : ., mut = 0
+                        j: mut = 0
                         loop:
                             if j >= si_field_count(si):
                                 break
@@ -11633,7 +11840,7 @@ fn infer_expr(node: int) -> int:
         // still diagnosed, then give the literal the unit placeholder.
         entries := ast_a(node)
         n := v6_list_count(entries)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
@@ -11652,10 +11859,10 @@ fn infer_expr(node: int) -> int:
         // 不能按偏移取相邻节点当元素：复合元素子树占多个槽，会整体错位并产生类型或值错误。
         // 首元素类型作为元素类型（空字面量沿用 int），后续元素逐个与首元素比对，错误码 TK02。
         // 这样异质字面量不会通过，也不会让元素类型随最后一个元素漂移。
-        elem_ti : ., mut = TI_INT   // 空字面量 []：沿用旧默认
-        has_spread : ., mut = 0
-        ei : ., mut = 0
-        en : ., mut = ast_a(node)
+        elem_ti: mut = TI_INT   // 空字面量 []：沿用旧默认
+        has_spread: mut = 0
+        ei: mut = 0
+        en: mut = ast_a(node)
         loop:
             if ei >= ast_b(node):
                 break
@@ -11758,8 +11965,8 @@ fn infer_expr(node: int) -> int:
         // external, which keeps the dereference under `unsafe`).
         if target_kind == TYP_PTR:
             tgt_mut := ptr_mut(get_type_extra(target_ti))
-            asp : ., mut = 1
-            src_mut : ., mut = tgt_mut
+            asp: mut = 1
+            src_mut: mut = tgt_mut
             if inner_kind == TYP_PTR:
                 asp = ptr_asp(get_type_extra(inner_ti))
                 src_mut = ptr_mut(get_type_extra(inner_ti))
@@ -11794,20 +12001,20 @@ fn infer_expr(node: int) -> int:
         // 复合元素（如 [1,2,3]）的值节点自身不连续，必须经 wrapper 解引用，
         // 直读 `elem_idx + e` 会把元素子节点当元素（类型错录 -> 假拒 + soundness 漏放）。
         elem_idx := ast_a(node)
-        ec : ., mut = ast_b(node)
+        ec: mut = ast_b(node)
         // 元素类型分两趟记录。先逐个推断；元素推断可能向 g_gen_apply_data 追加数据，
         // 例如嵌套元组、泛型应用和泛型结构字面量的 g_gen_map 段。推断完再一次性连续落盘。
         // 在循环前取 data_start 边推边写会让前面的元素追加的数据顶开后续元素的位置，
         // extra 和实际位置错位。例如 ((2,3),1) 的元素表会被读成内层元组的字段。
         tis : string, mut = alloc(ec * 8)
-        e : ., mut = 0
+        e: mut = 0
         loop:
             if e >= ec:
                 break
-            wn : ., mut = -1
+            wn: mut = -1
             if elem_idx >= 0:
                 wn = ast_a(elem_idx + e)
-            cell_store(tis, e * 8, infer_expr(wn))
+            encodeField(tis, e * 8, infer_expr(wn), littleEndianField(8))
             e = e + 1
         data_start := g_gen_apply_data_count
         grow_gen_apply_data(data_start + ec)
@@ -11815,7 +12022,7 @@ fn infer_expr(node: int) -> int:
         loop:
             if e >= ec:
                 break
-            cell_store(g_gen_apply_data, (data_start + e) * 8, cell_load(tis, e * 8))
+            encodeField(g_gen_apply_data, (data_start + e) * 8, decodeField(tis, e * 8, signedLittleEndianField(8)), littleEndianField(8))
             e = e + 1
         g_gen_apply_data_count = data_start + ec
         tti0 := alloc_type(TYP_TUPLE, ec, data_start)
@@ -11828,7 +12035,7 @@ fn infer_expr(node: int) -> int:
         args := ast_b(node)
 
         // @sizeOf(T) — 1 type argument
-        if str_eq(name, "sizeOf") != 0:
+        if streq(name, "sizeOf") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@sizeOf requires a type argument", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11839,7 +12046,7 @@ fn infer_expr(node: int) -> int:
             return TI_INT
 
         // @alignOf(T) — 1 type argument
-        if str_eq(name, "alignOf") != 0:
+        if streq(name, "alignOf") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@alignOf requires a type argument", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11850,7 +12057,7 @@ fn infer_expr(node: int) -> int:
             return TI_INT
 
         // @fields(T) — 1 type argument, returns []string
-        if str_eq(name, "fields") != 0:
+        if streq(name, "fields") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@fields requires a type argument", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11858,7 +12065,7 @@ fn infer_expr(node: int) -> int:
             return TI_STR
 
         // @hasField(T, name) — type + string
-        if str_eq(name, "hasField") != 0:
+        if streq(name, "hasField") != 0:
             if args < 0 || ast_b(args) < 0:
                 check_error(EC_N_UNDEFINED, "@hasField requires 2 args", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11866,7 +12073,7 @@ fn infer_expr(node: int) -> int:
             return TI_BOOL
 
         // @field(T, name) — type + string, returns FieldInfo
-        if str_eq(name, "field") != 0:
+        if streq(name, "field") != 0:
             if args < 0 || ast_b(args) < 0:
                 check_error(EC_N_UNDEFINED, "@field requires 2 args", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11874,18 +12081,18 @@ fn infer_expr(node: int) -> int:
             return TI_INT
 
         // @typeInfo(T) — returns TypeInfo
-        if str_eq(name, "typeInfo") != 0:
+        if streq(name, "typeInfo") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@typeInfo requires a type argument", ast_line(node), ast_col(node))
                 return ti_error()
             ti := res_type_node(args)
             // 返回类型是类型名串，与 ir_gen 的发射路径一致：该分支构造 "int"、"bool" 等，
-            // 或返回命名行的名字。消费点例如 str_len(@typeInfo(X)) 和 println(@typeInfo(X))
+            // 或返回命名行的名字。消费点例如 strlen(@typeInfo(X)) 和 println(@typeInfo(X))
             // 按 string 使用该结果。
             return TI_STR
 
         // @raw_int(expr), dex 表达式 -> 缩放整数原值（显式转换）
-        if str_eq(name, "raw_int") != 0:
+        if streq(name, "raw_int") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@raw_int requires an expression", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11904,7 +12111,7 @@ fn infer_expr(node: int) -> int:
             return TI_INT
 
         // @comptime(expr) — force compile-time eval
-        if str_eq(name, "comptime") != 0:
+        if streq(name, "comptime") != 0:
             // The ordinary form `@comptime(expr)` is an EXPR_CALL whose callee is
             // this EXPR_AT node; that path is intercepted in `infer_expr` before
             // the general call dispatch. Reaching this branch means the request
@@ -11914,7 +12121,7 @@ fn infer_expr(node: int) -> int:
             return ti_error()
 
         // @inline(fn) — inline hint
-        if str_eq(name, "inline") != 0:
+        if streq(name, "inline") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@inline requires a function argument", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11923,35 +12130,35 @@ fn infer_expr(node: int) -> int:
             return v
 
         // @NoBoundsCheck — no args, unit
-        if str_eq(name, "NoBoundsCheck") != 0:
+        if streq(name, "NoBoundsCheck") != 0:
             return TI_UNIT
 
         // @fast — no args, unit
-        if str_eq(name, "fast") != 0:
+        if streq(name, "fast") != 0:
             return TI_UNIT
 
         // @unroll(n) — requires integer argument
-        if str_eq(name, "unroll") != 0:
+        if streq(name, "unroll") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@unroll requires an integer argument", ast_line(node), ast_col(node))
                 return TI_UNIT
             return TI_UNIT
 
         // @section(name) — requires string argument
-        if str_eq(name, "section") != 0:
+        if streq(name, "section") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@section requires a string argument", ast_line(node), ast_col(node))
                 return TI_UNIT
             return TI_UNIT
 
         // @hotpatch — function annotation, not an expression
-        if str_eq(name, "hotpatch") != 0:
+        if streq(name, "hotpatch") != 0:
             return TI_UNIT
 
         // SYSTEM raw pointer add: both args are mathematical ints; the result is
         // a raw address word. Used by the scheduler to advance G pointers that
         // are stored in int slots.
-        if str_eq(name, "ptr_add") != 0:
+        if streq(name, "ptr_add") != 0:
             if args < 0:
                 check_error(EC_N_UNDEFINED, "@ptr_add requires 2 arguments", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11970,7 +12177,7 @@ fn infer_expr(node: int) -> int:
         //  安全（team-lead 裁 (ii)）：必须出现在 `unsafe` 块内；块外，因此报错并终止编译（不做软约束，
         //  没有自动检查的约定会失效）。`g_unsafe_depth` 由 EXPR_UNSAFE 分支压栈维护。
         //  未知名仍走文件末尾的 fail-closed（EC_N_UNDEFINED），不得忽略。
-        if str_eq(name, "ptr_of") != 0 || str_eq(name, "str_of") != 0:
+        if streq(name, "ptr_of") != 0 || streq(name, "str_of") != 0:
             if g_unsafe_depth == 0:
                 check_error(EC_N_UNDEFINED, "@" + name + " must appear inside an `unsafe` block", ast_line(node), ast_col(node))
                 return ti_error()
@@ -11978,7 +12185,7 @@ fn infer_expr(node: int) -> int:
                 check_error(EC_N_UNDEFINED, "@" + name + " requires exactly 1 argument", ast_line(node), ast_col(node))
                 return ti_error()
             av := infer_expr(ast_a(args))
-            if str_eq(name, "ptr_of") != 0:
+            if streq(name, "ptr_of") != 0:
                 if av != TI_STR && av != TI_NEVER:
                     check_error(EC_TF_ARG_TYPE, "@ptr_of requires a string expression", ast_line(node), ast_col(node))
                     return ti_error()
@@ -12007,20 +12214,20 @@ fn witness_mark_field(used: string, si: int, fi: int):
     b := si_field_base(si)
     if b < 0:
         return
-    cell_store(used, (b + fi) * 8, 1)
+    encodeField(used, (b + fi) * 8, 1, littleEndianField(8))
 
 fn mark_witness_fields():
     if g_si_f_used <= 0:
         return
     used : string, mut = alloc(g_si_f_used * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_si_f_used:
             break
-        cell_store(used, i * 8, 0)
+        encodeField(used, i * 8, 0, littleEndianField(8))
         i = i + 1
-    g : ., mut = 0
-    n : ., mut = 0
+    g: mut = 0
+    n: mut = 0
     loop:
         if n >= g_ast_count:
             break
@@ -12040,7 +12247,7 @@ fn mark_witness_fields():
             if si1 >= 0:
                 w0 := ast_b(n)
                 c0 := ast_c(n)
-                wi : ., mut = 0
+                wi: mut = 0
                 loop:
                     if wi >= c0:
                         break
@@ -12055,7 +12262,7 @@ fn mark_witness_fields():
             if si2 >= 0:
                 w2 := ast_b(n)
                 c2 := ast_c(n)
-                wj : ., mut = 0
+                wj: mut = 0
                 loop:
                     if wj >= c2:
                         break
@@ -12066,22 +12273,22 @@ fn mark_witness_fields():
                             witness_mark_field(used, si2, jdi2)
                     wj = wj + 1
         n = n + 1
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_struct_count:
             break
         fc := si_field_count(si)
-        fi : ., mut = 0
+        fi: mut = 0
         loop:
             if fi >= fc:
                 break
-            witness : ., mut = 0
+            witness: mut = 0
             tn := si_field_type_node(si, fi)
             if tn >= 0 && ast_kind(tn) == EXPR_IDENT:
                 if is_struct_generic(si, ast_int_val(tn)) != 0:
                     b2 := si_field_base(si)
                     if b2 >= 0:
-                        if cell_load(used, (b2 + fi) * 8) == 0:
+                        if decodeField(used, (b2 + fi) * 8, signedLittleEndianField(8)) == 0:
                             witness = 1
             si_set_field_witness(si, fi, witness)
             fi = fi + 1
@@ -12096,17 +12303,17 @@ fn mark_witness_fields():
 // deployment cannot satisfy them; conflicting directives on one function are a
 // diagnostic. Region-level `@executionDomain` annotations remain a later batch.
 fn ed_registry_add(name: string):
-    if str_len(name) == 0:
+    if strlen(name) == 0:
         return
     ni := str_intern(name)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_exec_domain_count:
             break
-        if cell_load(g_exec_domains, i * 8) == ni:
+        if decodeField(g_exec_domains, i * 8, signedLittleEndianField(8)) == ni:
             return
         i = i + 1
-    cell_store(g_exec_domains, g_exec_domain_count * 8, ni)
+    encodeField(g_exec_domains, g_exec_domain_count * 8, ni, littleEndianField(8))
     g_exec_domain_count = g_exec_domain_count + 1
 
 fn ed_registry_init():
@@ -12115,36 +12322,36 @@ fn ed_registry_init():
     g_exec_domains = alloc(256 * 8)
     g_exec_domain_count = 0
     ed_registry_add("cpu")
-    s := get_env("CORE_EXECUTION_DOMAINS")
+    s := getEnv("CORE_EXECUTION_DOMAINS")
     if g_exec_cfg_found != 0:
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
-            if ci >= g_exec_cfg_domain_count:
+            if ci >= sequenceCount(g_exec_domains):
                 break
-            if cell_load(g_exec_cfg_domain_avail, ci * 8) != 0:
-                ed_registry_add(istr_get(cell_load(g_exec_cfg_domain_name, ci * 8)))
+            if g_exec_domains[ci].available:
+                ed_registry_add(istr_get(g_exec_domains[ci].name))
             ci = ci + 1
-    if str_len(s) > 0:
-        start : ., mut = 0
-        i : ., mut = 0
+    if strlen(s) > 0:
+        start: mut = 0
+        i: mut = 0
         loop:
-            if i >= str_len(s):
+            if i >= strlen(s):
                 break
-            if cell_load_byte(s, i) == 44:
-                ed_registry_add(str_sub(s, start, i - start))
+            if byteLoad(s, i) == 44:
+                ed_registry_add(substr(s, start, i - start))
                 start = i + 1
             i = i + 1
-        ed_registry_add(str_sub(s, start, str_len(s) - start))
+        ed_registry_add(substr(s, start, strlen(s) - start))
     g_exec_domains_ready = 1
 
 fn ed_has(ni: int) -> int:
     if ni < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_exec_domain_count:
             return 0
-        if cell_load(g_exec_domains, i * 8) == ni:
+        if decodeField(g_exec_domains, i * 8, signedLittleEndianField(8)) == ni:
             return 1
         i = i + 1
     return 0
@@ -12166,20 +12373,20 @@ fn ed_resolve_domain(ni: int) -> int:
     if g_exec_cfg_found == 0:
         return ni
     // Alias first; otherwise the canonical configured domain.
-    ai : ., mut = 0
+    ai: mut = 0
     loop:
-        if ai >= g_exec_cfg_domain_count:
+        if ai >= sequenceCount(g_exec_domains):
             break
-        if str_len(cell_load_str(g_exec_cfg_domain_alias, ai * 8)) > 0 && str_eq(cell_load_str(g_exec_cfg_domain_alias, ai * 8), istr_get(ni)) != 0:
-            return cell_load(g_exec_cfg_domain_name, ai * 8)
+        if strlen(g_exec_domains[ai].alias) > 0 && streq(g_exec_domains[ai].alias, istr_get(ni)) != 0:
+            return g_exec_domains[ai].name
         ai = ai + 1
-    if str_eq(istr_get(ni), "cpu") != 0:
+    if streq(istr_get(ni), "cpu") != 0:
         return ni
-    di : ., mut = 0
+    di: mut = 0
     loop:
-        if di >= g_exec_cfg_domain_count:
+        if di >= sequenceCount(g_exec_domains):
             return -1
-        if cell_load(g_exec_cfg_domain_name, di * 8) == ni:
+        if g_exec_domains[di].name == ni:
             return ni
         di = di + 1
     return -1
@@ -12190,12 +12397,12 @@ fn ed_domain_backend_ni(ni: int) -> string:
     canon := ed_resolve_domain(ni)
     if canon < 0:
         return ""
-    i : ., mut = 0
+    i: mut = 0
     loop:
-        if i >= g_exec_cfg_domain_count:
+        if i >= sequenceCount(g_exec_domains):
             return ""
-        if cell_load(g_exec_cfg_domain_name, i * 8) == canon:
-            return cell_load_str(g_exec_cfg_domain_backend, i * 8)
+        if g_exec_domains[i].name == canon:
+            return g_exec_domains[i].backend
         i = i + 1
     return 
 
@@ -12203,19 +12410,19 @@ fn ed_check_domain_backend(d: int, line: int, col: int):
     if d < 0 || g_exec_cfg_found == 0:
         return
     b := ed_domain_backend_ni(d)
-    if str_len(b) > 0 && str_eq(b, "cpu") == 0:
+    if strlen(b) > 0 && streq(b, "cpu") == 0:
         check_error(EC_ED_BACKEND, "execution domain '" + istr_get(d) + "' backend '" + b + "' cannot execute on target backend 'cpu'", line, col)
 
 fn ed_validate_fn_labels():
     if g_exec_cfg_error != 0:
         check_error(EC_ED_CONFIG, "invalid execution-domain configuration in Core.toml", 1, 1)
     ed_registry_init()
-    r : ., mut = 0
+    r: mut = 0
     loop:
         if r >= g_fn_label_count:
             break
-        fi := cell_load(g_fn_labels, r * 16)
-        lbls := cell_load(g_fn_labels, r * 16 + 8)
+        fi := decodeField(g_fn_labels, r * 16, signedLittleEndianField(8))
+        lbls := decodeField(g_fn_labels, r * 16 + 8, signedLittleEndianField(8))
         if fi >= 0 && lbls >= 0:
             fnnode := fi_ast_node(fi)
             line := ast_line(fnnode)
@@ -12224,18 +12431,18 @@ fn ed_validate_fn_labels():
             n := v6_list_count(lst)
             req := alloc((n + 1) * 8)
             frb := alloc((n + 1) * 8)
-            req_n : ., mut = 0
-            frb_n : ., mut = 0
-            j : ., mut = 0
+            req_n: mut = 0
+            frb_n: mut = 0
+            j: mut = 0
             loop:
                 if j >= n:
                     break
                 lbl := v6_list_at(lst, j)
                 nm := istr_get(ast_int_val(lbl))
-                is_dom : ., mut = 0
-                if str_eq(nm, "executionDomain") != 0:
+                is_dom: mut = 0
+                if streq(nm, "executionDomain") != 0:
                     is_dom = 1
-                if str_eq(nm, "preferredDomain") != 0:
+                if streq(nm, "preferredDomain") != 0:
                     is_dom = 1
                 if is_dom != 0:
                     force := ast_a(lbl)
@@ -12250,24 +12457,24 @@ fn ed_validate_fn_labels():
                         ed_check_domain_backend(d_ni, line, col)
                     if d_ni >= 0 && force != 0:
                         if neg != 0:
-                            cell_store(frb, frb_n * 8, d_ni)
+                            encodeField(frb, frb_n * 8, d_ni, littleEndianField(8))
                             frb_n = frb_n + 1
                         else:
-                            cell_store(req, req_n * 8, d_ni)
+                            encodeField(req, req_n * 8, d_ni, littleEndianField(8))
                             req_n = req_n + 1
                             if ed_has(d_ni) == 0:
                                 check_error(EC_ED_UNKNOWN, "required execution domain '" + istr_get(d_ni) + "' is not provided by the deployment", line, col)
                     // PREFER / AVOID are advisory: missing targets fall back.
                 j = j + 1
             // Distinct REQUIRE targets conflict.
-            k : ., mut = 0
+            k: mut = 0
             if req_n > 1:
                 k = 1
                 loop:
                     if k >= req_n:
                         break
-                    if cell_load(req, k * 8) != cell_load(req, 0):
-                        check_error(EC_ED_CONFLICT, "conflicting required execution domains '" + istr_get(cell_load(req, 0)) + "' and '" + istr_get(cell_load(req, k * 8)) + "'", line, col)
+                    if decodeField(req, k * 8, signedLittleEndianField(8)) != decodeField(req, 0, signedLittleEndianField(8)):
+                        check_error(EC_ED_CONFLICT, "conflicting required execution domains '" + istr_get(decodeField(req, 0, signedLittleEndianField(8))) + "' and '" + istr_get(decodeField(req, k * 8, signedLittleEndianField(8))) + "'", line, col)
                         break
                     k = k + 1
             // REQUIRE and FORBID of the same target conflict.
@@ -12275,28 +12482,28 @@ fn ed_validate_fn_labels():
             loop:
                 if k >= req_n:
                     break
-                m : ., mut = 0
+                m: mut = 0
                 loop:
                     if m >= frb_n:
                         break
-                    if cell_load(req, k * 8) == cell_load(frb, m * 8):
-                        check_error(EC_ED_CONFLICT, "execution domain '" + istr_get(cell_load(req, k * 8)) + "' is both required and forbidden", line, col)
+                    if decodeField(req, k * 8, signedLittleEndianField(8)) == decodeField(frb, m * 8, signedLittleEndianField(8)):
+                        check_error(EC_ED_CONFLICT, "execution domain '" + istr_get(decodeField(req, k * 8, signedLittleEndianField(8))) + "' is both required and forbidden", line, col)
                         break
                     m = m + 1
                 k = k + 1
             // A forbid set that covers every available domain leaves no legal target.
-            legal : ., mut = 0
-            a : ., mut = 0
+            legal: mut = 0
+            a: mut = 0
             loop:
                 if a >= g_exec_domain_count:
                     break
-                d_ni2 := cell_load(g_exec_domains, a * 8)
-                forbidden : ., mut = 0
-                b : ., mut = 0
+                d_ni2 := decodeField(g_exec_domains, a * 8, signedLittleEndianField(8))
+                forbidden: mut = 0
+                b: mut = 0
                 loop:
                     if b >= frb_n:
                         break
-                    if cell_load(frb, b * 8) == d_ni2:
+                    if decodeField(frb, b * 8, signedLittleEndianField(8)) == d_ni2:
                         forbidden = 1
                         break
                     b = b + 1
@@ -12312,32 +12519,32 @@ fn ed_validate_fn_labels():
 // and composed with the owning function's REQUIRE/FORBID set. Advisory forms do
 // not fail; only hard forms produce ED diagnostics.
 fn ed_region_parent_sets(fi: int, parent_req: string, parent_frb: string) -> int:
-    prn : ., mut = 0
-    pfn : ., mut = 0
-    i : ., mut = 0
+    prn: mut = 0
+    pfn: mut = 0
+    i: mut = 0
     loop:
         if i >= g_fn_label_count:
             break
-        if cell_load(g_fn_labels, i * 16) == fi:
-            lbls := cell_load(g_fn_labels, i * 16 + 8)
+        if decodeField(g_fn_labels, i * 16, signedLittleEndianField(8)) == fi:
+            lbls := decodeField(g_fn_labels, i * 16 + 8, signedLittleEndianField(8))
             if lbls >= 0:
                 lst := ast_a(lbls)
                 n := v6_list_count(lst)
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= n:
                         break
                     lbl := v6_list_at(lst, j)
                     nm := istr_get(ast_int_val(lbl))
-                    if str_eq(nm, "executionDomain") != 0 || str_eq(nm, "preferredDomain") != 0:
+                    if streq(nm, "executionDomain") != 0 || streq(nm, "preferredDomain") != 0:
                         if ast_a(lbl) != 0:
                             d := ed_label_domain_ni(lbl)
                             if d >= 0:
                                 if ast_b(lbl) != 0:
-                                    cell_store(parent_frb, pfn * 8, d)
+                                    encodeField(parent_frb, pfn * 8, d, littleEndianField(8))
                                     pfn = pfn + 1
                                 else:
-                                    cell_store(parent_req, prn * 8, d)
+                                    encodeField(parent_req, prn * 8, d, littleEndianField(8))
                                     prn = prn + 1
                     j = j + 1
             break
@@ -12345,7 +12552,7 @@ fn ed_region_parent_sets(fi: int, parent_req: string, parent_frb: string) -> int
     return prn * 10000 + pfn
 
 fn ed_region_row_fi(row: int) -> int:
-    f : ., mut = cell_load(g_region_labels, row * 24 + 16)
+    f: mut = regionLabelFunction(state, row)
     if f >= 0:
         f = find_func(f)
     return f
@@ -12353,55 +12560,55 @@ fn ed_region_row_fi(row: int) -> int:
 // Nearest enclosing annotated region (smallest span containing node). Returns
 // the row index in g_region_labels or -1.
 fn ed_region_ancestor_row(node: int, fi: int) -> int:
-    r : ., mut = 0
+    r: mut = 0
     loop:
-        if r >= g_region_label_count:
+        if r >= state.regionLabels.regionLabelCount:
             return -1
-        if cell_load(g_region_labels, r * 32) == node:
-            return cell_load(g_region_labels, r * 32 + 24)
+        if regionLabelNode(state, r) == node:
+            return regionLabelParent(state, r)
         r = r + 1
     return -1
 
 fn ed_sets_from_labels(lbls: int, req: string, frb: string) -> int:
-    rn : ., mut = 0
-    fn_ : ., mut = 0
+    rn: mut = 0
+    fn_: mut = 0
     if lbls < 0:
         return 0
     lst := ast_a(lbls)
     n := v6_list_count(lst)
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= n:
             break
         lbl := v6_list_at(lst, j)
         nm := istr_get(ast_int_val(lbl))
-        if str_eq(nm, "executionDomain") != 0 || str_eq(nm, "preferredDomain") != 0:
+        if streq(nm, "executionDomain") != 0 || streq(nm, "preferredDomain") != 0:
             if ast_a(lbl) != 0:
                 d := ed_label_domain_ni(lbl)
                 if d >= 0:
                     if ast_b(lbl) != 0:
-                        cell_store(frb, fn_ * 8, d)
+                        encodeField(frb, fn_ * 8, d, littleEndianField(8))
                         fn_ = fn_ + 1
                     else:
-                        cell_store(req, rn * 8, d)
+                        encodeField(req, rn * 8, d, littleEndianField(8))
                         rn = rn + 1
         j = j + 1
     return rn * 10000 + fn_
 
 fn ed_compose_region_sets(req: string, req_n: int, frb: string, frb_n: int, preq: string, prn: int, pfrb: string, pfn: int, line: int, col: int):
-    k : ., mut = 0
-    m : ., mut = 0
+    k: mut = 0
+    m: mut = 0
     loop:
         if k >= req_n:
             break
-        rd := cell_load(req, k * 8)
-        if prn > 0 && rd != cell_load(preq, 0):
-            check_error(EC_ED_CONFLICT, "region requirement '" + istr_get(rd) + "' conflicts with the parent region's required domain '" + istr_get(cell_load(preq, 0)) + "'", line, col)
+        rd := decodeField(req, k * 8, signedLittleEndianField(8))
+        if prn > 0 && rd != decodeField(preq, 0, signedLittleEndianField(8)):
+            check_error(EC_ED_CONFLICT, "region requirement '" + istr_get(rd) + "' conflicts with the parent region's required domain '" + istr_get(decodeField(preq, 0, signedLittleEndianField(8))) + "'", line, col)
         m = 0
         loop:
             if m >= pfn:
                 break
-            if cell_load(pfrb, m * 8) == rd:
+            if decodeField(pfrb, m * 8, signedLittleEndianField(8)) == rd:
                 check_error(EC_ED_CONFLICT, "region requirement '" + istr_get(rd) + "' conflicts with the parent region's forbidden domain", line, col)
                 break
             m = m + 1
@@ -12410,12 +12617,12 @@ fn ed_compose_region_sets(req: string, req_n: int, frb: string, frb_n: int, preq
     loop:
         if k >= frb_n:
             break
-        fd := cell_load(frb, k * 8)
+        fd := decodeField(frb, k * 8, signedLittleEndianField(8))
         m = 0
         loop:
             if m >= prn:
                 break
-            if cell_load(preq, m * 8) == fd:
+            if decodeField(preq, m * 8, signedLittleEndianField(8)) == fd:
                 check_error(EC_ED_CONFLICT, "region forbidden domain '" + istr_get(fd) + "' conflicts with the parent region's required domain", line, col)
                 break
             m = m + 1
@@ -12423,13 +12630,13 @@ fn ed_compose_region_sets(req: string, req_n: int, frb: string, frb_n: int, preq
 
 fn ed_validate_region_labels():
     ed_registry_init()
-    r : ., mut = 0
+    r: mut = 0
     loop:
-        if r >= g_region_label_count:
+        if r >= state.regionLabels.regionLabelCount:
             break
-        node := cell_load(g_region_labels, r * 32)
-        lbls := cell_load(g_region_labels, r * 32 + 8)
-        fi : ., mut = cell_load(g_region_labels, r * 32 + 16)
+        node := regionLabelNode(state, r)
+        lbls := regionLabelLabels(state, r)
+        fi: mut = regionLabelFunction(state, r)
         // The parser records the owning function's name; resolve to FuncInfo.
         if fi >= 0:
             fi = find_func(fi)
@@ -12440,15 +12647,15 @@ fn ed_validate_region_labels():
             n := v6_list_count(lst)
             req := alloc((n + 1) * 8)
             frb := alloc((n + 1) * 8)
-            req_n : ., mut = 0
-            frb_n : ., mut = 0
-            j : ., mut = 0
+            req_n: mut = 0
+            frb_n: mut = 0
+            j: mut = 0
             loop:
                 if j >= n:
                     break
                 lbl := v6_list_at(lst, j)
                 nm := istr_get(ast_int_val(lbl))
-                if str_eq(nm, "executionDomain") != 0 || str_eq(nm, "preferredDomain") != 0:
+                if streq(nm, "executionDomain") != 0 || streq(nm, "preferredDomain") != 0:
                     force := ast_a(lbl)
                     neg := ast_b(lbl)
                     raw_d := ed_label_domain_ni(lbl)
@@ -12461,51 +12668,51 @@ fn ed_validate_region_labels():
                         ed_check_domain_backend(d, line, col)
                     if d >= 0 && force != 0:
                         if neg != 0:
-                            cell_store(frb, frb_n * 8, d)
+                            encodeField(frb, frb_n * 8, d, littleEndianField(8))
                             frb_n = frb_n + 1
                         else:
-                            cell_store(req, req_n * 8, d)
+                            encodeField(req, req_n * 8, d, littleEndianField(8))
                             req_n = req_n + 1
                             if ed_has(d) == 0:
                                 check_error(EC_ED_UNKNOWN, "required execution domain '" + istr_get(d) + "' is not provided by the deployment", line, col)
                 j = j + 1
             // Region-level conflicts.
-            k : ., mut = 0
-            m : ., mut = 0
+            k: mut = 0
+            m: mut = 0
             if req_n > 1:
                 k = 1
                 loop:
                     if k >= req_n:
                         break
-                    if cell_load(req, k * 8) != cell_load(req, 0):
-                        check_error(EC_ED_CONFLICT, "conflicting required execution domains '" + istr_get(cell_load(req, 0)) + "' and '" + istr_get(cell_load(req, k * 8)) + "' on region", line, col)
+                    if decodeField(req, k * 8, signedLittleEndianField(8)) != decodeField(req, 0, signedLittleEndianField(8)):
+                        check_error(EC_ED_CONFLICT, "conflicting required execution domains '" + istr_get(decodeField(req, 0, signedLittleEndianField(8))) + "' and '" + istr_get(decodeField(req, k * 8, signedLittleEndianField(8))) + "' on region", line, col)
                         break
                     k = k + 1
             k = 0
             loop:
                 if k >= req_n:
                     break
-                m : ., mut = 0
+                m: mut = 0
                 loop:
                     if m >= frb_n:
                         break
-                    if cell_load(req, k * 8) == cell_load(frb, m * 8):
-                        check_error(EC_ED_CONFLICT, "execution domain '" + istr_get(cell_load(req, k * 8)) + "' is both required and forbidden on region", line, col)
+                    if decodeField(req, k * 8, signedLittleEndianField(8)) == decodeField(frb, m * 8, signedLittleEndianField(8)):
+                        check_error(EC_ED_CONFLICT, "execution domain '" + istr_get(decodeField(req, k * 8, signedLittleEndianField(8))) + "' is both required and forbidden on region", line, col)
                         break
                     m = m + 1
                 k = k + 1
-            legal : ., mut = 0
-            a : ., mut = 0
+            legal: mut = 0
+            a: mut = 0
             loop:
                 if a >= g_exec_domain_count:
                     break
-                d2 := cell_load(g_exec_domains, a * 8)
-                forbidden : ., mut = 0
-                b : ., mut = 0
+                d2 := decodeField(g_exec_domains, a * 8, signedLittleEndianField(8))
+                forbidden: mut = 0
+                b: mut = 0
                 loop:
                     if b >= frb_n:
                         break
-                    if cell_load(frb, b * 8) == d2:
+                    if decodeField(frb, b * 8, signedLittleEndianField(8)) == d2:
                         forbidden = 1
                         break
                     b = b + 1
@@ -12520,7 +12727,7 @@ fn ed_validate_region_labels():
             // no annotated ancestor exists, compose with the owning function.
             anc := ed_region_ancestor_row(node, fi)
             if anc >= 0:
-                albls := cell_load(g_region_labels, anc * 24 + 8)
+                albls := regionLabelLabels(state, anc)
                 preq := alloc((n + 1) * 8)
                 pfrb := alloc((n + 1) * 8)
                 packed := ed_sets_from_labels(albls, preq, pfrb)
@@ -12546,11 +12753,11 @@ fn ed_validate_region_labels():
 fn gen_ensure_hidden():
     if g_hidden_alloc == 0:
         g_hidden_fis = alloc((g_func_count + 64) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_func_count + 64:
                 break
-            cell_store(g_hidden_fis, i * 8, 0)
+            encodeField(g_hidden_fis, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_hidden_alloc = 1
 
@@ -12559,38 +12766,38 @@ fn fi_hidden(fi: int) -> int:
         return 0
     if fi >= g_func_count + 64:
         return 0
-    return cell_load(g_hidden_fis, fi * 8)
+    return decodeField(g_hidden_fis, fi * 8, signedLittleEndianField(8))
 
 fn gen_hide(fi: int):
     gen_ensure_hidden()
     if fi >= 0 && fi < g_func_count + 64:
-        cell_store(g_hidden_fis, fi * 8, 1)
+        encodeField(g_hidden_fis, fi * 8, 1, littleEndianField(8))
 
 fn gen_activate(fi: int):
     if fi < 0:
         return
     gen_ensure_hidden()
     if fi < g_func_count + 64:
-        cell_store(g_hidden_fis, fi * 8, 0)
-    i : ., mut = 0
+        encodeField(g_hidden_fis, fi * 8, 0, littleEndianField(8))
+    i: mut = 0
     loop:
         if i >= g_gen_fn_active_count:
             grow_gen_active(g_gen_fn_active_count + 1)
-            cell_store(g_gen_fn_active, g_gen_fn_active_count * 8, fi)
+            encodeField(g_gen_fn_active, g_gen_fn_active_count * 8, fi, littleEndianField(8))
             g_gen_fn_active_count = g_gen_fn_active_count + 1
             return
-        if cell_load(g_gen_fn_active, i * 8) == fi:
+        if decodeField(g_gen_fn_active, i * 8, signedLittleEndianField(8)) == fi:
             return
         i = i + 1
 
 fn gen_ensure_enum_hidden():
     if g_hidden_enum_alloc == 0:
         g_hidden_enums = alloc((g_enum_count + 64) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_enum_count + 64:
                 break
-            cell_store(g_hidden_enums, i * 8, 0)
+            encodeField(g_hidden_enums, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_hidden_enum_alloc = 1
 
@@ -12599,17 +12806,17 @@ fn ei_hidden_gen(ei: int) -> int:
         return 0
     if ei >= g_enum_count + 64:
         return 0
-    return cell_load(g_hidden_enums, ei * 8)
+    return decodeField(g_hidden_enums, ei * 8, signedLittleEndianField(8))
 
 fn gen_hide_enum(ei: int):
     gen_ensure_enum_hidden()
     if ei >= 0 && ei < g_enum_count + 64:
-        cell_store(g_hidden_enums, ei * 8, 1)
+        encodeField(g_hidden_enums, ei * 8, 1, littleEndianField(8))
 
 fn gen_activate_enum(ei: int):
     gen_ensure_enum_hidden()
     if ei >= 0 && ei < g_enum_count + 64:
-        cell_store(g_hidden_enums, ei * 8, 0)
+        encodeField(g_hidden_enums, ei * 8, 0, littleEndianField(8))
 
 fn gen_ensure_type_hidden():
     if g_hidden_type_alloc == 0:
@@ -12617,13 +12824,13 @@ fn gen_ensure_type_hidden():
         g_hidden_structs = alloc(n * 8)
         g_hidden_aliases = alloc(n * 8)
         g_hidden_ifaces = alloc(n * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
-            cell_store(g_hidden_structs, i * 8, 0)
-            cell_store(g_hidden_aliases, i * 8, 0)
-            cell_store(g_hidden_ifaces, i * 8, 0)
+            encodeField(g_hidden_structs, i * 8, 0, littleEndianField(8))
+            encodeField(g_hidden_aliases, i * 8, 0, littleEndianField(8))
+            encodeField(g_hidden_ifaces, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_hidden_type_alloc = 1
 
@@ -12632,37 +12839,37 @@ fn si_hidden_gen(si: int) -> int:
         return 0
     if si >= g_struct_count + 64:
         return 0
-    return cell_load(g_hidden_structs, si * 8)
+    return decodeField(g_hidden_structs, si * 8, signedLittleEndianField(8))
 
 fn ai_hidden_gen(ai: int) -> int:
     if ai < 0 || g_hidden_type_alloc == 0:
         return 0
     if ai >= g_type_alias_count + 64:
         return 0
-    return cell_load(g_hidden_aliases, ai * 8)
+    return decodeField(g_hidden_aliases, ai * 8, signedLittleEndianField(8))
 
 fn iface_hidden_gen(ii: int) -> int:
     if ii < 0 || g_hidden_type_alloc == 0:
         return 0
     if ii >= g_iface_count + 64:
         return 0
-    return cell_load(g_hidden_ifaces, ii * 8)
+    return decodeField(g_hidden_ifaces, ii * 8, signedLittleEndianField(8))
 
 fn gen_activate_type(kind: int, idx: int):
     gen_ensure_type_hidden()
     if kind == 0 && idx >= 0 && idx < g_struct_count + 64:
-        cell_store(g_hidden_structs, idx * 8, 0)
+        encodeField(g_hidden_structs, idx * 8, 0, littleEndianField(8))
     else if kind == 1 && idx >= 0 && idx < g_type_alias_count + 64:
-        cell_store(g_hidden_aliases, idx * 8, 0)
+        encodeField(g_hidden_aliases, idx * 8, 0, littleEndianField(8))
     else if kind == 2 && idx >= 0 && idx < g_iface_count + 64:
-        cell_store(g_hidden_ifaces, idx * 8, 0)
+        encodeField(g_hidden_ifaces, idx * 8, 0, littleEndianField(8))
 
 fn gen_is_active(fi: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_gen_fn_active_count:
             return 0
-        if cell_load(g_gen_fn_active, i * 8) == fi:
+        if decodeField(g_gen_fn_active, i * 8, signedLittleEndianField(8)) == fi:
             return 1
         i = i + 1
     return 0
@@ -12688,11 +12895,11 @@ fn ct_has_gen_marker(node: int) -> int:
     if k == EXPR_BLOCK:
         start := ast_a(node)
         n := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
-            if ct_has_gen_marker(cell_load(g_block_stmts, (start + i) * 8)) != 0:
+            if ct_has_gen_marker(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -12703,37 +12910,37 @@ fn ct_has_gen_marker(node: int) -> int:
 fn gen_prepass():
     gen_ensure_hidden()
     // Everything generated is hidden until its declaration node executes.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_gen_fn_count:
             break
-        gen_hide(cell_load(g_gen_fn_fis, i * 8))
+        gen_hide(decodeField(g_gen_fn_fis, i * 8, signedLittleEndianField(8)))
         i = i + 1
     i = 0
     loop:
         if i >= g_gen_enum_count:
             break
-        gen_hide_enum(cell_load(g_gen_enum_is, i * 8))
+        gen_hide_enum(decodeField(g_gen_enum_is, i * 8, signedLittleEndianField(8)))
         i = i + 1
     gen_ensure_type_hidden()
     i = 0
     loop:
         if i >= g_gen_type_count:
             break
-        tk := cell_load(g_gen_type_rows, i * 16)
-        ti2 := cell_load(g_gen_type_rows, i * 16 + 8)
+        tk := decodeField(g_gen_type_rows, i * 16, signedLittleEndianField(8))
+        ti2 := decodeField(g_gen_type_rows, i * 16 + 8, signedLittleEndianField(8))
         if tk == 0:
-            cell_store(g_hidden_structs, ti2 * 8, 1)
+            encodeField(g_hidden_structs, ti2 * 8, 1, littleEndianField(8))
         else if tk == 1:
-            cell_store(g_hidden_aliases, ti2 * 8, 1)
+            encodeField(g_hidden_aliases, ti2 * 8, 1, littleEndianField(8))
         else if tk == 2:
-            cell_store(g_hidden_ifaces, ti2 * 8, 1)
+            encodeField(g_hidden_ifaces, ti2 * 8, 1, littleEndianField(8))
         i = i + 1
     i = 0
     loop:
         if i >= g_comptime_decl_count:
             break
-        dn := cell_load(g_comptime_decls, i * 8)
+        dn := decodeField(g_comptime_decls, i * 8, signedLittleEndianField(8))
         body := ast_a(dn)
         if ct_has_gen_marker(body) != 0:
             st := ct_state_new()
@@ -12746,10 +12953,10 @@ fn gen_prepass():
     loop:
         if i >= g_gen_fn_count:
             break
-        fi := cell_load(g_gen_fn_fis, i * 8)
+        fi := decodeField(g_gen_fn_fis, i * 8, signedLittleEndianField(8))
         if gen_is_active(fi) != 0:
             nm := fi_name(fi)
-            j : ., mut = 0
+            j: mut = 0
             loop:
                 if j >= g_func_count:
                     break
@@ -12766,10 +12973,10 @@ fn gen_prepass():
     loop:
         if i >= g_gen_type_count:
             break
-        tk := cell_load(g_gen_type_rows, i * 16)
-        ti2 := cell_load(g_gen_type_rows, i * 16 + 8)
-        active : ., mut = 0
-        nm : ., mut = -1
+        tk := decodeField(g_gen_type_rows, i * 16, signedLittleEndianField(8))
+        ti2 := decodeField(g_gen_type_rows, i * 16 + 8, signedLittleEndianField(8))
+        active: mut = 0
+        nm: mut = -1
         if tk == 0:
             if si_hidden_gen(ti2) == 0:
                 active = 1
@@ -12777,14 +12984,14 @@ fn gen_prepass():
         else if tk == 1:
             if ai_hidden_gen(ti2) == 0:
                 active = 1
-                nm = cell_load(g_type_aliases, ti2 * ESZ_TYPE_ALIAS + OFF_TA_NAME)
+                nm = decodeField(g_type_aliases, ti2 * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8))
         else if tk == 2:
             if iface_hidden_gen(ti2) == 0:
                 active = 1
-                nm = cell_load(g_ifaces, ti2 * ESZ_IFACEINFO + OFF_IF_NAME)
+                nm = decodeField(g_ifaces, ti2 * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8))
         if active != 0:
-            clash2 : ., mut = 0
-            j3 : ., mut = 0
+            clash2: mut = 0
+            j3: mut = 0
             loop:
                 if j3 >= g_struct_count:
                     break
@@ -12805,7 +13012,7 @@ fn gen_prepass():
             loop:
                 if j3 >= g_iface_count:
                     break
-                if iface_hidden_gen(j3) == 0 && cell_load(g_ifaces, j3 * ESZ_IFACEINFO + OFF_IF_NAME) == nm:
+                if iface_hidden_gen(j3) == 0 && decodeField(g_ifaces, j3 * ESZ_IFACEINFO + OFF_IF_NAME, signedLittleEndianField(8)) == nm:
                     if tk != 2 || j3 != ti2:
                         clash2 = 1
                         break
@@ -12814,7 +13021,7 @@ fn gen_prepass():
             loop:
                 if j3 >= g_type_alias_count:
                     break
-                if ai_hidden_gen(j3) == 0 && cell_load(g_type_aliases, j3 * ESZ_TYPE_ALIAS + OFF_TA_NAME) == nm:
+                if ai_hidden_gen(j3) == 0 && decodeField(g_type_aliases, j3 * ESZ_TYPE_ALIAS + OFF_TA_NAME, signedLittleEndianField(8)) == nm:
                     if tk != 1 || j3 != ti2:
                         clash2 = 1
                         break
@@ -12836,11 +13043,11 @@ fn gen_prepass():
     loop:
         if i >= g_gen_enum_count:
             break
-        ei := cell_load(g_gen_enum_is, i * 8)
+        ei := decodeField(g_gen_enum_is, i * 8, signedLittleEndianField(8))
         if ei_hidden_gen(ei) == 0:
-            enm := cell_load(g_enums, ei * ESZ_ENUMINFO + OFF_EI_NAME)
-            clash : ., mut = 0
-            j2 : ., mut = 0
+            enm := decodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_NAME, signedLittleEndianField(8))
+            clash: mut = 0
+            j2: mut = 0
             loop:
                 if j2 >= g_enum_count:
                     break
@@ -12865,14 +13072,14 @@ fn ct_has_graph_info(node: int) -> int:
         return 0
     k := ast_kind(node)
     if k == EXPR_CALL || k == EXPR_AT:
-        cfn : ., mut = node
+        cfn: mut = node
         if k == EXPR_CALL:
             cfn = ast_a(node)
         if cfn >= 0 && ast_kind(cfn) == EXPR_AT:
-            if str_eq(istr_get(ast_a(cfn)), "graphInfo") != 0:
+            if streq(istr_get(ast_a(cfn)), "graphInfo") != 0:
                 return 1
         if k == EXPR_CALL:
-            an : ., mut = ast_b(node)
+            an: mut = ast_b(node)
             loop:
                 if an < 0:
                     break
@@ -12884,11 +13091,11 @@ fn ct_has_graph_info(node: int) -> int:
     if k == EXPR_BLOCK:
         start := ast_a(node)
         n := ast_b(node)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= n:
                 break
-            if ct_has_graph_info(cell_load(g_block_stmts, (start + i) * 8)) != 0:
+            if ct_has_graph_info(decodeField(g_block_stmts, (start + i) * 8, signedLittleEndianField(8))) != 0:
                 return 1
             i = i + 1
         return 0
@@ -12906,11 +13113,11 @@ fn ct_has_graph_info(node: int) -> int:
     return 0
 
 fn ct_run_graph_decls():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_comptime_decl_count:
             break
-        dn := cell_load(g_comptime_decls, i * 8)
+        dn := decodeField(g_comptime_decls, i * 8, signedLittleEndianField(8))
         body := ast_a(dn)
         if ct_has_graph_info(body) != 0:
             st := ct_state_new()
@@ -12924,20 +13131,20 @@ fn gen_mark_references():
         return
     if g_gen_keep_alloc == 0:
         g_gen_fn_keep = alloc((g_func_count + 64) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_func_count + 64:
                 break
-            cell_store(g_gen_fn_keep, i * 8, 0)
+            encodeField(g_gen_fn_keep, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_gen_keep_alloc = 1
-    g : ., mut = 0
-    n : ., mut = 0
+    g: mut = 0
+    n: mut = 0
     loop:
         if n >= g_ast_count:
             break
         k := ast_kind(n)
-        ref_ni : ., mut = -1
+        ref_ni: mut = -1
         if k == EXPR_FNREF:
             ref_ni = ast_int_val(n)
         else if k == EXPR_CALL:
@@ -12950,10 +13157,10 @@ fn gen_mark_references():
             loop:
                 if g >= g_gen_fn_count:
                     break
-                fi := cell_load(g_gen_fn_fis, g * 8)
+                fi := decodeField(g_gen_fn_fis, g * 8, signedLittleEndianField(8))
                 if gen_is_active(fi) != 0:
                     if fi_name(fi) == ref_ni || func_link(fi) == ref_ni:
-                        cell_store(g_gen_fn_keep, fi * 8, 1)
+                        encodeField(g_gen_fn_keep, fi * 8, 1, littleEndianField(8))
                 g = g + 1
         n = n + 1
     // Exported generated declarations are always materialized.
@@ -12961,10 +13168,10 @@ fn gen_mark_references():
     loop:
         if g >= g_gen_fn_count:
             break
-        fi := cell_load(g_gen_fn_fis, g * 8)
+        fi := decodeField(g_gen_fn_fis, g * 8, signedLittleEndianField(8))
         if gen_is_active(fi) != 0:
             if fn_node_is_pub(fi_ast_node(fi)) != 0:
-                cell_store(g_gen_fn_keep, fi * 8, 1)
+                encodeField(g_gen_fn_keep, fi * 8, 1, littleEndianField(8))
         g = g + 1
 
 fn gen_impl_materialized(fi: int) -> int:
@@ -12972,14 +13179,14 @@ fn gen_impl_materialized(fi: int) -> int:
         return 0
     if fi < 0 || fi >= g_func_count + 64:
         return 0
-    return cell_load(g_gen_impl_bits, fi * 8)
+    return decodeField(g_gen_impl_bits, fi * 8, signedLittleEndianField(8))
 
 fn gen_is_generated(fi: int) -> int:
-    g : ., mut = 0
+    g: mut = 0
     loop:
         if g >= g_gen_fn_count:
             return 0
-        if cell_load(g_gen_fn_fis, g * 8) == fi:
+        if decodeField(g_gen_fn_fis, g * 8, signedLittleEndianField(8)) == fi:
             return 1
         g = g + 1
     return 0
@@ -12989,7 +13196,7 @@ fn gen_keep(fi: int) -> int:
         return 1
     if fi < 0 || fi >= g_func_count + 64:
         return 1
-    return cell_load(g_gen_fn_keep, fi * 8)
+    return decodeField(g_gen_fn_keep, fi * 8, signedLittleEndianField(8))
 
 fn check_all():
     init_types()
@@ -13080,13 +13287,13 @@ fn check_all():
     // in rt.s). Raw/system builtins stay out of the symbol table: user code
     // cannot name them, and @std/@core reach them through the prelude query.
     // These must come after collect_decls so user-defined funcs take priority.
-    ri2 : ., mut = 0
+    ri2: mut = 0
     loop:
         if ri2 >= g_rt_builtin_count:
             break
-        ni2 := cell_load(g_rt_builtin_names, ri2 * 8)
-        ti2 := cell_load(g_rt_builtin_ret_types, ri2 * 8)
-        vis2 := cell_load(g_rt_builtin_vis, ri2 * 8)
+        ni2 := decodeField(g_rt_builtin_names, ri2 * 8, signedLittleEndianField(8))
+        ti2 := decodeField(g_rt_builtin_ret_types, ri2 * 8, signedLittleEndianField(8))
+        vis2 := decodeField(g_rt_builtin_vis, ri2 * 8, signedLittleEndianField(8))
         if vis2 == BUILTIN_VIS_PUBLIC && find_gsym(ni2) < 0:
             // skip if already defined by user
             si2 := g_sym_count
@@ -13103,7 +13310,7 @@ fn check_all():
     // sites see their inferred constraints and inferred return rows even when
     // the caller is declared or parsed earlier. This is also the module-order
     // case: the main unit is parsed before imported library functions.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
@@ -13123,7 +13330,7 @@ fn check_all():
     loop:
         if i >= g_global_let_count:
             break
-        check_global_let(cell_load(g_global_lets, i * 8))
+        check_global_let(decodeField(g_global_lets, i * 8, signedLittleEndianField(8)))
         i = i + 1
 
     // Check impl-for relationships
@@ -13139,11 +13346,11 @@ fn check_all():
     // validation/inspection region; declaration generation is not part of it.
     if g_comptime_decl_count > 0:
         saved_lib := g_cur_lib
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
             if ci >= g_comptime_decl_count:
                 break
-            dn := cell_load(g_comptime_decls, ci * 8)
+            dn := decodeField(g_comptime_decls, ci * 8, signedLittleEndianField(8))
             if ct_has_gen_marker(ast_a(dn)) != 0:
                 ci = ci + 1
                 next
@@ -13171,7 +13378,7 @@ fn check_all():
 // 错误类型。摘要只用于诊断/审计，不改变类型检查结果，不写 .ccr。
 fn m2_errsum_begin():
     g_m2_errsum_on = 0
-    if str_eq(get_env("CORE_M2_ERRSETS"), "1") != 0:
+    if streq(getEnv("CORE_M2_ERRSETS"), "1") != 0:
         g_m2_errsum_on = 1
     g_m2_err_count = 0
     g_m2_handled_count = 0
@@ -13188,8 +13395,8 @@ fn m2_note_err(fi: int, name_ni: int):
         return
     if g_m2_err_count >= 8192:
         return
-    cell_store(g_m2_err_names, g_m2_err_count * 16, fi)
-    cell_store(g_m2_err_names, g_m2_err_count * 16 + 8, name_ni)
+    encodeField(g_m2_err_names, g_m2_err_count * 16, fi, littleEndianField(8))
+    encodeField(g_m2_err_names, g_m2_err_count * 16 + 8, name_ni, littleEndianField(8))
     g_m2_err_count = g_m2_err_count + 1
 
 fn m2_note_handled(fi: int, name_ni: int):
@@ -13197,28 +13404,28 @@ fn m2_note_handled(fi: int, name_ni: int):
         return
     if g_m2_handled_count >= 8192:
         return
-    cell_store(g_m2_handled, g_m2_handled_count * 16, fi)
-    cell_store(g_m2_handled, g_m2_handled_count * 16 + 8, name_ni)
+    encodeField(g_m2_handled, g_m2_handled_count * 16, fi, littleEndianField(8))
+    encodeField(g_m2_handled, g_m2_handled_count * 16 + 8, name_ni, littleEndianField(8))
     g_m2_handled_count = g_m2_handled_count + 1
-    if str_eq(get_env("CORE_M2_ERRSETS_DEBUG"), "1") != 0:
-        println("[m2-handled] fi=" + int_str(fi) + " name=" + istr_get(name_ni))
+    if streq(getEnv("CORE_M2_ERRSETS_DEBUG"), "1") != 0:
+        println("[m2-handled] fi=" + intStr(fi) + " name=" + istr_get(name_ni))
 
 fn m2_note_call(caller_fi: int, callee_fi: int):
     if g_m2_errsum_on == 0 || caller_fi < 0 || callee_fi < 0:
         return
     if g_m2_call_edge_count >= 8192:
         return
-    cell_store(g_m2_call_edges, g_m2_call_edge_count * 16, caller_fi)
-    cell_store(g_m2_call_edges, g_m2_call_edge_count * 16 + 8, callee_fi)
+    encodeField(g_m2_call_edges, g_m2_call_edge_count * 16, caller_fi, littleEndianField(8))
+    encodeField(g_m2_call_edges, g_m2_call_edge_count * 16 + 8, callee_fi, littleEndianField(8))
     g_m2_call_edge_count = g_m2_call_edge_count + 1
 
 // Enum owning a (possibly dotted) variant name, or -1.
 fn m2_enum_owner_of_variant(name_ni: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_enum_count:
             return -1
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= ei_variant_count(i):
                 break
@@ -13233,11 +13440,11 @@ fn m2_enum_owner_of_variant(name_ni: int) -> int:
 fn m2_qual_name_ends_with(qual_ni: int, short_ni: int) -> int:
     q := istr_get(qual_ni)
     s := istr_get(short_ni)
-    ql := str_len(q)
-    sl := str_len(s)
+    ql := strlen(q)
+    sl := strlen(s)
     if ql <= sl:
         return 0
-    if str_eq(str_sub(q, ql - sl, sl), s) != 0:
+    if streq(substr(q, ql - sl, sl), s) != 0:
         return 1
     return 0
 
@@ -13261,66 +13468,66 @@ fn m2_err_name_of_node(pn: int) -> int:
 
 fn m2_variant_short_str(name_ni: int) -> string:
     s := istr_get(name_ni)
-    last : ., mut = -1
-    i : ., mut = 0
-    n := str_len(s)
+    last: mut = -1
+    i: mut = 0
+    n := strlen(s)
     loop:
         if i >= n:
             break
-        if str_eq(str_sub(s, i, 1), ".") != 0:
+        if streq(substr(s, i, 1), ".") != 0:
             last = i
         i = i + 1
     if last < 0:
         return s
-    return str_sub(s, last + 1, n - last - 1)
+    return substr(s, last + 1, n - last - 1)
 
 fn m2_scratch_add(name_ni: int):
     if name_ni < 0:
         return
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_m2_scratch_count:
-            cell_store(g_m2_scratch, g_m2_scratch_count * 8, name_ni)
+            encodeField(g_m2_scratch, g_m2_scratch_count * 8, name_ni, littleEndianField(8))
             g_m2_scratch_count = g_m2_scratch_count + 1
             return
-        if cell_load(g_m2_scratch, i * 8) == name_ni:
+        if decodeField(g_m2_scratch, i * 8, signedLittleEndianField(8)) == name_ni:
             return
         i = i + 1
 
 fn m2_scratch_remove(name_ni: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_m2_scratch_count:
             return
-        if cell_load(g_m2_scratch, i * 8) == name_ni:
-            j : ., mut = i
+        if decodeField(g_m2_scratch, i * 8, signedLittleEndianField(8)) == name_ni:
+            j: mut = i
             loop:
                 if j + 1 >= g_m2_scratch_count:
                     g_m2_scratch_count = g_m2_scratch_count - 1
                     return
-                cell_store(g_m2_scratch, j * 8, cell_load(g_m2_scratch, (j + 1) * 8))
+                encodeField(g_m2_scratch, j * 8, decodeField(g_m2_scratch, (j + 1) * 8, signedLittleEndianField(8)), littleEndianField(8))
                 j = j + 1
         i = i + 1
 
 fn m2_err_closure(fi: int):
     if fi < 0 || fi >= g_func_count:
         return
-    if cell_load(g_m2_visited, fi * 8) != 0:
+    if decodeField(g_m2_visited, fi * 8, signedLittleEndianField(8)) != 0:
         return
-    cell_store(g_m2_visited, fi * 8, 1)
-    i : ., mut = 0
+    encodeField(g_m2_visited, fi * 8, 1, littleEndianField(8))
+    i: mut = 0
     loop:
         if i >= g_m2_err_count:
             break
-        if cell_load(g_m2_err_names, i * 16) == fi:
-            m2_scratch_add(cell_load(g_m2_err_names, i * 16 + 8))
+        if decodeField(g_m2_err_names, i * 16, signedLittleEndianField(8)) == fi:
+            m2_scratch_add(decodeField(g_m2_err_names, i * 16 + 8, signedLittleEndianField(8)))
         i = i + 1
     i = 0
     loop:
         if i >= g_m2_call_edge_count:
             break
-        if cell_load(g_m2_call_edges, i * 16) == fi:
-            m2_err_closure(cell_load(g_m2_call_edges, i * 16 + 8))
+        if decodeField(g_m2_call_edges, i * 16, signedLittleEndianField(8)) == fi:
+            m2_err_closure(decodeField(g_m2_call_edges, i * 16 + 8, signedLittleEndianField(8)))
         i = i + 1
     // Catch processing removes errors from the union, including those
     // introduced by callees, so removal runs after the call closure.
@@ -13328,8 +13535,8 @@ fn m2_err_closure(fi: int):
     loop:
         if i >= g_m2_handled_count:
             break
-        if cell_load(g_m2_handled, i * 16) == fi:
-            m2_scratch_remove(cell_load(g_m2_handled, i * 16 + 8))
+        if decodeField(g_m2_handled, i * 16, signedLittleEndianField(8)) == fi:
+            m2_scratch_remove(decodeField(g_m2_handled, i * 16 + 8, signedLittleEndianField(8)))
         i = i + 1
 
 fn m2_errsum_dump():
@@ -13337,19 +13544,19 @@ fn m2_errsum_dump():
         return
     g_m2_scratch = alloc(512 * 8)
     g_m2_visited = alloc((g_func_count + 1) * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             break
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= g_func_count + 1:
                 break
-            cell_store(g_m2_visited, j * 8, 0)
+            encodeField(g_m2_visited, j * 8, 0, littleEndianField(8))
             j = j + 1
         g_m2_scratch_count = 0
         m2_err_closure(i)
-        line : ., mut = "errset " + istr_get(fi_name(i)) + ":"
+        line: mut = "errset " + istr_get(fi_name(i)) + ":"
         if g_m2_scratch_count == 0:
             line = line + " -"
         else:
@@ -13357,7 +13564,7 @@ fn m2_errsum_dump():
             loop:
                 if j >= g_m2_scratch_count:
                     break
-                line = line + " " + istr_get(cell_load(g_m2_scratch, j * 8))
+                line = line + " " + istr_get(decodeField(g_m2_scratch, j * 8, signedLittleEndianField(8)))
                 j = j + 1
         println(line)
         i = i + 1
@@ -13386,14 +13593,14 @@ fn spec_bind_push(ni: int, val: int):
     if g_spec_bind_count >= g_spec_bind_cap:
         nc := g_spec_bind_cap * 2
         nn := alloc(nc * 8)
-        cell_copy(g_spec_bind_names, g_spec_bind_cap * 8, nn)
+        byteCopy(g_spec_bind_names, 0, nn, 0, g_spec_bind_cap * 8)
         g_spec_bind_names = nn
         nv := alloc(nc * 8)
-        cell_copy(g_spec_bind_vals, g_spec_bind_cap * 8, nv)
+        byteCopy(g_spec_bind_vals, 0, nv, 0, g_spec_bind_cap * 8)
         g_spec_bind_vals = nv
         g_spec_bind_cap = nc
-    cell_store(g_spec_bind_names, g_spec_bind_count * 8, ni)
-    cell_store(g_spec_bind_vals, g_spec_bind_count * 8, val)
+    encodeField(g_spec_bind_names, g_spec_bind_count * 8, ni, littleEndianField(8))
+    encodeField(g_spec_bind_vals, g_spec_bind_count * 8, val, littleEndianField(8))
     g_spec_bind_count = g_spec_bind_count + 1
 
 fn spec_bind_pop():
@@ -13439,7 +13646,7 @@ fn spec_fold_quant(e: int) -> int:
         g_spec_fold_ok = 0
         return 0
     if ti == TI_INT:
-        k : ., mut = 0
+        k: mut = 0
         loop:
             if k > 32:
                 break
@@ -13631,13 +13838,13 @@ fn spec_fold_val(e: int) -> int:
         return 0
     if k == EXPR_IDENT:
         // Bound variable from a quantifier instantiation? Newest binding wins.
-        b : ., mut = g_spec_bind_count - 1
+        b: mut = g_spec_bind_count - 1
         loop:
             if b < 0:
                 break
-            if cell_load(g_spec_bind_names, b * 8) == ast_int_val(e):
+            if decodeField(g_spec_bind_names, b * 8, signedLittleEndianField(8)) == ast_int_val(e):
                 g_spec_fold_ok = 1
-                return cell_load(g_spec_bind_vals, b * 8)
+                return decodeField(g_spec_bind_vals, b * 8, signedLittleEndianField(8))
             b = b - 1
         return 0
     if k == EXPR_QUANT:
@@ -13647,7 +13854,7 @@ fn spec_fold_val(e: int) -> int:
 // 规约标注检查：逐条走侧表。唯一的编译失败条件是 #check(常量假)，错误码 V01。
 // #ensure 的常量假同样可以判定且必然错误，与 #check 同判。
 fn spec_check_all():
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_spec_count:
             break
@@ -13675,7 +13882,7 @@ fn spec_check_all():
         if g_spec_fold_ok != 0:
             if v == 0:
                 spec_set_status(i, SPEC_ST_RED)
-                nm : ., mut = "#check(...)"
+                nm: mut = "#check(...)"
                 if spec_callsite(i) != 0:
                     nm = "call-site precondition"
                 if spec_kind(i) == SPEC_KIND_ENSURE:
@@ -13724,11 +13931,11 @@ fn spec_check_all():
 fn purity_is_global_var(var: int) -> int:
     if var < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_ir_global_count:
             return 0
-        if cell_load(g_ir_globals, i * 24 + 8) == var:
+        if backendGlobalVarAt(i) == var:
             return 1
         i = i + 1
     return 0
@@ -13764,8 +13971,8 @@ fn purity_op_effect(op: int) -> int:
 // 与本函数按源序跳过泛型的重放一致。调用方另按 g_ir_func_name_idx 复核名字，
 // 复核失败即保守判不纯，防止映射漂移导致错误标记。
 fn src_func_of_ir(irf: int) -> int:
-    cnt : ., mut = 0
-    i : ., mut = 0
+    cnt: mut = 0
+    i: mut = 0
     loop:
         if i >= g_func_count:
             return -1
@@ -13779,12 +13986,12 @@ fn src_func_of_ir(irf: int) -> int:
 // DF 节点序号 -> 所属 IR 函数序号（-1 = 无）。g_df_func_node_start 单调，因此线性
 // 取下界即上界；unsafe 区稀少，不值得为它引二分。
 fn df_func_of_node(pos: int) -> int:
-    best : ., mut = -1
-    irf : ., mut = 0
+    best: mut = -1
+    irf: mut = 0
     loop:
         if irf >= g_ir_func_count:
             break
-        if cell_load(g_df_func_node_start, irf * 8) <= pos:
+        if decodeField(g_df_func_node_start, irf * 8, signedLittleEndianField(8)) <= pos:
             best = irf
         irf = irf + 1
     return best
@@ -13803,18 +14010,18 @@ fn compute_all_purity():
     local := alloc(fcount * 8)
     pure := alloc(fcount * 8)
     callee := alloc(g_ir_instr_count * 8)
-    z : ., mut = 0
+    z: mut = 0
     loop:
         if z >= fcount:
             break
-        cell_store(local, z * 8, 0)
-        cell_store(pure, z * 8, 0)
+        encodeField(local, z * 8, 0, littleEndianField(8))
+        encodeField(pure, z * 8, 0, littleEndianField(8))
         z = z + 1
     z = 0
     loop:
         if z >= g_ir_instr_count:
             break
-        cell_store(callee, z * 8, -1)
+        encodeField(callee, z * 8, -1, littleEndianField(8))
         z = z + 1
 
     // IR index -> source FuncInfo index. The fixed-point and unsafe-region
@@ -13825,16 +14032,16 @@ fn compute_all_purity():
     loop:
         if z >= g_ir_func_count:
             break
-        cell_store(src_of_ir, z * 8, -1)
+        encodeField(src_of_ir, z * 8, -1, littleEndianField(8))
         z = z + 1
-    sfi_n : ., mut = 0
-    gfi : ., mut = 0
+    sfi_n: mut = 0
+    gfi: mut = 0
     loop:
         if gfi >= g_func_count:
             break
         if fi_generic_count(gfi) == 0:
             if sfi_n < g_ir_func_count:
-                cell_store(src_of_ir, sfi_n * 8, gfi)
+                encodeField(src_of_ir, sfi_n * 8, gfi, littleEndianField(8))
             sfi_n = sfi_n + 1
         gfi = gfi + 1
     // Global-var membership set: the store-target check used to scan every
@@ -13844,39 +14051,39 @@ fn compute_all_purity():
     loop:
         if z >= g_ir_var_count:
             break
-        cell_store(is_gvar, z * 8, 0)
+        encodeField(is_gvar, z * 8, 0, littleEndianField(8))
         z = z + 1
     z = 0
     loop:
         if z >= g_ir_global_count:
             break
-        gvv := cell_load(g_ir_globals, z * 24 + 8)
+        gvv := backendGlobalVarAt(z)
         if gvv >= 0 && gvv < g_ir_var_count:
-            cell_store(is_gvar, gvv * 8, 1)
+            encodeField(is_gvar, gvv * 8, 1, littleEndianField(8))
         z = z + 1
 
     // ── 1) 逐 IR 函数扫体：局部效应位 + 调用边解析 ──
-    irf : ., mut = 0
+    irf: mut = 0
     loop:
         if irf >= g_ir_func_count:
             break
-        sfi := cell_load(src_of_ir, irf * 8)
-        map_ok : ., mut = 1
+        sfi := decodeField(src_of_ir, irf * 8, signedLittleEndianField(8))
+        map_ok: mut = 1
         if sfi < 0:
             map_ok = 0
-        else if cell_load(g_ir_func_name_idx, irf * 8) != fi_name(sfi):
+        else if decodeField(g_ir_func_name_idx, irf * 8, signedLittleEndianField(8)) != fi_name(sfi):
             map_ok = 0
         else if ast_kind(fi_ast_node(sfi)) == EXPR_EXTERN:
             map_ok = 0
         if map_ok == 0:
             // 映射漂移/extern 声明体（无可生成的体）：保守判不纯
             if sfi >= 0:
-                cell_store(local, sfi * 8, 1)
+                encodeField(local, sfi * 8, 1, littleEndianField(8))
             irf = irf + 1
             next
-        istart := cell_load(g_ir_func_instr_start, irf * 8)
-        icnt := cell_load(g_ir_func_instr_count, irf * 8)
-        ii : ., mut = istart
+        istart := decodeField(g_ir_func_instr_start, irf * 8, signedLittleEndianField(8))
+        icnt := decodeField(g_ir_func_instr_count, irf * 8, signedLittleEndianField(8))
+        ii: mut = istart
         loop:
             if ii >= istart + icnt:
                 break
@@ -13886,42 +14093,42 @@ fn compute_all_purity():
                 // stores remain impure; array/field/pointer stores stay in
                 // purity_op_effect because they may alias external memory.
                 dst := iri_s1(ii)
-                if dst >= 0 && dst < g_ir_var_count && cell_load(is_gvar, dst * 8) != 0:
-                    cell_store(local, sfi * 8, 1)
+                if dst >= 0 && dst < g_ir_var_count && decodeField(is_gvar, dst * 8, signedLittleEndianField(8)) != 0:
+                    encodeField(local, sfi * 8, 1, littleEndianField(8))
             else if purity_op_effect(op) != 0:
-                cell_store(local, sfi * 8, 1)
+                encodeField(local, sfi * 8, 1, littleEndianField(8))
             if op == IR_CALL:
                 cf := find_func(iri_s3(ii))
                 if cf < 0:
-                    cell_store(local, sfi * 8, 1)
+                    encodeField(local, sfi * 8, 1, littleEndianField(8))
                 // 不可解析（runtime builtin），因此不纯
                 else:
-                    cell_store(callee, ii * 8, cf)
+                    encodeField(callee, ii * 8, cf, littleEndianField(8))
             if op == IR_INLINE:
                 cf2 := find_func(iri_s1(ii))
                 if cf2 < 0:
-                    cell_store(local, sfi * 8, 1)
+                    encodeField(local, sfi * 8, 1, littleEndianField(8))
                 else:
-                    cell_store(callee, ii * 8, cf2)
+                    encodeField(callee, ii * 8, cf2, littleEndianField(8))
             ii = ii + 1
         irf = irf + 1
 
     // ── 2) unsafe 区，因此归属函数不纯（IR 无 unsafe opcode：效应藏在块内裸操作里；
     //   归属 = 区起始节点落在哪个函数的节点区间）──
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_sg_count:
             break
-        if cell_load(g_sgs, si * ESZ_SG + OFF_SG_KIND) == SG_UNSAFE:
-            uf := df_func_of_node(cell_load(g_sgs, si * ESZ_SG + OFF_SG_NSTART))
+        if decodeField(g_sgs, si * ESZ_SG + OFF_SG_KIND, signedLittleEndianField(8)) == SG_UNSAFE:
+            uf := df_func_of_node(decodeField(g_sgs, si * ESZ_SG + OFF_SG_NSTART, signedLittleEndianField(8)))
             if uf >= 0:
-                usf := cell_load(src_of_ir, uf * 8)
+                usf := decodeField(src_of_ir, uf * 8, signedLittleEndianField(8))
                 if usf >= 0:
-                    cell_store(local, usf * 8, 1)
+                    encodeField(local, usf * 8, 1, littleEndianField(8))
         si = si + 1
 
     // ── 3) 不动点：全不纯起点升纯（保守单调，语义见头注 4）──
-    changed : ., mut = 1
+    changed: mut = 1
     loop:
         if changed == 0:
             break
@@ -13930,51 +14137,51 @@ fn compute_all_purity():
         loop:
             if irf >= g_ir_func_count:
                 break
-            sf := cell_load(src_of_ir, irf * 8)
+            sf := decodeField(src_of_ir, irf * 8, signedLittleEndianField(8))
             if sf >= 0:
-                if cell_load(local, sf * 8) == 0:
-                    if cell_load(pure, sf * 8) == 0:
-                        ist2 := cell_load(g_ir_func_instr_start, irf * 8)
-                        ic2 := cell_load(g_ir_func_instr_count, irf * 8)
-                        allpure : ., mut = 1
-                        ii2 : ., mut = ist2
+                if decodeField(local, sf * 8, signedLittleEndianField(8)) == 0:
+                    if decodeField(pure, sf * 8, signedLittleEndianField(8)) == 0:
+                        ist2 := decodeField(g_ir_func_instr_start, irf * 8, signedLittleEndianField(8))
+                        ic2 := decodeField(g_ir_func_instr_count, irf * 8, signedLittleEndianField(8))
+                        allpure: mut = 1
+                        ii2: mut = ist2
                         loop:
                             if ii2 >= ist2 + ic2:
                                 break
-                            c := cell_load(callee, ii2 * 8)
+                            c := decodeField(callee, ii2 * 8, signedLittleEndianField(8))
                             if c >= 0:
-                                if cell_load(pure, c * 8) == 0:
+                                if decodeField(pure, c * 8, signedLittleEndianField(8)) == 0:
                                     allpure = 0
                                     break
                             ii2 = ii2 + 1
                         if allpure != 0:
-                            cell_store(pure, sf * 8, 1)
+                            encodeField(pure, sf * 8, 1, littleEndianField(8))
                             changed = 1
             irf = irf + 1
 
     // ── 4) 泛型源（无 IR 体）回填：源纯度 = 实例合取（无实例 = 0）──
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= fcount:
             break
         if fi_generic_count(fi) > 0:
-            ninst : ., mut = 0
-            allp : ., mut = 1
-            gi : ., mut = 0
+            ninst: mut = 0
+            allp: mut = 1
+            gi: mut = 0
             loop:
-                if gi >= g_purity_inst_count:
+                if gi >= state.purityInstances.purityInstCount:
                     break
-                if cell_load(g_purity_inst, gi * 24) == fi:
+                if purityInstSource(state, gi) == fi:
                     ninst = ninst + 1
-                    nf := cell_load(g_purity_inst, gi * 24 + 16)
+                    nf := purityInstInstance(state, gi)
                     if nf >= 0 && nf < fcount:
-                        if cell_load(pure, nf * 8) == 0:
+                        if decodeField(pure, nf * 8, signedLittleEndianField(8)) == 0:
                             allp = 0
                     else:
                         allp = 0
                 gi = gi + 1
             if ninst > 0 && allp != 0:
-                cell_store(pure, fi * 8, 1)
+                encodeField(pure, fi * 8, 1, littleEndianField(8))
         fi = fi + 1
 
     // Scheduling ticks are observationally transparent: they only yield the
@@ -13983,14 +14190,14 @@ fn compute_all_purity():
     loop:
         if fi >= fcount:
             break
-        if str_eq(istr_get(fi_name(fi)), "conc_preempt_tick") != 0:
-            cell_store(pure, fi * 8, 1)
-        if str_eq(istr_get(fi_name(fi)), "conc_plan_mark_range") != 0:
-            cell_store(pure, fi * 8, 1)
-        if str_eq(istr_get(fi_name(fi)), "_conc_futex_wait") != 0:
-            cell_store(pure, fi * 8, 1)
-        if str_eq(istr_get(fi_name(fi)), "_conc_futex_wake") != 0:
-            cell_store(pure, fi * 8, 1)
+        if streq(istr_get(fi_name(fi)), "conc_preempt_tick") != 0:
+            encodeField(pure, fi * 8, 1, littleEndianField(8))
+        if streq(istr_get(fi_name(fi)), "conc_plan_mark_range") != 0:
+            encodeField(pure, fi * 8, 1, littleEndianField(8))
+        if streq(istr_get(fi_name(fi)), "_conc_futex_wait") != 0:
+            encodeField(pure, fi * 8, 1, littleEndianField(8))
+        if streq(istr_get(fi_name(fi)), "_conc_futex_wake") != 0:
+            encodeField(pure, fi * 8, 1, littleEndianField(8))
         fi = fi + 1
 
     // ── 5) 写回 ──
@@ -13998,7 +14205,7 @@ fn compute_all_purity():
     loop:
         if fi >= fcount:
             break
-        fi_set_ispure(fi, cell_load(pure, fi * 8))
+        fi_set_ispure(fi, decodeField(pure, fi * 8, signedLittleEndianField(8)))
         fi = fi + 1
 
 // 自测辅助：按名查纯度（-1 = 无此函数，与 0/1 区分，防查不到被当不纯）。

@@ -94,19 +94,19 @@ fn main() -> int:
     r1 := test_arena_basic()
     if r1 != 0:
         print("FAIL basic: ")
-        println(int_str(r1))
+        println(intStr(r1))
         return r1
 
     r2 := test_arena_nesting()
     if r2 != 0:
         print("FAIL nesting: ")
-        println(int_str(r2))
+        println(intStr(r2))
         return r2
 
     r3 := test_arena_free_list_reuse()
     if r3 != 0:
         print("FAIL freelist: ")
-        println(int_str(r3))
+        println(intStr(r3))
         return r3
 
     println("ALL PASS")

@@ -1,10 +1,10 @@
-# 存在格：物化层的定义
+# 存在格：物化（materialization，让条目成为有位置的存在）层的定义
 
 > 定位：受众 = 维护者（ccr_io、分配器与验证器实现者）；状态 = active（层定义定稿，字段实现部分完成）；出处 = 本页与 [2026-09-20 审计](../../superpowers/implementation/2026-09-20-materialization-space-audit.md)。
 
 Core 的存储语义本体是存在格（Materialization Space，也叫 Existence Space）。它不绑定字节内存，也不绑定寄存器。缓存、寄存器、RAM 和 VRAM 都是这一层的映射实例。
 
-本文件定义层的四个问题、核心对象、七个字段、归类规则、不变量和边界。修订记录、逐文件扫描和源码核对见 `docs/superpowers/implementation/2026-09-20-materialization-space-audit.md`。
+层定义包括四个问题、核心对象、七个字段、归类规则、不变量和边界。修订记录、逐文件扫描和源码核对见 `docs/superpowers/implementation/2026-09-20-materialization-space-audit.md`。
 
 ## 四个问题
 
@@ -19,10 +19,9 @@ Core 的存储语义本体是存在格（Materialization Space，也叫 Existenc
 
 ## 核心对象
 
-```text
-Semantic Entry  --带一组字段-->  Materialization（物化）
-     |                                  |
-  语义身份和版本                    物理位置和存在方式
+```mermaid
+flowchart LR
+    E["Semantic Entry<br/>语义身份和版本"] -- "带一组字段" --> M["Materialization（物化）<br/>物理位置和存在方式"]
 ```
 
 核心对象是“语义条目到物化”。一条 Entry 可以有多份物化，例如寄存器一份、栈槽一份、设备侧一份。一条 Entry 也可以暂时没有任何物化，只存在于生成方法层。
@@ -174,7 +173,7 @@ recipe = unrecomputable  => 只能走 PreserveRequiredState 支
 recipe 无法判定          => 不可移除
 ```
 
-这条约束来自存储规则 4b 的义务，不是新增规定。映射实例侧如果把存储位置整体当作优化，`unrecomputable` 条目会被当成可丢弃，结果是在不报错的情况下破坏语义。因此移除决策先按 `recipe` 分档。
+这条约束来自存储规则 4b 的义务，不是新增规定。映射实例侧如果把存储位置整体当作优化，`unrecomputable` 条目会被当成可丢弃，结果是在不报错的情况下破坏语义。因此移除决策先按 `recipe` 分类。
 
 ## 层与 mapper 的边界
 
@@ -198,13 +197,13 @@ recipe 无法判定          => 不可移除
 
 | 字段 | 状态 | 说明 |
 |---|---|---|
-| `recipe` | v12 落盘，生产者 = 条目生成 + 外部边界 | `def_nod = -1`、`IR_CALL_EXTERN`/`IR_CALL_IND`/`IR_HOTPATCH_ROUTE`、`IR_YIELD`/`IR_AWAIT`、自由指针/平台区域上的 `IR_DEREF` 写 `unrecomputable`；其余写 `recomputable` |
-| `identity` | v12 落盘 | 变量身份（kind=0）用于变量条目；字符串/int 常量（kind=1）与非恒定表达式结果节点（kind=2）物化为匿名行，id=产生节点，相等值不合并；loader 校验尾块与 kind/NOD 一致性。条目去重尚未实现 |
+| `recipe` | v12 落盘，生产者 = 条目生成 + 外部边界 | `def_nod = -1`、`IR_CALL_EXTERN`、`IR_CALL_IND`、`IR_HOTPATCH_ROUTE`、`IR_YIELD`、`IR_AWAIT` 以及自由指针与平台区域上的 `IR_DEREF` 写 `unrecomputable`；其余写 `recomputable` |
+| `identity` | v12 落盘 | 变量身份（kind=0）用于变量条目；字符串与 int 常量（kind=1）与非恒定表达式结果节点（kind=2）物化为匿名行，id=产生节点，相等值不合并；loader 校验尾块与 kind、NOD 的一致性。条目去重尚未实现 |
 | `version` | v12 落盘 | 盘上 `version` 字段按同变量定值顺序派生；内存表不存（组内序可推） |
-| `authority` | v12 落盘，分析来源 | 只读平台区域与字符串常量写 `shared-readonly`；图内单一权威写 `single`；分布式协商 `unresolved` 仍属 runtime/治理层 |
-| `location` | v12 落盘，逻辑值 | `location_kind/location_ref` 存逻辑位置类与逻辑序数（frame/shared-cell/device/external）；物理地址与栈偏移仍归 mapper |
-| `persistence` | v12 落盘，由 recipe/来源推导 | `unrecomputable` 按来源写 `externally-owned`（全局/外部/平台）或 `transfer-required`（参数/调度接收）；可重算写 `free` |
-| `replicability` | v12 落盘，分析来源 | 普通值 `free`；只读平台区域/字符串常量 `readonly-share`；可写平台区域 `forbidden`（失败关闭） |
+| `authority` | v12 落盘，分析来源 | 只读平台区域与字符串常量写 `shared-readonly`；图内单一权威写 `single`；分布式协商 `unresolved` 仍属 runtime 或治理层 |
+| `location` | v12 落盘，逻辑值 | `location_kind/location_ref` 存逻辑位置类与逻辑序数（frame、shared-cell、device、external）；物理地址与栈偏移仍归 mapper |
+| `persistence` | v12 落盘，由 recipe 或来源推导 | `unrecomputable` 按来源写 `externally-owned`（全局、外部、平台）或 `transfer-required`（参数、调度接收）；可重算写 `free` |
+| `replicability` | v12 落盘，分析来源 | 普通值 `free`；只读平台区域与字符串常量 `readonly-share`；可写平台区域 `forbidden`（失败关闭） |
 
 `home` 仍是物化层的 mapper 状态：v12 不落盘，loader 置 -1，载入后由分配器重建。
 物理位置因此不会从编译器产物里被当成语义输入。七字段的写侧基线与字段关系由 loader

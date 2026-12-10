@@ -228,7 +228,7 @@ struct S:
     f: dex?
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = d }
+    s: mut = S { f = d }
     return match s.f:
         Some(v) =>:
             return @raw_int(v) / 1000000
@@ -266,7 +266,7 @@ struct S:
     f: dex?
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S { f = none }
+    s: mut = S { f = none }
     s.f = d
     return match s.f:
         Some(v) =>:
@@ -411,7 +411,7 @@ fn mw_coexist_scaled(e: dex?) -> int:
     s := c
     x : dex? = e
     y := x?
-    r : ., mut = @raw_int(y) / 1000000
+    r: mut = @raw_int(y) / 1000000
     if r != 7:
         return 1
     if s != 4000000000:

@@ -2,9 +2,10 @@
 // ALL arrays are dynamic byte buffers (grow as needed, no MAX_* limits).
 
 // String table (dynamic byte buffer containing `string` pointers)
-g_strs : string, mut
+// The interned string table. One element per interned string, so the element
+// index is the string id: no byte-offset arithmetic, no capacity to keep in step.
+g_strs : [string], mut = []
 g_str_count : int, mut
-g_str_cap : int, mut
 
 // String interning hash table: maps a hash to a g_strs index (-1 = empty slot).
 // Open addressing with linear probing.
@@ -337,7 +338,6 @@ g_loop_depth : int, mut
 g_type_aliases : string, mut
 g_type_alias_count : int, mut
 g_type_alias_cap : int, mut
-g_methods : string, mut
 g_method_hash : string, mut       // (type_ni, method_ni) hash buckets
 g_method_next : string, mut       // intrusive next per method row
 g_method_hash_cap : int, mut
@@ -358,10 +358,7 @@ g_func_hash : string, mut
 g_func_next : string, mut
 g_func_hash_cap : int, mut
 g_func_indexed_count : int, mut
-g_method_count : int, mut
-g_method_cap : int, mut
 // Declaration owner per method row (parser-side only; not serialized).
-g_method_lib : string, mut
 // Library declaration map: source name, declaration kind, owner library,
 // internal unique name, type index. Used to give colliding declarations
 // distinct type identities without putting visibility into the type records.
@@ -567,10 +564,22 @@ DIAG_REC_SIZE : int = 72   // g_diags 记录字节数：[ec msg line col module_
 // not consult this table.
 GATE_SCOPE_BUILD : int = 1   // build, ccr, cir, and run paths (through run_frontend)
 GATE_SCOPE_CHECK : int = 2   // check path; registered but not consumed by the exemption table
-g_diags : string, mut
+// One diagnostic as a row: its code, its message, where it was written, and whether
+// it blocks. A message is a string, which is a word, so the row holds no list.
+type DiagRow = <
+    code: int
+    message: string
+    line: int
+    column: int
+    moduleFile: int
+    sourceFile: int
+    low: int
+    high: int
+    severity: int
+>
+g_diags : [DiagRow], mut = []
 g_diag_count : int, mut
 g_diag_cap : int, mut
-g_files : string, mut
 // Import graph: SourceManager ids in parse order (main first, then imports in
 // discovery order). Manifests are scanned for edges only and never enter here.
 g_import_sm : string, mut
@@ -591,17 +600,9 @@ g_source_path : string, mut
 g_prelude_sm : int, mut
 // 1 = parse_all is continuing an already-reset multi-file parse.
 g_parse_multi_keep : int, mut
-g_file_count : int, mut
-g_file_cap : int, mut
-g_mods : string, mut
-g_mod_count : int, mut
-g_mod_cap : int, mut
 // LSP open documents: path to source text. Records are 24 bytes:
 // {path_ptr, src_ptr, src_len}. Both strings are stable heap strings supplied by
 // the caller.
-g_open_docs : string, mut
-g_open_doc_count : int, mut
-g_open_doc_cap : int, mut
 // LSP silent mode: 1 suppresses progress and warning output on stdout so the
 // protocol channel stays clean.
 g_silent_stdout : int, mut      // 默认 0：corec 命令行行为不变
@@ -649,7 +650,9 @@ g_next_label : int, mut
 // name holds the original string, not an intern index: interning during
 // registration was the leak this table avoids. tags and type hold ints with the
 // same meaning as sym_type and sym_node in an SO_FN symbol entry.
-g_so_side_name : string, mut
+// One element per shared-object side entry, so the entry index is the element
+// index and there is no byte capacity to keep in step.
+g_so_side_name : [string], mut = []
 g_so_side_tags : string, mut
 g_so_side_type : string, mut
 g_so_side_count : int, mut
@@ -754,12 +757,6 @@ g_df_state_finalized : int, mut  // df_state_finalize idempotence flag; 0 = not 
 
 // Plugin extension registry: tags and return types from .so/stdlib plugins
 // Each entry: 24 bytes = [ns_ni, name_ni, data_ni]
-g_plugin_tags : string, mut
-g_plugin_tag_count : int, mut
-g_plugin_tag_cap : int, mut
-g_plugin_rtypes : string, mut
-g_plugin_rtype_count : int, mut
-g_plugin_rtype_cap : int, mut
 
 // Pointer analysis storage.
 // Each points-to set is a fixed-width bitset of `g_pts_words` 63-lane cells.
@@ -901,75 +898,53 @@ g_unf_hits : int, mut
 // This table must be declared here because checker.cr uses it and bootstrap name
 // resolution does not allow forward references across files. Grow helpers live in
 // monomorph.cr, where function forward references are allowed.
-g_purity_inst : string, mut
-g_purity_inst_count : int, mut
-g_purity_inst_cap : int, mut
 
 // The old fallback counters g_replace_unknown and g_replace_bridge were removed.
 // Unknown judgments now report EC_ICE_TY_INDET; see ty_indeterminate_report in
 // checker.cr.
 
 fn grow_plugin_tags(needed: int):
-    if needed < g_plugin_tag_cap:
-        return
-    ncap: mut = g_plugin_tag_cap * 2
-    if ncap < 8:
-        ncap = 8
-    if ncap < needed:
-        ncap = needed + 8
-    nb := alloc(ncap * PLUGIN_TAG_ROW_STRIDE)
-    cell_copy(g_plugin_tags, g_plugin_tag_cap * PLUGIN_TAG_ROW_STRIDE, nb)
-    g_plugin_tags = nb
-    g_plugin_tag_cap = ncap
-
+    return
 fn grow_plugin_rtypes(needed: int):
-    if needed < g_plugin_rtype_cap:
-        return
-    ncap: mut = g_plugin_rtype_cap * 2
-    if ncap < 8:
-        ncap = 8
-    if ncap < needed:
-        ncap = needed + 8
-    nb := alloc(ncap * PLUGIN_RTYPE_ROW_STRIDE)
-    cell_copy(g_plugin_rtypes, g_plugin_rtype_cap * PLUGIN_RTYPE_ROW_STRIDE, nb)
-    g_plugin_rtypes = nb
-    g_plugin_rtype_cap = ncap
-
-fn find_plugin_entry(table: string, count: int, name_ni: int, ns_ni: int) -> int:
-    if count <= 0:
-        return -1
-    // Linear scan: match (ns, name) pair
+    return
+fn find_plugin_tag(state: &CompilerState, count: int, name_ni: int, ns_ni: int) -> int:
     i: mut = 0
-    loop:
-        if i >= count:
-            break
-        if cell_load(table, i*24+8) == name_ni && cell_load(table, i*24) == ns_ni:
+    while i < count:
+        row := state.pluginTags[i]
+        if row.name == name_ni && row.namespace == ns_ni:
             return i
-        if cell_load(table, i*24+8) == name_ni && ns_ni < 0 && cell_load(table, i*24) < 0:
+        if row.name == name_ni && ns_ni < 0 && row.namespace < 0:
             return i
         i = i + 1
     return -1
 
-fn register_plugin_tag(ns_ni: int, name_ni: int, data: int) -> int:
-    // Conflict: same (ns, name) can't be registered twice
-    if find_plugin_entry(g_plugin_tags, g_plugin_tag_count, name_ni, ns_ni) >= 0:
+fn find_plugin_rtype(state: &CompilerState, count: int, name_ni: int, ns_ni: int) -> int:
+    i: mut = 0
+    while i < count:
+        row := state.pluginRtypes[i]
+        if row.rtypeName == name_ni && row.rtypeNamespace == ns_ni:
+            return i
+        if row.rtypeName == name_ni && ns_ni < 0 && row.rtypeNamespace < 0:
+            return i
+        i = i + 1
+    return -1
+
+fn register_plugin_tag(state: &mut CompilerState, ns_ni: int, name_ni: int, data: int) -> int:
+    count := sequenceCount(state.pluginTags)
+    if find_plugin_tag(state, count, name_ni, ns_ni) >= 0:
         return -2
-    // Plugin with namespace can't shadow an unqualified entry
-    if ns_ni >= 0 && find_plugin_entry(g_plugin_tags, g_plugin_tag_count, name_ni, -1) >= 0:
+    if ns_ni >= 0 && find_plugin_tag(state, count, name_ni, -1) >= 0:
         return -3
-    grow_plugin_tags(g_plugin_tag_count + 1)
-    pluginTagSet(g_plugin_tag_count, ns_ni, name_ni, data)
-    g_plugin_tag_count = g_plugin_tag_count + 1
+    pluginTagSet(state, count, ns_ni, name_ni, data)
     return 0
 
-fn register_plugin_rtype(ns_ni: int, name_ni: int, data: int) -> int:
-    if find_plugin_entry(g_plugin_rtypes, g_plugin_rtype_count, name_ni, ns_ni) >= 0:
+fn register_plugin_rtype(state: &mut CompilerState, ns_ni: int, name_ni: int, data: int) -> int:
+    count := sequenceCount(state.pluginRtypes)
+    if find_plugin_rtype(state, count, name_ni, ns_ni) >= 0:
         return -2
-    if ns_ni >= 0 && find_plugin_entry(g_plugin_rtypes, g_plugin_rtype_count, name_ni, -1) >= 0:
+    if ns_ni >= 0 && find_plugin_rtype(state, count, name_ni, -1) >= 0:
         return -3
-    grow_plugin_rtypes(g_plugin_rtype_count + 1)
-    pluginRtypeSet(g_plugin_rtype_count, ns_ni, name_ni, data)
-    g_plugin_rtype_count = g_plugin_rtype_count + 1
+    pluginRtypeSet(state, count, ns_ni, name_ni, data)
     return 0
 
 // Reset frontend state for repeated checks in one process, such as LSP requests.
@@ -977,7 +952,7 @@ fn register_plugin_rtype(ns_ni: int, name_ni: int, data: int) -> int:
 // its hash table are not reset. This complements the resets inside tokenize,
 // res_imports, parse_all, and check_all, and removes stale diagnostics when a parse
 // failure skips check_all. g_open_docs persists across checks and is not cleared.
-fn reset_frontend_state():
+fn reset_frontend_state(state: &mut CompilerState):
     // String globals must be valid empty strings: library lookup reads them
     // before the CLI/LSP sets a source name.
     g_source_name = ""
@@ -995,7 +970,7 @@ fn reset_frontend_state():
     g_allocat_ptr_rw_ti = -1
     g_iface_count = 0
     g_impl_for_count = 0
-    g_method_count = 0
+    state.methods.methodCount = 0
     g_decl_map_count = 0
     g_decl_key_cap = 0
     g_decl_key_indexed = 0
@@ -1055,11 +1030,11 @@ fn reset_frontend_state():
     g_dyn_type_set_count = 0
     g_mod_func_count = 0
     g_mod_path_count = 0
-    g_file_count = 0
-    g_mod_count = 0
+    state.files.fileCount = 0
+    state.mods.moduleCount = 0
     // The purity instance table shares g_func_count's lifetime. Function indexes are
     // reused, so stale mappings must be cleared.
-    g_purity_inst_count = 0
+    state.purityInstances.purityInstCount = 0
     g_df_state_finalized = 0   // state chain is rebuilt once per compilation
     g_line_count = 0
     g_unsafe_depth = 0
@@ -1170,20 +1145,22 @@ g_smt_bound_cap : int, mut
 g_smt_ok : int, mut
 // Execution-domain registry (deployment input). Comma-separated names from
 // CORE_EXECUTION_DOMAINS; "cpu" is always present.
-g_exec_domains : string, mut
 g_exec_domain_count : int, mut
 g_exec_domains_ready : int, mut
 // Core.toml [execution] configuration (task-26).
 g_exec_cfg_found : int, mut
 g_exec_cfg_error : int, mut
 g_exec_cfg_default_ni : int, mut
-g_exec_cfg_domain_name : string, mut
-g_exec_cfg_domain_backend : string, mut
-g_exec_cfg_domain_device : string, mut
-g_exec_cfg_domain_alias : string, mut
-g_exec_cfg_domain_avail : string, mut
-g_exec_cfg_domain_count : int, mut
-g_exec_cfg_domain_cap : int, mut
+// One row per execution domain. The five arrays that had to stay index-aligned
+// are gone; a domain is a row, and the index multiplies nothing.
+type ExecDomain = <
+    name: int
+    backend: string
+    device: string
+    alias: string
+    available: bool
+>
+g_exec_domains : [ExecDomain], mut = []
 // M4 batch 3 minimal syntax rules. Rule rows hold
 // (name ni, category ni, first literal ni, pattern start, pattern count,
 //  expansion node, owner fileid ni, line, col). Pattern rows hold
@@ -1198,9 +1175,6 @@ g_sx_pat_cap : int, mut
 g_sx_expansions : int, mut
 // Region/statement-level execution-domain labels (M4 batch 3 of task-12).
 // Rows: (region AST node, V6_LABELS node, owning FuncInfo or -1).
-g_region_labels : string, mut
-g_region_label_count : int, mut
-g_region_label_cap : int, mut
 g_pending_stmt_labels : int, mut
 g_stmt_label_items : string, mut
 g_stmt_label_count : int, mut
@@ -1244,3 +1218,23 @@ g_chan_local_count : int, mut
 g_chan_local_alloc : int, mut
 
 g_diag_hard_count : int, mut
+
+// Legacy flat-AST buffers still consumed by backend-support code.
+g_gen_apply_data : string, mut
+g_gen_apply_data_count : int, mut
+g_gen_apply_data_cap : int, mut
+g_line_count : int, mut
+g_source_dir : string, mut  // directory of the main source file (for _import.core lookup)
+g_df_nodes : string, mut
+g_df_node_count : int, mut
+g_df_node_cap : int, mut
+g_df_edges : string, mut
+g_df_edge_count : int, mut
+g_df_edge_cap : int, mut
+g_df_var_producer : string, mut
+g_df_func_node_start : string, mut
+g_df_func_node_count : string, mut
+g_df_func_edge_start : string, mut
+g_df_cap : int, mut
+g_var_use_count : string, mut
+g_var_use_count_cap : int, mut

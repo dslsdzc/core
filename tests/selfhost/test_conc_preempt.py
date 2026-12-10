@@ -25,7 +25,7 @@ fn dummy() -> int:
     return 0
 
 fn long() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 200000:
             break
@@ -68,7 +68,7 @@ fn dummy() -> int:
     return 0
 
 fn long() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 200000:
             break
@@ -111,7 +111,7 @@ fn dummy() -> int:
     return 0
 
 fn long() -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 50000000:
             break
@@ -220,7 +220,7 @@ fn main() -> int:
     if chan_recv(ch) != 0:
         return 1
     conc_shutdown()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 100000000:
             return 2
@@ -277,7 +277,7 @@ fn dummy() -> int:
     return 0
 
 fn long() -> int:
-    x : ., mut = 0
+    x: mut = 0
 {_straight_stmts}
     if g_flag == 0:
         return 1
@@ -318,7 +318,7 @@ fn main() -> int:
     sched_init_n(2)
     ch := chan_make(8, 0)
     w := go waiter(ch)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 20:
             break
@@ -346,7 +346,7 @@ fn a() -> int:
     conc_preempt_disable()
     if conc_preempt_depth() < 1:
         return 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 200000:
             break
@@ -384,8 +384,8 @@ fn work(n: int) -> int:
 
 fn main() -> int:
     sched_init_n(4)
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 2000:
             break

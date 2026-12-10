@@ -80,7 +80,7 @@ D_CUR=""   # 采集目录（clean_cache/step_compile 的日志位置；只在采
 # `print_int`/`println_int` = +28B）。
 #   · 归一化 = `HOME` 固定到**采集目录内的空 home/**，且在输出里打印实际 HOME（可审计）；
 #   · **不得 unset/置空 HOME**——`module.cr:526` 有一条硬编码兜底
-#     `if str_len(home_dir) == 0 { home_dir = "/home/DslsDZC"; }`，置空反而会去读
+#     `if strlen(home_dir) == 0 { home_dir = "/home/DslsDZC"; }`，置空反而会去读
 #     **原开发者**的家目录（该缺陷已独立登记，见 TODO）。
 #   · `CORE_SAFE` 同法固定成文档默认值 `1`（`ext_mgr.cr:41`：仅在显式 `=0` 时关安全面）
 #     —— 防环境里一个 `CORE_SAFE=0` 造成假红。

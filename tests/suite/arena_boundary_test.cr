@@ -22,7 +22,7 @@ fn main() -> int:
     // A zero pool limit means "no limit".
     arena_init(0, 1048576)
 
-    r : ., mut = check_size(0, 1)
+    r: mut = check_size(0, 1)
     if r != 0:
         return r
     r = check_size(3361, 10)
@@ -86,7 +86,7 @@ fn main() -> int:
     arena_reset(b)
 
     // Slots above 63 come from the second 64MB segment.
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 70:
             break

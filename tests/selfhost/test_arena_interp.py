@@ -48,7 +48,7 @@ g_arena_pool_data : string, mut
 g_arena_free_list : int, mut = -1
 fn main() -> int:
     a := alloc(67108865)
-    pa : ., mut = 0
+    pa: mut = 0
     unsafe:
         pa = @ptr_of(a)
     if pa == 0:
@@ -69,7 +69,7 @@ fn main() -> int:
     a := arena_new_sized(1048576)
     if a < 0:
         return 1
-    i : ., mut = 1
+    i: mut = 1
     loop:
         if i >= 64:
             break
@@ -86,8 +86,8 @@ NONARENA_SRC = """\
 fn main() -> int:
     a := alloc(-1)
     b := alloc(67108865)
-    pa : ., mut = 0
-    pb : ., mut = 0
+    pa: mut = 0
+    pb: mut = 0
     unsafe:
         pa = @ptr_of(a)
         pb = @ptr_of(b)
@@ -106,7 +106,7 @@ g_arena_pool_data : string, mut
 g_arena_free_list : int, mut = -1
 
 fn check_zero(p: string, n: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -227,7 +227,7 @@ g_arena_free_list : int, mut = -1
 fn main() -> int:
     arena_init(67108864, 65536)
     a := arena_new()
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= 32:
             break

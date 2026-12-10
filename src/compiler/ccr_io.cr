@@ -168,12 +168,12 @@ g_ctiming_last_ms : int, mut
 
 fn ccr_timing_now_ms() -> int:
     ts := alloc(16)
-    cell_store(ts, 0, 0)
-    cell_store(ts, 8, 0)
+    encodeField(ts, 0, 0, littleEndianField(8))
+    encodeField(ts, 8, 0, littleEndianField(8))
     r := syscall3(228, 1, ts, 0)
     if r < 0:
         return 0
-    return cell_load(ts, 0) * 1000 + cell_load(ts, 8) / 1000000
+    return decodeField(ts, 0, signedLittleEndianField(8)) * 1000 + decodeField(ts, 8, signedLittleEndianField(8)) / 1000000
 
 fn ccr_timing(name: string):
     if cli_has("timing") != 0:
@@ -183,7 +183,7 @@ fn ccr_timing(name: string):
         print("[ctiming] ")
         print(name)
         print(" ")
-        print(int_str(now - g_ctiming_last_ms))
+        print(intStr(now - g_ctiming_last_ms))
         println("ms")
         g_ctiming_last_ms = now
 
@@ -199,26 +199,26 @@ fn bw_byte(val: int, shift: int) -> int:
     return 0
 
 fn buf_write_u32(buf: string, pos: int, val: int):
-    cell_store32(buf, pos, val)
+    encodeField(buf, pos, val, littleEndianField(4))
 
 fn buf_write_i32(buf: string, pos: int, val: int):
-    cell_store32(buf, pos, val)
+    encodeField(buf, pos, val, littleEndianField(4))
 
 fn buf_write_i64(buf: string, pos: int, val: int):
-    cell_store(buf, pos, val)
+    encodeField(buf, pos, val, littleEndianField(8))
 
 fn buf_read_u32(buf: string, pos: int) -> int:
-    b0 := cell_load_byte(buf, pos)
-    b1 := cell_load_byte(buf, pos + 1)
-    b2 := cell_load_byte(buf, pos + 2)
-    b3 := cell_load_byte(buf, pos + 3)
+    b0 := byteLoad(buf, pos)
+    b1 := byteLoad(buf, pos + 1)
+    b2 := byteLoad(buf, pos + 2)
+    b3 := byteLoad(buf, pos + 3)
     return b0 + b1 * 256 + b2 * 65536 + b3 * 16777216
 
 fn buf_read_i32(buf: string, pos: int) -> int:
-    b0 := cell_load_byte(buf, pos)
-    b1 := cell_load_byte(buf, pos + 1)
-    b2 := cell_load_byte(buf, pos + 2)
-    b3 := cell_load_byte(buf, pos + 3)
+    b0 := byteLoad(buf, pos)
+    b1 := byteLoad(buf, pos + 1)
+    b2 := byteLoad(buf, pos + 2)
+    b3 := byteLoad(buf, pos + 3)
     val := b0 + b1 * 256 + b2 * 65536
     if b3 >= 128:
         return val + (b3 - 256) * 16777216
@@ -228,23 +228,23 @@ fn buf_read_i64(buf: string, pos: int) -> int:
     // Little-endian signed 64-bit. The low dword must be read UNSIGNED:
     // reading it signed (buf_read_i32) would double-subtract for negatives
     // (e.g. -7 = lo -7 + hi -1 -> -7 + -2^32, not -7).
-    b0 := cell_load_byte(buf, pos)
-    b1 := cell_load_byte(buf, pos + 1)
-    b2 := cell_load_byte(buf, pos + 2)
-    b3 := cell_load_byte(buf, pos + 3)
+    b0 := byteLoad(buf, pos)
+    b1 := byteLoad(buf, pos + 1)
+    b2 := byteLoad(buf, pos + 2)
+    b3 := byteLoad(buf, pos + 3)
     lo := b0 + b1 * 256 + b2 * 65536 + b3 * 16777216
-    h0 := cell_load_byte(buf, pos + 4)
-    h1 := cell_load_byte(buf, pos + 5)
-    h2 := cell_load_byte(buf, pos + 6)
-    h3 := cell_load_byte(buf, pos + 7)
-    hi : ., mut = h0 + h1 * 256 + h2 * 65536
+    h0 := byteLoad(buf, pos + 4)
+    h1 := byteLoad(buf, pos + 5)
+    h2 := byteLoad(buf, pos + 6)
+    h3 := byteLoad(buf, pos + 7)
+    hi: mut = h0 + h1 * 256 + h2 * 65536
     if h3 >= 128:
         hi = hi + (h3 - 256) * 16777216
     else:
         hi = hi + h3 * 16777216
     // 修复 15：h3 < 128 时漏加 h3×2^24 -> bit 56-62 丢失
     // Keep the factor within the parser's supported integer-literal range.
-    hi_part : ., mut = hi * 65536
+    hi_part: mut = hi * 65536
     hi_part = hi_part * 65536
     return lo + hi_part
 
@@ -264,7 +264,7 @@ fn ccr_i32_fits(val: int) -> int:
     return 1
 
 fn ccr_validate_i32_fields() -> int:
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_ir_instr_count:
             break
@@ -278,8 +278,8 @@ fn ccr_validate_i32_fields() -> int:
 // the final segment end must equal the file size.
 
 fn ccr_str_seg_size() -> int:
-    sz : ., mut = 4  // str_count
-    si : ., mut = 0
+    sz: mut = 4  // str_count
+    si: mut = 0
     loop:
         if si >= g_str_count:
             break
@@ -291,20 +291,20 @@ fn ccr_sym_seg_size() -> int:
     // 布局 = ccr_sym_seg_size/save_ccr/load_ccr 三方逐字节一致（见头注释）：
     //   globals(16B) -> funcs(24B 头 + param_ents + var_count + var_decls 8B)
     //   -> str_consts -> structs -> enums -> opt_meta
-    sz : ., mut = 4 + g_ir_global_count * ESZ_GLOBAL_DISK   // global_count + globals
+    sz: mut = 4 + g_ir_global_count * ESZ_GLOBAL_DISK   // global_count + globals
     sz = sz + 4  // func_count
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        pc := cell_load(g_ir_func_param_count, fi * 8)
-        vc := cell_load(g_ir_func_var_count, fi * 8)
+        pc := decodeField(g_ir_func_param_count, fi * 8, signedLittleEndianField(8))
+        vc := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
         sz = sz + ESZ_FUNC_HEAD_DISK + pc * 4 + 4 + vc * ESZ_VARDECL_DISK
         fi = fi + 1
     sz = sz + 4 + g_ir_str_const_count * 4     // str_const_count + str_consts
     // structs: struct_count + {name, field_count, fields×8B}
     sz = sz + 4
-    sti : ., mut = 0
+    sti: mut = 0
     loop:
         if sti >= g_struct_count:
             break
@@ -312,13 +312,13 @@ fn ccr_sym_seg_size() -> int:
         sti = sti + 1
     // enums: enum_count + {name, variant_count, variants×{name, tc, types×4B}}
     sz = sz + 4
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= g_enum_count:
             break
         vc := ei_variant_count(ei)
         sz = sz + 8  // name + variant_count
-        vi : ., mut = 0
+        vi: mut = 0
         loop:
             if vi >= vc:
                 break
@@ -354,15 +354,15 @@ fn ccr_case_seg_size() -> int:
 fn ccr_validate_cases() -> int:
     if g_ccr_case_count < 0:
         return 0
-    ci : ., mut = 0
+    ci: mut = 0
     loop:
         if ci >= g_ccr_case_count:
             break
         base := ci * CCR_V12_CASE_DISK
-        kind := cell_load32(g_ccr_case, base + CCR_CASE_KIND)
-        sidx := cell_load_i32(g_ccr_case, base + CCR_CASE_STR)
-        target := cell_load_i32(g_ccr_case, base + CCR_CASE_TARGET)
-        cflags := cell_load32(g_ccr_case, base + CCR_CASE_FLAGS)
+        kind := decodeField(g_ccr_case, base + CCR_CASE_KIND, littleEndianField(4))
+        sidx := decodeField(g_ccr_case, base + CCR_CASE_STR, signedLittleEndianField(4))
+        target := decodeField(g_ccr_case, base + CCR_CASE_TARGET, signedLittleEndianField(4))
+        cflags := decodeField(g_ccr_case, base + CCR_CASE_FLAGS, littleEndianField(4))
         if kind < CCR_CASE_KIND_VALUE || kind > CCR_CASE_KIND_DEFAULT:
             return 0
         if sidx < -1 || sidx >= g_str_count:
@@ -379,7 +379,7 @@ fn ccr_validate_cases() -> int:
     // Every MATCH owns a contiguous CASE range with at most one DEFAULT.
     // Multiple matches in one program therefore have one default each; the
     // table itself is global.
-    mi : ., mut = 0
+    mi: mut = 0
     loop:
         if mi >= g_ir_instr_count:
             break
@@ -390,14 +390,14 @@ fn ccr_validate_cases() -> int:
                 return 0
             if mstart + mcount > g_ccr_case_count:
                 return 0
-            mdef : ., mut = 0
-            menum : ., mut = 0
-            mvalue : ., mut = 0
-            mj : ., mut = 0
+            mdef: mut = 0
+            menum: mut = 0
+            mvalue: mut = 0
+            mj: mut = 0
             loop:
                 if mj >= mcount:
                     break
-                mk := cell_load32(g_ccr_case, (mstart + mj) * CCR_V12_CASE_DISK + CCR_CASE_KIND)
+                mk := decodeField(g_ccr_case, (mstart + mj) * CCR_V12_CASE_DISK + CCR_CASE_KIND, littleEndianField(4))
                 if mk == CCR_CASE_KIND_DEFAULT:
                     mdef = mdef + 1
                     if mdef > 1:
@@ -434,11 +434,11 @@ fn ccr_op_is_system(op: int, arena_count: int) -> int:
 // IR_CALL stores the callee string index in src3; ordinary arguments live in
 // the argument chain rooted at s1 and must never be inspected here.
 fn ccr_raw_abi_builtin(name: string) -> int:
-    // Raw memory/string-header runtime ABI.
-    if name == "cell_store" || name == "cell_load" || name == "load8" || name == "store8" || name == "load64" || name == "w32" || name == "load_str_ptr" || name == "store_str_ptr" || name == "_dyncpy":
-        return 1
+    // Raw memory/string-header names are no longer a compiler ABI. Their
+    // definitions were deleted; a graph that still names one is a plain
+    // undefined call, not a SYSTEM boundary.
     // Runtime/OS execution ABI. These names are registered by the frontend ABI
-    // axes (runtime_frontend_abi.cr / linux_frontend_abi.cr) and the target
+    // axes (runtime_frontend_abi.cr / linuxFrontendAbi.cr) and the target
     // composition root. A direct IR_CALL is a SYSTEM boundary even when the call
     // is written as ordinary source.
     if name == "sched_call_0" || name == "sched_call_1" || name == "sched_call_2" || name == "sched_call_3" || name == "sched_call_4":
@@ -509,11 +509,11 @@ fn ccr_nod_args_ok(first: int, count: int) -> int:
 fn ccr_label_known(ids: string, n: int, needle: int) -> int:
     if needle < 0:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        if cell_load(ids, i * 8) == needle:
+        if decodeField(ids, i * 8, signedLittleEndianField(8)) == needle:
             return 1
         i = i + 1
     return 0
@@ -525,15 +525,15 @@ fn ccr_label_known(ids: string, n: int, needle: int) -> int:
 fn ccr_validate_nod_operands() -> int:
     n := g_v7_nod_count
     ids := alloc((n + 1) * 8)
-    ln : ., mut = 0
-    i : ., mut = 0
+    ln: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
         if nod_op(i) == IR_LABEL:
             if nod_s1(i) < 0:
                 return -1
-            cell_store(ids, ln * 8, nod_s1(i))
+            encodeField(ids, ln * 8, nod_s1(i), littleEndianField(8))
             ln = ln + 1
         i = i + 1
     i = 0
@@ -689,11 +689,11 @@ fn ccr_nod_src3_semantic(op: int) -> int:
     return 0
 
 fn ccr_compute_header_flags() -> int:
-    hsys : ., mut = 0
-    hconc : ., mut = 0
+    hsys: mut = 0
+    hconc: mut = 0
     if g_ccr_emit_raw_int != 0:
         hsys = 1
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_ir_instr_count:
             break
@@ -704,7 +704,7 @@ fn ccr_compute_header_flags() -> int:
         if ccr_op_is_concurrent(iri_op(ii)) != 0:
             hconc = 1
         ii = ii + 1
-    flags : ., mut = 0
+    flags: mut = 0
     if hsys == 0:
         flags = flags + CCR_FLAG_PORTABLE
     else:
@@ -719,9 +719,9 @@ fn ccr_compute_header_flags() -> int:
 fn ccr_validate_header_flags(rsv: int) -> int:
     hsys := (rsv / CCR_FLAG_SYSTEM) % 2
     hconc := (rsv / CCR_FLAG_CONCURRENT) % 2
-    nsys : ., mut = 0
-    nconc : ., mut = 0
-    ii : ., mut = 0
+    nsys: mut = 0
+    nconc: mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_v7_nod_count:
             break
@@ -760,7 +760,7 @@ fn ccr_iface_seg_size() -> int:
 // edge_total = EDG 记录总数（save_ccr 先行收集，见 ccr_collect_edges）。
 
 fn calc_ccr_size(edge_total: int) -> int:
-    sz : ., mut = 16 + CCR_V12_SEG_COUNT * 12
+    sz: mut = 16 + CCR_V12_SEG_COUNT * 12
     sz = sz + ccr_str_seg_size()
     sz = sz + ccr_type_seg_size()
     sz = sz + ccr_iface_seg_size()
@@ -779,51 +779,51 @@ fn calc_ccr_size(edge_total: int) -> int:
 // loader: a wrong owner, a backward or self edge (to_nod <= source), or
 // kind > 1 rejects the file. The in-memory graph is the only source for EDG.
 fn ccr_collect_edges(edge_counts: string, edge_offs: string) -> int:
-    total : ., mut = 0
-    ni : ., mut = 0
+    total: mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_ir_instr_count:
             break
-        cell_store(edge_offs, ni * 8, total)
-        cnt : ., mut = 0
-        eid : ., mut = cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
+        encodeField(edge_offs, ni * 8, total, littleEndianField(8))
+        cnt: mut = 0
+        eid: mut = decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
         loop:
             if eid < 0:
                 break
             if eid >= g_df_edge_count:
                 return -1
             // Edge record out of range; reject a corrupted cache restore.
-            if cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_FROM) != ni:
+            if decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_FROM, signedLittleEndianField(8)) != ni:
                 return -1
-            eto := cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO)
+            eto := decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
             if eto <= ni:
                 return -1
             // Rule: to_nod must be greater than the source node.
-            if cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND) > 1:
+            if decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8)) > 1:
                 return -1
             cnt = cnt + 1
-            eid = cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT)
-        cell_store(edge_counts, ni * 8, cnt)
+            eid = decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT, signedLittleEndianField(8))
+        encodeField(edge_counts, ni * 8, cnt, littleEndianField(8))
         total = total + cnt
         ni = ni + 1
     return total
 
 // 第二遍：按节点序把出边写入扁平缓冲（slot = edge_offs[i] 起连续）
 fn ccr_fill_edge_buf(buf: string, edge_offs: string):
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_ir_instr_count:
             break
-        slot : ., mut = cell_load(edge_offs, ni * 8)
-        eid : ., mut = cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_FIRST_EDGE)
+        slot: mut = decodeField(edge_offs, ni * 8, signedLittleEndianField(8))
+        eid: mut = decodeField(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_FIRST_EDGE, signedLittleEndianField(8))
         loop:
             if eid < 0:
                 break
-            eto := cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO)
-            ekind := cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND)
-            cell_store(buf, slot * 8, eto + ekind * 4294967296)
+            eto := decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_TO, signedLittleEndianField(8))
+            ekind := decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_KIND, signedLittleEndianField(8))
+            encodeField(buf, slot * 8, eto + ekind * 4294967296, littleEndianField(8))
             slot = slot + 1
-            eid = cell_load(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT)
+            eid = decodeField(g_df_edges, eid * ESZ_DFEDGE + OFF_DFE_NEXT, signedLittleEndianField(8))
         ni = ni + 1
 
 // EDG load buffer. After validation, keep the flat edge records for the object
@@ -872,8 +872,8 @@ fn ccr_ent_replicability(e: int) -> int:
 // def=-1 existence entries. Region writers use these bounds instead of scanning
 // the whole block per nested region (O(regions * entries)).
 fn ccr_entry_def_ge(base: int, count: int, key: int) -> int:
-    lo : ., mut = 0
-    hi : ., mut = count
+    lo: mut = 0
+    hi: mut = count
     loop:
         if lo >= hi:
             break
@@ -885,8 +885,8 @@ fn ccr_entry_def_ge(base: int, count: int, key: int) -> int:
     return lo
 
 fn ccr_entry_neg_start(base: int, count: int) -> int:
-    lo : ., mut = 0
-    hi : ., mut = count
+    lo: mut = 0
+    hi: mut = count
     loop:
         if lo >= hi:
             break
@@ -901,11 +901,11 @@ fn ccr_entry_neg_start(base: int, count: int) -> int:
 // 用，参数入参条目 = 该参数 def=-1 条目；被重定值/从未引用 -> 无 = -1；
 // def=-1 补丁每 var 至多一条）。写侧检查：返回 id 恒 >= es 且在块内。
 fn ccr_param_entry_id(var_id: int, es: int, ec: int) -> int:
-    e : ., mut = 0
+    e: mut = 0
     loop:
         if e >= ec:
             break
-        ei : ., mut = es + e
+        ei: mut = es + e
         if ccr_ent_var(ei) == var_id && ccr_ent_def(ei) < 0:
             return ei
         e = e + 1
@@ -922,23 +922,23 @@ fn ccr_param_entry_id(var_id: int, es: int, ec: int) -> int:
 fn populate_nod_objects():
     g_v7_nod_sem = alloc((g_ir_instr_count + 8) * ESZ_NOD_SEM)
     g_v7_nod_count = g_ir_instr_count
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_ir_instr_count:
             break
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_OP, iri_op(ii))
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_DEST, iri_dest(ii))
-        cell_store(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S1, iri_s1(ii))
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S2, iri_s2(ii))
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S3, iri_s3(ii))
-        tid0 : ., mut = -1
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_OP, iri_op(ii), littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_DEST, iri_dest(ii), littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S1, iri_s1(ii), littleEndianField(8))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S2, iri_s2(ii), littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S3, iri_s3(ii), littleEndianField(4))
+        tid0: mut = -1
         if ii < g_ccr_nod_type_count:
             tid0 = buf_read_i32(g_ccr_nod_type, ii * 4)
-        fl0 : ., mut = 0
+        fl0: mut = 0
         if ii < g_ccr_nod_flags_count:
             fl0 = buf_read_u32(g_ccr_nod_flags, ii * 4)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_TYPE_ID, tid0)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_FLAGS, fl0)
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_TYPE_ID, tid0, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_FLAGS, fl0, littleEndianField(4))
         ii = ii + 1
 
 // --- Save（写侧与 calc 侧一致；段表规范序、段体连续）---
@@ -989,7 +989,7 @@ fn save_ccr(path: string) -> int:
     tsz := calc_ccr_size(edge_total)
     ccr_timing("size_calc")
     buf := alloc(tsz)
-    pos : ., mut = 0
+    pos: mut = 0
 
     // Header（16B）
     buf_write_u32(buf, pos, CCR_MAGIC)
@@ -1016,14 +1016,14 @@ fn save_ccr(path: string) -> int:
     ccr_timing("seg_sizes")
 
     // Seg table（8 × 12B；offset = 前段尾，从段表后起；规范序 tag 1..8）
-    o_str : ., mut = 16 + CCR_V12_SEG_COUNT * 12
-    o_type : ., mut = o_str + s_str
-    o_iface : ., mut = o_type + s_type
-    o_sym : ., mut = o_iface + s_iface
-    o_nod : ., mut = o_sym + s_sym
-    o_ent : ., mut = o_nod + s_nod
-    o_edg : ., mut = o_ent + s_ent
-    o_case : ., mut = o_edg + s_edg
+    o_str: mut = 16 + CCR_V12_SEG_COUNT * 12
+    o_type: mut = o_str + s_str
+    o_iface: mut = o_type + s_type
+    o_sym: mut = o_iface + s_iface
+    o_nod: mut = o_sym + s_sym
+    o_ent: mut = o_nod + s_nod
+    o_edg: mut = o_ent + s_ent
+    o_case: mut = o_edg + s_edg
 
     buf_write_u32(buf, pos, CCR_V12_SEG_STR)
     buf_write_u32(buf, pos + 4, o_str)
@@ -1062,18 +1062,18 @@ fn save_ccr(path: string) -> int:
     // === STR: strings ===
     buf_write_u32(buf, pos, g_str_count)
     pos = pos + 4
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_str_count:
             break
         sl := istr_len(si)
         buf_write_u32(buf, pos, sl)
         pos = pos + 4
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
             if ci >= sl:
                 break
-            cell_store_byte(buf, pos, str_load8(si, ci))
+            byteStore(buf, pos, str_load8(si, ci))
             pos = pos + 1
             ci = ci + 1
         si = si + 1
@@ -1086,11 +1086,11 @@ fn save_ccr(path: string) -> int:
     // 半成品文件（判定约定；记录表恒含原生 9 行，空缓冲只可能是程序错误）。
     if g_ccr_type_seg_len <= 0:
         return -1
-    ct : ., mut = 0
+    ct: mut = 0
     loop:
         if ct >= g_ccr_type_seg_len:
             break
-        cell_store_byte(buf, pos, cell_load_byte(g_ccr_type_seg, ct))
+        byteStore(buf, pos, byteLoad(g_ccr_type_seg, ct))
         pos = pos + 1
         ct = ct + 1
 
@@ -1103,11 +1103,11 @@ fn save_ccr(path: string) -> int:
     // 条目表恒 16 行，因此空缓冲只可能是程序错误，判定约定）。
     if g_ccr_iface_seg_len <= 0:
         return -1
-    ict : ., mut = 0
+    ict: mut = 0
     loop:
         if ict >= g_ccr_iface_seg_len:
             break
-        cell_store_byte(buf, pos, cell_load_byte(g_ccr_iface_seg, ict))
+        byteStore(buf, pos, byteLoad(g_ccr_iface_seg, ict))
         pos = pos + 1
         ict = ict + 1
     ccr_timing("iface")
@@ -1120,17 +1120,17 @@ fn save_ccr(path: string) -> int:
     // are the prefix 0..G-1 of the var namespace.
     buf_write_u32(buf, pos, g_ir_global_count)
     pos = pos + 4
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= g_ir_global_count:
             break
-        if cell_load(g_ir_globals, gi * 24 + 8) != gi:
+        if backendGlobalVarAt(gi) != gi:
             return -1
-        buf_write_u32(buf, pos, cell_load(g_ir_globals, gi * 24))
+        buf_write_u32(buf, pos, backendGlobalNodeAt(gi))
         pos = pos + 4     // name
         buf_write_u32(buf, pos, irv_type(gi))
         pos = pos + 4                   // type
-        buf_write_i64(buf, pos, cell_load(g_ir_globals, gi * 24 + 16))
+        buf_write_i64(buf, pos, backendGlobalInitAt(gi))
         pos = pos + 8 // init_val
         gi = gi + 1
 
@@ -1145,41 +1145,41 @@ fn save_ccr(path: string) -> int:
     // shifted by one row when the total is unchanged; that would silently shift
     // file row order and corrupt the ENT var_id namespace. A mismatch means the
     // function was not emitted in order and the file is rejected.
-    vcursor : ., mut = g_ir_global_count
+    vcursor: mut = g_ir_global_count
     buf_write_u32(buf, pos, g_ir_func_count)
     pos = pos + 4
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= g_ir_func_count:
             break
-        vc := cell_load(g_ir_func_var_count, fi * 8)
-        vs := cell_load(g_ir_func_var_start, fi * 8)
+        vc := decodeField(g_ir_func_var_count, fi * 8, signedLittleEndianField(8))
+        vs := decodeField(g_ir_func_var_start, fi * 8, signedLittleEndianField(8))
         if vs != vcursor:
             return -1
         // 声明区起点 != 前缀累计 -> 记录顺序错位
         vcursor = vcursor + vc
-        pc := cell_load(g_ir_func_param_count, fi * 8)
+        pc := decodeField(g_ir_func_param_count, fi * 8, signedLittleEndianField(8))
         if pc > vc:
             return -1
         // 条目块界实回填（内核 compute_live_ranges 已先行），函数条目
         // 块 = ENT 文件序连续段 [es, es+ec)（SYM func 与 REG 根记录同源双写；
         // loader 块对照消费：pcnt==0 ↔ -1、ffe == 块首、fle == 块末）
-        es := cell_load(g_ir_func_entry_start, fi * 8)
-        ec := cell_load(g_ir_func_entry_count, fi * 8)
-        fe2 : ., mut = -1
-        le2 : ., mut = -1
+        es := decodeField(g_ir_func_entry_start, fi * 8, signedLittleEndianField(8))
+        ec := decodeField(g_ir_func_entry_count, fi * 8, signedLittleEndianField(8))
+        fe2: mut = -1
+        le2: mut = -1
         if ec > 0:
             fe2 = es
             le2 = es + ec - 1
-        buf_write_u32(buf, pos, cell_load(g_ir_func_name_idx, fi * 8))
+        buf_write_u32(buf, pos, decodeField(g_ir_func_name_idx, fi * 8, signedLittleEndianField(8)))
         pos = pos + 4
         buf_write_u32(buf, pos, pc)
         pos = pos + 4
-        buf_write_u32(buf, pos, cell_load(g_ir_func_ret_type, fi * 8))
+        buf_write_u32(buf, pos, decodeField(g_ir_func_ret_type, fi * 8, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_u32(buf, pos, cell_load(g_ir_func_instr_start, fi * 8))
+        buf_write_u32(buf, pos, decodeField(g_ir_func_instr_start, fi * 8, signedLittleEndianField(8)))
         pos = pos + 4
-        buf_write_u32(buf, pos, cell_load(g_ir_func_instr_count, fi * 8))
+        buf_write_u32(buf, pos, decodeField(g_ir_func_instr_count, fi * 8, signedLittleEndianField(8)))
         pos = pos + 4
         buf_write_i32(buf, pos, fe2)
         pos = pos + 4
@@ -1188,7 +1188,7 @@ fn save_ccr(path: string) -> int:
         // param_ents 实回填：参数入参条目 = 该参数 var 的 def=-1 条目 id
         // （函数内被重定值/从未引用 -> -1；头注释 3.2 语义）。loader 只做
         // 界拒绝（pid < -1），与 ENT 的一致性由 Python 侧/测试网对照。
-        pp : ., mut = 0
+        pp: mut = 0
         loop:
             if pp >= pc:
                 break
@@ -1198,7 +1198,7 @@ fn save_ccr(path: string) -> int:
         // var 声明区（记录顺序声明，name/type；ENT存在即声明的名称/类型投影）
         buf_write_u32(buf, pos, vc)
         pos = pos + 4
-        vv : ., mut = 0
+        vv: mut = 0
         loop:
             if vv >= vc:
                 break
@@ -1218,18 +1218,18 @@ fn save_ccr(path: string) -> int:
     // === SYM: string constants ===
     buf_write_u32(buf, pos, g_ir_str_const_count)
     pos = pos + 4
-    sci : ., mut = 0
+    sci: mut = 0
     loop:
         if sci >= g_ir_str_const_count:
             break
-        buf_write_u32(buf, pos, cell_load(g_ir_str_consts, sci * 8))
+        buf_write_u32(buf, pos, decodeField(g_ir_str_consts, sci * 8, signedLittleEndianField(8)))
         pos = pos + 4
         sci = sci + 1
 
     // === SYM: structs ===
     buf_write_u32(buf, pos, g_struct_count)
     pos = pos + 4
-    sti : ., mut = 0
+    sti: mut = 0
     loop:
         if sti >= g_struct_count:
             break
@@ -1238,7 +1238,7 @@ fn save_ccr(path: string) -> int:
         pos = pos + 4
         buf_write_u32(buf, pos, fc)
         pos = pos + 4
-        fii : ., mut = 0
+        fii: mut = 0
         loop:
             if fii >= fc:
                 break
@@ -1252,7 +1252,7 @@ fn save_ccr(path: string) -> int:
     // === SYM: enums ===
     buf_write_u32(buf, pos, g_enum_count)
     pos = pos + 4
-    ei2 : ., mut = 0
+    ei2: mut = 0
     loop:
         if ei2 >= g_enum_count:
             break
@@ -1261,7 +1261,7 @@ fn save_ccr(path: string) -> int:
         pos = pos + 4
         buf_write_u32(buf, pos, vc)
         pos = pos + 4
-        vi2 : ., mut = 0
+        vi2: mut = 0
         loop:
             if vi2 >= vc:
                 break
@@ -1270,7 +1270,7 @@ fn save_ccr(path: string) -> int:
             pos = pos + 4
             buf_write_u32(buf, pos, tcnt)
             pos = pos + 4
-            tf : ., mut = 0
+            tf: mut = 0
             loop:
                 if tf >= tcnt:
                     break
@@ -1297,7 +1297,7 @@ fn save_ccr(path: string) -> int:
     // reference. EDG is written from edge_buf after the NOD body.
     buf_write_u32(buf, pos, g_ir_instr_count)
     pos = pos + 4
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= g_ir_instr_count:
             break
@@ -1310,8 +1310,8 @@ fn save_ccr(path: string) -> int:
         // not truncated to 32 bits.
         buf_write_i64(buf, pos, iri_s1(ii))
         pos = pos + 8
-        ns2 : ., mut = iri_s2(ii)
-        ns3 : ., mut = iri_s3(ii)
+        ns2: mut = iri_s2(ii)
+        ns3: mut = iri_s3(ii)
         if nop == IR_DEREF || nop == IR_STORE_PTR:
             // allocation byte size is a target fact; the semantic flag records
             // that a runtime bound exists and corearch recomputes the size
@@ -1321,19 +1321,19 @@ fn save_ccr(path: string) -> int:
         buf_write_i32(buf, pos, ns3)
         pos = pos + 4
         // type_id: TYPE row (-1 = none). flags: semantic node features only.
-        tid1 : ., mut = -1
+        tid1: mut = -1
         if ii < g_ccr_nod_type_count:
             tid1 = buf_read_i32(g_ccr_nod_type, ii * 4)
         buf_write_i32(buf, pos, tid1)
         pos = pos + 4
-        fl1 : ., mut = 0
+        fl1: mut = 0
         if ii < g_ccr_nod_flags_count:
             fl1 = buf_read_u32(g_ccr_nod_flags, ii * 4)
         buf_write_u32(buf, pos, fl1)
         pos = pos + 4
-        buf_write_u32(buf, pos, cell_load(edge_offs, ii * 8))
+        buf_write_u32(buf, pos, decodeField(edge_offs, ii * 8, signedLittleEndianField(8)))
         pos = pos + 4   // first_edge
-        buf_write_u32(buf, pos, cell_load(edge_counts, ii * 8))
+        buf_write_u32(buf, pos, decodeField(edge_counts, ii * 8, signedLittleEndianField(8)))
         pos = pos + 4 // edge_count
         ii = ii + 1
 
@@ -1344,13 +1344,13 @@ fn save_ccr(path: string) -> int:
     buf_write_u32(buf, pos, g_entry_count)
     pos = pos + 4
     vcnt : string, mut = alloc((g_ir_var_count + 8) * 8)
-    vz : ., mut = 0
+    vz: mut = 0
     loop:
         if vz >= g_ir_var_count + 8:
             break
-        cell_store(vcnt, vz * 8, 0)
+        encodeField(vcnt, vz * 8, 0, littleEndianField(8))
         vz = vz + 1
-    ej : ., mut = 0
+    ej: mut = 0
     loop:
         if ej >= g_entry_count:
             break
@@ -1361,10 +1361,10 @@ fn save_ccr(path: string) -> int:
         efl := ccr_ent_flags(ej)
         // Anonymous entries (var_id = -1) use producing-node identity; their
         // version is always 1 and they must not index the per-var counter.
-        ord : ., mut = 1
+        ord: mut = 1
         if ev >= 0:
-            ord = cell_load(vcnt, ev * 8) + 1
-            cell_store(vcnt, ev * 8, ord)
+            ord = decodeField(vcnt, ev * 8, signedLittleEndianField(8)) + 1
+            encodeField(vcnt, ev * 8, ord, littleEndianField(8))
         buf_write_i32(buf, pos, ev)
         pos = pos + 4      // var_id
         buf_write_u32(buf, pos, ord)
@@ -1403,11 +1403,11 @@ fn save_ccr(path: string) -> int:
     // to + kind*2^32; this loop unpacks them into u32 pairs.
     buf_write_u32(buf, pos, edge_total)
     pos = pos + 4
-    ei3 : ., mut = 0
+    ei3: mut = 0
     loop:
         if ei3 >= edge_total:
             break
-        ev := cell_load(edge_buf, ei3 * 8)
+        ev := decodeField(edge_buf, ei3 * 8, signedLittleEndianField(8))
         buf_write_u32(buf, pos, ev % 4294967296)
         pos = pos + 4   // to_nod
         buf_write_u32(buf, pos, ev / 4294967296)
@@ -1419,20 +1419,20 @@ fn save_ccr(path: string) -> int:
     // reference every NOD label and string cases may reference every STR entry.
     buf_write_u32(buf, pos, g_ccr_case_count)
     pos = pos + 4
-    ci3 : ., mut = 0
+    ci3: mut = 0
     loop:
         if ci3 >= g_ccr_case_count:
             break
         cbase := ci3 * CCR_V12_CASE_DISK
-        buf_write_i64(buf, pos, cell_load(g_ccr_case, cbase + CCR_CASE_VALUE))
+        buf_write_i64(buf, pos, decodeField(g_ccr_case, cbase + CCR_CASE_VALUE, signedLittleEndianField(8)))
         pos = pos + 8
-        buf_write_u32(buf, pos, cell_load32(g_ccr_case, cbase + CCR_CASE_KIND))
+        buf_write_u32(buf, pos, decodeField(g_ccr_case, cbase + CCR_CASE_KIND, littleEndianField(4)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load_i32(g_ccr_case, cbase + CCR_CASE_STR))
+        buf_write_i32(buf, pos, decodeField(g_ccr_case, cbase + CCR_CASE_STR, signedLittleEndianField(4)))
         pos = pos + 4
-        buf_write_i32(buf, pos, cell_load_i32(g_ccr_case, cbase + CCR_CASE_TARGET))
+        buf_write_i32(buf, pos, decodeField(g_ccr_case, cbase + CCR_CASE_TARGET, signedLittleEndianField(4)))
         pos = pos + 4
-        buf_write_u32(buf, pos, cell_load32(g_ccr_case, cbase + CCR_CASE_FLAGS))
+        buf_write_u32(buf, pos, decodeField(g_ccr_case, cbase + CCR_CASE_FLAGS, littleEndianField(4)))
         pos = pos + 4
         ci3 = ci3 + 1
 
@@ -1442,11 +1442,11 @@ fn save_ccr(path: string) -> int:
     if pos != tsz:
         return -1
 
-    // Use syscall directly (write_file uses str_len which stops at null)
+    // Use syscall directly (writeFile uses strlen which stops at null)
     fd := syscall3(2, path, 577, 420)  // open(O_WRONLY|O_CREAT|O_TRUNC, 0644)
     if fd < 0:
         return -1
-    written : ., mut = 0
+    written: mut = 0
     ccr_timing("case")
     written = syscall3(1, fd, buf, tsz)  // write(fd, buf, tsz)
     r2 := syscall3(3, fd, 0, 0)  // close(fd)
@@ -1464,11 +1464,11 @@ fn save_ccr(path: string) -> int:
 fn inject_var_shift() -> int:
     if g_ir_func_count < 1:
         return 1
-    vs := cell_load(g_ir_func_var_start, 0)
+    vs := decodeField(g_ir_func_var_start, 0, signedLittleEndianField(8))
     if vs < 1:
         return 1
     // 无 globals 行可借位 -> 注入前置不满足
-    cell_store(g_ir_func_var_start, 0, vs - 1)
+    encodeField(g_ir_func_var_start, 0, vs - 1, littleEndianField(8))
     return 0
 
 // Load: v12 only. Validate the header and canonical segment table, reject
@@ -1478,7 +1478,7 @@ fn inject_var_shift() -> int:
 // but its 4B count is present.
 // Loader output is semantic objects plus guards. The linear NOD-to-g_ir_instrs
 // rebuild is outside this file: build_linear_schedule in regalloc.cr is called by
-// corearch.cr or src/targets/x86_64/linux/elf/main.cr after a successful load.
+// backendEntry.cr (targets/x86_64/linux/elf) after a successful load.
 // Parse order (canonical file order, forward-only cursor):
 // STR -> TYPE (rebuild type rows/terms and the term index) -> IFACE (rebuild the
 // interface tables from STR indices and TYPE/term domains) -> SYM (globals and
@@ -1492,12 +1492,12 @@ fn inject_var_shift() -> int:
 // Guards use only NOD counts, adjacency, and REG-derived bounds; the loader does
 // not depend on the linear stream.
 
-fn load_ccr(data: string, fsize: int) -> int:
+fn load_ccr(state: &mut CompilerState, data: string, fsize: int) -> int:
     if fsize < 16:
         return -1
     // header
 
-    pos : ., mut = 0
+    pos: mut = 0
 
     // Magic
     magic := buf_read_u32(data, pos)
@@ -1539,32 +1539,32 @@ fn load_ccr(data: string, fsize: int) -> int:
     // Segment table: canonical layout. tag must equal the row number (1..8),
     // offset must equal the previous segment end, and segments must stay in
     // bounds. The loader rejects any non-canonical layout.
-    seg_off1 : ., mut = 0
-    seg_off2 : ., mut = 0
-    seg_off3 : ., mut = 0
-    seg_off4 : ., mut = 0
-    seg_off5 : ., mut = 0
-    seg_off6 : ., mut = 0
-    seg_off7 : ., mut = 0
-    seg_off8 : ., mut = 0
-    seg_end1 : ., mut = 0
-    seg_end2 : ., mut = 0
-    seg_end3 : ., mut = 0
-    seg_end4 : ., mut = 0
-    seg_end5 : ., mut = 0
-    seg_end6 : ., mut = 0
-    seg_end7 : ., mut = 0
-    seg_end8 : ., mut = 0
-    have1 : ., mut = 0
-    have2 : ., mut = 0
-    have3 : ., mut = 0
-    have4 : ., mut = 0
-    have5 : ., mut = 0
-    have6 : ., mut = 0
-    have7 : ., mut = 0
-    have8 : ., mut = 0
-    cursor : ., mut = 16 + seg_cnt * 12
-    ri : ., mut = 0
+    seg_off1: mut = 0
+    seg_off2: mut = 0
+    seg_off3: mut = 0
+    seg_off4: mut = 0
+    seg_off5: mut = 0
+    seg_off6: mut = 0
+    seg_off7: mut = 0
+    seg_off8: mut = 0
+    seg_end1: mut = 0
+    seg_end2: mut = 0
+    seg_end3: mut = 0
+    seg_end4: mut = 0
+    seg_end5: mut = 0
+    seg_end6: mut = 0
+    seg_end7: mut = 0
+    seg_end8: mut = 0
+    have1: mut = 0
+    have2: mut = 0
+    have3: mut = 0
+    have4: mut = 0
+    have5: mut = 0
+    have6: mut = 0
+    have7: mut = 0
+    have8: mut = 0
+    cursor: mut = 16 + seg_cnt * 12
+    ri: mut = 0
     loop:
         if ri >= seg_cnt:
             break
@@ -1639,7 +1639,8 @@ fn load_ccr(data: string, fsize: int) -> int:
         cursor = soff + ssz
         ri = ri + 1
 
-    // All eight segments are required in v12. TYPE/IFACE are content segments;
+    
+// All eight segments are required in v12. TYPE/IFACE are content segments;
     // ENT/EDG/CASE are structural. There is no "absent = empty" variant.
     if have1 == 0 || have2 == 0 || have3 == 0 || have4 == 0 || have5 == 0:
         return -1
@@ -1677,7 +1678,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     g_iface_registry_ok = 0
     g_iface_shape_count = 0
     g_impl_for_count = 0
-    g_method_count = 0
+    state.methods.methodCount = 0
 
     // The table walk consumed exactly 16 + seg_cnt*12 bytes, so `pos` is
     // already at the first body (tag STR). Every block below continues from this
@@ -1687,7 +1688,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     str_cnt := buf_read_u32(data, pos)
     pos = pos + 4
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= str_cnt:
             break
@@ -1699,14 +1700,14 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         // Allocate buffer for string content
         s := alloc(sl + 1)
-        ci : ., mut = 0
+        ci: mut = 0
         loop:
             if ci >= sl:
                 break
-            cell_store_byte(s, ci, cell_load_byte(data, pos))
+            byteStore(s, ci, byteLoad(data, pos))
             pos = pos + 1
             ci = ci + 1
-        cell_store_byte(s, sl, 0)
+        byteStore(s, sl, 0)
         str_intern(s)
         si = si + 1
     if pos != seg_end1:
@@ -1734,17 +1735,17 @@ fn load_ccr(data: string, fsize: int) -> int:
     if trow_cnt > (seg_end2 - pos) / ESZ_TYPE_ROW:
         return -1
     grow_types(trow_cnt)
-    trow : ., mut = 0
+    trow: mut = 0
     loop:
         if trow >= trow_cnt:
             break
         if !ccr_has_bytes(pos, ESZ_TYPE_ROW, seg_end2):
             return -1
-        cell_store(g_types, trow * ESZ_TYPE_ROW + OFF_TR_KIND, buf_read_i64(data, pos))
+        encodeField(g_types, trow * ESZ_TYPE_ROW + OFF_TR_KIND, buf_read_i64(data, pos), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_types, trow * ESZ_TYPE_ROW + OFF_TR_DATA, buf_read_i64(data, pos))
+        encodeField(g_types, trow * ESZ_TYPE_ROW + OFF_TR_DATA, buf_read_i64(data, pos), littleEndianField(8))
         pos = pos + 8
-        cell_store(g_types, trow * ESZ_TYPE_ROW + OFF_TR_EXTRA, buf_read_i64(data, pos))
+        encodeField(g_types, trow * ESZ_TYPE_ROW + OFF_TR_EXTRA, buf_read_i64(data, pos), littleEndianField(8))
         pos = pos + 8
         trow = trow + 1
     g_type_count = trow_cnt
@@ -1755,7 +1756,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if tterm_cnt > (seg_end2 - pos) / ESZ_TYPE_TERM_DISK:
         return -1
     grow_type_terms(tterm_cnt + 1)
-    tj : ., mut = 0
+    tj: mut = 0
     loop:
         if tj >= tterm_cnt:
             break
@@ -1777,12 +1778,12 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         if ccr_type_term_ref_ok(ttag, ta, tb, tc2, td, tj) == 0:
             return -1
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_TAG, ttag)
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_A, ta)
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_B, tb)
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_C, tc2)
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_D, td)
-        cell_store(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_HASH, tt_hash5(ttag, ta, tb, tc2, td))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_TAG, ttag, littleEndianField(8))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_A, ta, littleEndianField(8))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_B, tb, littleEndianField(8))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_C, tc2, littleEndianField(8))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_D, td, littleEndianField(8))
+        encodeField(g_type_terms, tj * ESZ_TYPE_TERM + OFF_TT_HASH, tt_hash5(ttag, ta, tb, tc2, td), littleEndianField(8))
         g_type_term_count = tj + 1
         tj = tj + 1
     if pos != seg_end2:
@@ -1813,7 +1814,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if !ccr_has_bytes(pos, ifc_nat * 24, seg_end3):
         return -1
     g_iface_entries = alloc(ifc_nat * ESZ_IFACE_ENTRY)
-    ifr : ., mut = 0
+    ifr: mut = 0
     loop:
         if ifr >= ifc_nat:
             break
@@ -1839,11 +1840,11 @@ fn load_ccr(data: string, fsize: int) -> int:
         if flit < -1:
             return -1
         fo2 := ifr * ESZ_IFACE_ENTRY
-        cell_store(g_iface_entries, fo2 + OFF_IE_AK, fak)
-        cell_store(g_iface_entries, fo2 + OFF_IE_TI, fti)
-        cell_store(g_iface_entries, fo2 + OFF_IE_NAME, fname)
-        cell_store(g_iface_entries, fo2 + OFF_IE_LIT, flit)
-        cell_store(g_iface_entries, fo2 + OFF_IE_OPS, fops)
+        encodeField(g_iface_entries, fo2 + OFF_IE_AK, fak, littleEndianField(8))
+        encodeField(g_iface_entries, fo2 + OFF_IE_TI, fti, littleEndianField(8))
+        encodeField(g_iface_entries, fo2 + OFF_IE_NAME, fname, littleEndianField(8))
+        encodeField(g_iface_entries, fo2 + OFF_IE_LIT, flit, littleEndianField(8))
+        encodeField(g_iface_entries, fo2 + OFF_IE_OPS, fops, littleEndianField(8))
         ifr = ifr + 1
     g_iface_entry_count = ifc_nat
     g_iface_registry_ok = 1
@@ -1856,7 +1857,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if ifc_shn > (seg_end3 - pos) / 8:
         return -1
     iface_shape_grow(ifc_shn)
-    ifs : ., mut = 0
+    ifs: mut = 0
     loop:
         if ifs >= ifc_shn:
             break
@@ -1869,8 +1870,8 @@ fn load_ccr(data: string, fsize: int) -> int:
         if sterm < 0 || sterm >= tt_count():
             return -1
         // 项引用域（跨段）
-        cell_store(g_iface_shape_names, ifs * 8, sname)
-        cell_store(g_iface_shape_terms, ifs * 8, sterm)
+        encodeField(g_iface_shape_names, ifs * 8, sname, littleEndianField(8))
+        encodeField(g_iface_shape_terms, ifs * 8, sterm, littleEndianField(8))
         ifs = ifs + 1
     g_iface_shape_count = ifc_shn
 
@@ -1882,7 +1883,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if ifc_usn > (seg_end3 - pos) / 16:
         return -1
     grow_ifaces(ifc_usn)
-    ifu : ., mut = 0
+    ifu: mut = 0
     loop:
         if ifu >= ifc_usn:
             break
@@ -1905,16 +1906,16 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         ub := ifu * ESZ_IFACEINFO
         // 先清零整条记录（防上轮残留；节点槽/项槽的初值 = -1 由下方逐槽写）
-        uz : ., mut = 0
+        uz: mut = 0
         loop:
             if uz >= ESZ_IFACEINFO:
                 break
-            cell_store8(g_ifaces, ub + uz, 0)
+            byteStore(g_ifaces, ub + uz, 0)
             uz = uz + 1
-        cell_store(g_ifaces, ub + OFF_IF_NAME, uname)
-        cell_store(g_ifaces, ub + OFF_IF_METHOD_COUNT, umc)
-        cell_store(g_ifaces, ub + OFF_IF_GENERIC_COUNT, ugc)
-        ium : ., mut = 0
+        encodeField(g_ifaces, ub + OFF_IF_NAME, uname, littleEndianField(8))
+        encodeField(g_ifaces, ub + OFF_IF_METHOD_COUNT, umc, littleEndianField(8))
+        encodeField(g_ifaces, ub + OFF_IF_GENERIC_COUNT, ugc, littleEndianField(8))
+        ium: mut = 0
         loop:
             if ium >= umc:
                 break
@@ -1936,12 +1937,12 @@ fn load_ccr(data: string, fsize: int) -> int:
             if mrt < -1 || mrt >= tt_count():
                 return -1
             // 项引用域（跨段）
-            cell_store(g_ifaces, mb + OFF_IFM_NAME, mname)
-            cell_store(g_ifaces, mb + OFF_IFM_PARAM_COUNT, mpc)
-            cell_store(g_ifaces, mb + OFF_IFM_SELF_MODE, msm)
-            cell_store(g_ifaces, mb + OFF_IFM_RET_TERM, mrt)
-            cell_store(g_ifaces, mb + OFF_IFM_RET_NODE, -1)    // corearch 无 AST，因此节点槽恒 -1
-            mq : ., mut = 0
+            encodeField(g_ifaces, mb + OFF_IFM_NAME, mname, littleEndianField(8))
+            encodeField(g_ifaces, mb + OFF_IFM_PARAM_COUNT, mpc, littleEndianField(8))
+            encodeField(g_ifaces, mb + OFF_IFM_SELF_MODE, msm, littleEndianField(8))
+            encodeField(g_ifaces, mb + OFF_IFM_RET_TERM, mrt, littleEndianField(8))
+            encodeField(g_ifaces, mb + OFF_IFM_RET_NODE, -1, littleEndianField(8))    // corearch 无 AST，因此节点槽恒 -1
+            mq: mut = 0
             loop:
                 if mq >= MAX_IFACE_METHOD_PARAMS:
                     break
@@ -1950,10 +1951,10 @@ fn load_ccr(data: string, fsize: int) -> int:
                 if mt < -1 || mt >= tt_count():
                     return -1
                 // 项引用域（跨段）
-                cell_store(g_ifaces, mb + OFF_IFM_PARAM_TERMS + mq * 8, mt)
-                cell_store(g_ifaces, mb + OFF_IFM_PARAM_NODES + mq * 8, -1)     // 节点槽恒 -1
+                encodeField(g_ifaces, mb + OFF_IFM_PARAM_TERMS + mq * 8, mt, littleEndianField(8))
+                encodeField(g_ifaces, mb + OFF_IFM_PARAM_NODES + mq * 8, -1, littleEndianField(8))     // 节点槽恒 -1
                 mq = mq + 1
-            mp : ., mut = 0
+            mp: mut = 0
             loop:
                 if mp >= MAX_IFACE_METHOD_PARAMS:
                     break
@@ -1961,7 +1962,7 @@ fn load_ccr(data: string, fsize: int) -> int:
                 pos = pos + 4            // 裸码（信息）
                 if mc2 < -1:
                     return -1
-                cell_store(g_ifaces, mb + OFF_IFM_PARAM_TYPES + mp * 8, mc2)
+                encodeField(g_ifaces, mb + OFF_IFM_PARAM_TYPES + mp * 8, mc2, littleEndianField(8))
                 mp = mp + 1
             ium = ium + 1
         ifu = ifu + 1
@@ -1975,7 +1976,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if ifc_imp > (seg_end3 - pos) / 8:
         return -1
     grow_impl_for(ifc_imp)
-    ifi : ., mut = 0
+    ifi: mut = 0
     loop:
         if ifi >= ifc_imp:
             break
@@ -1987,9 +1988,9 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         if ity < 0 || ity >= g_str_count:
             return -1
-        cell_store(g_impl_for, ifi * 16, itr)
-        cell_store(g_impl_for, ifi * 16 + 8, ity)
-        cell_store(g_impl_for_line, ifi * 8, 0)
+        encodeField(g_impl_for, ifi * 16, itr, littleEndianField(8))
+        encodeField(g_impl_for, ifi * 16 + 8, ity, littleEndianField(8))
+        encodeField(g_impl_for_line, ifi * 8, 0, littleEndianField(8))
         ifi = ifi + 1
     g_impl_for_count = ifc_imp
 
@@ -2000,8 +2001,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     pos = pos + 4
     if ifc_met > (seg_end3 - pos) / 12:
         return -1
-    grow_methods(ifc_met)
-    ifm : ., mut = 0
+    ifm: mut = 0
     loop:
         if ifm >= ifc_met:
             break
@@ -2017,12 +2017,12 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         if mmg < 0 || mmg >= g_str_count:
             return -1
-        cell_store(g_methods, ifm * 24, mtn)
-        cell_store(g_methods, ifm * 24 + 8, mmn)
-        cell_store(g_methods, ifm * 24 + 16, mmg)
-        cell_store(g_method_lib, ifm * 8, -1)
+        methodRowSetType(state, ifm, mtn)
+        methodRowSetName(state, ifm, mmn)
+        methodRowSetMangled(state, ifm, mmg)
+        methodRowSetLibrary(state, ifm, -1)
         ifm = ifm + 1
-    g_method_count = ifc_met
+    state.methods.methodCount = ifc_met
 
     if pos != seg_end3:
         return -1
@@ -2039,7 +2039,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if gc > (seg_end4 - seg_off4) / ESZ_GLOBAL_DISK:
         return -1
     grow_ir_globals(gc)
-    gi : ., mut = 0
+    gi: mut = 0
     loop:
         if gi >= gc:
             break
@@ -2062,10 +2062,10 @@ fn load_ccr(data: string, fsize: int) -> int:
         irv_set_id(gvar, gvar)
         irv_set_type(gvar, gtype)
         g_ir_var_count = gvar + 1
-        cell_store(g_ir_globals, gi * 24, gname_ni)
-        cell_store(g_ir_globals, gi * 24 + 8, gvar)
-        cell_store(g_ir_globals, gi * 24 + 16, ginit_val)
-        cell_store(g_ir_global_lib, gi * 8, -1)
+        backendSetGlobalNode(gi, gname_ni)
+        backendSetGlobalVar(gi, gvar)
+        backendSetGlobalInit(gi, ginit_val)
+        encodeField(g_ir_global_lib, gi * 8, -1, littleEndianField(8))
         g_ir_global_count = gi + 1
         gi = gi + 1
 
@@ -2082,7 +2082,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     grow_ir_func_meta(func_cnt)
     // func 记录临时元数据（ENT 块界校验用）：{first i64, last i64}
     fn_meta := alloc((func_cnt + 8) * 16)
-    fi : ., mut = 0
+    fi: mut = 0
     loop:
         if fi >= func_cnt:
             break
@@ -2110,15 +2110,15 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         if ffe < -1 || fle < -1 || (ffe == -1) != (fle == -1):
             return -1
-        cell_store(g_ir_func_name_idx, fi * 8, fname)
-        cell_store(g_ir_func_param_count, fi * 8, fpc)
-        cell_store(g_ir_func_ret_type, fi * 8, fret)
-        cell_store(g_ir_func_instr_start, fi * 8, fstart)
-        cell_store(g_ir_func_instr_count, fi * 8, fcount)
-        cell_store(fn_meta, fi * 16, ffe)
-        cell_store(fn_meta, fi * 16 + 8, fle)
+        encodeField(g_ir_func_name_idx, fi * 8, fname, littleEndianField(8))
+        encodeField(g_ir_func_param_count, fi * 8, fpc, littleEndianField(8))
+        encodeField(g_ir_func_ret_type, fi * 8, fret, littleEndianField(8))
+        encodeField(g_ir_func_instr_start, fi * 8, fstart, littleEndianField(8))
+        encodeField(g_ir_func_instr_count, fi * 8, fcount, littleEndianField(8))
+        encodeField(fn_meta, fi * 16, ffe, littleEndianField(8))
+        encodeField(fn_meta, fi * 16 + 8, fle, littleEndianField(8))
         // param_ents（i32 each；内存无消费者，只做越界拒绝）
-        pj : ., mut = 0
+        pj: mut = 0
         loop:
             if pj >= fpc:
                 break
@@ -2139,8 +2139,8 @@ fn load_ccr(data: string, fsize: int) -> int:
         if fvc > (seg_end4 - pos) / ESZ_VARDECL_DISK:
             return -1
         fvs2 := g_ir_var_count
-        cell_store(g_ir_func_var_start, fi * 8, fvs2)
-        dj : ., mut = 0
+        encodeField(g_ir_func_var_start, fi * 8, fvs2, littleEndianField(8))
+        dj: mut = 0
         loop:
             if dj >= fvc:
                 break
@@ -2163,7 +2163,7 @@ fn load_ccr(data: string, fsize: int) -> int:
             dj = dj + 1
         if g_ir_var_count - fvs2 != fvc:
             return -1
-        cell_store(g_ir_func_var_count, fi * 8, fvc)
+        encodeField(g_ir_func_var_count, fi * 8, fvc, littleEndianField(8))
         g_ir_func_count = fi + 1
         fi = fi + 1
 
@@ -2175,7 +2175,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if str_const_cnt > (seg_end4 - seg_off4) / 4:
         return -1
     grow_ir_str_consts(str_const_cnt)
-    sci : ., mut = 0
+    sci: mut = 0
     loop:
         if sci >= str_const_cnt:
             break
@@ -2185,7 +2185,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         pos = pos + 4
         if scv < 0 || scv >= g_str_count:
             return -1
-        cell_store(g_ir_str_consts, sci * 8, scv)
+        encodeField(g_ir_str_consts, sci * 8, scv, littleEndianField(8))
         g_ir_str_const_count = sci + 1
         sci = sci + 1
 
@@ -2198,7 +2198,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     grow_structs(struct_cnt)
     g_struct_count = struct_cnt
-    sti : ., mut = 0
+    sti: mut = 0
     loop:
         if sti >= struct_cnt:
             break
@@ -2214,19 +2214,19 @@ fn load_ccr(data: string, fsize: int) -> int:
         // 读回检查与 16 槽清零循环一并删除；段界核算保留（fc 越段，因此拒绝，判定约定）。
         if fc > (seg_end4 - pos) / 8:
             return -1
-        cell_store(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_NAME, sname_ni)
-        cell_store(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc)
+        encodeField(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_NAME, sname_ni, littleEndianField(8))
+        encodeField(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, fc, littleEndianField(8))
         si_set_field_base(sti, g_si_f_used)
         // Zero generic slots
-        cell_store(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 0)
-        zgi : ., mut = 0
+        encodeField(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, 0, littleEndianField(8))
+        zgi: mut = 0
         loop:
             if zgi >= 4:
                 break
-            cell_store(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + zgi * 8, 0)
+            encodeField(g_structs, sti * ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + zgi * 8, 0, littleEndianField(8))
             zgi = zgi + 1
         // Write field data（侧表；磁盘布局逐字段变长，格式不变）
-        fi2 : ., mut = 0
+        fi2: mut = 0
         loop:
             if fi2 >= fc:
                 break
@@ -2253,7 +2253,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     grow_enums(enum_cnt)
     g_enum_count = enum_cnt
-    ei : ., mut = 0
+    ei: mut = 0
     loop:
         if ei >= enum_cnt:
             break
@@ -2269,18 +2269,18 @@ fn load_ccr(data: string, fsize: int) -> int:
         // 循环删除；段界核算保留（判定约定）
         if vc > (seg_end4 - pos) / 8:
             return -1
-        cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_NAME, ename_ni)
-        cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, vc)
+        encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_NAME, ename_ni, littleEndianField(8))
+        encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, vc, littleEndianField(8))
         ei_set_variant_base(ei, g_ei_v_used)
-        cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 0)
-        zgi2 : ., mut = 0
+        encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, 0, littleEndianField(8))
+        zgi2: mut = 0
         loop:
             if zgi2 >= 4:
                 break
-            cell_store(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + zgi2 * 8, 0)
+            encodeField(g_enums, ei * ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + zgi2 * 8, 0, littleEndianField(8))
             zgi2 = zgi2 + 1
         // Write variant data
-        vi3 : ., mut = 0
+        vi3: mut = 0
         loop:
             if vi3 >= vc:
                 break
@@ -2294,7 +2294,7 @@ fn load_ccr(data: string, fsize: int) -> int:
                 return -1
             ei_set_variant_name(ei, vi3, vni)
             ei_set_variant_type_count(ei, vi3, tc)
-            tf : ., mut = 0
+            tf: mut = 0
             loop:
                 if tf >= tc:
                     break
@@ -2343,7 +2343,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     g_v7_nod_sem = alloc((instr_cnt + 8) * ESZ_NOD_SEM)
     g_v7_nod_meta = alloc((instr_cnt + 8) * ESZ_NOD_META)
-    ii : ., mut = 0
+    ii: mut = 0
     loop:
         if ii >= instr_cnt:
             break
@@ -2391,15 +2391,15 @@ fn load_ccr(data: string, fsize: int) -> int:
             return -1
         // 对象缓冲写（语义字段 = 盘字节镜像，由 cell_store/cell_store32 存储，
         // 存取经 nod_* 访问器 buf_read_* 符号扩展，数值与原重建段消费完全一致）
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_OP, opcode)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_DEST, dest)
-        cell_store(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S1, s1)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S2, s2)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S3, s3)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_TYPE_ID, tid2)
-        cell_store32(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_FLAGS, fl2)
-        cell_store(g_v7_nod_meta, ii * ESZ_NOD_META, nfe)
-        cell_store(g_v7_nod_meta, ii * ESZ_NOD_META + 8, nec)
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_OP, opcode, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_DEST, dest, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S1, s1, littleEndianField(8))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S2, s2, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_S3, s3, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_TYPE_ID, tid2, littleEndianField(4))
+        encodeField(g_v7_nod_sem, ii * ESZ_NOD_SEM + OFF_NS_FLAGS, fl2, littleEndianField(4))
+        encodeField(g_v7_nod_meta, ii * ESZ_NOD_META, nfe, littleEndianField(8))
+        encodeField(g_v7_nod_meta, ii * ESZ_NOD_META + 8, nec, littleEndianField(8))
         ii = ii + 1
     g_v7_nod_count = instr_cnt
     if pos != seg_end5:
@@ -2418,13 +2418,13 @@ fn load_ccr(data: string, fsize: int) -> int:
     // SYM owns the function node ranges in v12. The ranges must tile the whole
     // NOD space; a gap, overlap, or out-of-range span would make emission read
     // outside the graph. Zero-length functions are allowed and share a start.
-    expected : ., mut = 0
-    bfi : ., mut = 0
+    expected: mut = 0
+    bfi: mut = 0
     loop:
         if bfi >= func_cnt:
             break
-        fs := cell_load(g_ir_func_instr_start, bfi * 8)
-        fc := cell_load(g_ir_func_instr_count, bfi * 8)
+        fs := decodeField(g_ir_func_instr_start, bfi * 8, signedLittleEndianField(8))
+        fc := decodeField(g_ir_func_instr_count, bfi * 8, signedLittleEndianField(8))
         if fs != expected:
             return -1
         if fc < 0 || fs + fc > instr_cnt:
@@ -2450,7 +2450,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         if ent_cnt > (seg_end6 - seg_off6) / CCR_V12_ENT_DISK:
             return -1
         grow_entries(ent_cnt)
-        eii : ., mut = 0
+        eii: mut = 0
         loop:
             if eii >= ent_cnt:
                 break
@@ -2514,20 +2514,20 @@ fn load_ccr(data: string, fsize: int) -> int:
                 return -1
             // 内存闭区间表
             mo2 := eii * ESZ_ENTRY
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_VAR, ev)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_DEF, ed)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LS, els)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LE, ele - 1)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_RUNTIME_HOME, -1)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_FLAGS, efl)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_KIND, eik)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_ID, eid)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_RECIPE, erc)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_AUTHORITY, eau)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_KIND, elk)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_REF, elr)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_PERSISTENCE, epn)
-            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_REPLICABILITY, erp)
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_VAR, ev, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_DEF, ed, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_LS, els, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_LE, ele - 1, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_RUNTIME_HOME, -1, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_FLAGS, efl, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_KIND, eik, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_ID, eid, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_RECIPE, erc, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_AUTHORITY, eau, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_KIND, elk, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_REF, elr, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_PERSISTENCE, epn, littleEndianField(4))
+            encodeField(g_ir_entries, mo2 + OFF_ENTRY_REPLICABILITY, erp, littleEndianField(4))
             g_entry_count = eii + 1
             eii = eii + 1
         // The record walk must consume the ENT body exactly (no trailing bytes).
@@ -2541,8 +2541,8 @@ fn load_ccr(data: string, fsize: int) -> int:
         // Global existence rows form a leading block: one row per global var, in
         // namespace order, with the global flag and def_nod = -1. Function blocks
         // start after this prefix.
-        pe : ., mut = 0
-        gg : ., mut = 0
+        pe: mut = 0
+        gg: mut = 0
         loop:
             if pe >= g_entry_count:
                 break
@@ -2559,14 +2559,14 @@ fn load_ccr(data: string, fsize: int) -> int:
             pe = pe + 1
         if gg != g_ir_global_count:
             return -1
-        pf : ., mut = 0
+        pf: mut = 0
         loop:
             if pf >= func_cnt:
                 break
-            fvs := cell_load(g_ir_func_var_start, pf * 8)
-            fvc := cell_load(g_ir_func_var_count, pf * 8)
+            fvs := decodeField(g_ir_func_var_start, pf * 8, signedLittleEndianField(8))
+            fvc := decodeField(g_ir_func_var_count, pf * 8, signedLittleEndianField(8))
             pstart := pe
-            cell_store(g_ir_func_entry_start, pf * 8, pe)
+            encodeField(g_ir_func_entry_start, pf * 8, pe, littleEndianField(8))
             loop:
                 if pe >= g_entry_count:
                     break
@@ -2575,9 +2575,9 @@ fn load_ccr(data: string, fsize: int) -> int:
                     break
                 pe = pe + 1
             pcnt := pe - pstart
-            cell_store(g_ir_func_entry_count, pf * 8, pcnt)
-            ffe := cell_load(fn_meta, pf * 16)
-            fle := cell_load(fn_meta, pf * 16 + 8)
+            encodeField(g_ir_func_entry_count, pf * 8, pcnt, littleEndianField(8))
+            ffe := decodeField(fn_meta, pf * 16, signedLittleEndianField(8))
+            fle := decodeField(fn_meta, pf * 16 + 8, signedLittleEndianField(8))
             if pcnt == 0:
                 if ffe != -1 || fle != -1:
                     return -1
@@ -2590,7 +2590,7 @@ fn load_ccr(data: string, fsize: int) -> int:
             // tail block after every function block. They are existence facts
             // only and are not part of any function's entry range. kind 1 =
             // constant node, kind 2 = non-constant expression result node.
-            te : ., mut = pe
+            te: mut = pe
             loop:
                 if te >= g_entry_count:
                     break
@@ -2636,23 +2636,23 @@ fn load_ccr(data: string, fsize: int) -> int:
         v7_buf = alloc(edg_cnt * 8)
     g_v7_edges = v7_buf
     g_v7_edge_count = edg_cnt
-    ei4 : ., mut = 0
-    run_off : ., mut = 0
+    ei4: mut = 0
+    run_off: mut = 0
     loop:
         if ei4 >= instr_cnt:
             break
         // 邻接域读内核对象缓冲 g_v7_nod_meta（原 nod_edge_meta loader 局部，
         // 对象 = 内核持有物，EDG 检查
         // 与对象数据 nod_edge_first/count 同源；检查逻辑零改动）
-        nfe := cell_load(g_v7_nod_meta, ei4 * ESZ_NOD_META)
-        nec := cell_load(g_v7_nod_meta, ei4 * ESZ_NOD_META + 8)
+        nfe := decodeField(g_v7_nod_meta, ei4 * ESZ_NOD_META, signedLittleEndianField(8))
+        nec := decodeField(g_v7_nod_meta, ei4 * ESZ_NOD_META + 8, signedLittleEndianField(8))
         if nfe != run_off:
             return -1
         // 1 前缀累计失配（段错位/伪造）
         if run_off + nec > edg_cnt:
             return -1
         // 1 节点段越出 EDG 空间
-        rec : ., mut = 0
+        rec: mut = 0
         loop:
             if rec >= nec:
                 break
@@ -2671,7 +2671,7 @@ fn load_ccr(data: string, fsize: int) -> int:
             if eto <= ei4:
                 return -1
             // 3 后向/自环（拓扑不变量）
-            cell_store(v7_buf, (run_off + rec) * 8, eto + ekind * 4294967296)
+            encodeField(v7_buf, (run_off + rec) * 8, eto + ekind * 4294967296, littleEndianField(8))
             rec = rec + 1
         run_off = run_off + nec
         ei4 = ei4 + 1
@@ -2695,7 +2695,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     case_buf : string, mut = ""
     if case_cnt > 0:
         case_buf = alloc(case_cnt * CCR_V12_CASE_DISK)
-    ci4 : ., mut = 0
+    ci4: mut = 0
     loop:
         if ci4 >= case_cnt:
             break
@@ -2725,17 +2725,17 @@ fn load_ccr(data: string, fsize: int) -> int:
         // v10 defines no CASE flag bits yet; reject unknown meaning.
         if cflags != 0:
             return -1
-        cell_store(case_buf, cbase + CCR_CASE_VALUE, cval)
-        cell_store32(case_buf, cbase + CCR_CASE_KIND, ckind)
-        cell_store32(case_buf, cbase + CCR_CASE_STR, csidx)
-        cell_store32(case_buf, cbase + CCR_CASE_TARGET, ctarget)
-        cell_store32(case_buf, cbase + CCR_CASE_FLAGS, cflags)
+        encodeField(case_buf, cbase + CCR_CASE_VALUE, cval, littleEndianField(8))
+        encodeField(case_buf, cbase + CCR_CASE_KIND, ckind, littleEndianField(4))
+        encodeField(case_buf, cbase + CCR_CASE_STR, csidx, littleEndianField(4))
+        encodeField(case_buf, cbase + CCR_CASE_TARGET, ctarget, littleEndianField(4))
+        encodeField(case_buf, cbase + CCR_CASE_FLAGS, cflags, littleEndianField(4))
         ci4 = ci4 + 1
     if pos != seg_end8:
         return -1
     // MATCH ranges are slices of the global table. Each range must fit and may
     // contain at most one DEFAULT; different matches may each have one.
-    mi4 : ., mut = 0
+    mi4: mut = 0
     loop:
         if mi4 >= g_v7_nod_count:
             break
@@ -2746,14 +2746,14 @@ fn load_ccr(data: string, fsize: int) -> int:
                 return -1
             if mstart4 + mcount4 > case_cnt:
                 return -1
-            mdef4 : ., mut = 0
-            menum4 : ., mut = 0
-            mvalue4 : ., mut = 0
-            mj4 : ., mut = 0
+            mdef4: mut = 0
+            menum4: mut = 0
+            mvalue4: mut = 0
+            mj4: mut = 0
             loop:
                 if mj4 >= mcount4:
                     break
-                mk4 := cell_load32(case_buf, (mstart4 + mj4) * CCR_V12_CASE_DISK + CCR_CASE_KIND)
+                mk4 := decodeField(case_buf, (mstart4 + mj4) * CCR_V12_CASE_DISK + CCR_CASE_KIND, littleEndianField(4))
                 if mk4 == CCR_CASE_KIND_DEFAULT:
                     mdef4 = mdef4 + 1
                     if mdef4 > 1:
@@ -2774,7 +2774,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     // check stays at the end as one summary gate over g_v7_nod_sem. type_id is
     // -1 or a TYPE row; anything else is an unknown type domain and rejects the
     // file.
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= g_v7_nod_count:
             break
@@ -2827,41 +2827,41 @@ CCR_TYPE_PROBE_N : int = 16   // probe 窗口（前 N 项）
 
 fn ccr_type_surface_dump():
     print("rows: ")
-    print_i(g_type_count)
+    print("${g_type_count}")
     println("")
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_type_count:
             break
         print("row ")
-        print_i(i)
+        print("${i}")
         print(" kind ")
-        print_i(cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND))
+        print("${decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_KIND, signedLittleEndianField(8))}")
         print(" data ")
-        print_i(cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA))
+        print("${decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_DATA, signedLittleEndianField(8))}")
         print(" extra ")
-        print_i(cell_load(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA))
+        print("${decodeField(g_types, i * ESZ_TYPE_ROW + OFF_TR_EXTRA, signedLittleEndianField(8))}")
         println("")
         i = i + 1
     print("terms: ")
-    print_i(tt_count())
+    print("${tt_count()}")
     println("")
-    j : ., mut = 0
+    j: mut = 0
     loop:
         if j >= tt_count():
             break
         print("term ")
-        print_i(j)
+        print("${j}")
         print(" tag ")
-        print_i(tt_tag(j))
+        print("${tt_tag(j)}")
         print(" a ")
-        print_i(tt_a(j))
+        print("${tt_a(j)}")
         print(" b ")
-        print_i(tt_b(j))
+        print("${tt_b(j)}")
         print(" c ")
-        print_i(tt_c(j))
+        print("${tt_c(j)}")
         print(" d ")
-        print_i(tt_d(j))
+        print("${tt_d(j)}")
         println("")
         j = j + 1
     ccr_type_probe_dump()
@@ -2884,129 +2884,129 @@ fn ccr_type_surface_dump():
 // 写侧逐条记录一致；`ifaceprobe` 行 = 跨段引用域的可解析性（每个项槽在重建的项表上
 // 解析：tag/a/c 折叠成摘要，两侧同值即段内项索引在 corearch 侧解析到同构项）。
 // 零建项（纯读：不动项表/预算/memo，与 TYPE 的 probe 不同，本处无需构造项）。
-fn ccr_iface_surface_dump():
+fn ccr_iface_surface_dump(state: &CompilerState):
     print("ifacenative: ")
-    print_i(g_iface_entry_count)
+    print("${g_iface_entry_count}")
     println("")
-    ei2 : ., mut = 0
+    ei2: mut = 0
     loop:
         if ei2 >= g_iface_entry_count:
             break
         eo2 := ei2 * ESZ_IFACE_ENTRY
         print("native ")
-        print_i(ei2)
+        print("${ei2}")
         print(" ak ")
-        print_i(cell_load(g_iface_entries, eo2 + OFF_IE_AK))
+        print("${decodeField(g_iface_entries, eo2 + OFF_IE_AK, signedLittleEndianField(8))}")
         print(" ti ")
-        print_i(cell_load(g_iface_entries, eo2 + OFF_IE_TI))
+        print("${decodeField(g_iface_entries, eo2 + OFF_IE_TI, signedLittleEndianField(8))}")
         print(" name ")
-        print_i(cell_load(g_iface_entries, eo2 + OFF_IE_NAME))
+        print("${decodeField(g_iface_entries, eo2 + OFF_IE_NAME, signedLittleEndianField(8))}")
         print(" lit ")
-        print_i(cell_load(g_iface_entries, eo2 + OFF_IE_LIT))
+        print("${decodeField(g_iface_entries, eo2 + OFF_IE_LIT, signedLittleEndianField(8))}")
         print(" ops ")
-        print_i(cell_load(g_iface_entries, eo2 + OFF_IE_OPS))
+        print("${decodeField(g_iface_entries, eo2 + OFF_IE_OPS, signedLittleEndianField(8))}")
         println("")
         ei2 = ei2 + 1
     print("ifaceshapes: ")
-    print_i(g_iface_shape_count)
+    print("${g_iface_shape_count}")
     println("")
-    sh2 : ., mut = 0
+    sh2: mut = 0
     loop:
         if sh2 >= g_iface_shape_count:
             break
         print("shape ")
-        print_i(sh2)
+        print("${sh2}")
         print(" name ")
-        print_i(cell_load(g_iface_shape_names, sh2 * 8))
+        print("${decodeField(g_iface_shape_names, sh2 * 8, signedLittleEndianField(8))}")
         print(" term ")
-        print_i(cell_load(g_iface_shape_terms, sh2 * 8))
+        print("${decodeField(g_iface_shape_terms, sh2 * 8, signedLittleEndianField(8))}")
         println("")
         sh2 = sh2 + 1
     print("ifaceuser: ")
-    print_i(g_iface_count)
+    print("${g_iface_count}")
     println("")
-    iu2 : ., mut = 0
+    iu2: mut = 0
     loop:
         if iu2 >= g_iface_count:
             break
         bo := iu2 * ESZ_IFACEINFO
-        mc3 := cell_load(g_ifaces, bo + OFF_IF_METHOD_COUNT)
+        mc3 := decodeField(g_ifaces, bo + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
         print("iface ")
-        print_i(iu2)
+        print("${iu2}")
         print(" name ")
-        print_i(cell_load(g_ifaces, bo + OFF_IF_NAME))
+        print("${decodeField(g_ifaces, bo + OFF_IF_NAME, signedLittleEndianField(8))}")
         print(" methods ")
-        print_i(mc3)
+        print("${mc3}")
         print(" generics ")
-        print_i(cell_load(g_ifaces, bo + OFF_IF_GENERIC_COUNT))
+        print("${decodeField(g_ifaces, bo + OFF_IF_GENERIC_COUNT, signedLittleEndianField(8))}")
         println("")
-        mj2 : ., mut = 0
+        mj2: mut = 0
         loop:
             if mj2 >= mc3:
                 break
             mbo := bo + OFF_IF_METHODS + mj2 * ESZ_IFMETHOD
-            mpc := cell_load(g_ifaces, mbo + OFF_IFM_PARAM_COUNT)
+            mpc := decodeField(g_ifaces, mbo + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
             print("method ")
-            print_i(iu2)
+            print("${iu2}")
             print(" ")
-            print_i(mj2)
+            print("${mj2}")
             print(" name ")
-            print_i(cell_load(g_ifaces, mbo + OFF_IFM_NAME))
+            print("${decodeField(g_ifaces, mbo + OFF_IFM_NAME, signedLittleEndianField(8))}")
             print(" params ")
-            print_i(mpc)
+            print("${mpc}")
             print(" self ")
-            print_i(cell_load(g_ifaces, mbo + OFF_IFM_SELF_MODE))
+            print("${decodeField(g_ifaces, mbo + OFF_IFM_SELF_MODE, signedLittleEndianField(8))}")
             print(" ret ")
-            print_i(cell_load(g_ifaces, mbo + OFF_IFM_RET_TERM))
+            print("${decodeField(g_ifaces, mbo + OFF_IFM_RET_TERM, signedLittleEndianField(8))}")
             println("")
-            mq2 : ., mut = 0
+            mq2: mut = 0
             loop:
                 if mq2 >= MAX_IFACE_METHOD_PARAMS:
                     break
                 print("mparam ")
-                print_i(iu2)
+                print("${iu2}")
                 print(" ")
-                print_i(mj2)
+                print("${mj2}")
                 print(" ")
-                print_i(mq2)
+                print("${mq2}")
                 print(" code ")
-                print_i(cell_load(g_ifaces, mbo + OFF_IFM_PARAM_TYPES + mq2 * 8))
+                print("${decodeField(g_ifaces, mbo + OFF_IFM_PARAM_TYPES + mq2 * 8, signedLittleEndianField(8))}")
                 print(" term ")
-                print_i(cell_load(g_ifaces, mbo + OFF_IFM_PARAM_TERMS + mq2 * 8))
+                print("${decodeField(g_ifaces, mbo + OFF_IFM_PARAM_TERMS + mq2 * 8, signedLittleEndianField(8))}")
                 println("")
                 mq2 = mq2 + 1
             mj2 = mj2 + 1
         iu2 = iu2 + 1
     print("ifaceimpl: ")
-    print_i(g_impl_for_count)
+    print("${g_impl_for_count}")
     println("")
-    ip2 : ., mut = 0
+    ip2: mut = 0
     loop:
         if ip2 >= g_impl_for_count:
             break
         print("impl ")
-        print_i(ip2)
+        print("${ip2}")
         print(" trait ")
-        print_i(cell_load(g_impl_for, ip2 * 16))
+        print("${decodeField(g_impl_for, ip2 * 16, signedLittleEndianField(8))}")
         print(" type ")
-        print_i(cell_load(g_impl_for, ip2 * 16 + 8))
+        print("${decodeField(g_impl_for, ip2 * 16 + 8, signedLittleEndianField(8))}")
         println("")
         ip2 = ip2 + 1
     print("ifacemethods: ")
-    print_i(g_method_count)
+    print("${state.methods.methodCount}")
     println("")
-    im2 : ., mut = 0
+    im2: mut = 0
     loop:
-        if im2 >= g_method_count:
+        if im2 >= state.methods.methodCount:
             break
         print("gmethod ")
-        print_i(im2)
+        print("${im2}")
         print(" type ")
-        print_i(cell_load(g_methods, im2 * 24))
+        print("${methodRowType(state, im2)}")
         print(" method ")
-        print_i(cell_load(g_methods, im2 * 24 + 8))
+        print("${methodRowName(state, im2)}")
         print(" mangled ")
-        print_i(cell_load(g_methods, im2 * 24 + 16))
+        print("${methodRowMangled(state, im2)}")
         println("")
         im2 = im2 + 1
     // 跨段引用域检查：逐接口/方法/有效形参的项槽
@@ -3014,25 +3014,25 @@ fn ccr_iface_surface_dump():
     //   bad = t < -1 || t >= tt_count()（必须为 0，写侧不产、loader 拒绝）。
     //   摘要 = Σ (tt_tag×31 + tt_a) 与 (tt_c×31 + 2) 的混入（两侧同值 = 段内项索引
     //   解析到同构项；TYPE 段的跨进程同构由 --dump-types 的 probe 行独立承担）。
-    slots : ., mut = 0
-    built : ., mut = 0
-    unbuilt : ., mut = 0
-    bad : ., mut = 0
-    hsh : ., mut = 0
-    ipc : ., mut = 0
+    slots: mut = 0
+    built: mut = 0
+    unbuilt: mut = 0
+    bad: mut = 0
+    hsh: mut = 0
+    ipc: mut = 0
     loop:
         if ipc >= g_iface_count:
             break
         boc := ipc * ESZ_IFACEINFO
-        mcc := cell_load(g_ifaces, boc + OFF_IF_METHOD_COUNT)
-        mic : ., mut = 0
+        mcc := decodeField(g_ifaces, boc + OFF_IF_METHOD_COUNT, signedLittleEndianField(8))
+        mic: mut = 0
         loop:
             if mic >= mcc:
                 break
             mbc := boc + OFF_IF_METHODS + mic * ESZ_IFMETHOD
-            pcc := cell_load(g_ifaces, mbc + OFF_IFM_PARAM_COUNT)
+            pcc := decodeField(g_ifaces, mbc + OFF_IFM_PARAM_COUNT, signedLittleEndianField(8))
             slots = slots + 1
-            rtc := cell_load(g_ifaces, mbc + OFF_IFM_RET_TERM)
+            rtc := decodeField(g_ifaces, mbc + OFF_IFM_RET_TERM, signedLittleEndianField(8))
             if rtc == -1:
                 unbuilt = unbuilt + 1
             if rtc >= 0:
@@ -3045,12 +3045,12 @@ fn ccr_iface_surface_dump():
                     hsh = hsh * 31 + tt_c(rtc)
             if rtc < -1:
                 bad = bad + 1
-            pqc : ., mut = 0
+            pqc: mut = 0
             loop:
                 if pqc >= pcc:
                     break
                 slots = slots + 1
-                ptc := cell_load(g_ifaces, mbc + OFF_IFM_PARAM_TERMS + pqc * 8)
+                ptc := decodeField(g_ifaces, mbc + OFF_IFM_PARAM_TERMS + pqc * 8, signedLittleEndianField(8))
                 if ptc == -1:
                     unbuilt = unbuilt + 1
                 if ptc >= 0:
@@ -3067,27 +3067,27 @@ fn ccr_iface_surface_dump():
             mic = mic + 1
         ipc = ipc + 1
     print("ifaceprobe: slots ")
-    print_i(slots)
+    print("${slots}")
     print(" built ")
-    print_i(built)
+    print("${built}")
     print(" unbuilt ")
-    print_i(unbuilt)
+    print("${unbuilt}")
     print(" bad ")
-    print_i(bad)
+    print("${bad}")
     print(" digest ")
-    println(int_str(hsh))
+    println(intStr(hsh))
 
 fn ccr_type_probe_dump():
-    n : ., mut = tt_count()
+    n: mut = tt_count()
     if n > CCR_TYPE_PROBE_N:
         n = CCR_TYPE_PROBE_N
     tt_budget_state_reset()
-    nn_ok : ., mut = 0
-    nn_bad : ., mut = 0
-    dnf_ok : ., mut = 0
-    lit_ok : ., mut = 0
-    h : ., mut = 0
-    i : ., mut = 0
+    nn_ok: mut = 0
+    nn_bad: mut = 0
+    dnf_ok: mut = 0
+    lit_ok: mut = 0
+    h: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3096,7 +3096,7 @@ fn ccr_type_probe_dump():
             nn_bad = nn_bad + 1
         else:
             nn_ok = nn_ok + 1
-        d : ., mut = -1
+        d: mut = -1
         if norm >= 0:
             d = tt_is_dnf(norm)
         if d == 1:
@@ -3108,16 +3108,16 @@ fn ccr_type_probe_dump():
         h = h * 31 + (d + 2)
         i = i + 1
     print("probe: n ")
-    print_i(n)
+    print("${n}")
     print(" norm_ok ")
-    print_i(nn_ok)
+    print("${nn_ok}")
     print(" norm_unknown ")
-    print_i(nn_bad)
+    print("${nn_bad}")
     print(" dnf_ok ")
-    print_i(dnf_ok)
+    print("${dnf_ok}")
     print(" lit_ok ")
-    print_i(lit_ok)
+    print("${lit_ok}")
     print(" exhausted ")
-    print_i(g_ty_exhausted)
+    print("${g_ty_exhausted}")
     print(" digest ")
-    println(int_str(h))
+    println(intStr(h))

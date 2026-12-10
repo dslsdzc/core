@@ -63,7 +63,7 @@ x := b.get()  // T = int
 | `checker.cr` | 泛型参数注册、类型替换 | ~200 行 |
 | `monomorph.cr` | 新建：实例表管理、特化生成 | ~200 行 |
 | `ir_gen.cr` | 调用特化版本 | ~20 行 |
-| 测试 | 泛型函数/结构体/方法/多参数 | ~80 行 |
+| 测试 | 泛型函数、结构体、方法、多参数 | ~80 行 |
 
 ### 解析器（`parser.cr`）
 
@@ -139,8 +139,8 @@ if is_generic_func(func_ni) {
 
 | # | 文件 | 改动 |
 |---|------|------|
-| 1 | `src/compiler/parser.cr` | parse_fn/parse_struct 处理 `<T>` + parse_type 处理 `Box<int>` |
+| 1 | `src/compiler/parser.cr` | parse_fn 和 parse_struct 处理 `<T>`，parse_type 处理 `Box<int>` |
 | 2 | `src/compiler/checker.cr` | GENERIC_PARAM 注册 + 调用时类型推导 + 类型替换 |
 | 3 | `src/compiler/monomorph.cr` | 新建：gen_find_instance + gen_monomorphize + 实例缓存 |
 | 4 | `src/compiler/ir_gen.cr` | 泛型调用：查实例表，调用特化版本 |
-| 5 | `tests/suite/gen_test.cr` | 泛型函数/结构体/多参数/方法测试 |
+| 5 | `tests/suite/gen_test.cr` | 泛型函数、结构体、多参数、方法测试 |

@@ -10,7 +10,7 @@ fn test_sizeof_int() -> int:
 
 fn test_fields_struct() -> int:
     flds := @fields(Point)
-    if str_len(flds) < 3:
+    if strlen(flds) < 3:
         return 1
     return 0
 
@@ -31,10 +31,10 @@ fn test_field_offset() -> int:
 
 fn test_typeinfo() -> int:
     ti := @typeInfo(Point)
-    if str_len(ti) == 0:
+    if strlen(ti) == 0:
         return 1
     ti2 := @typeInfo(int)
-    if str_len(ti2) == 0:
+    if strlen(ti2) == 0:
         return 2
     return 0
 

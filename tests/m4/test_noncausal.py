@@ -144,7 +144,7 @@ def find_plan(rows, sg):
 def test_objects_present():
     src = (
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return s\n"
@@ -171,8 +171,8 @@ def test_solution_space_honest():
         "fn add(a: int, b: int) -> int:\n"
         "    return a + b\n"
         "fn main() -> int:\n"
-        "    x : ., mut = 0\n"
-        "    y : ., mut = 0\n"
+        "    x: mut = 0\n"
+        "    y: mut = 0\n"
         "    x = y + 1\n"
         "    y = x + 1\n"
         "    return add(x, y)\n"
@@ -298,7 +298,7 @@ def test_exact_selection_clean_region():
 def test_unknown_loop_region():
     src = (
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return s\n"
@@ -469,7 +469,7 @@ def test_no_verified_or_nonexecutable():
         "fn add(a: int, b: int) -> int:\n"
         "    return a + b\n"
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return add(s, 1)\n"
@@ -769,8 +769,8 @@ def plan_for_fn(rows, fn, kind="func"):
 def test_proof_carrying_interface():
     src = (
         "fn main() -> int:\n"
-        "    x : ., mut = 0\n"
-        "    y : ., mut = 0\n"
+        "    x: mut = 0\n"
+        "    y: mut = 0\n"
         "    x = y + 1\n"
         "    y = x + 1\n"
         "    for i in 0..3:\n"
@@ -980,7 +980,7 @@ def test_placement_function_labels():
 def test_placement_region_labels():
     src = (
         "fn work() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    @!executionDomain(gpu)\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
@@ -1067,7 +1067,7 @@ def test_placement_no_fabricated():
 def test_cold_warm_stable():
     src = (
         "fn main() -> int:\n"
-        "    s : ., mut = 0\n"
+        "    s: mut = 0\n"
         "    for i in 0..3:\n"
         "        s = s + i\n"
         "    return s\n"

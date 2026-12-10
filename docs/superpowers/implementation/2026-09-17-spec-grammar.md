@@ -17,7 +17,7 @@
 | 耗时 | 25.6s（real；user 12.0s；4 核机） |
 | 确定性 ×2 | 两次构建逐字节同：`corec` = `899e3090ad8d6f84787f5cbb245af997269585e045fb9b4d11f054cf194a5036` · `corearch` = `072f2c7ccc243cc2a23fb5a0ad8dd97046bbd38c4f1a0aaafd137b660a1617be` |
 | 快速验证 | `./build/corec run 'fn main()->int{return 42;}'`，因此 rc=42 |
-| pre-side 存档 | `/tmp/spec-t0/pre/{corec,corearch}` + `SHA256.txt`（= 本次 leg-1 的「pre-阶段」二进制） |
+| pre-side 存档 | `/tmp/spec-t0/pre/{corec,corearch}` + `SHA256.txt`（= 本次 leg-1 的“pre-阶段”二进制） |
 | 起点 revision | `develop = dbadb8d649ba`（未动，因此第 1 节全部 `file:line` 定位点有效，无须重取） |
 
 约定声明：本次 leg-1 的 pre-side = 上表自建二进制（本次起点树、确定性 ×2 已证）。
@@ -137,7 +137,7 @@ B04 ×2（`ptr_arith` = canary 实现方式本人 + `apx_conversion_test`）= 39
 | 1 常量静态断言 | `T_` 常量 89 改为 90；新增仅 `T_HASH: 101`；既有 0..100 零改动（`jj file show -r <pre>` 逐条比对）；101 不与既有值相撞 |
 | 2 全仓裸 `#` 扫描 | 182 档 · 0 命中（构造性零影响；与 T0 同一标准同脚本） |
 | 3 非 `.cr` 的 `#` 面不变 | `test_hit_table.py` 24/24（HIT 表 `#` 注释面）· `test_so_index_repro.py` 8/8（`.so` 索引 `#` 行面） |
-| 4 两前端一致性 | 注意：部分（下详）：bootstrap 侧 · corec 侧 = 响亮拒绝（T1 单独作用；「两侧 rc=0」须待 T2） |
+| 4 两前端一致性 | 注意：部分（下详）：bootstrap 侧 · corec 侧 = 响亮拒绝（T1 单独作用；“两侧 rc=0”须待 T2） |
 | 附：canary 五条 | 5/5 IDENTICAL（`95084e7b…d475` / `680a6f98…` / `76f36e6a…` / `d92a2727…` / `a1f7b99c…`） |
 | 附：检查项1 74 档 | pre `35×0/39×1` ≡ post `35×0/39×1`，`diff -rq logs` = 零差异（`WARM_LEG=0` 运行冷面） |
 | 附：检查项2 29 档 | `diff -rq` = 零差异 |
@@ -184,7 +184,7 @@ fn main() -> int:
 
 | 类 | 用例 | 实测 |
 |---|---|---|
-| 正控 ×4 | 无注解 / `#check` / 多条（`#check`×2 + `#ensure`）/ 注解链重复 | rc=0 + 产物（重复 = 合法，见下「待裁」） |
+| 正控 ×4 | 无注解 / `#check` / 多条（`#check`×2 + `#ensure`）/ 注解链重复 | rc=0 + 产物（重复 = 合法，见下“待裁”） |
 | 负控 ×9 | `#` 后非 IDENT · 未知标签 · 缺 `(` · 未闭合 `)` · 空 `#check()` · 签名前位置 · body 后位置 · 常量假 · 撞名形态 | 全部 rc=1 + `error[V01/V02/V03]` + 零产物 |
 | 手工 ×2 | body 内 `#`（同语句行 / 独立行） | rc=1（parse 层 `error:` 文本）+ 零产物 |
 
@@ -342,7 +342,7 @@ error[V01]: #check(...) is statically false
 
 | job | rc | WALL | 关键读数 |
 |---|---|---|---|
-| `check` | 0 | 44s | `corec check src/compiler`，因此 0 条 `error[`、V 家族 0 命中（「自源即语料」陷阱自查） |
+| `check` | 0 | 44s | `corec check src/compiler`，因此 0 条 `error[`、V 家族 0 命中（“自源即语料”陷阱自查） |
 | `bootstrap-tests` | 0 | 125s | J 检查 5/5（含 M-a/M-b/M-c 三突变）+ `test_ci_hook_coverage` PASS（scope 73/hooked 52） |
 | `selfhost-tests` | 0 | 170s | 含新套件 48/48 · `test_ccr_types` 49/49 · `so_index_repro` 8/8 … |
 | `suite` | 0 | 27s | `ALL PASS` |
@@ -358,8 +358,8 @@ error[V01]: #check(...) is statically false
 
 | 面 | 旧值 | 实测值 + 数法 |
 |---|---|---|
-| 检查项1 语料 | `REBUILD.md:6/74/79/126` 与 `run.sh:106` 写「72 档/73 档」 | 75 档 = `tests/suite/*.cr` 35 + `src/compiler/{main,_import}.cr` 2 + 后端/内核单元 15 + `src/stdlib/*.cr` 19 + `examples/*.cr` 4（逐层枚举，与 `parity_run.sh:31` 的 `CORPUS_TOTAL=75` 硬断言一致）；rc 分布 36×0 / 39×1（构成 = 空 fixture ×2 · P21 ×3 · examples ×2 · 库单元 ×25 · TF01 并发 ×5 · TF07 ×1 · B04 ×2） |
-| `parity_run.sh:31` 分层注释 | 算术和 = 74（t1 记 34） | t1 = 35（R2 P6 T0 记 32，其后 global_seam/apx/阶段 5 三次 +1），因此注释改为逐层实数 + 注明「档数变化必须同阶段改本行与本注释」 |
+| 检查项1 语料 | `REBUILD.md:6/74/79/126` 与 `run.sh:106` 写“72 档/73 档” | 75 档 = `tests/suite/*.cr` 35 + `src/compiler/{main,_import}.cr` 2 + 后端/内核单元 15 + `src/stdlib/*.cr` 19 + `examples/*.cr` 4（逐层枚举，与 `parity_run.sh:31` 的 `CORPUS_TOTAL=75` 硬断言一致）；rc 分布 36×0 / 39×1（构成 = 空 fixture ×2 · P21 ×3 · examples ×2 · 库单元 ×25 · TF01 并发 ×5 · TF07 ×1 · B04 ×2） |
+| `parity_run.sh:31` 分层注释 | 算术和 = 74（t1 记 34） | t1 = 35（R2 P6 T0 记 32，其后 global_seam/apx/阶段 5 三次 +1），因此注释改为逐层实数 + 注明“档数变化必须同阶段改本行与本注释” |
 | `ci_hook_allowlist.txt` 头注 | scope 66 / hooked 45 | scope 73 / hooked 52 / allowlisted 21（阶段 6 +1 接入点） |
 
 ### 16.3 本次清单（一处看全）
@@ -404,7 +404,7 @@ T5/T6 两次 rebase 的 `TODO.md` 冲突消解过程中，T3/T4 的 `src` 改动
 |---|---|
 | 复核对象 | 最终提交：`jj file show -r @ <file>` / `-r <bookmark>`（不是 `cat <file>`） |
 | 复核范围 | 最终提交（不是逐中间提交，本次丢的正是尖端，逐提交查法没抓到） |
-| 最终裁定 | 推送后以 CI 检查为准（CI 读提交，是唯一能证明「内容在提交里」的机械检查） |
+| 最终裁定 | 推送后以 CI 检查为准（CI 读提交，是唯一能证明“内容在提交里”的机械检查） |
 
 一句话：“本地检查通过”≠“内容在提交里”，本地检查证明的是工作副本的性质，而提交才是被审阅与被合并的对象。
 

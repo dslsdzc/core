@@ -10,7 +10,7 @@
 > v10 加载器拒绝该 opcode，旧 `.ccr` 需重新编译。本文的 v9.1 版本/段表/16B CASE 段落是历史设计，已被
 > `docs/superpowers/specs/2026-10-23-lattice-ccr-v10-design.md` §11 取代。
 > 已实现范围：int/bool/enum/string/char/struct/tuple/ident 模式、二分与密集
-> 跳转表、CIR CASE 区间持久化。下文保留历史决策与推导。
+> 跳转表、CIR CASE 区间持久化。
 
 ## 概述
 
@@ -278,5 +278,5 @@ v10 时 HDFG 的 region 信息写在 `.ccr` 的 REG 段；v11 已删除 REG，�
 5. 跳转表阈值。初始判定依据是 `s3 >= 8` 且 `max-min+1 <= 2*s3`，之后用 benchmark 调整。依据是 LLVM 的 switch lowering 按 case 密度在跳转表、位测试和二分之间选择。影响 corearch。
 6. 跳转表重定位。表项使用 32 位相对偏移，目标是静态 ELF；不支持 PIE 和动态链接。依据是 LLVM 的 PIC 跳转表普遍使用相对偏移。影响 corearch。
 7. bootstrap desugar 范围。覆盖 corec 源码实际使用的模式，不追求覆盖 parser 支持的全部模式。依据是 stage 0 只需要支持 bootstrap 源码。影响 bootstrap；lexer 重写前覆盖 int 和 char。
-8. `IR_JUMP`。保留，作为没有 case 的紧凑编码；语义上仍是统一决策节点的特例。依据是 LLVM 和 MIR 都保留无条件跳转 terminator。影响阶段 1 的改动面。
+8. `IR_JUMP`。保留，作为没有 case 的紧凑编码；语义上仍是统一决策节点的特例。依据是 LLVM 和 MIR 都保留无条件跳转 terminator。影响阶段 1 的改动范围。
 9. `IR_DYN_DISPATCH`。不并入统一分支节点，保留独立。依据是 dyn 分派属于运行时类型的 vtable 语义，和静态 case 表不同；Rust 的 dyn Trait 也不走 switch。影响后续。

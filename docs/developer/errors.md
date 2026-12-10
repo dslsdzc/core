@@ -6,9 +6,9 @@
 
 诊断默认阻断。任何不在豁免登记表内的类型诊断都会使 `rc=1`，并且不产生任何产物，不写目标 ELF，也不写本次的 `<out>.ccr`。豁免表是 `src/compiler/diag.cr::diag_gate_exempt`，码级共 8 条：TF07、TB01、TM04、TK01、B04 属于 build 命令，N01、N06、N11 属于 check 命令并且只登记。每条都带位点证据、理由和退出条件，条目只减不增。
 
-TF01 已从豁免表移除。原因是 `alloc: () -> string` 模型与三处 handle 返回类型 `-> int` 不一致，三处分别是 `chan_make`、`g_new` 和 `sched_go`。对齐语料并调整 5 处 handle 形参后，5 档并发语料不再产生 TF01。
+TF01 已从豁免表移除。原因是 `alloc: () -> string` 模型与三处 handle 返回类型 `-> int` 不一致，三处分别是 `chan_make`、`g_new` 和 `sched_go`。对齐语料并调整 5 处 handle 形参后，5 个并发语料文件不再产生 TF01。
 
-语法错误（P/L 族）和安全检查错误（B11、TU03 等）原本就是任一错误即 `rc=1`。`check` 命令的 rc 规则是计数大于 0，不读取豁免表，因此 check 基线不换代。
+语法错误（P 族和 L 族）和安全检查错误（B11、TU03 等）原本就是任一错误即 `rc=1`。`check` 命令的 rc 规则是计数大于 0，不读取豁免表，因此 check 基线不换代。
 
 ---
 
@@ -169,7 +169,7 @@ TF01 已从豁免表移除。原因是 `alloc: () -> string` 模型与三处 han
 | TC04 | while 条件不是 bool | `While condition must be `bool`, got {T}` |
 | TC05 | loop 内 break 带值不一致 | ``break` with value conflicts with previous `break` without value` |
 | TC06 | break 在循环外 | ``break` outside of loop` |
-| TC07 | continue 在循环外 | ```continue` outside of loop` |
+| TC07 | continue 在循环外 | `continue` outside of loop |
 
 ## TM0xx：类型检查（Match 与模式匹配）
 

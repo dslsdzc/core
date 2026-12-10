@@ -289,7 +289,7 @@ def main() -> int:
 
     # M8：条目 3（extern 可选 ⇒ P24）——突变 = 撤 parser 的 extern_opt 检查 ⇒ 4 拒收例回 check=0
     # 警告：v4 迁移：锚点去 `{` / 去 `;`（同处代码，语义不变）。
-    n1 = _once("src/compiler/parser.cr", "extern_opt : ., mut = 0")
+    n1 = _once("src/compiler/parser.cr", "extern_opt: mut = 0")
     n2 = _once("src/compiler/parser.cr", "if extern_opt != 0:")
     n3 = _once("src/compiler/ast.cr", "EC_P_EXTERN_OPTIONAL : int = 1024")
     ext = (BASE / "tests/selfhost/test_extern_opt.py").read_text()
@@ -312,7 +312,7 @@ def main() -> int:
 
     # M10：条目 5（apx 白名单 ⇒ P26）——突变 = 撤白名单检查 ⇒ 5 拒收例回 check=0
     # 警告：v4 迁移：锚点去 `{` / 去 `;`（同处代码，语义不变）。
-    n1 = _once("src/compiler/parser.cr", "apx_ok : ., mut = 0")
+    n1 = _once("src/compiler/parser.cr", "apx_ok: mut = 0")
     n2 = _once("src/compiler/parser.cr", "if apx_ok == 0:")
     n3 = _once("src/compiler/ast.cr", "EC_P_APX_TAG         : int = 1026")
     ats = (BASE / "tests/selfhost/test_apx_tag_scope.py").read_text()

@@ -2,7 +2,7 @@
 """阶段 6（验证内核正式接入）判定依据套件：**正式规约语法 `#check` / `#ensure`**。
 
 覆盖 A-S（语料入仓 = `tests/spec/*.cr`；本套件**独立可跑**——不依赖预置状态，
-所有产物落 `tempfile` 并清理；`cwd = 仓库根`（`--static` 构建要读 `src/runtime/rt.cr`，
+所有产物落 `tempfile` 并清理；`cwd = 仓库根`（`--static` 构建要读 `src/os/linux/runtime/rt.cr`，
 **这是既有 cwd 依赖**：`rt.cr` 只按 cwd/exe 相对路径找，见 `main.cr:112-122`））：
 
   A. **语法面**（T2）：标注链解析 + 位置约束 + 形态错**全部响亮**
@@ -501,7 +501,7 @@ def check_loop_specs():
     # G1 循环头两条注解 → invariant/variant VC，带 loop site
     proc, lines = run_vc_check(
         "fn sum(n: int) -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    loop:\n"
         "        #invariant(i >= 0)\n"
         "        #variant(n - i)\n"
@@ -591,7 +591,7 @@ def check_loop_specs():
     # G6 while / for 体同样接受循环注解
     proc6, lines6 = run_vc_check(
         "fn w(n: int) -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    while i < n:\n"
         "        #invariant(i >= 0)\n"
         "        i += 1\n"
@@ -604,7 +604,7 @@ def check_loop_specs():
     # G7 循环注解的产物足迹：ELF 逐字节同；.ccr 仅 STR 增加注解词素
     plain = (
         "fn sum(n: int) -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    loop:\n"
         "        if i >= n:\n"
         "            break\n"
@@ -613,7 +613,7 @@ def check_loop_specs():
     )
     annot = (
         "fn sum(n: int) -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    loop:\n"
         "        #invariant(i >= 0)\n"
         "        #variant(n - i)\n"
@@ -652,7 +652,7 @@ def check_loop_specs():
     with tempfile.NamedTemporaryFile("w", suffix=".cr", delete=False) as fh:
         fh.write(
             "fn sum(n: int) -> int:\n"
-            "    i : ., mut = 0\n"
+            "    i: mut = 0\n"
             "    loop:\n"
             "        #invariant(i >= 0)\n"
             "        #variant(n - i)\n"
@@ -1387,7 +1387,7 @@ def check_for_loop_context():
     # L2 while/loop 不产生 loop 绑定上下文（ctx 只有函数形参）
     proc2, lines2 = run_vc_check(
         "fn f(n: int) -> int:\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    while i < n:\n"
         "        #invariant(i >= 0)\n"
         "        i += 1\n"
@@ -1582,7 +1582,7 @@ def check_path_conditions():
     proc3, lines3 = run_vc_check(
         "fn f(n: int) -> int:\n"
         "    #ensure(match result: | Ok(v) => true | Err(e) => true)\n"
-        "    i : ., mut = 0\n"
+        "    i: mut = 0\n"
         "    while i < n:\n"
         "        if i > 0:\n"
         "            return i\n"

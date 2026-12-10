@@ -51,8 +51,8 @@
 | 先例（`[已实现]` 的结构性事实，可援引） | 同一处分界线 |
 |---|---|
 | `grammar/core.ebnf:42-43`：`'float'` 类型名已移除；旧 float 语义 = `dex`（精确小数）+ `apx` 标签（近似授权，**后端 binary64 快路径**） | 机器数格式 = 后端快路径，**不是**语言语义 |
-| `src/compiler/ast.cr:294`（`TYP_ARRAY` 注）+ `docs/superpowers/specs/2026-09-10-language-surface-narrowing-design.md` §1：`[T; N]` 退役为**「内联容量存储」表示提示**，语义归处 = product / 序列+长度约束 | 存储形态 = 表示提示，**不是**类型语义 |
-| `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:36`：**宽度移出语言**（「单标签单范式；机器形状归 hw-map」） | 机器宽度**不得**进语言侧 |
+| `src/compiler/ast.cr:294`（`TYP_ARRAY` 注）+ `docs/superpowers/specs/2026-09-10-language-surface-narrowing-design.md` §1：`[T; N]` 退役为**“内联容量存储”表示提示**，语义归处 = product / 序列+长度约束 | 存储形态 = 表示提示，**不是**类型语义 |
+| `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:36`：**宽度移出语言**（“单标签单范式；机器形状归 hw-map”） | 机器宽度**不得**进语言侧 |
 
 > 写手展开（相似性声明）：上表三例与本案是同一族（语义承担者 vs 后端 realization 分家），
 > 不是同一案（float 是数值表示、`[T;N]` 是存储提示、宽度是 ABI 面）。援引的是纪律，不是判例的先例约束力。
@@ -128,9 +128,9 @@ stackful/stackless 或其他 realization。
 
 | 问题 | 归属 | 判定者 |
 |---|---|---|
-| 「能否 suspend / frame 怎么放 / resume 何时发生 / 能否消除」 | **realization** ⇒ 自动推导，**不产生新语法、不进类型** | 编译器（不变量 5 主体）|
-| 「`a(); b();` 能否自动并行」 | **优化** ⇒ 由 dependency / state relation 判断 | 编译器（与上同侧）|
-| 「我要**产生一个独立并发任务**并拿到它的**生命周期/结果**」 | **程序语义** ⇒ 是语言表面，**不得**降级成 realization 细节 | 用户意图（**不猜**）|
+| “能否 suspend / frame 怎么放 / resume 何时发生 / 能否消除” | **realization** ⇒ 自动推导，**不产生新语法、不进类型** | 编译器（不变量 5 主体）|
+| “`a(); b();` 能否自动并行” | **优化** ⇒ 由 dependency / state relation 判断 | 编译器（与上同侧）|
+| “我要**产生一个独立并发任务**并拿到它的**生命周期/结果**” | **程序语义** ⇒ 是语言表面，**不得**降级成 realization 细节 | 用户意图（**不猜**）|
 | 现有 `go` 属于哪一栏 | **既有表面的归属判定** | **维护者**（本档**不替**其合并，见下）|
 
 现状定位点点（`[已实现]`）：`go f(a)` 今日的 lowering = `IR_CALL sched_go(@addr(f), arg)`
@@ -172,30 +172,30 @@ stackful/stackless 或其他 realization。
 | A16 | `@addr` 的 IR 发射 | `IR_FNADDR`，新变量定型 `TI_INT` | `src/compiler/ir_gen.cr:2144-2149`（`new_ir_var("_fnaddr", TI_INT)`）|
 | A17 | `AK_FN` 原子类 | **已存在**：`AK_FN : int = 13`；注册表第 15 行，名 `"fn"`、`ti_row = -1`（类级）、`ops = 0` | `src/compiler/type_engine.cr:29`；`src/compiler/iface_registry.cr:158`（`iface_put(15, AK_FN, -1, str_intern("fn"), -1, 0)`）|
 | A18 | 桥接层**已有**函数项构造 | `sh_func_sig_term(fi)`（**入参 = 函数下标**，非类型行）构造 `tt_atom(AK_FN, -1, [返回项, 参数项…])`，链序 = **返回在首** | `src/compiler/ty_shadow.cr:1042`、`:1057`；同形构造亦见于接口形状成员 `src/compiler/ty_shadow.cr:1092` |
-| A19 | **不对称（本档要点）** | 类型项层**已有** `AK_FN` 原子 + 已有函数签名→fn 项构造；但 **AST 类型行层无对应 `TYP_*` kind** ⇒ 「行 → 类」映射（`iface_kind_of`）**没有函数行的入口** | A7 + A17 + A18；`src/compiler/iface_axis.cr:196-210` |
+| A19 | **不对称（本档要点）** | 类型项层**已有** `AK_FN` 原子 + 已有函数签名→fn 项构造；但 **AST 类型行层无对应 `TYP_*` kind** ⇒ “行 → 类”映射（`iface_kind_of`）**没有函数行的入口** | A7 + A17 + A18；`src/compiler/iface_axis.cr:196-210` |
 | A20 | 行→类分派 | `iface_kind_of(ti)` 逐 kind 分派，**末尾 `return -1`（未知 kind）** | `src/compiler/iface_axis.cr:196`，`:209` |
-| A21 | 桥接双构造点 | **两个**行→项构造点必须同改：`sh_term_of_ti`（`:321`，含「未知 kind 保守归入命名类」后备 `:378-382`）与 `sh_sig_term_of_ti`（`:880`）| `src/compiler/ty_shadow.cr:321`、`:880`（「双构造点契约」注在 `:893-895`）|
+| A21 | 桥接双构造点 | **两个**行→项构造点必须同改：`sh_term_of_ti`（`:321`，含“未知 kind 保守归入命名类”后备 `:378-382`）与 `sh_sig_term_of_ti`（`:880`）| `src/compiler/ty_shadow.cr:321`、`:880`（“双构造点契约”注在 `:893-895`）|
 | A22 | 纯度/效应表 | `purity_op_effect(op)`：store 族 + `IR_CALL_EXTERN` + `IR_HOTPATCH_ROUTE` + **`IR_DYN_DISPATCH`（间接调用）** + `IR_SPAWN`/`IR_YIELD`/`IR_AWAIT` 入链 | `src/compiler/checker.cr:4533-4546`；消费点 `src/compiler/dataflow.cr:156`（`df_connect_state`；警告：多份文档记 `:146`，见 §1.2 D-4）|
 | A23 | 诊断族前缀表 | `error_cat_prefix(cat)`：1..17 → `P/N/I/TA/TF/TB/TU/TC/TM/TK/TS/TG/B/R/E/ICE/V`；**落空 `return "E"`** | `src/compiler/diag.cr:86-105`（`:104` = 后备）|
 | A24 | 诊断渲染 | `cat = ec / 1000`、`num = ec % 1000`、`error[<prefix><2 位 num>]` | `src/compiler/diag.cr:123`、`:133-137`（`pad_diag_num` `:107`）|
 | A25 | 诊断 fail-closed 检查门 | `diag_gate_exempt(code, scope)` 豁免表（**默认阻断**，逐条带位点/理由/退出条件）| `src/compiler/diag.cr:172`；自测 = `tests/selfhost/test_diag_gate.py`（挂 `selfhost-tests`，`src/ci/run.sh:176`）|
-| A26 | 错误码常量计数 | **按固定 grep** `^EC_[A-Z_]+ *: *int *=` = **149**（非固定 = 152）。警告：`docs/developer/errors.md:327` 记「3 … = **137**」= **已过期**（+12）| `src/compiler/ast.cr`（本档实测）· `docs/developer/errors.md:325-329`（三种数法注）|
+| A26 | 错误码常量计数 | **按固定 grep** `^EC_[A-Z_]+ *: *int *=` = **149**（非固定 = 152）。警告：`docs/developer/errors.md:327` 记“3 … = **137**”= **已过期**（+12）| `src/compiler/ast.cr`（本档实测）· `docs/developer/errors.md:325-329`（三种数法注）|
 | A27 | `.ccr` 版本 / 段表 | `CCR_VERSION = 9`；`CCR_SEG_COUNT = 8`（STR/SYM/NOD/ENT/REG/EDG + TYPE(7)/IFACE(8)）| `src/compiler/ccr_io.cr:135`、`:138-139` |
 | A28 | `TYPE(7)` 段体结构 | `[row_count u32][row_count × 24B {kind,data,extra}][term_count u32][term_count × 40B {tag,a,b,c,d}]`——**`g_types` 内存行表原样** + 项 DAG | `src/compiler/ccr_types.cr:9-14`；写侧 `src/compiler/ccr_io.cr:601`、`:896`；读侧 `:1534-1584`（逐条硬校验）|
 | A29 | `IFACE(8)` 段原生条目 | 计数 = `IFACE_ENTRY_COUNT = 16`，**`AK_FN` 已占第 15 行** ⇒ 不新增原子则 IFACE 段零变化 | `src/compiler/dyn_arr.cr:215`；`src/compiler/ccr_types.cr:197`、`:211-217` |
-| A30 | 桥接 selftest 的**有意检查** | `ts_ccr2_kind_domain_ok`：**全类型行枚举**，任何行命中 `AK_NULL/AK_SUM/AK_FN` ⇒ 返回 0（注释：「若未来给某行新映射到 … 本用例转红 = **有意的检查**」）| `src/compiler/type_selftest.cr:1635-1646`（断言行 `:1642`）|
+| A30 | 桥接 selftest 的**有意检查** | `ts_ccr2_kind_domain_ok`：**全类型行枚举**，任何行命中 `AK_NULL/AK_SUM/AK_FN` ⇒ 返回 0（注释：“若未来给某行新映射到 … 本用例转红 = **有意的检查**”）| `src/compiler/type_selftest.cr:1635-1646`（断言行 `:1642`）|
 | A31 | 零 ops 行计数固定 | `ops.entry_row_consistent`：零 ops 行 **恰 3 行**（`AK_NULL`/`AK_SUM`/`AK_FN`），多一行即红 | `src/compiler/type_selftest.cr:2744-2745`（`:2739-2740` 计数）|
 | A32 | `AK_FN` 条目断言 | `iface_count() == 16` · `iface_ops(AK_FN) == 0` · `iface_ti_of(AK_FN) == -1` · `iface_name_of(AK_FN) == "fn"` | `src/compiler/type_selftest.cr:1603`、`:1609`、`:1612`、`:1629` |
 | A33 | `sched_go` 签名 | `fn sched_go(fn_ptr: int, arg: int) -> string`（**裸 `int` 函数地址**）| `src/stdlib/sched.cr:171` |
 | A34 | 内建返回型表 | `bi_add("sched_go", TI_INT)`（checker 侧内建模型）| `src/compiler/checker.cr:299` |
 | A35 | 解释器对未支持 op 的政策 | **响亮报错**（非不报错地错值）：`IR_DYN_DISPATCH` / `IR_CALL_EXTERN` 两处均显式 `println("error: interp 不支持…")` | `src/compiler/interp.cr:406-411`、`:736-741` |
-| A36 | 编译期缓存双档 | `.cir` 快照版本常量 **`CIR_CACHE_VER : int = 22`**（警告：`src/ci/run.sh:162` 的注释写「`CIR_CACHE_VER 19→20`」= **该阶段当时的代**，非当前值）| `src/compiler/cir_cache.cr:135` |
-| A42 | RegionCheck 判定面 | 头注原文：「RegionCheck pass — verifies **DEREF targets are in live subgraphs**」；接线 `main.cr:639 region_check_all()` | `src/compiler/region_check.cr:1-3`；`src/compiler/main.cr:639` |
+| A36 | 编译期缓存双档 | `.cir` 快照版本常量 **`CIR_CACHE_VER : int = 22`**（警告：`src/ci/run.sh:162` 的注释写“`CIR_CACHE_VER 19→20`”= **该阶段当时的代**，非当前值）| `src/compiler/cir_cache.cr:135` |
+| A42 | RegionCheck 判定面 | 头注原文：“RegionCheck pass — verifies **DEREF targets are in live subgraphs**”；接线 `main.cr:639 region_check_all()` | `src/compiler/region_check.cr:1-3`；`src/compiler/main.cr:639` |
 | A37 | CI 门 | `src/ci/run.sh` 共 **5 个 job**：`check` / `bootstrap-tests` / `selfhost-tests` / `suite` / `full-bootstrap`；canary 检查挂 `selfhost-tests` 内 | `src/ci/run.sh:70-71`、`:76`、`:114`、`:218`、`:345`、`:350` |
 | A38 | canary 固定值真源 | `tools/baseline/canary_values.tsv`（5 条 = ELF canary + `.ccr` 四条）；检查门 = `tools/baseline/canary_check.sh`；**两级契约** + **D1 确定性检查门** + 更新基准值前置 | `tools/baseline/canary_values.tsv`（头注）· `tools/baseline/canary_check.sh:35-59` |
-| A39 | 既有「函数值」陈述 | TODO 记「**函数值设计为 YAGNI 挂起**」（该句嵌在「嵌套 `fn` 声明不属语言面」条目里）| `TODO.md:426` |
-| A40 | 既有方向陈述 | 类型系统方向第 11 条「**函数类型隐式化**」：…「函数值 = 子图引用（`@addr` 机制已有）」；「**明确不做**：HKTs（高阶泛型）」 | `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:29`、`:41` |
-| A41 | CFI 的前置缺失登记 | 「IR 层无间接调用 opcode … ⇒ `possibleTargets` **当前不可从图上导出**；本项 … 属**前置缺失**，不是增量接线」 | `docs/superpowers/plans/2026-09-20-safety-verification-plan.md:88-90`、`:114`、`:176`、`:276` |
+| A39 | 既有“函数值”陈述 | TODO 记“**函数值设计为 YAGNI 挂起**”（该句嵌在“嵌套 `fn` 声明不属语言面”条目里）| `TODO.md:426` |
+| A40 | 既有方向陈述 | 类型系统方向第 11 条“**函数类型隐式化**”：…“函数值 = 子图引用（`@addr` 机制已有）”；“**明确不做**：HKTs（高阶泛型）” | `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:29`、`:41` |
+| A41 | CFI 的前置缺失登记 | “IR 层无间接调用 opcode … ⇒ `possibleTargets` **当前不可从图上导出**；本项 … 属**前置缺失**，不是增量接线” | `docs/superpowers/plans/2026-09-20-safety-verification-plan.md:88-90`、`:114`、`:176`、`:276` |
 
 ### 1.2 定位点点变化与陈旧陈述登记（引用他人文档前必读）
 
@@ -204,13 +204,13 @@ stackful/stackless 或其他 realization。
 
 | # | 出处 | 其陈述 | 当前修订实核 | 差 / 性质 |
 |---|---|---|---|---|
-| D-1 | `2026-09-20-safety-verification-plan.md:88`、`:276` 引「`checker.cr:4180` 注明 function address, type int」 | `:4180` | `:4189-4191`（`:4180` 现为**空行**）| +9 行号变化 |
-| D-2 | 同件 `:88` 引「`ir_gen.cr:2133`」 | `:2133` | `:2144-2149` | +11 行号变化 |
-| D-3 | `2026-09-17-concurrency-model-design.md:390`、`:427` 引 go lowering「`ir_gen.cr:1672-1673` / `:1697`」；`:400` 引「`ast.cr:546-548`」 | `:1672`/`:1697`/`ast.cr:546` | `sched_go` 调用 = **`:1933-1934`**；`IR_FNADDR` = **`:1921`**；range-go 的 `IR_SPAWN` = **`:1958`**；`IR_SPAWN=27`/`IR_YIELD=28`/`IR_AWAIT=29` = **`ast.cr:582-584`** | +261 / +261 / +36 行号变化 |
+| D-1 | `2026-09-20-safety-verification-plan.md:88`、`:276` 引“`checker.cr:4180` 注明 function address, type int” | `:4180` | `:4189-4191`（`:4180` 现为**空行**）| +9 行号变化 |
+| D-2 | 同件 `:88` 引“`ir_gen.cr:2133`” | `:2133` | `:2144-2149` | +11 行号变化 |
+| D-3 | `2026-09-17-concurrency-model-design.md:390`、`:427` 引 go lowering“`ir_gen.cr:1672-1673` / `:1697`”；`:400` 引“`ast.cr:546-548`” | `:1672`/`:1697`/`ast.cr:546` | `sched_go` 调用 = **`:1933-1934`**；`IR_FNADDR` = **`:1921`**；range-go 的 `IR_SPAWN` = **`:1958`**；`IR_SPAWN=27`/`IR_YIELD=28`/`IR_AWAIT=29` = **`ast.cr:582-584`** | +261 / +261 / +36 行号变化 |
 | D-4 | 多份文档引 `df_connect_state` 在 `dataflow.cr:146`（如 `2026-09-11-merge-semantics-design.md:101`）| `:146` | **`:156`** | +10 行号变化 |
-| D-5 | `src/compiler/diag.cr:184`、`:188` 的豁免理由：「`EC_TF_ARG_TYPE` **全仓唯一 raise 点**在 `@raw_int` 内建位（**`checker.cr:3727`**）」| 唯一 / `:3727` | raise 点 = **3 处**：`checker.cr:4265`（`@raw_int`）· `:4334`（`@ptr_of`）· `:4340`（`@str_of`）；`:3727` 现为 `EXPR_FIELD` 分支 | **计数 + 行号双变化**；且该条目在 `diag.cr` 内**文本重复两条**（`:186` 与 `:190` 全同）|
-| D-6 | `tools/baseline/canary_values.tsv` 头注：「**不得** unset 或置空 `HOME`——`module.cr:526` 有硬编码 `/home/DslsDZC` 后备」| 「有硬编码后备」 | **该后备已被移除**（第 4 阶段 #83）：`src/compiler/module.cr:557-566` 原文「**不再**后备到硬编码家目录 … 字面已从源码移除，判定依据 J4 要求 `src/` 内该串零命中 ⇒ 此处亦不得回引」；现路径读取**以 `HOME` 非空为前提**（`:568-575` 嵌套 if）| **机制已变**（纪律本身见 §8.2 第 5 条）|
-| D-7 | `docs/developer/errors.md:327`：「3 `ast.cr` 实际定义的 `EC_*` 常量 = **137**」| 137 | **149**（固定 grep）| +12 计数变化 |
+| D-5 | `src/compiler/diag.cr:184`、`:188` 的豁免理由：“`EC_TF_ARG_TYPE` **全仓唯一 raise 点**在 `@raw_int` 内建位（**`checker.cr:3727`**）”| 唯一 / `:3727` | raise 点 = **3 处**：`checker.cr:4265`（`@raw_int`）· `:4334`（`@ptr_of`）· `:4340`（`@str_of`）；`:3727` 现为 `EXPR_FIELD` 分支 | **计数 + 行号双变化**；且该条目在 `diag.cr` 内**文本重复两条**（`:186` 与 `:190` 全同）|
+| D-6 | `tools/baseline/canary_values.tsv` 头注：“**不得** unset 或置空 `HOME`——`module.cr:526` 有硬编码 `/home/DslsDZC` 后备”| “有硬编码后备” | **该后备已被移除**（第 4 阶段 #83）：`src/compiler/module.cr:557-566` 原文“**不再**后备到硬编码家目录 … 字面已从源码移除，判定依据 J4 要求 `src/` 内该串零命中 ⇒ 此处亦不得回引”；现路径读取**以 `HOME` 非空为前提**（`:568-575` 嵌套 if）| **机制已变**（纪律本身见 §8.2 第 5 条）|
+| D-7 | `docs/developer/errors.md:327`：“3 `ast.cr` 实际定义的 `EC_*` 常量 = **137**”| 137 | **149**（固定 grep）| +12 计数变化 |
 
 > D-5/D-7 的一般化（写手展开）：本仓的“唯一 raise 点”“N 处”这类枚举型计数随细看只会变多
 > ⇒ 引用时写“至少 N”+ 带 file:line 的清单，别写裸的“唯一”。
@@ -281,9 +281,9 @@ Primary += LambdaExpr
 |---|---|
 | `FunctionDecl` | **已有**（A2），本轮**不动**。`FunctionType` 与 `FunctionDecl` 的 `'->' Type` 部分**同形**（`:12`）⇒ 实现者可复用返回型解析 |
 | `Type` 递归 | `FunctionType` 的返回位是 `Type` ⇒ **自嵌套**合法（`fn(int) -> fn(int) -> int`）。结合性**必须定死**（见 §十 待裁 T-8）|
-| 与 `OptionalType` 的冲突 | `OptionalType = Type '?'`（`:46`）⇒ 裸 `fn(int) -> int?` **歧义**（返回 `int?` 还是「函数类型可选」）。**原文用例一律带括号**：`(fn(int) -> int)?` ⇒ **写手展开**：规定「函数类型整体加括号后才可参与 `?`/`[...]`/元组等组合」，裸形报错 |
+| 与 `OptionalType` 的冲突 | `OptionalType = Type '?'`（`:46`）⇒ 裸 `fn(int) -> int?` **歧义**（返回 `int?` 还是“函数类型可选”）。**原文用例一律带括号**：`(fn(int) -> int)?` ⇒ **写手展开**：规定“函数类型整体加括号后才可参与 `?`/`[...]`/元组等组合”，裸形报错 |
 | 与 `CallOrField` 的关系 | 块二原文用例 `f: fn(int) -> int` · `[fn(int) -> int]` · `(fn(int) -> int, int)` 均落在 `Type` 位 ⇒ 不经过 `CallOrField` |
-| `LambdaParam` 的 `[: Type]` | 「可选类型」= 由 expected type 推导（块一）⇒ **推导失败即新诊断码**（§七），**不得**退化成 `auto`/`dyn` |
+| `LambdaParam` 的 `[: Type]` | “可选类型”= 由 expected type 推导（块一）⇒ **推导失败即新诊断码**（§七），**不得**退化成 `auto`/`dyn` |
 | `LambdaExpr` 的块形 `'->' Type Block` | 与 `FunctionDecl` 的 `'->' Type FunctionBody`（`:12-14`）同形；块 lambda **本体是 `Block`**，`{` 一出现即与表达式形（`=>`）分派 |
 
 ### 2.4 `flow` 的撞名分离（三义；不变量 5 的直接前置）
@@ -294,7 +294,7 @@ Primary += LambdaExpr
 | 义 | 是什么 | 现状（`develop@origin` 实核）| 本次收缩的影响 |
 |---|---|---|---|
 | **1 region 种类** | 数据流图里的 region kind `SG_FLOW` | `src/compiler/dataflow.cr:533`（DOT 名 = `"flow"`）；种类常量族 = `src/compiler/dyn_arr.cr:155-159`（`SG_LOOP=1`/`SG_FOR=2`/**`SG_FLOW=3`**/`SG_UNSAFE=4`/`SG_IF=5`）| **不在收缩范围**（既有、不动）|
-| **2 声明前缀** | `flow` 作**顶层声明**关键字 | 1 文法：`FlowDecl = 'flow' IDENT [GenericParams] '(' [ParamList] ')' '->' Type {Annotation} (FunctionBody \| '=' Expr ';')`（`grammar/core.ebnf:22-24`），且在 `TopLevelDecl`（`:9`）；2 **parser 另接受 `flow fn name()` 拼写**（`src/compiler/parser.cr:1726-1748`，注释原文「F5c：`flow fn name()` 语法」，`is_flow` 置位后由 checker 按 body 内 `yield` 处理——`src/compiler/checker.cr:2310-2313`）；3 关键字 = `T_FLOW : int = 66`（`src/compiler/ast.cr:70`）· `lexer.cr:94` | **不在收缩范围**。警告：**`flow fn name(...) -> R { … }` 是既有声明，不得读成「被取消」**；被否决的只是**它在类型位**的用法 |
+| **2 声明前缀** | `flow` 作**顶层声明**关键字 | 1 文法：`FlowDecl = 'flow' IDENT [GenericParams] '(' [ParamList] ')' '->' Type {Annotation} (FunctionBody \| '=' Expr ';')`（`grammar/core.ebnf:22-24`），且在 `TopLevelDecl`（`:9`）；2 **parser 另接受 `flow fn name()` 拼写**（`src/compiler/parser.cr:1726-1748`，注释原文“F5c：`flow fn name()` 语法”，`is_flow` 置位后由 checker 按 body 内 `yield` 处理——`src/compiler/checker.cr:2310-2313`）；3 关键字 = `T_FLOW : int = 66`（`src/compiler/ast.cr:70`）· `lexer.cr:94` | **不在收缩范围**。警告：**`flow fn name(...) -> R { … }` 是既有声明，不得读成“被取消”**；被否决的只是**它在类型位**的用法 |
 | **3 函数类型前缀** | 类型位上的 `flow fn(T) -> R` | **今日零实现**：`parse_type()`（`src/compiler/parser.cr:41`）的分支只有 `[` / `(` / `&` / `*` / …，**无 `T_FN` 也无 `T_FLOW` 分支** | **本次收缩 = 否决该候选**（它从未存在过 ⇒ 这条收缩是**对未来候选的否决**，不是移除既有能力）|
 
 三条结论：
@@ -358,7 +358,7 @@ Primary += LambdaExpr
 | 红·缺返回 | `fn(int)`（缺 `'->' Type`）⇒ `check` rc=1 + 定位 + **零产物**；`build` rc=1 + 零产物 |
 | 红·裸组合歧义 | 裸 `fn(int) -> int?` ⇒ rc=1 + 定位（按 §2.3 的加括号规定）|
 | 判定面 | `ty_sub(T, T) = 1`（同签名同型）；`ty_sub(fn(int)->int, fn(int)->bool) = 0`（不同签名不互含）|
-| **两向固定用例** | 一条**必须红**的负固定：`fn(int) -> int` 与 `int` 互赋 ⇒ rc=1 + `error[TA01]` + 零产物（防「函数类型不报错地退化成 int」——正是不变量3的同族风险）|
+| **两向固定用例** | 一条**必须红**的负固定：`fn(int) -> int` 与 `int` 互赋 ⇒ rc=1 + `error[TA01]` + 零产物（防“函数类型不报错地退化成 int”——正是不变量3的同族风险）|
 | selftest | `selftest-types` 新用例 + `ts_ccr2_kind_domain_ok` 重定后全绿（`corec selftest-types`）|
 
 依赖：无（本段可独立成立，不触碰 IR）。
@@ -383,7 +383,7 @@ Primary += LambdaExpr
 | 绿·直接调用 | 原文 `fn.square(10);` 同 rc=0 + 同结果 |
 | 绿·无名字歧义 | 原文 `square := 123; f := fn.square;` ⇒ rc=0（变量 `square` 与函数 `square` 并存不冲突——这正是 `fn.` 前缀要买的东西）|
 | 红·函数不存在 | `fn.nope;` ⇒ `check` rc=1 + `error[N06]` + 定位 + **零产物** |
-| **两向固定用例（不变量3）** | 1 断言 `fn.square` 的类型 **== 「`@addr` 表达式」的类型** ⇒ 必须红（现状 `@addr` = `int`，A15）2 断言两者**可互赋**（`f: fn(int)->int = @addr(square);` 与 `p: int = fn.square;`）⇒ **两条都必须 rc=1**。固定用例双侧都点名，防「单向判定依据对反向缺陷恒绿」 |
+| **两向固定用例（不变量3）** | 1 断言 `fn.square` 的类型 **== “`@addr` 表达式”的类型** ⇒ 必须红（现状 `@addr` = `int`，A15）2 断言两者**可互赋**（`f: fn(int)->int = @addr(square);` 与 `p: int = fn.square;`）⇒ **两条都必须 rc=1**。固定用例双侧都点名，防“单向判定依据对反向缺陷恒绿” |
 | 类型面 | `fn.square` 的类型行 kind == `TYP_FN`（可用 `corec ccr` / `cir` 通道或 selftest 断言；**判定依据点须与 §八 的字节面分开**）|
 
 依赖：段1（需要 `TYP_FN` 行表示类型）。
@@ -409,10 +409,10 @@ Primary += LambdaExpr
 | 绿·块形 | `f := fn(x: int) -> int { y := x * 2; return y + 1; };` rc=0 + 运行值正确 |
 | 绿·自动捕获 | `base := 10; f := fn(x: int) => x + base;` rc=0 + **运行值 = `x + 10`**（这条同时证明 capture 真被读到；若实现把 `base` 丢成 0，运行值会错——**值断言不可省**）|
 | 绿·可变捕获 | `f := fn(y: int) => { x = x + y; return x; };` ⇒ rc=0，且**源码零 `mut` 之外的新标记** |
-| **红·无上下文不猜** | `f := fn(x) => x * 2;` ⇒ `check` rc=1 + **新诊断码**（§七）+ 定位 + 零产物。警告：这是块一原文：「**如果参数类型没有任何上下文可推，也应该报无法推导，而不是偷偷猜一个类型**」——**它必须不是类型错**（附确认 #3）|
+| **红·无上下文不猜** | `f := fn(x) => x * 2;` ⇒ `check` rc=1 + **新诊断码**（§七）+ 定位 + 零产物。警告：这是块一原文：“**如果参数类型没有任何上下文可推，也应该报无法推导，而不是偷偷猜一个类型**”——**它必须不是类型错**（附确认 #3）|
 | 红·逃逸报错 | 含捕获 lambda 逃出 region 可判定域（如存进返回位/堆结构）⇒ rc=1 + 定位（§六；**不得**不报错地堆分配、**不得**不报错地通过）|
 | **零新标记判定依据** | 全部 lambda 用例源码中**不出现**：`move` 作 capture 标记 · `capture[...]` · `Fn`/`FnMut`/`FnOnce` · `closure<...>` · `Callable<...>`。判定依据 = 语料 grep 零命中 + 上表全绿 |
-| 与段2互赋 | 原文「无 capture lambda、`fn.name`、有 capture lambda 可以正常互相赋值」⇒ **三三互赋 6 向**全 `check` rc=0 + 至少一对 `run` 值正确（不变量1的直接判定依据）|
+| 与段2互赋 | 原文“无 capture lambda、`fn.name`、有 capture lambda 可以正常互相赋值”⇒ **三三互赋 6 向**全 `check` rc=0 + 至少一对 `run` 值正确（不变量1的直接判定依据）|
 
 依赖：段1（lambda 的类型就是 `TYP_FN` 行）+ 段2（同 realization ⇒ 互赋才有意义）。
 
@@ -443,11 +443,11 @@ Primary += LambdaExpr
 | 面 | 判定依据 |
 |---|---|
 | 绿·间接调用 | `f := fn.square; f(10)` 三面（`check`/`build`/`run`）= rc=0，运行 = `100`；ELF 可执行 |
-| 绿·有捕获 | `base := 10; f := fn(x: int) => x + base; f(32)` ⇒ rc=0 + 值 = `42`（**env 双字路径**：这条是「有 capture -> `{code, env}`」唯一能被观测的地方）|
+| 绿·有捕获 | `base := 10; f := fn(x: int) => x + base; f(32)` ⇒ rc=0 + 值 = `42`（**env 双字路径**：这条是“有 capture -> `{code, env}`”唯一能被观测的地方）|
 | 绿·互赋后调用 | 段2/3 的 6 向互赋各取一对**真调用**，值正确 |
-| 静态化 | 块一原文：「`f(x)` 到底能静态化成直接调用，还是必须保持动态 callable 调用，由编译器判断；用户语法相同」⇒ 判定依据 = **行为不可观测差异**（开关两态结果相同，见 待裁 T-9）|
+| 静态化 | 块一原文：“`f(x)` 到底能静态化成直接调用，还是必须保持动态 callable 调用，由编译器判断；用户语法相同”⇒ 判定依据 = **行为不可观测差异**（开关两态结果相同，见 待裁 T-9）|
 | 红·未解析目标 | 调用一个**非 callable** 的变量（如 `n : int = 1; n(2);`）⇒ rc=1 + 定位 + 零产物（**不得**不报错地发间接 call 打崩后端）|
-| 红·效应面 | 含间接调用的函数**不得被判纯** ⇒ 负控 = 构造「间接调用夹在两 store 之间」的用例，断言 state 链 `touch` 计数非 0（照 `purity_selftest.cr:292-294` 的 extern 负控形状）|
+| 红·效应面 | 含间接调用的函数**不得被判纯** ⇒ 负控 = 构造“间接调用夹在两 store 之间”的用例，断言 state 链 `touch` 计数非 0（照 `purity_selftest.cr:292-294` 的 extern 负控形状）|
 | 红·解释器 | `run` 面遇到新 op：**响亮报错**（rc≠0 + 文案）或实现之；**不得**不报错地落空（A35 政策）|
 | 尺寸面 | `sizes.cr` 的新 op 尺寸与实际发射字节数**逐一相等**（否则标签/偏移错位 ⇒ 不报错地错码）|
 | 暖态 | `.cir` 暖态重放：新 op 的项派生（`sh_tk_term_of_code` 家族）必须覆盖 ⇒ 冷/暖 `(op,tk,term,tag,a,b,c)` 逐行相同（否则暖态分歧）|
@@ -475,7 +475,7 @@ Primary += LambdaExpr
 | D6 | capture 生命周期 / region 要求 | 由 lambda 自身与外部值的 region/borrow 关系推 | 3 + §六 |
 | D7 | escape 情况 | 自动判断，**不让用户写 `move` 一类 closure 标记** | 3 + §六 |
 | D8 | 调用方式（静态化 vs 动态） | 编译器判断，**用户语法相同** | 4（待裁 T-9）|
-| D9 | 无捕获 lambda 的简化 | 自动视为更简单 realization，**不要求用户区分「函数指针」与「closure」** | 3 4 |
+| D9 | 无捕获 lambda 的简化 | 自动视为更简单 realization，**不要求用户区分“函数指针”与“closure”** | 3 4 |
 | D10 | 具体 closure realization | 环境是否独立存在/放哪/能否消掉自动决定，**不暴露 closure object** | 4（不变量2）|
 | D11 | 泛型/约束唯一确定的部分 | 上下文能唯一确定就直接推，不要求重复写类型 | 123 |
 | D12 | 可调用性约束 | 由已有语义关系推出，不要求用户选 callable 类别 | 3 4 |
@@ -504,7 +504,7 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 | Partial application | 失败：| 哪些参数要固定、哪些留空属于**用户意图** |
 | `Fn` / `FnMut` / `FnOnce` | 通过：| 可从 capture 的读取/修改/消耗关系自动推出 |
 | 显式 closure object 类型 | 通过：| closure 环境结构、capture 字段等可由编译器自动生成 |
-| 独立 Callable trait | 基本 通过：可消掉 | 「能否调用、签名是什么」已经能由 `fn(...) -> ...` 类型确定 |
+| 独立 Callable trait | 基本 通过：可消掉 | “能否调用、签名是什么”已经能由 `fn(...) -> ...` 类型确定 |
 | Higher-kinded function abstraction | 失败：| 是类型系统**额外表达能力**，不是分析结果 |
 | 复杂 capture list | 通过：| capture 集合、方式、生命周期等都可以自动分析 |
 | Operator sections | 失败：| 纯语法糖，用户意图不能从普通表达式自动猜 |
@@ -537,11 +537,11 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 
 | 非目标 | 为什么（原文理由，逐条） |
 |---|---|
-| **Currying** | 原文：「是调用模型选择，不是从现有代码唯一推出的事实」；`fn add(a,b)->int` 无法唯一判断用户要 `add(1,2)`、`add(1)(2)` 还是固定 `a` ⇒ 「不是『编译器够不够聪明』，而是**信息根本不存在**」 |
-| **Higher-kinded function abstraction** | 原文：「是类型系统额外表达能力，不是分析结果」。**旁证（`[已实现]` 的既有裁决）**：`2026-08-30-type-system-direction-design.md:41`「明确不做：HKTs（高阶泛型）」——本非目标与既有方向**一致**，不是新立的限制 |
-| **Operator sections** | 原文：「纯语法糖，用户意图不能从普通表达式自动猜」 |
-| **专门函数组合语法** | 原文：「也是语法糖，不是可推导属性」 |
-| **Partial application**（半非目标） | 原文：「**以后视使用频率决定**」。原文并给了**明确的否决理由**：即便技术上做上下文转换（`f: fn(int)->int = add(1);` ⇒ `fn(x) => add(1, x)`），也「**不建议第一版这么干**」——会让 `add(1)` 同时意味着参数数量错误/partial application/某种 overload，增加隐式规则、反而提高学习成本 |
+| **Currying** | 原文：“是调用模型选择，不是从现有代码唯一推出的事实”；`fn add(a,b)->int` 无法唯一判断用户要 `add(1,2)`、`add(1)(2)` 还是固定 `a` ⇒ “不是『编译器够不够聪明』，而是**信息根本不存在**” |
+| **Higher-kinded function abstraction** | 原文：“是类型系统额外表达能力，不是分析结果”。**旁证（`[已实现]` 的既有裁决）**：`2026-08-30-type-system-direction-design.md:41`“明确不做：HKTs（高阶泛型）”——本非目标与既有方向**一致**，不是新立的限制 |
+| **Operator sections** | 原文：“纯语法糖，用户意图不能从普通表达式自动猜” |
+| **专门函数组合语法** | 原文：“也是语法糖，不是可推导属性” |
+| **Partial application**（半非目标） | 原文：“**以后视使用频率决定**”。原文并给了**明确的否决理由**：即便技术上做上下文转换（`f: fn(int)->int = add(1);` ⇒ `fn(x) => add(1, x)`），也“**不建议第一版这么干**”——会让 `add(1)` 同时意味着参数数量错误/partial application/某种 overload，增加隐式规则、反而提高学习成本 |
 
 ### 4.4 “不新增第二种函数类型”的 7 个名字（2026-09-23 追加；逐个列，各给一句为什么）
 
@@ -551,13 +551,13 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 
 | # | 不加入的名字 | 一句为什么 |
 |---|---|---|
-| N1 | **`flow fn(...) -> ...`**（**类型位**）| 这就是「第二种函数类型」本体：同一个可调用体会有两个类型（`fn(T)->R` 与 `flow fn(T)->R`）⇒ 直接违反不变量 1「一个类型」。警告：与 §2.4 义2 的**声明** `flow fn name(...)` 是两件事 |
-| N2 | **`async fn`** | 同上（Rust/JS 形）：把「可能挂起」编码进**声明/类型** ⇒ 暴露实现模型；且会连锁要求 `await` 表面 |
-| N3 | **`Future[T]`** | 把「尚未完成的结果」提为**一等类型构造器** ⇒ 结果是用户必须显式 `await`/poll；而「何时 resume」本可由关系推导（D20）|
+| N1 | **`flow fn(...) -> ...`**（**类型位**）| 这就是“第二种函数类型”本体：同一个可调用体会有两个类型（`fn(T)->R` 与 `flow fn(T)->R`）⇒ 直接违反不变量 1“一个类型”。警告：与 §2.4 义2 的**声明** `flow fn name(...)` 是两件事 |
+| N2 | **`async fn`** | 同上（Rust/JS 形）：把“可能挂起”编码进**声明/类型** ⇒ 暴露实现模型；且会连锁要求 `await` 表面 |
+| N3 | **`Future[T]`** | 把“尚未完成的结果”提为**一等类型构造器** ⇒ 结果是用户必须显式 `await`/poll；而“何时 resume”本可由关系推导（D20）|
 | N4 | **`Coroutine[T]`** | 同上，且更重：把 coroutine frame 的**存在**变成类型的一部分；而 frame 是否需要、存什么状态本可自动定（D15/D16）|
-| N5 | **`GeneratorState`** | 把生成器的**内部状态机**摆到类型面上 ⇒ 直接暴露 realization；状态集应由编译器生成（照 D10「不暴露 closure object」的同侧纪律）|
-| N6 | **`Suspend`** | 把「挂起能力」做成**标记/类型**（≈ `Fn`/`FnMut`/`FnOnce` 的反面教材）：块一已裁定 callable 类别**自动推导**，挂起面同理（D13）|
-| N7 | **`FnAsync`** | 与 N6 同类，且是**第二套 callable 类别体系**的入口 ⇒ 违反块三「根本可以不建立第二套概念」（Callable trait 同判）|
+| N5 | **`GeneratorState`** | 把生成器的**内部状态机**摆到类型面上 ⇒ 直接暴露 realization；状态集应由编译器生成（照 D10“不暴露 closure object”的同侧纪律）|
+| N6 | **`Suspend`** | 把“挂起能力”做成**标记/类型**（≈ `Fn`/`FnMut`/`FnOnce` 的反面教材）：块一已裁定 callable 类别**自动推导**，挂起面同理（D13）|
+| N7 | **`FnAsync`** | 与 N6 同类，且是**第二套 callable 类别体系**的入口 ⇒ 违反块三“根本可以不建立第二套概念”（Callable trait 同判）|
 
 ---
 
@@ -567,7 +567,7 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 |---|---|---|
 | 语义 / CIR 类型层 | `fn(T...) -> R` = **统一 callable 类型**；callable = 可调用实体 + **可选** capture environment；**不规定**机器布局 | 不变量12（原文）|
 | 当前 CPU 后端 realization | 无 capture → `{code, 0}`；有 capture → `{code, env}`；**允许在证明 env 不需要时消除第二字** | 不变量2（原文）|
-| 其它硬件（GPU / dataflow / …） | **不需要继承「两个机器字」这个假设** | 原文好处 4 |
+| 其它硬件（GPU / dataflow / …） | **不需要继承“两个机器字”这个假设** | 原文好处 4 |
 
 > 原文列的好处（逐条）：1 `fn(int) -> int` 永远只有一个类型，用户不用知道有没有 capture；2 无 capture lambda、
 > `fn.name`、有 capture lambda 可互相赋值；3 后端可把 `{code, 0}` 优化成裸 code，但这只是优化，不影响类型；
@@ -726,15 +726,15 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 
 | # | 既有件 | 关系 | 处置 |
 |---|---|---|---|
-| R1 | `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:29`（第 11 条「函数类型隐式化」：…「函数值 = 子图引用（**`@addr` 机制已有**）」）| **与不变量3冲突**：新裁决明确「两者不能互相等价」，且「不要为了兼容它把新 callable 也定义成裸地址」 | **不得就地改写该件**（本档只新增）。登记为**须修订陈述**；修订措辞建议 = 「`@addr` 保留为 raw machine address（`int` 语义）；typed callable value 另立（`fn(T...)->R`）」——**待维护者裁（T-3）** |
-| R2 | `TODO.md:426`（「…**函数值设计为 YAGNI 挂起** ⇒ 正确结局 = 定位拒绝 `P021`」）| **本档解除了「函数值」的挂起** ⇒ 该括号句成为**陈旧陈述**。警告：该句所在的**主结论不受影响**（嵌套 `fn` 声明仍不属语言面：`grammar/core.ebnf` 的 `Statement` 不含 `FunctionDecl`，`P021` 仍是正解）| 同阶段**只改括号句**（「函数值设计为 YAGNI 挂起」→ 指向本档），主结论与判定依据（`tests/selfhost/test_nested_fn.py`）**不动**。属「修了前置能力的阶段必须同阶段清点把该缺口当现状写的陈述」纪律 |
-| R3 | `docs/superpowers/specs/2026-08-30-…:41`「明确不做：HKTs（高阶泛型）」| **一致**（§4.3 的非目标旁证）| 无需改；本档引用为一致证据 |
+| R1 | `docs/superpowers/specs/2026-08-30-type-system-direction-design.md:29`（第 11 条“函数类型隐式化”：…“函数值 = 子图引用（**`@addr` 机制已有**）”）| **与不变量3冲突**：新裁决明确“两者不能互相等价”，且“不要为了兼容它把新 callable 也定义成裸地址” | **不得就地改写该件**（本档只新增）。登记为**须修订陈述**；修订措辞建议 = “`@addr` 保留为 raw machine address（`int` 语义）；typed callable value 另立（`fn(T...)->R`）”——**待维护者裁（T-3）** |
+| R2 | `TODO.md:426`（“…**函数值设计为 YAGNI 挂起** ⇒ 正确结局 = 定位拒绝 `P021`”）| **本档解除了“函数值”的挂起** ⇒ 该括号句成为**陈旧陈述**。警告：该句所在的**主结论不受影响**（嵌套 `fn` 声明仍不属语言面：`grammar/core.ebnf` 的 `Statement` 不含 `FunctionDecl`，`P021` 仍是正解）| 同阶段**只改括号句**（“函数值设计为 YAGNI 挂起”→ 指向本档），主结论与判定依据（`tests/selfhost/test_nested_fn.py`）**不动**。属“修了前置能力的阶段必须同阶段清点把该缺口当现状写的陈述”纪律 |
+| R3 | `docs/superpowers/specs/2026-08-30-…:41`“明确不做：HKTs（高阶泛型）”| **一致**（§4.3 的非目标旁证）| 无需改；本档引用为一致证据 |
 | R4 | `docs/superpowers/plans/2026-09-20-safety-verification-plan.md:88-90`（CFI 前置缺失）| 段4是其**前置实现** | 段4 实施后回头更新该件 §1.3/§4（**另一组**；本档登记义务）|
 | R5 | `docs/superpowers/specs/2026-09-17-concurrency-model-design.md:390`、`:427`（`sched_go` 事实面）| **一致**（不变量4：并发接口自己的演进）| 无需改；其行号已变化（§1.2）|
 | R6 | 解引用/视图/类型引擎诸阶段（`TYP_OPTIONAL`/`TYP_NULL` 先例）| **方法先例**：新增行 kind 的完整接线面 = AST 常量 + 建行点 + 双构造点桥接 + `iface_kind_of` + selftest 重定 + `.ccr` 影响 | 照此清单逐项落 |
-| R7 | `flow` 作 **region kind** `SG_FLOW`（`dataflow.cr:533`）与作 **声明前缀** `FlowDecl`（`grammar/core.ebnf:22-24`；parser 另接受 `flow fn name()`，`parser.cr:1726-1748`）| **既有、与本轮正交**（不是类型面）| **不动**；但 §2.4 已写明「被否决的只是类型位」，防读者误读为 `flow` 被移除 |
+| R7 | `flow` 作 **region kind** `SG_FLOW`（`dataflow.cr:533`）与作 **声明前缀** `FlowDecl`（`grammar/core.ebnf:22-24`；parser 另接受 `flow fn name()`，`parser.cr:1726-1748`）| **既有、与本轮正交**（不是类型面）| **不动**；但 §2.4 已写明“被否决的只是类型位”，防读者误读为 `flow` 被移除 |
 | R8 | `flow`/`yield` 的**半实现**状态（`IR_YIELD = 28` 发射于 `ir_gen.cr:2878`，但后端 `sizes.cr:77` = 0 字节 no-op、`interp.cr:385` = eager 近似；语料 `tests/test_flow.cr` **无 runner 引用**）| **先于本轮的既存面**；不变量 5 的收缩**不清理也不扩大**它 | 登记为**待裁 T-10 / 未核实 U-11**（本档不改其语义）|
-| R9 | `docs/superpowers/specs/2026-09-17-concurrency-model-design.md`（`go` 的 lowering 与事实面：单 M 协作、`sched_go` 只传 1 个 8 字节 arg、「今日无跨执行体值通道语义」）| 与不变量 5.1 的边界**同侧**（并发接口的判断独立保留，不许与 async/await 合并）| 无需改；引用为**边界依据** |
+| R9 | `docs/superpowers/specs/2026-09-17-concurrency-model-design.md`（`go` 的 lowering 与事实面：单 M 协作、`sched_go` 只传 1 个 8 字节 arg、“今日无跨执行体值通道语义”）| 与不变量 5.1 的边界**同侧**（并发接口的判断独立保留，不许与 async/await 合并）| 无需改；引用为**边界依据** |
 
 ---
 
@@ -745,17 +745,17 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 
 | # | 待裁项 | 本文建议（写手展开，**非维护者判断**）| 影响面 |
 |---|---|---|---|
-| **T-1** | **IR 值层如何表示「第二字（env）」**：IR 变量是单 64 位槽（多字走 `tag2l` 的 M1 编码族）。候选：(1) 值层新增「两槽值」类别；(2) 复用多字 int 编码把 `{code,env}` 打包（类型仍是 `TYP_FN`，布局只是值层事实）；(3) IR 层引入隐式 product `(code, env)` 但不写进类型语义 | **本档不选**。**硬约束**：无论选哪个，`TYP_FN` 行的槽**只放签名**（不变量2）| 段34 的 ir_gen + 后端 + `.cir`/`.ccr` 影响 |
-| **T-2** | `TYP_FN` 行的**槽分配**：`{kind,data,extra}` 三槽不够放「参数列表 + 返回型」。候选：(1) 照 `TYP_TUPLE` 先例（`data` = 计数、`extra` = `g_gen_apply_data` 起点）；(2) `data` = 返回型、参数列表走侧表 | 建议 (1)（既有先例、零新机制），且**返回型在链首**与 A18 的 `sh_func_sig_term` 保持同序 | TYPE 段字节、桥接链序 |
+| **T-1** | **IR 值层如何表示“第二字（env）”**：IR 变量是单 64 位槽（多字走 `tag2l` 的 M1 编码族）。候选：(1) 值层新增“两槽值”类别；(2) 复用多字 int 编码把 `{code,env}` 打包（类型仍是 `TYP_FN`，布局只是值层事实）；(3) IR 层引入隐式 product `(code, env)` 但不写进类型语义 | **本档不选**。**硬约束**：无论选哪个，`TYP_FN` 行的槽**只放签名**（不变量2）| 段34 的 ir_gen + 后端 + `.cir`/`.ccr` 影响 |
+| **T-2** | `TYP_FN` 行的**槽分配**：`{kind,data,extra}` 三槽不够放“参数列表 + 返回型”。候选：(1) 照 `TYP_TUPLE` 先例（`data` = 计数、`extra` = `g_gen_apply_data` 起点）；(2) `data` = 返回型、参数列表走侧表 | 建议 (1)（既有先例、零新机制），且**返回型在链首**与 A18 的 `sh_func_sig_term` 保持同序 | TYPE 段字节、桥接链序 |
 | **T-3** | R1 的修订措辞（`2026-08-30` 第 11 条）| 见 R1 行 | 文档一致性 |
 | **T-4** | `fn.name` 对**泛型函数**/方法/`self` 方法是否支持 | 建议：本轮**只支持非泛型顶层函数**；`fn.Type::method` / `fn.obj.method` 列为**非目标**（块二原文只给 `fn.NAME`）| 段2 |
 | **T-5** | 新诊断族的**族号/前缀字母**（+ 是否新增族 vs 并入 I 族）| 建议族 18、前缀 `U`（Unresolved）；**硬约束**：无论取什么，四处同改（§七）| 段3 + 诊断面 |
-| **T-6** | 新间接调用 opcode 的**编号与槽序**：号取 `IR_*` 的 40 或 ≥52；槽序须在 `IR_CALL`（`s1=first_arg,s2=count,s3=fn_ni`）与 `IR_CALL_EXTERN`（`s1=fn_ni,s2=first_arg,s3=count`）之间**明选一种**（两者现状不一致）| 建议号取 **52**（不占用历史空缺 40，避免与「已退役 opcode」误认）；槽序建议 `s1=callable_var, s2=first_arg, s3=arg_count` | 段4 + 全部分析面 |
-| **T-7** | 段3逃逸判定的**位置 pass**：`region_check.cr` 能否表示「callable 值逃出外层栈帧」判定（其现状对象 = DEREF 目标在活子图）| **本档未核**（U-3）⇒ 需一次针对性复核后再定 | 段3 判定依据面 |
+| **T-6** | 新间接调用 opcode 的**编号与槽序**：号取 `IR_*` 的 40 或 ≥52；槽序须在 `IR_CALL`（`s1=first_arg,s2=count,s3=fn_ni`）与 `IR_CALL_EXTERN`（`s1=fn_ni,s2=first_arg,s3=count`）之间**明选一种**（两者现状不一致）| 建议号取 **52**（不占用历史空缺 40，避免与“已退役 opcode”误认）；槽序建议 `s1=callable_var, s2=first_arg, s3=arg_count` | 段4 + 全部分析面 |
+| **T-7** | 段3逃逸判定的**位置 pass**：`region_check.cr` 能否表示“callable 值逃出外层栈帧”判定（其现状对象 = DEREF 目标在活子图）| **本档未核**（U-3）⇒ 需一次针对性复核后再定 | 段3 判定依据面 |
 | **T-8** | `FunctionType` 的**结合性与组合规则**：`fn(int) -> fn(int) -> int` 结合方向；裸形 `fn(int) -> int?` 是否一律要求括号 | 建议：`->` **右结合**；组合（`?`/`[...]`/元组）**必须加括号**（与原文用例的写法一致）| 文法 + parser |
-| **T-9** | D8 静态化的**判定依据形态**：是否需要「强制动态」开关以证明「两态行为相同」 | 建议需要（否则 D8 无法被判定依据覆盖；只测一态无法区分「静态化正确」与「动态化正确」）| 段4 判定依据 |
-| **T-10** | **`flow` 声明面在新体系下的类型身份**：`flow counter()` 的函数**类型**是什么？被 `fn.counter` 取用时（段2）得到什么类型？现状 `checker.cr:2310-2313` 对 flow 函数**跳过返回型检查**、`checker.cr:3443`「In a flow, the yield type is the flow's result type」⇒ 类型位语义**未定** | **本档不选**。可选：(1) flow 函数的类型 = `fn(T...) -> R`（`R` = yield 型）⇒ 与不变量 1 一致，`fn.counter` 可用；(2) flow 函数**不可**作 callable value（段2 拒绝 `fn.counter`）。**维护者裁**（与不变量 5.1 的「`go` 归属」相邻，但**是另一问**：那问是语义归属，这问是类型身份）| 段2 + §2.4 义2 |
-| **T-11** | `flow fn name(...)`（parser 接受）与 `flow name(...)`（grammar 形、语料实形）两种拼写的**规范形**：grammar `:22` 只写 `'flow' IDENT`；per-parser 两者皆通；语料只用后者 | 建议：**规范形 = `flow name(...)`**（与 grammar 一致）；`flow fn name(...)` 按本仓 fail-closed 纪律**要么升级为规范形并同时补 grammar，要么响亮拒绝**——**不得**保持「两者皆通而 grammar 只写一个」 | §2.4 义2 + 文法一致性 |
+| **T-9** | D8 静态化的**判定依据形态**：是否需要“强制动态”开关以证明“两态行为相同” | 建议需要（否则 D8 无法被判定依据覆盖；只测一态无法区分“静态化正确”与“动态化正确”）| 段4 判定依据 |
+| **T-10** | **`flow` 声明面在新体系下的类型身份**：`flow counter()` 的函数**类型**是什么？被 `fn.counter` 取用时（段2）得到什么类型？现状 `checker.cr:2310-2313` 对 flow 函数**跳过返回型检查**、`checker.cr:3443`“In a flow, the yield type is the flow's result type”⇒ 类型位语义**未定** | **本档不选**。可选：(1) flow 函数的类型 = `fn(T...) -> R`（`R` = yield 型）⇒ 与不变量 1 一致，`fn.counter` 可用；(2) flow 函数**不可**作 callable value（段2 拒绝 `fn.counter`）。**维护者裁**（与不变量 5.1 的“`go` 归属”相邻，但**是另一问**：那问是语义归属，这问是类型身份）| 段2 + §2.4 义2 |
+| **T-11** | `flow fn name(...)`（parser 接受）与 `flow name(...)`（grammar 形、语料实形）两种拼写的**规范形**：grammar `:22` 只写 `'flow' IDENT`；per-parser 两者皆通；语料只用后者 | 建议：**规范形 = `flow name(...)`**（与 grammar 一致）；`flow fn name(...)` 按本仓 fail-closed 纪律**要么升级为规范形并同时补 grammar，要么响亮拒绝**——**不得**保持“两者皆通而 grammar 只写一个” | §2.4 义2 + 文法一致性 |
 
 ---
 
@@ -765,19 +765,19 @@ D13–D24（异步/协程面，2026-09-23 追加）——全部自动推导、�
 
 | # | 未核实项 | 为什么没核 | 若要核，怎么核 |
 |---|---|---|---|
-| **U-1** | **一切"实跑行为"**：`fn.square` / `fn(x:int)=>x*2` / `fn.nope` 在当前编译器上到底报什么码、是否崩 | 1 本档零构建；2 仓内 `/home/DslsDZC/core/build/corec` 时间戳 = **2026-09-16 04:54**，**落后 `develop@origin`（2026-09-23）7 天** ⇒ 其行为**不构成**对当前修订的证据。本档所有「现状下无此产生式」结论均为 **`grammar/core.ebnf` + `Primary` 候选表**的**结构化推导**（`fn` 是关键字、不在 `Primary` 的 `IDENT` 面）| 在 `develop@origin` 上构建后，对各形跑 `check`/`build`，记 rc + 码 + 零产物 |
+| **U-1** | **一切"实跑行为"**：`fn.square` / `fn(x:int)=>x*2` / `fn.nope` 在当前编译器上到底报什么码、是否崩 | 1 本档零构建；2 仓内 `/home/DslsDZC/core/build/corec` 时间戳 = **2026-09-16 04:54**，**落后 `develop@origin`（2026-09-23）7 天** ⇒ 其行为**不构成**对当前修订的证据。本档所有“现状下无此产生式”结论均为 **`grammar/core.ebnf` + `Primary` 候选表**的**结构化推导**（`fn` 是关键字、不在 `Primary` 的 `IDENT` 面）| 在 `develop@origin` 上构建后，对各形跑 `check`/`build`，记 rc + 码 + 零产物 |
 | **U-2** | 裸函数名（**不带 `fn.`**）作表达式的当前行为（`f := square;`）| 未逐行核 `EXPR_IDENT` 的 `find_sym`→`sym_type` 对 `SYM_FN` 这一路的取值（`checker.cr:2810-2822` 只读到"有符号即返回其型"这一层）| 读 `sym_type` 对 `SYM_FN` 的写入点，或实跑一例 |
-| **U-3** | `region_check.cr` 的判定面能否表示 T-7 的「callable 逃逸」 | 本档只核了头注与接线（A42），**未逐行读**其判定对象与实现 | 读该文件判定对象 + 与「值逃逸」的差异 |
+| **U-3** | `region_check.cr` 的判定面能否表示 T-7 的“callable 逃逸” | 本档只核了头注与接线（A42），**未逐行读**其判定对象与实现 | 读该文件判定对象 + 与“值逃逸”的差异 |
 | **U-4** | `.ccr` 四条固定值的**实际**变化（§8.3 是**预测**）| 零构建 ⇒ 无 pre/post 产物 | 实拍 pre/post + D1 + 段级定位 |
 | **U-5** | `IR_DYN_DISPATCH` 的 pts/CFI 关系（段4可能要与它合并或并行）| 未读 `ptr_analysis.cr` 对它的处理；`2026-09-20-safety-verification-plan.md:90` 明确 `@addr` 的 int 值**不进 pts** | 读 `ptr_analysis.cr` 的约束求解面 |
 | **U-6** | `2026-09-17-concurrency-model-design.md` 全文与不变量4是否**逐句**相容 | 只核了 `sched_go` 相关的 4 行（`:235`/`:390`/`:427`/`:435`/`:640`）| 全文对读 |
-| **U-7** | 段4 是否需要 bump `CIR_CACHE_VER`（新 opcode 是否影响 `.cir` 记录面）| 当前值已核 = **22**（A36）；但「新 opcode 的项派生是否覆盖」需读 `cir_cache.cr` 的落盘槽与 `sh_tk_term_of_code` 家族 | 读 `cir_cache.cr` 槽布局 + 项派生表 |
+| **U-7** | 段4 是否需要 bump `CIR_CACHE_VER`（新 opcode 是否影响 `.cir` 记录面）| 当前值已核 = **22**（A36）；但“新 opcode 的项派生是否覆盖”需读 `cir_cache.cr` 的落盘槽与 `sh_tk_term_of_code` 家族 | 读 `cir_cache.cr` 槽布局 + 项派生表 |
 | **U-8** | 是否有**其它工作区/分支**已在做函数值（防撞车） | 本档只在自己的工作区核 `develop@origin` | `jj bookmark list --all-remotes` + 各工作区 `@` 的描述扫一遍 |
 | **U-9** | `@addr` 是否有**第三个**语义站点（除 `checker.cr:4190` / `ir_gen.cr:2144` 之外）| 已全仓 grep `"addr"` 字面量，命中 3 处（含 `ir_gen.cr:1831` 的 `&x` 路径变量命名，语义无关）⇒ 判定为 2 处语义站点 | 复核 `@raw_int`/`@ptr_of`/`@str_of` 家族是否有同类站点——**已核**：三者的 `TF07` raise 点 = `checker.cr:4265`/`:4334`/`:4340`（§1.2 D-5）|
 | **U-10** | §1.2 的七条陈旧陈述是否已有人登记（避免重复登记/撞车）| 本档只在 `develop@origin` 上核了**陈述本身**，未查 TODO.md / 各工作区是否已有同项登记 | 查 `TODO.md` 与各工作区 `@` 描述 |
-| **U-11** | `flow`/`yield` 的**实跑**状态（`tests/test_flow.cr` 是否 `check`/`build`/`run` 三面 rc=0；`go counter()` 是否真跑得动）| 零构建（U-1 同因）；且该语料**无 runner 引用**（已 grep：仅一份报告提到它）⇒ 现状 = **无 CI 挂点** | 构建后跑三面 + 记 rc/产物；若确认可用，**同阶段补挂点**（否则它是「不进门的语料」）|
-| **U-12** | 不变量 5.1 里「`a(); b();` 可由 dependency / state relation 判断并优化」的**实现面**：现状是否已有任何自动并行/合并的实现或判定依据 | 本档只核了 state 链的**分类表**（`checker.cr:4533-4546` + `dataflow.cr:156 df_connect_state`）与 merge-semantics 设计件，**未核实现**（不构建、不读全 `opt.cr`）| 读 `opt.cr`/`dataflow.cr` 的合并面 + `2026-09-11-merge-semantics-design.md` 的实现状态节 |
-| **U-13** | 「异步 realization 自动推导」的 12 项（D13–D24）需要哪些**前置实现**（scheduler 绑定 / continuation 表示 / frame 布局是否已有表示）| 本档未核（只核了 `IR_YIELD`/`IR_SPAWN`/`IR_AWAIT` 三个 opcode 的现状与 `sched_go` 接口）| 读 `2026-09-17-concurrency-model-design.md` 的「前置实现」节 + `src/stdlib/scheduler.cr` |
+| **U-11** | `flow`/`yield` 的**实跑**状态（`tests/test_flow.cr` 是否 `check`/`build`/`run` 三面 rc=0；`go counter()` 是否真跑得动）| 零构建（U-1 同因）；且该语料**无 runner 引用**（已 grep：仅一份报告提到它）⇒ 现状 = **无 CI 挂点** | 构建后跑三面 + 记 rc/产物；若确认可用，**同阶段补挂点**（否则它是“不进门的语料”）|
+| **U-12** | 不变量 5.1 里“`a(); b();` 可由 dependency / state relation 判断并优化”的**实现面**：现状是否已有任何自动并行/合并的实现或判定依据 | 本档只核了 state 链的**分类表**（`checker.cr:4533-4546` + `dataflow.cr:156 df_connect_state`）与 merge-semantics 设计件，**未核实现**（不构建、不读全 `opt.cr`）| 读 `opt.cr`/`dataflow.cr` 的合并面 + `2026-09-11-merge-semantics-design.md` 的实现状态节 |
+| **U-13** | “异步 realization 自动推导”的 12 项（D13–D24）需要哪些**前置实现**（scheduler 绑定 / continuation 表示 / frame 布局是否已有表示）| 本档未核（只核了 `IR_YIELD`/`IR_SPAWN`/`IR_AWAIT` 三个 opcode 的现状与 `sched_go` 接口）| 读 `2026-09-17-concurrency-model-design.md` 的“前置实现”节 + `src/stdlib/scheduler.cr` |
 
 ---
 
@@ -831,7 +831,7 @@ src/compiler/checker.cr:2310-2313 scan_for_yield → is_flow_fn（跳过返回�
 src/compiler/ir_gen.cr:2878    emit(IR_YIELD, -1, val_var, …)   ast.cr:583 IR_YIELD = 28
 src/compiler/ir_gen.cr:1958    emit(IR_SPAWN, …)（range-go）  :2887 emit(IR_AWAIT, …)
 src/compiler/ast.cr:582-584    IR_SPAWN = 27 · IR_YIELD = 28 · IR_AWAIT = 29
-src/arch/x86_64/sizes.cr:77    IR_YIELD = 0 字节「no-op (for now)」  interp.cr:385「eager 值传递近似」
+src/arch/x86_64/sizes.cr:77    IR_YIELD = 0 字节“no-op (for now)”  interp.cr:385“eager 值传递近似”
 tests/test_flow.cr             flow counter() + yield + go counter()（**无 runner 引用**）
 src/compiler/interp.cr:406-411/736-741  未支持 op 响亮报错
 src/compiler/opt.cr:271-275     跳过模式
@@ -845,7 +845,7 @@ src/lattice/ent_kernel.cr:271/350/366
 src/stdlib/sched.cr:171          sched_go(fn_ptr: int, arg: int) -> string
 src/ci/run.sh:70-71/76/114/218/345/350  五 job + canary 挂点
 tools/baseline/canary_values.tsv · tools/baseline/canary_check.sh:35-59
-TODO.md:426                       「函数值设计为 YAGNI 挂起」（陈旧陈述）
+TODO.md:426                       “函数值设计为 YAGNI 挂起”（陈旧陈述）
 docs/superpowers/specs/2026-08-30-type-system-direction-design.md:29/41
 docs/superpowers/specs/2026-09-09-lattice-ir-v7-format.md:193（TYPE/IFACE 不参与 ELF 发射）
 docs/superpowers/specs/2026-09-17-concurrency-model-design.md:390/427/435/640

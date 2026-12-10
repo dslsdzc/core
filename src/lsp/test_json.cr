@@ -30,8 +30,8 @@ fn check_roundtrip(text: string, canonical: string):
     t_expect(idx >= 0, "parse: " + text)
     if idx >= 0:
         out := json_stringify(idx)
-        t_expect(str_eq(out, canonical) != 0, "stringify == canonical")
-        if str_eq(out, canonical) == 0:
+        t_expect(streq(out, canonical) != 0, "stringify == canonical")
+        if streq(out, canonical) == 0:
             print("  got: ")
             println(out)
 
@@ -75,7 +75,7 @@ fn main() -> int:
     // Numbers: negative values and signed 64-bit boundaries.
     n := json_parse("-42")
     t_expect(n >= 0 && json_get(n, 0) == J_NUM && json_get(n, 1) == -42, "num: -42 -> J_NUM a=-42")
-    t_expect(str_eq(json_stringify(n), "-42") != 0, "stringify: -42")
+    t_expect(streq(json_stringify(n), "-42") != 0, "stringify: -42")
 
     // JSON object keys are last-wins, and signed 64-bit boundaries are valid.
     dup := json_parse("{\"x\":1,\"x\":2}")
@@ -92,7 +92,7 @@ fn main() -> int:
 
     // Excessive nesting must fail without exhausting the native call stack.
     nested : string, mut = "0"
-    ni : ., mut = 0
+    ni: mut = 0
     loop:
         if ni >= 130:
             break
@@ -112,5 +112,5 @@ fn main() -> int:
         println("ALL TESTS PASSED")
         return 0
     print("FAILURES: ")
-    println(int_str(g_fail_count))
+    println(intStr(g_fail_count))
     return g_fail_count

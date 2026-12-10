@@ -2,7 +2,7 @@
 
 日期：2026-09-13 · 起点：`e6db38b8`（P5 Task 4；工作副本空、`jj status` 干净；起点 `build/corec` = `eae13428…`）
 产物：`build/corec` = `2342fd03f84ff17a850e7caa1c14414885579bc03dd68a413bd3580e2c2e1e83`、`build/corearch` = `544e9201af10de3c9c24853ac21b595ffe2ecd0927f2ed615a218cbf9921424f`、`build/corelsp` = `99e341364bf23d0089d7a79c99a13beb0c76d33962163fd3741c1bb933d03244`
-报告口径：数字全部本实例实测（命令 + 原始输出路径见 第 9 节）；未实测者标「未测」。路径限定提交（见 第 8 节）。
+报告口径：数字全部本实例实测（命令 + 原始输出路径见 第 9 节）；未实测者标“未测”。路径限定提交（见 第 8 节）。
 
 ---
 
@@ -12,13 +12,13 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 
 ---
 
-## 1. Gate（判据 ①：下线前置，「没有任何东西再依赖影子通道的输出」）
+## 1. Gate（判据 ①：下线前置，“没有任何东西再依赖影子通道的输出”）
 
 ### 1.1 静态面（依赖清点）
 
 | 面 | 事实 |
 |---|---|
-| 判定对账 `sh_compare` | 零调用点（T4 Step 2 已移除；全仓 grep 仅剩定义/注释）因此 影子通道的判定输出结构性为空（不是「跑起来恰好 0 差异」） |
+| 判定对账 `sh_compare` | 零调用点（T4 Step 2 已移除；全仓 grep 仅剩定义/注释）因此 影子通道的判定输出结构性为空（不是“跑起来恰好 0 差异”） |
 | 通道输出的消费者 | 仅 `sh_report`/`sh_dump_write`，由 `sh_finish` 调用（`main.cr` 2 处；run / build·check 路径）；`sh_finish` 又由 CLI 旗标 `--type-shadow` / `--type-shadow-dump` 触发（默认关） |
 | 测试面 | 无任何测试驱动 `--type-shadow`（`grep -rn 'type-shadow' tests/` = 0 命中；`test_lsp.py:388` 仅历史注记） |
 | 站点挂点 | 9 处 `sh_site_begin(id)`（checker 9 个判定点），只写站点直方图（`g_shadow_site_counts`），消费者仅 `sh_report` |
@@ -66,7 +66,7 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 |---|---|
 | 桥接层全族（`sh_term_of_ti` 及构造点、`g_term_map`、`sh_map_*` 探测/守卫/重放） | 生产面：判定路径无条件经它译项 |
 | 展开层全族（`sh_struct_term` / `sh_enum_domain_term` / `sh_iface_shape_term` / `sh_unf_*` / payload 面） | 生产面（满足判定 + 穷尽性域/模式项），P3 已裁决边界 |
-| `--verify-named-dedup` + `named_dedup_verify`（checker.cr） | 非影子面（零 `g_shadow_*` 耦合）+ 有活消费者 `tests/selfhost/test_named_dedup.py`（全枚举 57 档之一）因此 删它 = 杀死既有回归网且违「自测用例只增不减」。偏离计划 D27 的一项，见 第 7 节-1 |
+| `--verify-named-dedup` + `named_dedup_verify`（checker.cr） | 非影子面（零 `g_shadow_*` 耦合）+ 有活消费者 `tests/selfhost/test_named_dedup.py`（全枚举 57 档之一）因此 删它 = 杀死既有回归网且违“自测用例只增不减”。偏离计划 D27 的一项，见 第 7 节-1 |
 | `--verify-evp-nodes`（`sh_evp_verify`） | 同上（payload 列入库断言；有活用例 `test_optional.py` 面） |
 | `sh_unf_hits` / `sh_unf_entries`（展开层缓存计数） | 展开层自身的自测读数（非影子判定通道），计划未列 |
 
@@ -95,16 +95,16 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 
 ---
 
-## 4. 被删/重固定的自测与套件（判据 ③「逐条列出 + 理由」）
+## 4. 被删/重固定的自测与套件（判据 ③“逐条列出 + 理由”）
 
 | 件 | 处置 | 理由 |
 |---|---|---|
-| `t4.tk_derivation_not_a_shadow_site`（`type_selftest.cr`） | 重固定为 `t4.tk_query_purity_and_cache_hit` | 原断言 = 「实现方式面派生不扰动影子的 hits 计数」，hits 通道已删 因此 命题无对象。改固定同源性质：`sh_tk_term_of_code` 是纯查询（不写槽出参 / 不置 D23 失败位）+ 同 ti 返回同一项（缓存语义）。计数不增减 |
-| `bridge.hit_delta`（`type_selftest.cr`） | 重固定为 `bridge.cache_hit_same_term_no_new_entry` | 原断言 = 「二次调用 hits 恰 +1」，无计数器后改固定「同项 + 不新增条目」（占用面证据，同一语义） |
+| `t4.tk_derivation_not_a_shadow_site`（`type_selftest.cr`） | 重固定为 `t4.tk_query_purity_and_cache_hit` | 原断言 = “实现方式面派生不扰动影子的 hits 计数”，hits 通道已删 因此 命题无对象。改固定同源性质：`sh_tk_term_of_code` 是纯查询（不写槽出参 / 不置 D23 失败位）+ 同 ti 返回同一项（缓存语义）。计数不增减 |
+| `bridge.hit_delta`（`type_selftest.cr`） | 重固定为 `bridge.cache_hit_same_term_no_new_entry` | 原断言 = “二次调用 hits 恰 +1”，无计数器后改固定“同项 + 不新增条目”（占用面证据，同一语义） |
 | 其余 `selftest-types` 用例 | 零改动 | 桥接/展开/引擎/单槽化面与影子通道无关（影子期就已不依赖） |
 | `tests/selfhost/*.py` 引用影子面者 | 无（grep 零命中） | 唯一改动 = `test_lsp.py` 注记里的 `g_shadow_map` 改为 `g_term_map`（纯改名同步；用例本体未动） |
 | `test_named_dedup.py` | 保留（并新挂进 CI selfhost-tests） | 它驱动 `--verify-named-dedup`（非影子通道；P2a C-4 管线内断言 = 侧表↔`res_type_node` 三组一致性），属判定面回归网组件，下线后更应常在 |
-| `src/ci/run.sh` | 计数注释同步（404 不变 + P5 T4/T5 记录）+ 新增「判定面回归网」自述块（判据 ⑥ 的落点） | 后续读者须知道影子通道已下线、什么接替了它 |
+| `src/ci/run.sh` | 计数注释同步（404 不变 + P5 T4/T5 记录）+ 新增“判定面回归网”自述块（判据 ⑥ 的落点） | 后续读者须知道影子通道已下线、什么接替了它 |
 
 ---
 
@@ -125,7 +125,7 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 | ③ 突变控制 | 注入脚本（本报告 第 6 节 配方；`/tmp/p5t5/mut.sh`、`mut3.sh`） | 手工（每批收尾） | 注入 因此 网变为失败；回滚 因此 源 sha + 二进制 sha 复原 |
 | ④ 三态纪律 | ICE04（P-A）硬错 + 段/项面拒绝（D13/D23） | `main.cr` 硬名单 + `ccr_io.cr` / `ccr_types.cr` save 拒绝 | 未知/不可译 因此 拒绝，绝不不报错地当 0/1 |
 
-效力边界（继承口径，不稀释）：① 覆盖「判定面的 rc/诊断行为」（72 档）；② 覆盖各批行为面；实现方式面（TYPE/IFACE 段、corearch 读回、DFNode.TK 槽、运行期表示位）由结构性断言（`test_ccr_types` 40 例等）+ corearch 读回对拍 + 定向探针承担，影子通道对其零覆盖（继承声明）。N 面（数组长度）没有对拍腿（影子对 N 面失明），只能靠行为探针（第 5 节-② 的 `array_len_*` 探针与套件）。
+效力边界（继承口径，不稀释）：① 覆盖“判定面的 rc/诊断行为”（72 档）；② 覆盖各批行为面；实现方式面（TYPE/IFACE 段、corearch 读回、DFNode.TK 槽、运行期表示位）由结构性断言（`test_ccr_types` 40 例等）+ corearch 读回对拍 + 定向探针承担，影子通道对其零覆盖（继承声明）。N 面（数组长度）没有对拍腿（影子对 N 面失明），只能靠行为探针（第 5 节-② 的 `array_len_*` 探针与套件）。
 
 ---
 
@@ -136,7 +136,7 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 | 突变 | 内容 | 变为失败证据 |
 |---|---|---|
 | M1（派生面） | `sh_dfn_code_of_slots` 删辅码分支（辅码/复合行码丢失 因此 派生码错值） | `selftest-types` 400/404（4 FAIL）；`test_ccr_types` 35/40（5 FAIL）；`ptr_arith.ccr` sha `2f279f5c…` ≠ 记录值 `fb4a3b59…`（实现方式面变为失败） |
-| M2（判定面，判定放宽） | `type_equal_engine`：`if e == 0 { return false; }` 改为 `return true`（「确定不等价」当等价） | `test_named_face` 10/18（8 FAIL）；`selftest-types` 397/404（7 FAIL）；语料同源对拍 12/12 档 DIFF（TA01/TF01 全数消失；其中 `chan_test`/`conc_test`/`go_e2e_test` rc 从 1 变为 0，即拒绝不报错地消失，正是影子对拍过去要抓的那一类） |
+| M2（判定面，判定放宽） | `type_equal_engine`：`if e == 0 { return false; }` 改为 `return true`（“确定不等价”当等价） | `test_named_face` 10/18（8 FAIL）；`selftest-types` 397/404（7 FAIL）；语料同源对拍 12/12 档 DIFF（TA01/TF01 全数消失；其中 `chan_test`/`conc_test`/`go_e2e_test` rc 从 1 变为 0，即拒绝不报错地消失，正是影子对拍过去要抓的那一类） |
 | M2 反证（同 12 档的冻结对拍） | 突变二进制 vs `/tmp/p5t0/base/corec`（同源同档） | DIFF 12/12（冻结腿与记录腿同向变为失败 因此 网的两条腿都活着） |
 
 回滚：两条突变后均 `sha256sum -c` 源复原 + 重建 因此 `build/corec` 逐字节回 `2342fd03…`（`ROLLBACK-BIN-EXACT` ×3）；回滚后复跑 `selftest-types` 404/404 + canary IDENTICAL。
@@ -145,12 +145,12 @@ Gate 成立（对照物已删 因此 影子判定对拍停摆：72 档全 `decis
 
 ## 7. 实施偏离 / 登记（诚实，逐条）
 
-1. `--verify-named-dedup` 未删（偏离计划 D27/Task 5 Files 的明列项）。理由三条：① 它不是影子通道（零 `g_shadow_*` / 零 `sh_compare` 耦合；实现 `named_dedup_verify` 在 checker.cr，与影子层无调用关系）；② 有活消费者 = `tests/selfhost/test_named_dedup.py`（全枚举 57 档之一，驱动它做「侧表 ↔ `res_type_node`」管线内断言），删旗标 = 该套件无驱动 = 杀死一条既有回归网，且违 Global Constraints「自测用例只增不减」；③ 本任务的边界纪律（协调者指令）「不删影子层自身面以外的东西」。回退面 = 一行（`main.cr` 的 `cli_flag_bool("verify-named-dedup", …)` + `run_frontend` 的调用块 + 该 py 套件），若维护者仍要清 `#24` 同族通道，须同提交另给该断言的替身实现方式（现无可用的 in-process 通道：`selftest-types` 不跑 `check_all` 全流水线）。提请复核。
-2. `g_shadow_*` 改名面已执行（计划留的择一条件：引用 ≤ 30 且不触 corearch 清单 因此 执行）。`sh_` 函数前缀保留（`sh_term_of_ti` 等是判定面入口名，改名面远超 30 处且零语义收益），文件头注已写明「`sh_` = 历史前缀，语义 = 桥接/类型项层」。
+1. `--verify-named-dedup` 未删（偏离计划 D27/Task 5 Files 的明列项）。理由三条：① 它不是影子通道（零 `g_shadow_*` / 零 `sh_compare` 耦合；实现 `named_dedup_verify` 在 checker.cr，与影子层无调用关系）；② 有活消费者 = `tests/selfhost/test_named_dedup.py`（全枚举 57 档之一，驱动它做“侧表 ↔ `res_type_node`”管线内断言），删旗标 = 该套件无驱动 = 杀死一条既有回归网，且违 Global Constraints“自测用例只增不减”；③ 本任务的边界纪律（协调者指令）“不删影子层自身面以外的东西”。回退面 = 一行（`main.cr` 的 `cli_flag_bool("verify-named-dedup", …)` + `run_frontend` 的调用块 + 该 py 套件），若维护者仍要清 `#24` 同族通道，须同提交另给该断言的替身实现方式（现无可用的 in-process 通道：`selftest-types` 不跑 `check_all` 全流水线）。提请复核。
+2. `g_shadow_*` 改名面已执行（计划留的择一条件：引用 ≤ 30 且不触 corearch 清单 因此 执行）。`sh_` 函数前缀保留（`sh_term_of_ti` 等是判定面入口名，改名面远超 30 处且零语义收益），文件头注已写明“`sh_` = 历史前缀，语义 = 桥接/类型项层”。
 3. 文件名 `ty_shadow.cr` 保留（改名触三面清单：`build_selfhost_native.py` ×2 + `src/compiler/_import.cr` + `src/targets/x86_64-linux/_import.cr`，收益 = 命名，风险 = 清单变化）因此 以文件头注 + 本报告登记；若要改名 = 独立小批。
-4. 冻结基线二进制不入库：D26-① 的「冻结基线同源对拍」是每批手工判据（`/tmp/p5t0/base/` 为 /tmp 产物，跨会话可能被清）。风险登记：`/tmp` 清理后该腿不可复现（需重建 pre-P5 二进制 = `jj` 检出 `e6db38b8^…`（P4 收尾 `9bcb7083`）重建）。建议（转 P6/维护者裁决）：把冻结二进制或「重建配方 + sha 允许清单」落进仓库（如 `tools/p5-baseline/`），否则该腿只在本批有效。
+4. 冻结基线二进制不入库：D26-① 的“冻结基线同源对拍”是每批手工判据（`/tmp/p5t0/base/` 为 /tmp 产物，跨会话可能被清）。风险登记：`/tmp` 清理后该腿不可复现（需重建 pre-P5 二进制 = `jj` 检出 `e6db38b8^…`（P4 收尾 `9bcb7083`）重建）。建议（转 P6/维护者裁决）：把冻结二进制或“重建配方 + sha 允许清单”落进仓库（如 `tools/p5-baseline/`），否则该腿只在本批有效。
 5. 自举链 corec3 日志：本轮 corec3 由 corec2 生成（`cmp` IDENTICAL 双 `75da3610…`）因此 两二进制逐字节同 因此 N06 计数在 corec2 日志上测得（0）即覆盖 corec3（同一程序）。CI `full-bootstrap` job（corec2==corec3 + `--help` rc=1）同批 rc=0 = 独立佐证。
-6. 突变 M2 的首轮子集（6 档）全部 SAME（诚实登记）：所选 6 档不经过「引擎判 0」的判定点 因此 对拍不失败。这不是网失效（换成 TA01/TF01 面 12 档即 12/12 DIFF），登记为选样教训：突变控制的语料必须选该突变语义覆盖到的面（本轮配方已写入 `/tmp/p5t5/mut3.sh` 可复用）。
+6. 突变 M2 的首轮子集（6 档）全部 SAME（诚实登记）：所选 6 档不经过“引擎判 0”的判定点 因此 对拍不失败。这不是网失效（换成 TA01/TF01 面 12 档即 12/12 DIFF），登记为选样教训：突变控制的语料必须选该突变语义覆盖到的面（本轮配方已写入 `/tmp/p5t5/mut3.sh` 可复用）。
 7. 未测：`.cir` 暖态路径在删除后的重跑（沿用 T1 的 `test_cir_warm_path` 19/19 = CI 内已跑，rc=0；本轮未单列复跑）；`corelsp` 进程级 LSP 会话（`test_lsp.py` 在枚举 57/57 内 rc=0）。
 8. 计划行号定位点已变化：计划 Task 5 列的 `main.cr:236-238/:244/:182`、`ty_shadow.cr:472-538/:678` 等定位点点沿 T2–T4 变化，实施以符号定位点（函数名/旗标名）为准（前镜像行号见 第 2 节）。
 

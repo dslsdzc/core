@@ -113,7 +113,7 @@ T1 实测轮在 2026-09-17 进行，采用 ABAB 交替和逐轮环境快照。�
 | 8 | CI `suite` | ALL PASS |
 | 9 | CI `full-bootstrap`（自举链） | `corec2 ≡ corec3` IDENTICAL，2,916,990 B |
 | 10 | 五个 job 顺序运行一遍，先 `clean-cache` 等于 CI 新检出态 | 全部 rc=0（check、bootstrap-tests、selfhost-tests、suite、full-bootstrap），`corec2 ≡ corec3` IDENTICAL |
-| — | 检查项①「固定基线同源对比」 | 未运行。本工作区没有冻结二进制，需要 `tools/baseline/rebuild.sh` 从 pinned rev 全量重建。pinned rev `97f4394f` 早于阶段 5，差异会混入阶段 5，无法单独归因本次。替代约定是 canary 加与修复前二进制逐字节相同加 parity 当前对当前。 |
+| — | 检查项①“固定基线同源对比” | 未运行。本工作区没有冻结二进制，需要 `tools/baseline/rebuild.sh` 从 pinned rev 全量重建。pinned rev `97f4394f` 早于阶段 5，差异会混入阶段 5，无法单独归因本次。替代约定是 canary 加与修复前二进制逐字节相同加 parity 当前对当前。 |
 
 ### 自举链的缓存态
 

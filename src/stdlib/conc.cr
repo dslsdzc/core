@@ -93,12 +93,15 @@ CONC_MAX_SPACES : int = 16
 CONC_MAX_LOANS : int = 64
 
 // Region table. Each region owns a global-heap block and a bump cursor.
-g_conc_region_block : string, mut
-g_conc_region_cap : string, mut
-g_conc_region_cursor : string, mut
-g_conc_region_epoch : string, mut
-g_conc_region_count : int, mut = 0
-g_conc_region_array_cap : int, mut = 0
+// One row per region. The row carries every fact about the region, so the four
+// arrays that had to stay index-aligned are gone and the index multiplies nothing.
+type ConcRegion = <
+    block: string
+    capacity: int
+    cursor: int
+    epoch: int
+>
+g_conc_regions : [ConcRegion], mut = []
 
 // Plan table. A plan record points at three growable descriptor arrays.
 g_conc_plans : string, mut
@@ -168,14 +171,14 @@ g_conc_plan_parse_pos : int, mut = 0
 
 @[!pub]
 fn _conc_addr(s: string) -> int:
-    v : ., mut = 0
+    v: mut = 0
     unsafe:
         v = @ptr_of(s)
     return v
 
 @[!pub]
 fn _conc_ptr(v: int) -> string:
-    p : ., mut = ""
+    p: mut = ""
     if v == 0:
         return p
     unsafe:
@@ -189,7 +192,7 @@ fn _conc_ptr(v: int) -> string:
 fn _conc_is_null(p: string) -> int:
     if _conc_addr(p) == 0:
         return 1
-    if str_len(p) <= 0:
+    if strlen(p) <= 0:
         return 1
     return 0
 
@@ -213,67 +216,37 @@ fn _conc_global_alloc(size: int) -> string:
     if raw <= 0:
         return _conc_ptr(0)
     base := _conc_ptr(raw)
-    cell_store(base, 0, size)
+    encodeField(base, 0, size, littleEndianField(8))
     return _conc_ptr(raw + 8)
 
 // Byte copy. The 8-byte path keeps layout copies cheap; the tail path keeps
 // arbitrary element sizes correct instead of assuming every message is 8B.
 fn _conc_copy(dst: string, src: string, n: int):
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i + 8 > n:
             break
-        cell_store(dst, i, cell_load(src, i))
+        encodeField(dst, i, decodeField(src, i, signedLittleEndianField(8)), littleEndianField(8))
         i = i + 8
     loop:
         if i >= n:
             break
-        store8(dst, i, load8(src, i))
+        byteStore(dst, i, byteLoad(src, i))
         i = i + 1
 
 // ── Owner regions ─────────────────────────────────────────────────────────
 
-// Grow the four parallel region arrays. They must stay index-aligned; a
-// failed allocation returns -1 without raising the recorded capacity, so the
-// old table remains usable.
+// The table grows with the sequence; the step is kept so the create path has one
+// explicit "there must be room" point.
 fn _conc_region_ensure(needed: int) -> int:
-    if needed <= g_conc_region_array_cap:
-        return 0
-    nc : ., mut = g_conc_region_array_cap * 2
-    if nc < 8:
-        nc = 8
-    if nc < needed:
-        nc = needed + 8
-    nb := _conc_global_alloc(nc * 8)
-    cb := _conc_global_alloc(nc * 8)
-    cu := _conc_global_alloc(nc * 8)
-    ep := _conc_global_alloc(nc * 8)
-    if _conc_is_null(nb) != 0:
-        return -1
-    if _conc_is_null(cb) != 0:
-        return -1
-    if _conc_is_null(cu) != 0:
-        return -1
-    if _conc_is_null(ep) != 0:
-        return -1
-    if g_conc_region_array_cap > 0:
-        _conc_copy(nb, g_conc_region_block, g_conc_region_array_cap * 8)
-        _conc_copy(cb, g_conc_region_cap, g_conc_region_array_cap * 8)
-        _conc_copy(cu, g_conc_region_cursor, g_conc_region_array_cap * 8)
-        _conc_copy(ep, g_conc_region_epoch, g_conc_region_array_cap * 8)
-    g_conc_region_block = nb
-    g_conc_region_cap = cb
-    g_conc_region_cursor = cu
-    g_conc_region_epoch = ep
-    g_conc_region_array_cap = nc
     return 0
 
 fn _conc_region_valid(region: int) -> int:
     if region < 0:
         return 0
-    if region >= g_conc_region_count:
+    if region >= sequenceCount(g_conc_regions):
         return 0
-    base := load_str_ptr(g_conc_region_block, region * 8)
+    base := g_conc_regions[region].block
     if _conc_addr(base) == 0:
         return 0
     return 1
@@ -289,7 +262,7 @@ fn conc_region_new(size: int) -> int:
         return -1
     if size > CONC_MAX_ALLOC - 16:
         return -1
-    if _conc_region_ensure(g_conc_region_count + 1) != 0:
+    if _conc_region_ensure(sequenceCount(g_conc_regions) + 1) != 0:
         return -1
     raw := _conc_global_alloc(size + 16)
     if _conc_is_null(raw) != 0:
@@ -297,20 +270,16 @@ fn conc_region_new(size: int) -> int:
     // alloc() only guarantees 8-byte data alignment. Payloads are promised
     // 16-byte alignment, so align the region base once, here.
     a := _conc_addr(raw)
-    aligned : ., mut = (a + 15) / 16 * 16
+    aligned: mut = (a + 15) / 16 * 16
     block := _conc_ptr(aligned)
-    id := g_conc_region_count
-    store_str_ptr(g_conc_region_block, id * 8, block)
-    cell_store(g_conc_region_cap, id * 8, size)
-    cell_store(g_conc_region_cursor, id * 8, 0)
-    cell_store(g_conc_region_epoch, id * 8, 1)
-    g_conc_region_count = id + 1
+    id := sequenceCount(g_conc_regions)
+    g_conc_regions = [...g_conc_regions, <block: block, capacity: size, cursor: 0, epoch: 1>]
     return id
 
 // Allocate a typed message payload. Header layout (32 bytes):
 //   0 magic, 8 region id, 16 epoch, 24 string length (payload size + 1).
 // The length word is also the Core string header for the returned payload, so
-// str_len(payload) == requested size and normal string ops stay valid.
+// strlen(payload) == requested size and normal string ops stay valid.
 // The bump cursor only moves forward until conc_region_reset; messages are not
 // reclaimed individually. A full or invalid region returns a null payload
 // instead of wrapping or overwriting earlier allocations.
@@ -323,28 +292,28 @@ fn conc_alloc(region: int, size: int) -> string:
     if size > CONC_MAX_ALLOC:
         return _conc_ptr(0)
     // Reserve one extra byte for the Core string NUL terminator.
-    aligned : ., mut = (size + 1 + 15) / 16 * 16
+    aligned: mut = (size + 1 + 15) / 16 * 16
     total := CONC_MSG_HEADER + aligned
     if total > CONC_MAX_ALLOC:
         return _conc_ptr(0)
-    cap := cell_load(g_conc_region_cap, region * 8)
-    cursor := cell_load(g_conc_region_cursor, region * 8)
+    cap := g_conc_regions[region].capacity
+    cursor := g_conc_regions[region].cursor
     if cursor < 0:
         return _conc_ptr(0)
     if total > cap:
         return _conc_ptr(0)
     if cursor > cap - total:
         return _conc_ptr(0)
-    base := load_str_ptr(g_conc_region_block, region * 8)
+    base := g_conc_regions[region].block
     if _conc_addr(base) == 0:
         return _conc_ptr(0)
     hdr := _conc_ptr(_conc_addr(base) + cursor)
-    cell_store(hdr, 0, CONC_MSG_MAGIC)
-    cell_store(hdr, 8, region)
-    cell_store(hdr, 16, cell_load(g_conc_region_epoch, region * 8))
-    cell_store(hdr, 24, size + 1)
-    store8(hdr, CONC_MSG_HEADER + size, 0)
-    cell_store(g_conc_region_cursor, region * 8, cursor + total)
+    encodeField(hdr, 0, CONC_MSG_MAGIC, littleEndianField(8))
+    encodeField(hdr, 8, region, littleEndianField(8))
+    encodeField(hdr, 16, g_conc_regions[region].epoch, littleEndianField(8))
+    encodeField(hdr, 24, size + 1, littleEndianField(8))
+    byteStore(hdr, CONC_MSG_HEADER + size, 0)
+    g_conc_regions = replaceItem(g_conc_regions, region, g_conc_regions[region]... {cursor: cursor + total})
     return _conc_ptr(_conc_addr(hdr) + CONC_MSG_HEADER)
 
 // Reset the bump cursor and advance the region epoch. Every payload allocated
@@ -354,9 +323,9 @@ fn conc_alloc(region: int, size: int) -> string:
 fn conc_region_reset(region: int) -> int:
     if _conc_region_valid(region) == 0:
         return -1
-    cell_store(g_conc_region_cursor, region * 8, 0)
-    e := cell_load(g_conc_region_epoch, region * 8)
-    cell_store(g_conc_region_epoch, region * 8, e + 1)
+    g_conc_regions = replaceItem(g_conc_regions, region, g_conc_regions[region]... {cursor: 0})
+    e := g_conc_regions[region].epoch
+    g_conc_regions = replaceItem(g_conc_regions, region, g_conc_regions[region]... {epoch: e + 1})
     return 0
 
 @[!pub]
@@ -369,14 +338,14 @@ fn conc_region_owner(region: int) -> int:
 // a payload header, so conc_is_ok("ordinary string") does not read before the
 // string's data.
 fn _conc_region_of_addr(a: int) -> int:
-    i : ., mut = 0
+    i: mut = 0
     loop:
-        if i >= g_conc_region_count:
+        if i >= sequenceCount(g_conc_regions):
             break
-        base := load_str_ptr(g_conc_region_block, i * 8)
+        base := g_conc_regions[i].block
         lo := _conc_addr(base)
         if lo != 0:
-            cap := cell_load(g_conc_region_cap, i * 8)
+            cap := g_conc_regions[i].capacity
             if a >= lo + CONC_MSG_HEADER:
                 if a < lo + cap:
                     return i
@@ -393,22 +362,22 @@ fn _conc_header_ok(p: string) -> int:
     rid := _conc_region_of_addr(a)
     if rid < 0:
         return 0
-    if str_len(p) <= 0:
+    if strlen(p) <= 0:
         return 0
     hdr := _conc_ptr(a - CONC_MSG_HEADER)
-    if cell_load(hdr, 0) != CONC_MSG_MAGIC:
+    if decodeField(hdr, 0, signedLittleEndianField(8)) != CONC_MSG_MAGIC:
         return 0
-    if cell_load(hdr, 8) != rid:
+    if decodeField(hdr, 8, signedLittleEndianField(8)) != rid:
         return 0
-    if cell_load(hdr, 16) != cell_load(g_conc_region_epoch, rid * 8):
+    if decodeField(hdr, 16, signedLittleEndianField(8)) != g_conc_regions[rid].epoch:
         return 0
-    sz := cell_load(hdr, 24) - 1
+    sz := decodeField(hdr, 24, signedLittleEndianField(8)) - 1
     if sz <= 0:
         return 0
-    cap := cell_load(g_conc_region_cap, rid * 8)
+    cap := g_conc_regions[rid].capacity
     if sz > cap:
         return 0
-    base := load_str_ptr(g_conc_region_block, rid * 8)
+    base := g_conc_regions[rid].block
     lo := _conc_addr(base)
     if a > lo + cap - sz:
         return 0
@@ -491,13 +460,13 @@ fn conc_space_create(kind: int, capacity: int) -> int:
     if region < 0:
         return -1
     id := g_conc_space_count
-    cell_store(g_conc_space_kind, id * 8, kind)
-    cell_store(g_conc_space_capacity, id * 8, capacity)
-    cell_store(g_conc_space_region, id * 8, region)
-    cell_store(g_conc_space_used, id * 8, 0)
-    cell_store(g_conc_space_bytes, id * 8, 0)
-    cell_store(g_conc_space_in, id * 8, 0)
-    cell_store(g_conc_space_out, id * 8, 0)
+    encodeField(g_conc_space_kind, id * 8, kind, littleEndianField(8))
+    encodeField(g_conc_space_capacity, id * 8, capacity, littleEndianField(8))
+    encodeField(g_conc_space_region, id * 8, region, littleEndianField(8))
+    encodeField(g_conc_space_used, id * 8, 0, littleEndianField(8))
+    encodeField(g_conc_space_bytes, id * 8, 0, littleEndianField(8))
+    encodeField(g_conc_space_in, id * 8, 0, littleEndianField(8))
+    encodeField(g_conc_space_out, id * 8, 0, littleEndianField(8))
     g_conc_space_count = id + 1
     return id
 
@@ -513,41 +482,41 @@ fn conc_space_ok(space: int) -> int:
 fn conc_space_kind(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_kind, space * 8)
+    return decodeField(g_conc_space_kind, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_capacity(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_capacity, space * 8)
+    return decodeField(g_conc_space_capacity, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_used(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_used, space * 8)
+    return decodeField(g_conc_space_used, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_bytes(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_bytes, space * 8)
+    return decodeField(g_conc_space_bytes, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_region(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_region, space * 8)
+    return decodeField(g_conc_space_region, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_of_region(region: int) -> int:
     if _conc_is_null(g_conc_space_region) != 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_conc_space_count:
             break
-        if cell_load(g_conc_space_region, i * 8) == region:
+        if decodeField(g_conc_space_region, i * 8, signedLittleEndianField(8)) == region:
             return i
         i = i + 1
     return -1
@@ -588,13 +557,13 @@ fn conc_xfer_split_bytes() -> int:
 fn conc_space_in(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_in, space * 8)
+    return decodeField(g_conc_space_in, space * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_space_out(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
-    return cell_load(g_conc_space_out, space * 8)
+    return decodeField(g_conc_space_out, space * 8, signedLittleEndianField(8))
 
 fn _conc_xfer_fail() -> string:
     g_conc_transfer_failures = g_conc_transfer_failures + 1
@@ -632,12 +601,12 @@ fn _conc_loan_add(src: string, loan: string) -> int:
         return 0
     g_conc_loan_seq = g_conc_loan_seq + 1
     nonce := g_conc_loan_seq
-    cell_store(src, CONC_REF_NONCE, nonce)
-    cell_store(loan, CONC_REF_NONCE, nonce)
+    encodeField(src, CONC_REF_NONCE, nonce, littleEndianField(8))
+    encodeField(loan, CONC_REF_NONCE, nonce, littleEndianField(8))
     i := g_conc_loan_count
-    cell_store(g_conc_loans_src, i * 8, _conc_addr(src))
-    cell_store(g_conc_loans_ref, i * 8, _conc_addr(loan))
-    cell_store(g_conc_loans_nonce, i * 8, nonce)
+    encodeField(g_conc_loans_src, i * 8, _conc_addr(src), littleEndianField(8))
+    encodeField(g_conc_loans_ref, i * 8, _conc_addr(loan), littleEndianField(8))
+    encodeField(g_conc_loans_nonce, i * 8, nonce, littleEndianField(8))
     g_conc_loan_count = i + 1
     return nonce
 
@@ -648,26 +617,26 @@ fn _conc_loan_take(src: string, loan: string) -> int:
         return 0
     sa := _conc_addr(src)
     la := _conc_addr(loan)
-    nonce := cell_load(src, CONC_REF_NONCE)
+    nonce := decodeField(src, CONC_REF_NONCE, signedLittleEndianField(8))
     if nonce <= 0:
         return 0
-    if cell_load(loan, CONC_REF_NONCE) != nonce:
+    if decodeField(loan, CONC_REF_NONCE, signedLittleEndianField(8)) != nonce:
         return 0
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= g_conc_loan_count:
             return 0
-        if cell_load(g_conc_loans_src, i * 8) == sa:
-            if cell_load(g_conc_loans_ref, i * 8) == la:
-                if cell_load(g_conc_loans_nonce, i * 8) == nonce:
+        if decodeField(g_conc_loans_src, i * 8, signedLittleEndianField(8)) == sa:
+            if decodeField(g_conc_loans_ref, i * 8, signedLittleEndianField(8)) == la:
+                if decodeField(g_conc_loans_nonce, i * 8, signedLittleEndianField(8)) == nonce:
                     last := g_conc_loan_count - 1
                     if i != last:
-                        cell_store(g_conc_loans_src, i * 8, cell_load(g_conc_loans_src, last * 8))
-                        cell_store(g_conc_loans_ref, i * 8, cell_load(g_conc_loans_ref, last * 8))
-                        cell_store(g_conc_loans_nonce, i * 8, cell_load(g_conc_loans_nonce, last * 8))
+                        encodeField(g_conc_loans_src, i * 8, decodeField(g_conc_loans_src, last * 8, signedLittleEndianField(8)), littleEndianField(8))
+                        encodeField(g_conc_loans_ref, i * 8, decodeField(g_conc_loans_ref, last * 8, signedLittleEndianField(8)), littleEndianField(8))
+                        encodeField(g_conc_loans_nonce, i * 8, decodeField(g_conc_loans_nonce, last * 8, signedLittleEndianField(8)), littleEndianField(8))
                     g_conc_loan_count = last
-                    cell_store(src, CONC_REF_NONCE, 0)
-                    cell_store(loan, CONC_REF_NONCE, 0)
+                    encodeField(src, CONC_REF_NONCE, 0, littleEndianField(8))
+                    encodeField(loan, CONC_REF_NONCE, 0, littleEndianField(8))
                     return 1
         i = i + 1
     return 0
@@ -678,9 +647,9 @@ fn _conc_loan_take(src: string, loan: string) -> int:
 fn conc_ref_space(ref: string) -> int:
     if conc_ref_ok(ref) == 0:
         return -1
-    if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
-        return cell_load(ref, CONC_REF_SPACE_OFF)
-    return conc_space_of_region(cell_load(ref, 8))
+    if decodeField(ref, 0, signedLittleEndianField(8)) == CONC_REF_SHARED_MAGIC:
+        return decodeField(ref, CONC_REF_SPACE_OFF, signedLittleEndianField(8))
+    return conc_space_of_region(decodeField(ref, 8, signedLittleEndianField(8)))
 
 // Allocate the payload and its descriptor in the space's region, then account
 // the requested size as used. Accounting happens only on success.
@@ -688,10 +657,10 @@ fn conc_ref_space(ref: string) -> int:
 fn conc_ref_alloc_space(space: int, size: int, layout: int) -> string:
     if conc_space_ok(space) == 0:
         return _conc_ptr(0)
-    region := cell_load(g_conc_space_region, space * 8)
+    region := decodeField(g_conc_space_region, space * 8, signedLittleEndianField(8))
     ref := conc_ref_alloc(region, size, layout)
     if _conc_is_null(ref) == 0:
-        cell_store(g_conc_space_used, space * 8, cell_load(g_conc_space_used, space * 8) + size)
+        encodeField(g_conc_space_used, space * 8, decodeField(g_conc_space_used, space * 8, signedLittleEndianField(8)) + size, littleEndianField(8))
     return ref
 
 @[!pub]
@@ -706,13 +675,13 @@ fn conc_shared_map(ref: string, dst_space: int) -> string:
     p := _conc_global_alloc(CONC_REF_SIZE)
     if _conc_is_null(p) != 0:
         return _conc_ptr(0)
-    cell_store(p, 0, CONC_REF_SHARED_MAGIC)
-    cell_store(p, 8, -1)
-    cell_store(p, 16, _conc_addr(conc_ref_payload(ref)))
-    cell_store(p, 24, cell_load(ref, 24))
-    cell_store(p, 32, cell_load(ref, 32))
-    cell_store(p, 40, 0)
-    cell_store(p, CONC_REF_SPACE_OFF, dst_space)
+    encodeField(p, 0, CONC_REF_SHARED_MAGIC, littleEndianField(8))
+    encodeField(p, 8, -1, littleEndianField(8))
+    encodeField(p, 16, _conc_addr(conc_ref_payload(ref)), littleEndianField(8))
+    encodeField(p, 24, decodeField(ref, 24, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(p, 32, decodeField(ref, 32, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(p, 40, 0, littleEndianField(8))
+    encodeField(p, CONC_REF_SPACE_OFF, dst_space, littleEndianField(8))
     g_conc_shared_maps = g_conc_shared_maps + 1
     return p
 
@@ -738,11 +707,11 @@ fn _conc_space_note_xfer(src_space: int, dst_space: int, size: int, kind: int):
                 if kind == CONC_TRANSFER_SPLIT:
                     g_conc_xfer_split_bytes = g_conc_xfer_split_bytes + size
     if conc_space_ok(dst_space) != 0:
-        cell_store(g_conc_space_bytes, dst_space * 8, cell_load(g_conc_space_bytes, dst_space * 8) + size)
-        cell_store(g_conc_space_in, dst_space * 8, cell_load(g_conc_space_in, dst_space * 8) + size)
+        encodeField(g_conc_space_bytes, dst_space * 8, decodeField(g_conc_space_bytes, dst_space * 8, signedLittleEndianField(8)) + size, littleEndianField(8))
+        encodeField(g_conc_space_in, dst_space * 8, decodeField(g_conc_space_in, dst_space * 8, signedLittleEndianField(8)) + size, littleEndianField(8))
     if conc_space_ok(src_space) != 0:
-        cell_store(g_conc_space_bytes, src_space * 8, cell_load(g_conc_space_bytes, src_space * 8) + size)
-        cell_store(g_conc_space_out, src_space * 8, cell_load(g_conc_space_out, src_space * 8) + size)
+        encodeField(g_conc_space_bytes, src_space * 8, decodeField(g_conc_space_bytes, src_space * 8, signedLittleEndianField(8)) + size, littleEndianField(8))
+        encodeField(g_conc_space_out, src_space * 8, decodeField(g_conc_space_out, src_space * 8, signedLittleEndianField(8)) + size, littleEndianField(8))
 
 // Shared move/copy/loan path: allocate in the destination space and copy the
 // full payload, then invalidate the source for MOVE/LOAN only after the copy
@@ -755,14 +724,14 @@ fn _conc_ref_space_xfer(ref: string, dst_space: int, mode: int) -> string:
     src_space := conc_ref_space(ref)
     if src_space < 0:
         return _conc_xfer_fail()
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     dst := conc_ref_alloc_space(dst_space, size, layout)
     if _conc_is_null(dst) != 0:
         return _conc_xfer_fail()
     _conc_copy(conc_ref_payload(dst), conc_ref_payload(ref), size)
     if mode == CONC_TRANSFER_MOVE || mode == CONC_TRANSFER_LOAN:
-        magic : ., mut = CONC_REF_LOAN_MAGIC
+        magic: mut = CONC_REF_LOAN_MAGIC
         if mode == CONC_TRANSFER_MOVE:
             magic = CONC_REF_MOVED_MAGIC
         _conc_ref_invalidate(ref, magic)
@@ -797,26 +766,26 @@ fn conc_space_return(src_ref: string, loan: string) -> int:
     // Return a loan from its device/remote space to the source space.
     if _conc_is_null(src_ref) != 0:
         return _conc_xfer_fail_i()
-    if cell_load(src_ref, 0) != CONC_REF_LOAN_MAGIC:
+    if decodeField(src_ref, 0, signedLittleEndianField(8)) != CONC_REF_LOAN_MAGIC:
         return _conc_xfer_fail_i()
     if conc_ref_ok(loan) == 0:
         return _conc_xfer_fail_i()
-    size := cell_load(src_ref, 24)
-    if cell_load(loan, 24) != size:
+    size := decodeField(src_ref, 24, signedLittleEndianField(8))
+    if decodeField(loan, 24, signedLittleEndianField(8)) != size:
         return _conc_xfer_fail_i()
-    rid := cell_load(src_ref, 8)
+    rid := decodeField(src_ref, 8, signedLittleEndianField(8))
     if _conc_region_valid(rid) == 0:
         return _conc_xfer_fail_i()
-    if cell_load(src_ref, 40) != cell_load(g_conc_region_epoch, rid * 8):
+    if decodeField(src_ref, 40, signedLittleEndianField(8)) != g_conc_regions[rid].epoch:
         return _conc_xfer_fail_i()
     if _conc_loan_take(src_ref, loan) == 0:
         return _conc_xfer_fail_i()
-    base := load_str_ptr(g_conc_region_block, rid * 8)
-    dst := _conc_ptr(_conc_addr(base) + cell_load(src_ref, 16))
+    base := g_conc_regions[rid].block
+    dst := _conc_ptr(_conc_addr(base) + decodeField(src_ref, 16, signedLittleEndianField(8)))
     _conc_copy(dst, conc_ref_payload(loan), size)
-    cell_store(src_ref, 0, CONC_REF_MAGIC)
+    encodeField(src_ref, 0, CONC_REF_MAGIC, littleEndianField(8))
     src_space := conc_space_of_region(rid)
-    loan_space := conc_space_of_region(cell_load(loan, 8))
+    loan_space := conc_space_of_region(decodeField(loan, 8, signedLittleEndianField(8)))
     _conc_space_note_xfer(loan_space, src_space, size, CONC_TRANSFER_LOAN)
     return 0
 
@@ -832,29 +801,29 @@ fn conc_space_copy_set(ref: string, dst_space: int) -> string:
         return _conc_xfer_fail()
     if conc_space_ok(dst_space) == 0:
         return _conc_xfer_fail()
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
-    src_space := conc_space_of_region(cell_load(ref, 8))
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
+    src_space := conc_space_of_region(decodeField(ref, 8, signedLittleEndianField(8)))
     dst := conc_ref_alloc_space(dst_space, size, layout)
     if _conc_is_null(dst) != 0:
         return _conc_xfer_fail()
     sp := conc_ref_payload(ref)
     dp := conc_ref_payload(dst)
-    nf : ., mut = 0
+    nf: mut = 0
     if conc_layout_ok(layout) != 0:
-        nf = cell_load(g_conc_layout_field_count, layout * 8)
+        nf = decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
     if nf <= 0:
         _conc_copy(dp, sp, size)
         _conc_space_note_xfer(src_space, dst_space, size, CONC_TRANSFER_COPY)
         return dst
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= size:
             break
-        store8(dp, zi, 0)
+        byteStore(dp, zi, 0)
         zi = zi + 1
-    copied : ., mut = 0
-    i : ., mut = 0
+    copied: mut = 0
+    i: mut = 0
     loop:
         if i >= nf:
             break
@@ -876,29 +845,29 @@ fn conc_space_move_set(ref: string, dst_space: int) -> string:
         return _conc_xfer_fail()
     if conc_space_ok(dst_space) == 0:
         return _conc_xfer_fail()
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
-    src_space := conc_space_of_region(cell_load(ref, 8))
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
+    src_space := conc_space_of_region(decodeField(ref, 8, signedLittleEndianField(8)))
     dst := conc_ref_alloc_space(dst_space, size, layout)
     if _conc_is_null(dst) != 0:
         return _conc_xfer_fail()
     sp := conc_ref_payload(ref)
     dp := conc_ref_payload(dst)
-    nf : ., mut = 0
+    nf: mut = 0
     if conc_layout_ok(layout) != 0:
-        nf = cell_load(g_conc_layout_field_count, layout * 8)
-    copied : ., mut = 0
+        nf = decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
+    copied: mut = 0
     if nf <= 0:
         _conc_copy(dp, sp, size)
         copied = size
     else:
-        zi : ., mut = 0
+        zi: mut = 0
         loop:
             if zi >= size:
                 break
-            store8(dp, zi, 0)
+            byteStore(dp, zi, 0)
             zi = zi + 1
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= nf:
                 break
@@ -923,11 +892,11 @@ fn conc_space_split_part(ref: string, dst_space: int, index: int, count: int) ->
         return _conc_xfer_fail()
     if index < 0 || count <= 0 || index >= count:
         return _conc_xfer_fail()
-    total := cell_load(ref, 24)
-    part : ., mut = total / count
+    total := decodeField(ref, 24, signedLittleEndianField(8))
+    part: mut = total / count
     if index == count - 1:
         part = total - part * (count - 1)
-    layout := cell_load(ref, 32)
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc_space(dst_space, part, layout)
     if _conc_is_null(dst) != 0:
@@ -936,7 +905,7 @@ fn conc_space_split_part(ref: string, dst_space: int, index: int, count: int) ->
     _conc_copy(conc_ref_payload(dst), s, part)
     if index == count - 1:
         _conc_ref_invalidate(ref, CONC_REF_MOVED_MAGIC)
-    src_space := conc_space_of_region(cell_load(ref, 8))
+    src_space := conc_space_of_region(decodeField(ref, 8, signedLittleEndianField(8)))
     _conc_space_note_xfer(src_space, dst_space, part, CONC_TRANSFER_SPLIT)
     return dst
 
@@ -950,17 +919,17 @@ fn conc_ref_alloc(region: int, size: int, layout: int) -> string:
     p := conc_alloc(region, size)
     if _conc_is_null(p) != 0:
         return _conc_ptr(0)
-    base := load_str_ptr(g_conc_region_block, region * 8)
+    base := g_conc_regions[region].block
     off := _conc_addr(p) - _conc_addr(base)
     ref := _conc_global_alloc(CONC_REF_SIZE)
     if _conc_is_null(ref) != 0:
         return _conc_ptr(0)
-    cell_store(ref, 0, CONC_REF_MAGIC)
-    cell_store(ref, 8, region)
-    cell_store(ref, 16, off)
-    cell_store(ref, 24, size)
-    cell_store(ref, 32, layout)
-    cell_store(ref, 40, cell_load(g_conc_region_epoch, region * 8))
+    encodeField(ref, 0, CONC_REF_MAGIC, littleEndianField(8))
+    encodeField(ref, 8, region, littleEndianField(8))
+    encodeField(ref, 16, off, littleEndianField(8))
+    encodeField(ref, 24, size, littleEndianField(8))
+    encodeField(ref, 32, layout, littleEndianField(8))
+    encodeField(ref, 40, g_conc_regions[region].epoch, littleEndianField(8))
     return ref
 
 // A normal descriptor is valid only while its region is live and its captured
@@ -970,12 +939,12 @@ fn conc_ref_alloc(region: int, size: int, layout: int) -> string:
 fn conc_ref_ok(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return 0
-    magic := cell_load(ref, 0)
+    magic := decodeField(ref, 0, signedLittleEndianField(8))
     if magic == CONC_REF_SHARED_MAGIC:
-        sz := cell_load(ref, 24)
+        sz := decodeField(ref, 24, signedLittleEndianField(8))
         if sz <= 0:
             return 0
-        sp := _conc_ptr(cell_load(ref, 16))
+        sp := _conc_ptr(decodeField(ref, 16, signedLittleEndianField(8)))
         if _conc_header_ok(sp) == 0:
             return 0
         if _conc_msg_size(sp) != sz:
@@ -983,23 +952,23 @@ fn conc_ref_ok(ref: string) -> int:
         return 1
     if magic != CONC_REF_MAGIC:
         return 0
-    rid := cell_load(ref, 8)
+    rid := decodeField(ref, 8, signedLittleEndianField(8))
     if _conc_region_valid(rid) == 0:
         return 0
-    if cell_load(ref, 40) != cell_load(g_conc_region_epoch, rid * 8):
+    if decodeField(ref, 40, signedLittleEndianField(8)) != g_conc_regions[rid].epoch:
         return 0
-    off := cell_load(ref, 16)
-    sz := cell_load(ref, 24)
+    off := decodeField(ref, 16, signedLittleEndianField(8))
+    sz := decodeField(ref, 24, signedLittleEndianField(8))
     if off < CONC_MSG_HEADER:
         return 0
     if sz <= 0:
         return 0
-    cap := cell_load(g_conc_region_cap, rid * 8)
+    cap := g_conc_regions[rid].capacity
     if sz > cap:
         return 0
     if off > cap - sz:
         return 0
-    base := load_str_ptr(g_conc_region_block, rid * 8)
+    base := g_conc_regions[rid].block
     p := _conc_ptr(_conc_addr(base) + off)
     if _conc_header_ok(p) == 0:
         return 0
@@ -1013,40 +982,40 @@ fn conc_ref_ok(ref: string) -> int:
 fn conc_ref_payload(ref: string) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_ptr(0)
-    if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
-        return _conc_ptr(cell_load(ref, 16))
-    rid := cell_load(ref, 8)
-    off := cell_load(ref, 16)
-    base := load_str_ptr(g_conc_region_block, rid * 8)
+    if decodeField(ref, 0, signedLittleEndianField(8)) == CONC_REF_SHARED_MAGIC:
+        return _conc_ptr(decodeField(ref, 16, signedLittleEndianField(8)))
+    rid := decodeField(ref, 8, signedLittleEndianField(8))
+    off := decodeField(ref, 16, signedLittleEndianField(8))
+    base := g_conc_regions[rid].block
     return _conc_ptr(_conc_addr(base) + off)
 
 @[!pub]
 fn conc_ref_region(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
-    if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
+    if decodeField(ref, 0, signedLittleEndianField(8)) == CONC_REF_SHARED_MAGIC:
         return -1
-    return cell_load(ref, 8)
+    return decodeField(ref, 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_ref_offset(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
-    if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
+    if decodeField(ref, 0, signedLittleEndianField(8)) == CONC_REF_SHARED_MAGIC:
         return -1
-    return cell_load(ref, 16)
+    return decodeField(ref, 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_ref_size(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
-    return cell_load(ref, 24)
+    return decodeField(ref, 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_ref_layout(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
-    return cell_load(ref, 32)
+    return decodeField(ref, 32, signedLittleEndianField(8))
 
 // ── Layout identity table ────────────────────────────────────────────────
 
@@ -1071,8 +1040,8 @@ fn conc_layout_declare(layout: int, size: int, hash: int) -> int:
             return -1
         if _conc_is_null(g_conc_layout_field_count) != 0:
             return -1
-    cell_store(g_conc_layout_size, layout * 8, size)
-    cell_store(g_conc_layout_hash, layout * 8, hash)
+    encodeField(g_conc_layout_size, layout * 8, size, littleEndianField(8))
+    encodeField(g_conc_layout_hash, layout * 8, hash, littleEndianField(8))
     if layout >= g_conc_layout_count:
         g_conc_layout_count = layout + 1
     return layout
@@ -1083,7 +1052,7 @@ fn conc_layout_ok(layout: int) -> int:
         return 0
     if _conc_is_null(g_conc_layout_size) != 0:
         return 0
-    if cell_load(g_conc_layout_size, layout * 8) <= 0:
+    if decodeField(g_conc_layout_size, layout * 8, signedLittleEndianField(8)) <= 0:
         return 0
     return 1
 
@@ -1091,13 +1060,13 @@ fn conc_layout_ok(layout: int) -> int:
 fn conc_layout_size(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
-    return cell_load(g_conc_layout_size, layout * 8)
+    return decodeField(g_conc_layout_size, layout * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_layout_hash(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
-    return cell_load(g_conc_layout_hash, layout * 8)
+    return decodeField(g_conc_layout_hash, layout * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_layout_count() -> int:
@@ -1125,38 +1094,38 @@ fn conc_layout_add_field(layout: int, offset: int, size: int) -> int:
         return -1
     if offset + size > conc_layout_size(layout):
         return -1
-    n := cell_load(g_conc_layout_field_count, layout * 8)
+    n := decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
     if n >= CONC_MAX_LAYOUT_FIELDS:
         return -1
     base := (layout * CONC_MAX_LAYOUT_FIELDS + n) * 16
-    cell_store(g_conc_layout_fields, base, offset)
-    cell_store(g_conc_layout_fields, base + 8, size)
-    cell_store(g_conc_layout_field_count, layout * 8, n + 1)
+    encodeField(g_conc_layout_fields, base, offset, littleEndianField(8))
+    encodeField(g_conc_layout_fields, base + 8, size, littleEndianField(8))
+    encodeField(g_conc_layout_field_count, layout * 8, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_layout_field_count(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
-    return cell_load(g_conc_layout_field_count, layout * 8)
+    return decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_layout_field_offset(layout: int, i: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
-    n := cell_load(g_conc_layout_field_count, layout * 8)
+    n := decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
     if i < 0 || i >= n:
         return -1
-    return cell_load(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16)
+    return decodeField(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_layout_field_size(layout: int, i: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
-    n := cell_load(g_conc_layout_field_count, layout * 8)
+    n := decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
     if i < 0 || i >= n:
         return -1
-    return cell_load(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16 + 8)
+    return decodeField(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_ref_copy_set(ref: string, dst_region: int) -> string:
@@ -1166,28 +1135,28 @@ fn conc_ref_copy_set(ref: string, dst_region: int) -> string:
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
         return _conc_ptr(0)
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc(dst_region, size, layout)
     if _conc_is_null(dst) != 0:
         return _conc_ptr(0)
     dp := conc_ref_payload(dst)
-    nf : ., mut = 0
+    nf: mut = 0
     if conc_layout_ok(layout) != 0:
-        nf = cell_load(g_conc_layout_field_count, layout * 8)
+        nf = decodeField(g_conc_layout_field_count, layout * 8, signedLittleEndianField(8))
     if nf <= 0:
         _conc_copy(dp, src, size)
         return dst
     // CopySet semantics leave non-copied fields undefined; this host mapping
     // zeroes them so the result is deterministic.
-    zi : ., mut = 0
+    zi: mut = 0
     loop:
         if zi >= size:
             break
-        store8(dp, zi, 0)
+        byteStore(dp, zi, 0)
         zi = zi + 1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= nf:
             break
@@ -1212,10 +1181,10 @@ fn conc_ref_move_set(ref: string, dst_region: int) -> string:
 fn conc_ref_layout_check(ref: string) -> int:
     if conc_ref_ok(ref) == 0:
         return 0
-    layout := cell_load(ref, 32)
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     if conc_layout_ok(layout) == 0:
         return 0
-    if conc_layout_size(layout) != cell_load(ref, 24):
+    if conc_layout_size(layout) != decodeField(ref, 24, signedLittleEndianField(8)):
         return 0
     return 1
 
@@ -1223,7 +1192,7 @@ fn conc_ref_layout_check(ref: string) -> int:
 // until a reset, so old pointers must be rejected by magic and epoch checks,
 // not by unmapping.
 fn _conc_ref_invalidate(ref: string, magic: int):
-    cell_store(ref, 0, magic)
+    encodeField(ref, 0, magic, littleEndianField(8))
 
 // Full-payload move: copy first, invalidate second. A failed destination
 // allocation leaves the source valid.
@@ -1233,8 +1202,8 @@ fn conc_ref_move(ref: string, dst_region: int) -> string:
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
         return _conc_ptr(0)
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc(dst_region, size, layout)
     if _conc_is_null(dst) != 0:
@@ -1251,8 +1220,8 @@ fn conc_ref_copy(ref: string, dst_region: int) -> string:
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
         return _conc_ptr(0)
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc(dst_region, size, layout)
     if _conc_is_null(dst) != 0:
@@ -1271,8 +1240,8 @@ fn conc_ref_loan(ref: string, dst_region: int) -> string:
         return _conc_xfer_fail()
     if _conc_loan_can() == 0:
         return _conc_xfer_fail()
-    size := cell_load(ref, 24)
-    layout := cell_load(ref, 32)
+    size := decodeField(ref, 24, signedLittleEndianField(8))
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc(dst_region, size, layout)
     if _conc_is_null(dst) != 0:
@@ -1290,24 +1259,24 @@ fn conc_ref_loan(ref: string, dst_region: int) -> string:
 fn conc_ref_return(src_ref: string, loan: string) -> int:
     if _conc_is_null(src_ref) != 0:
         return _conc_xfer_fail_i()
-    if cell_load(src_ref, 0) != CONC_REF_LOAN_MAGIC:
+    if decodeField(src_ref, 0, signedLittleEndianField(8)) != CONC_REF_LOAN_MAGIC:
         return _conc_xfer_fail_i()
     if conc_ref_ok(loan) == 0:
         return _conc_xfer_fail_i()
-    size := cell_load(src_ref, 24)
-    if cell_load(loan, 24) != size:
+    size := decodeField(src_ref, 24, signedLittleEndianField(8))
+    if decodeField(loan, 24, signedLittleEndianField(8)) != size:
         return _conc_xfer_fail_i()
-    rid := cell_load(src_ref, 8)
+    rid := decodeField(src_ref, 8, signedLittleEndianField(8))
     if _conc_region_valid(rid) == 0:
         return _conc_xfer_fail_i()
-    if cell_load(src_ref, 40) != cell_load(g_conc_region_epoch, rid * 8):
+    if decodeField(src_ref, 40, signedLittleEndianField(8)) != g_conc_regions[rid].epoch:
         return _conc_xfer_fail_i()
     if _conc_loan_take(src_ref, loan) == 0:
         return _conc_xfer_fail_i()
-    base := load_str_ptr(g_conc_region_block, rid * 8)
-    dst := _conc_ptr(_conc_addr(base) + cell_load(src_ref, 16))
+    base := g_conc_regions[rid].block
+    dst := _conc_ptr(_conc_addr(base) + decodeField(src_ref, 16, signedLittleEndianField(8)))
     _conc_copy(dst, conc_ref_payload(loan), size)
-    cell_store(src_ref, 0, CONC_REF_MAGIC)
+    encodeField(src_ref, 0, CONC_REF_MAGIC, littleEndianField(8))
     return 0
 
 // Split one payload slice into another region. The last slice invalidates the
@@ -1320,11 +1289,11 @@ fn conc_ref_split_part(ref: string, dst_region: int, index: int, count: int) -> 
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
         return _conc_ptr(0)
-    total := cell_load(ref, 24)
-    part : ., mut = total / count
+    total := decodeField(ref, 24, signedLittleEndianField(8))
+    part: mut = total / count
     if index == count - 1:
         part = total - part * (count - 1)
-    layout := cell_load(ref, 32)
+    layout := decodeField(ref, 32, signedLittleEndianField(8))
     src := conc_ref_payload(ref)
     dst := conc_ref_alloc(dst_region, part, layout)
     if _conc_is_null(dst) != 0:
@@ -1355,7 +1324,7 @@ fn _conc_msg_size(p: string) -> int:
     if a < CONC_MSG_HEADER:
         return -1
     hdr := _conc_ptr(a - CONC_MSG_HEADER)
-    return cell_load(hdr, 24) - 1
+    return decodeField(hdr, 24, signedLittleEndianField(8)) - 1
 
 // A message is valid only while its owner region is live, its epoch matches,
 // and its stated size fits inside that region. region_reset advances the
@@ -1377,25 +1346,25 @@ fn _conc_msg_valid(p: string) -> int:
 fn _conc_channel_valid_magic(ch: string, magic: int) -> int:
     if _conc_msg_valid(ch) == 0:
         return 0
-    if cell_load(ch, 0) != magic:
+    if decodeField(ch, 0, signedLittleEndianField(8)) != magic:
         return 0
-    rid := cell_load(ch, 48)
+    rid := decodeField(ch, 48, signedLittleEndianField(8))
     if _conc_region_valid(rid) == 0:
         return 0
-    if cell_load(ch, 56) != cell_load(g_conc_region_epoch, rid * 8):
+    if decodeField(ch, 56, signedLittleEndianField(8)) != g_conc_regions[rid].epoch:
         return 0
-    esize := cell_load(ch, 40)
+    esize := decodeField(ch, 40, signedLittleEndianField(8))
     if esize <= 0:
         return 0
-    cap := cell_load(ch, 16)
+    cap := decodeField(ch, 16, signedLittleEndianField(8))
     if cap < 0:
         return 0
-    n := cell_load(ch, 24)
+    n := decodeField(ch, 24, signedLittleEndianField(8))
     if n < 0:
         return 0
     if n > cap:
         return 0
-    head := cell_load(ch, 32)
+    head := decodeField(ch, 32, signedLittleEndianField(8))
     if head < 0:
         return 0
     if cap > 0:
@@ -1404,7 +1373,7 @@ fn _conc_channel_valid_magic(ch: string, magic: int) -> int:
     else:
         if head != 0:
             return 0
-    buf := load_str_ptr(ch, 8)
+    buf := _conc_handle_from_word(decodeField(ch, 8, signedLittleEndianField(8)))
     b := _conc_addr(buf)
     if b == 0:
         return 0
@@ -1436,7 +1405,7 @@ fn conc_channel_new(region: int, elem_size: int, cap: int) -> string:
         return _conc_ptr(0)
     if cap > CONC_MAX_ALLOC:
         return _conc_ptr(0)
-    total : ., mut = 64
+    total: mut = 64
     if cap > 0:
         if elem_size > CONC_MAX_ALLOC / cap:
             return _conc_ptr(0)
@@ -1447,27 +1416,27 @@ fn conc_channel_new(region: int, elem_size: int, cap: int) -> string:
     if _conc_is_null(ch) != 0:
         return _conc_ptr(0)
     buf := _conc_ptr(_conc_addr(ch) + 64)
-    cell_store(ch, 0, CONC_CHANNEL_MAGIC)
-    store_str_ptr(ch, 8, buf)
-    cell_store(ch, 16, cap)
-    cell_store(ch, 24, 0)
-    cell_store(ch, 32, 0)
-    cell_store(ch, 40, elem_size)
-    cell_store(ch, 48, region)
-    cell_store(ch, 56, cell_load(g_conc_region_epoch, region * 8))
+    encodeField(ch, 0, CONC_CHANNEL_MAGIC, littleEndianField(8))
+    encodeField(ch, 8, _conc_handle_word(buf), littleEndianField(8))
+    encodeField(ch, 16, cap, littleEndianField(8))
+    encodeField(ch, 24, 0, littleEndianField(8))
+    encodeField(ch, 32, 0, littleEndianField(8))
+    encodeField(ch, 40, elem_size, littleEndianField(8))
+    encodeField(ch, 48, region, littleEndianField(8))
+    encodeField(ch, 56, g_conc_regions[region].epoch, littleEndianField(8))
     return ch
 
 @[!pub]
 fn conc_channel_len(ch: string) -> int:
     if _conc_channel_valid(ch) == 0:
         return -1
-    return cell_load(ch, 24)
+    return decodeField(ch, 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_channel_elemsize(ch: string) -> int:
     if _conc_channel_valid(ch) == 0:
         return -1
-    return cell_load(ch, 40)
+    return decodeField(ch, 40, signedLittleEndianField(8))
 
 // A ref channel stores fixed-size 64-byte descriptors instead of arbitrary
 // elements; only the magic differs from a normal channel.
@@ -1476,7 +1445,7 @@ fn conc_channel_new_ref(region: int, cap: int) -> string:
     ch := conc_channel_new(region, CONC_REF_SIZE, cap)
     if _conc_is_null(ch) != 0:
         return _conc_ptr(0)
-    cell_store(ch, 0, CONC_CHANNEL_REF_MAGIC)
+    encodeField(ch, 0, CONC_CHANNEL_REF_MAGIC, littleEndianField(8))
     return ch
 
 @[!pub]
@@ -1494,19 +1463,19 @@ fn conc_send_ref(ch: string, ref: string) -> int:
         return CONC_ERR_INVALID
     if conc_ref_ok(ref) == 0:
         return CONC_ERR_INVALID
-    cap := cell_load(ch, 16)
-    n := cell_load(ch, 24)
+    cap := decodeField(ch, 16, signedLittleEndianField(8))
+    n := decodeField(ch, 24, signedLittleEndianField(8))
     if n >= cap:
         g_conc_last_error = CONC_ERR_FULL
         return CONC_ERR_FULL
-    head := cell_load(ch, 32)
-    buf := load_str_ptr(ch, 8)
-    slot : ., mut = head + n
+    head := decodeField(ch, 32, signedLittleEndianField(8))
+    buf := _conc_handle_from_word(decodeField(ch, 8, signedLittleEndianField(8)))
+    slot: mut = head + n
     if slot >= cap:
         slot = slot - cap
     dst := _conc_ptr(_conc_addr(buf) + slot * CONC_REF_SIZE)
     _conc_copy(dst, ref, CONC_REF_SIZE)
-    cell_store(ch, 24, n + 1)
+    encodeField(ch, 24, n + 1, littleEndianField(8))
     g_conc_last_error = CONC_OK
     return CONC_OK
 
@@ -1518,7 +1487,7 @@ fn conc_recv_ref(ch: string) -> string:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_ref_channel_valid(ch) == 0:
         return _conc_ptr(0)
-    n := cell_load(ch, 24)
+    n := decodeField(ch, 24, signedLittleEndianField(8))
     if n <= 0:
         g_conc_last_error = CONC_ERR_EMPTY
         return _conc_ptr(0)
@@ -1526,15 +1495,15 @@ fn conc_recv_ref(ch: string) -> string:
     if _conc_is_null(out) != 0:
         g_conc_last_error = CONC_ERR_NOMEM
         return _conc_ptr(0)
-    head : ., mut = cell_load(ch, 32)
-    buf := load_str_ptr(ch, 8)
+    head: mut = decodeField(ch, 32, signedLittleEndianField(8))
+    buf := _conc_handle_from_word(decodeField(ch, 8, signedLittleEndianField(8)))
     src := _conc_ptr(_conc_addr(buf) + head * CONC_REF_SIZE)
     _conc_copy(out, src, CONC_REF_SIZE)
     head = head + 1
-    if head >= cell_load(ch, 16):
+    if head >= decodeField(ch, 16, signedLittleEndianField(8)):
         head = 0
-    cell_store(ch, 32, head)
-    cell_store(ch, 24, n - 1)
+    encodeField(ch, 32, head, littleEndianField(8))
+    encodeField(ch, 24, n - 1, littleEndianField(8))
     if conc_ref_ok(out) == 0:
         g_conc_last_error = CONC_ERR_INVALID
         return _conc_ptr(0)
@@ -1550,22 +1519,22 @@ fn conc_send(ch: string, msg: string) -> int:
         return CONC_ERR_INVALID
     if _conc_msg_valid(msg) == 0:
         return CONC_ERR_INVALID
-    esize := cell_load(ch, 40)
+    esize := decodeField(ch, 40, signedLittleEndianField(8))
     if _conc_msg_size(msg) != esize:
         return CONC_ERR_INVALID
-    cap := cell_load(ch, 16)
-    n := cell_load(ch, 24)
+    cap := decodeField(ch, 16, signedLittleEndianField(8))
+    n := decodeField(ch, 24, signedLittleEndianField(8))
     if n >= cap:
         g_conc_last_error = CONC_ERR_FULL
         return CONC_ERR_FULL
-    head := cell_load(ch, 32)
-    buf := load_str_ptr(ch, 8)
-    slot : ., mut = head + n
+    head := decodeField(ch, 32, signedLittleEndianField(8))
+    buf := _conc_handle_from_word(decodeField(ch, 8, signedLittleEndianField(8)))
+    slot: mut = head + n
     if slot >= cap:
         slot = slot - cap
     dst := _conc_ptr(_conc_addr(buf) + slot * esize)
     _conc_copy(dst, msg, esize)
-    cell_store(ch, 24, n + 1)
+    encodeField(ch, 24, n + 1, littleEndianField(8))
     g_conc_last_error = CONC_OK
     return CONC_OK
 
@@ -1577,25 +1546,25 @@ fn conc_recv(ch: string) -> string:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_channel_valid(ch) == 0:
         return _conc_ptr(0)
-    n := cell_load(ch, 24)
+    n := decodeField(ch, 24, signedLittleEndianField(8))
     if n <= 0:
         g_conc_last_error = CONC_ERR_EMPTY
         return _conc_ptr(0)
-    esize := cell_load(ch, 40)
-    rid := cell_load(ch, 48)
+    esize := decodeField(ch, 40, signedLittleEndianField(8))
+    rid := decodeField(ch, 48, signedLittleEndianField(8))
     out := conc_alloc(rid, esize)
     if _conc_is_null(out) != 0:
         g_conc_last_error = CONC_ERR_NOMEM
         return _conc_ptr(0)
-    head : ., mut = cell_load(ch, 32)
-    buf := load_str_ptr(ch, 8)
+    head: mut = decodeField(ch, 32, signedLittleEndianField(8))
+    buf := _conc_handle_from_word(decodeField(ch, 8, signedLittleEndianField(8)))
     src := _conc_ptr(_conc_addr(buf) + head * esize)
     _conc_copy(out, src, esize)
     head = head + 1
-    if head >= cell_load(ch, 16):
+    if head >= decodeField(ch, 16, signedLittleEndianField(8)):
         head = 0
-    cell_store(ch, 32, head)
-    cell_store(ch, 24, n - 1)
+    encodeField(ch, 32, head, littleEndianField(8))
+    encodeField(ch, 24, n - 1, littleEndianField(8))
     g_conc_last_error = CONC_OK
     return out
 
@@ -1615,7 +1584,7 @@ fn conc_recv(ch: string) -> string:
 fn _conc_plan_ensure(needed: int) -> int:
     if needed <= g_conc_plan_array_cap:
         return 0
-    nc : ., mut = g_conc_plan_array_cap * 2
+    nc: mut = g_conc_plan_array_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
@@ -1632,12 +1601,12 @@ fn _conc_plan_ensure(needed: int) -> int:
         return -1
     if g_conc_plan_array_cap > 0:
         _conc_copy(pb, g_conc_plan_profile, g_conc_plan_array_cap * 8)
-    oldcap : ., mut = g_conc_plan_array_cap
-    pi : ., mut = oldcap
+    oldcap: mut = g_conc_plan_array_cap
+    pi: mut = oldcap
     loop:
         if pi >= nc:
             break
-        cell_store(pb, pi * 8, -1)
+        encodeField(pb, pi * 8, -1, littleEndianField(8))
         pi = pi + 1
     g_conc_plan_profile = pb
     g_conc_plan_array_cap = nc
@@ -1648,7 +1617,7 @@ fn _conc_plan_valid(plan: int) -> int:
         return 0
     if plan >= g_conc_plan_count:
         return 0
-    p := load_str_ptr(g_conc_plans, plan * 8)
+    p := _conc_handle_from_word(decodeField(g_conc_plans, plan * 8, signedLittleEndianField(8)))
     if _conc_is_null(p) != 0:
         return 0
     return 1
@@ -1656,50 +1625,50 @@ fn _conc_plan_valid(plan: int) -> int:
 fn _conc_plan_at(plan: int) -> string:
     if _conc_plan_valid(plan) == 0:
         return _conc_ptr(0)
-    return load_str_ptr(g_conc_plans, plan * 8)
+    return _conc_handle_from_word(decodeField(g_conc_plans, plan * 8, signedLittleEndianField(8)))
 
 // Per-plan descriptor arrays grow by doubling. The old contents are copied
 // into the new array and the old array is simply abandoned on success.
 fn _conc_plan_grow_bodies(p: string, cap: int) -> int:
-    nc : ., mut = cap * 2
+    nc: mut = cap * 2
     if nc < 8:
         nc = 8
     nb := _conc_global_alloc(nc * 32)
     if _conc_is_null(nb) != 0:
         return -1
-    old := load_str_ptr(p, 48)
+    old := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
     if _conc_is_null(old) == 0:
-        _conc_copy(nb, old, cell_load(p, 0) * 32)
-    store_str_ptr(p, 48, nb)
-    cell_store(p, 24, nc)
+        _conc_copy(nb, old, decodeField(p, 0, signedLittleEndianField(8)) * 32)
+    encodeField(p, 48, _conc_handle_word(nb), littleEndianField(8))
+    encodeField(p, 24, nc, littleEndianField(8))
     return 0
 
 fn _conc_plan_grow_channels(p: string, cap: int) -> int:
-    nc : ., mut = cap * 2
+    nc: mut = cap * 2
     if nc < 8:
         nc = 8
     nb := _conc_global_alloc(nc * 32)
     if _conc_is_null(nb) != 0:
         return -1
-    old := load_str_ptr(p, 56)
+    old := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
     if _conc_is_null(old) == 0:
-        _conc_copy(nb, old, cell_load(p, 8) * 32)
-    store_str_ptr(p, 56, nb)
-    cell_store(p, 32, nc)
+        _conc_copy(nb, old, decodeField(p, 8, signedLittleEndianField(8)) * 32)
+    encodeField(p, 56, _conc_handle_word(nb), littleEndianField(8))
+    encodeField(p, 32, nc, littleEndianField(8))
     return 0
 
 fn _conc_plan_grow_edges(p: string, cap: int) -> int:
-    nc : ., mut = cap * 2
+    nc: mut = cap * 2
     if nc < 8:
         nc = 8
     nb := _conc_global_alloc(nc * 32)
     if _conc_is_null(nb) != 0:
         return -1
-    old := load_str_ptr(p, 64)
+    old := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
     if _conc_is_null(old) == 0:
-        _conc_copy(nb, old, cell_load(p, 16) * 32)
-    store_str_ptr(p, 64, nb)
-    cell_store(p, 40, nc)
+        _conc_copy(nb, old, decodeField(p, 16, signedLittleEndianField(8)) * 32)
+    encodeField(p, 64, _conc_handle_word(nb), littleEndianField(8))
+    encodeField(p, 40, nc, littleEndianField(8))
     return 0
 
 // Create a plan with fixed-capacity sidecar arrays. All arrays are owned by
@@ -1753,39 +1722,39 @@ fn conc_plan_new() -> int:
         return -1
     if _conc_is_null(plan_xfers) != 0:
         return -1
-    store_str_ptr(p, 48, bodies)
-    store_str_ptr(p, 56, channels)
-    store_str_ptr(p, 64, edges)
-    store_str_ptr(p, 72, binds)
-    store_str_ptr(p, 88, "")
-    store_str_ptr(p, 136, ranges)
-    store_str_ptr(p, 144, slots)
-    store_str_ptr(p, 152, transfers)
-    store_str_ptr(p, 160, budgets)
-    store_str_ptr(p, 168, certs)
-    store_str_ptr(p, 200, stages)
-    store_str_ptr(p, 216, plan_layouts)
-    store_str_ptr(p, 232, plan_spaces)
-    store_str_ptr(p, 248, plan_xfers)
-    cell_store(p, 192, 0)     // stage_count
-    cell_store(p, 208, 0)     // plan layout_count
-    cell_store(p, 224, 0)     // plan space_count
-    cell_store(p, 240, 0)     // plan xfer_count
-    cell_store(p, 80, 1)      // version
-    cell_store(p, 96, 0)      // slot_count
-    cell_store(p, 104, 0)     // range_count
-    cell_store(p, 112, 0)     // transfer_count
-    cell_store(p, 120, 0)     // budget_count
-    cell_store(p, 128, 0)     // cert_count
-    cell_store(p, 176, 0)     // target slots
-    cell_store(p, 184, 0)     // target memory spaces
-    cell_store(p, 24, 8)
-    cell_store(p, 32, 8)
-    cell_store(p, 40, 8)
-    cell_store(binds, 0, 0)
-    cell_store(binds, 8, CONC_MAX_BINDS)
+    encodeField(p, 48, _conc_handle_word(bodies), littleEndianField(8))
+    encodeField(p, 56, _conc_handle_word(channels), littleEndianField(8))
+    encodeField(p, 64, _conc_handle_word(edges), littleEndianField(8))
+    encodeField(p, 72, _conc_handle_word(binds), littleEndianField(8))
+    encodeField(p, 88, _conc_handle_word(""), littleEndianField(8))
+    encodeField(p, 136, _conc_handle_word(ranges), littleEndianField(8))
+    encodeField(p, 144, _conc_handle_word(slots), littleEndianField(8))
+    encodeField(p, 152, _conc_handle_word(transfers), littleEndianField(8))
+    encodeField(p, 160, _conc_handle_word(budgets), littleEndianField(8))
+    encodeField(p, 168, _conc_handle_word(certs), littleEndianField(8))
+    encodeField(p, 200, _conc_handle_word(stages), littleEndianField(8))
+    encodeField(p, 216, _conc_handle_word(plan_layouts), littleEndianField(8))
+    encodeField(p, 232, _conc_handle_word(plan_spaces), littleEndianField(8))
+    encodeField(p, 248, _conc_handle_word(plan_xfers), littleEndianField(8))
+    encodeField(p, 192, 0, littleEndianField(8))     // stage_count
+    encodeField(p, 208, 0, littleEndianField(8))     // plan layout_count
+    encodeField(p, 224, 0, littleEndianField(8))     // plan space_count
+    encodeField(p, 240, 0, littleEndianField(8))     // plan xfer_count
+    encodeField(p, 80, 1, littleEndianField(8))      // version
+    encodeField(p, 96, 0, littleEndianField(8))      // slot_count
+    encodeField(p, 104, 0, littleEndianField(8))     // range_count
+    encodeField(p, 112, 0, littleEndianField(8))     // transfer_count
+    encodeField(p, 120, 0, littleEndianField(8))     // budget_count
+    encodeField(p, 128, 0, littleEndianField(8))     // cert_count
+    encodeField(p, 176, 0, littleEndianField(8))     // target slots
+    encodeField(p, 184, 0, littleEndianField(8))     // target memory spaces
+    encodeField(p, 24, 8, littleEndianField(8))
+    encodeField(p, 32, 8, littleEndianField(8))
+    encodeField(p, 40, 8, littleEndianField(8))
+    encodeField(binds, 0, 0, littleEndianField(8))
+    encodeField(binds, 8, CONC_MAX_BINDS, littleEndianField(8))
     id := g_conc_plan_count
-    store_str_ptr(g_conc_plans, id * 8, p)
+    encodeField(g_conc_plans, id * 8, _conc_handle_word(p), littleEndianField(8))
     g_conc_plan_count = id + 1
     return id
 
@@ -1808,18 +1777,18 @@ fn conc_plan_add_body(plan: int, kind: int, entry: int, params: int) -> int:
     if kind == CONC_BODY_PIPELINE && params > 1:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 0)
-    cap := cell_load(p, 24)
+    n := decodeField(p, 0, signedLittleEndianField(8))
+    cap := decodeField(p, 24, signedLittleEndianField(8))
     if n >= cap:
         if _conc_plan_grow_bodies(p, cap) != 0:
             return -1
-    base := load_str_ptr(p, 48)
+    base := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, entry)
-    cell_store(base, off + 16, params)
-    cell_store(base, off + 24, 0)
-    cell_store(p, 0, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, entry, littleEndianField(8))
+    encodeField(base, off + 16, params, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(p, 0, n + 1, littleEndianField(8))
     return n
 
 // Append a channel descriptor. SPSC requires a positive capacity; MPMC may be
@@ -1841,18 +1810,18 @@ fn conc_plan_add_channel(plan: int, elem_size: int, cap: int, pc: int) -> int:
     if cap > CONC_MAX_ALLOC:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 8)
-    cc := cell_load(p, 32)
+    n := decodeField(p, 8, signedLittleEndianField(8))
+    cc := decodeField(p, 32, signedLittleEndianField(8))
     if n >= cc:
         if _conc_plan_grow_channels(p, cc) != 0:
             return -1
-    base := load_str_ptr(p, 56)
+    base := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, elem_size)
-    cell_store(base, off + 8, cap)
-    cell_store(base, off + 16, pc)
-    cell_store(base, off + 24, 0)
-    cell_store(p, 8, n + 1)
+    encodeField(base, off, elem_size, littleEndianField(8))
+    encodeField(base, off + 8, cap, littleEndianField(8))
+    encodeField(base, off + 16, pc, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(p, 8, n + 1, littleEndianField(8))
     return n
 
 // Append an edge. SEND/RECV carry a channel id; SPAWN/JOIN must use -1, which
@@ -1861,26 +1830,26 @@ fn _conc_plan_add_edge_ch(plan: int, from_body: int, to_body: int, kind: int, ch
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 16)
-    if from_body < 0 || from_body >= cell_load(p, 0):
+    n := decodeField(p, 16, signedLittleEndianField(8))
+    if from_body < 0 || from_body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    if to_body < 0 || to_body >= cell_load(p, 0):
+    if to_body < 0 || to_body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     if kind != CONC_EDGE_SPAWN && kind != CONC_EDGE_SEND && kind != CONC_EDGE_JOIN && kind != CONC_EDGE_RECV:
         return -1
     if channel < -1:
         return -1
-    ec := cell_load(p, 40)
+    ec := decodeField(p, 40, signedLittleEndianField(8))
     if n >= ec:
         if _conc_plan_grow_edges(p, ec) != 0:
             return -1
-    base := load_str_ptr(p, 64)
+    base := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, from_body)
-    cell_store(base, off + 8, to_body)
-    cell_store(base, off + 16, kind)
-    cell_store(base, off + 24, channel)
-    cell_store(p, 16, n + 1)
+    encodeField(base, off, from_body, littleEndianField(8))
+    encodeField(base, off + 8, to_body, littleEndianField(8))
+    encodeField(base, off + 16, kind, littleEndianField(8))
+    encodeField(base, off + 24, channel, littleEndianField(8))
+    encodeField(p, 16, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
@@ -1896,28 +1865,28 @@ fn conc_plan_edge_channel(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if edge < 0 || edge >= cell_load(p, 16):
+    if edge < 0 || edge >= decodeField(p, 16, signedLittleEndianField(8)):
         return -1
-    base := load_str_ptr(p, 64)
-    return cell_load(base, edge * 32 + 24)
+    base := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
+    return decodeField(base, edge * 32 + 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_edge_from(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if edge < 0 || edge >= cell_load(p, 16):
+    if edge < 0 || edge >= decodeField(p, 16, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 64), edge * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8))), edge * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_edge_to(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if edge < 0 || edge >= cell_load(p, 16):
+    if edge < 0 || edge >= decodeField(p, 16, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 64), edge * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8))), edge * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_acyclic(plan: int) -> int:
@@ -1925,57 +1894,57 @@ fn conc_plan_acyclic(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     p := _conc_plan_at(plan)
-    n := cell_load(p, 0)
+    n := decodeField(p, 0, signedLittleEndianField(8))
     if n <= 0:
         return 1
     indeg := alloc(n * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
-        cell_store(indeg, i * 8, 0)
+        encodeField(indeg, i * 8, 0, littleEndianField(8))
         i = i + 1
-    ne := cell_load(p, 16)
-    ebase := load_str_ptr(p, 64)
-    e : ., mut = 0
+    ne := decodeField(p, 16, signedLittleEndianField(8))
+    ebase := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
+    e: mut = 0
     loop:
         if e >= ne:
             break
-        if cell_load(ebase, e * 32 + 16) == CONC_EDGE_SPAWN:
-            to := cell_load(ebase, e * 32 + 8)
+        if decodeField(ebase, e * 32 + 16, signedLittleEndianField(8)) == CONC_EDGE_SPAWN:
+            to := decodeField(ebase, e * 32 + 8, signedLittleEndianField(8))
             if to >= 0 && to < n:
-                cell_store(indeg, to * 8, cell_load(indeg, to * 8) + 1)
+                encodeField(indeg, to * 8, decodeField(indeg, to * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
         e = e + 1
     q := alloc(n * 8)
-    head : ., mut = 0
-    tail : ., mut = 0
+    head: mut = 0
+    tail: mut = 0
     i = 0
     loop:
         if i >= n:
             break
-        if cell_load(indeg, i * 8) == 0:
-            cell_store(q, tail * 8, i)
+        if decodeField(indeg, i * 8, signedLittleEndianField(8)) == 0:
+            encodeField(q, tail * 8, i, littleEndianField(8))
             tail = tail + 1
         i = i + 1
-    seen : ., mut = 0
+    seen: mut = 0
     loop:
         if head >= tail:
             break
-        v := cell_load(q, head * 8)
+        v := decodeField(q, head * 8, signedLittleEndianField(8))
         head = head + 1
         seen = seen + 1
         e = 0
         loop:
             if e >= ne:
                 break
-            if cell_load(ebase, e * 32 + 16) == CONC_EDGE_SPAWN:
-                if cell_load(ebase, e * 32) == v:
-                    to := cell_load(ebase, e * 32 + 8)
+            if decodeField(ebase, e * 32 + 16, signedLittleEndianField(8)) == CONC_EDGE_SPAWN:
+                if decodeField(ebase, e * 32, signedLittleEndianField(8)) == v:
+                    to := decodeField(ebase, e * 32 + 8, signedLittleEndianField(8))
                     if to >= 0 && to < n:
-                        d := cell_load(indeg, to * 8) - 1
-                        cell_store(indeg, to * 8, d)
+                        d := decodeField(indeg, to * 8, signedLittleEndianField(8)) - 1
+                        encodeField(indeg, to * 8, d, littleEndianField(8))
                         if d == 0:
-                            cell_store(q, tail * 8, to)
+                            encodeField(q, tail * 8, to, littleEndianField(8))
                             tail = tail + 1
             e = e + 1
     if seen == n:
@@ -1990,25 +1959,25 @@ fn conc_plan_validate(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     p := _conc_plan_at(plan)
-    ver := cell_load(p, 80)
+    ver := decodeField(p, 80, signedLittleEndianField(8))
     if ver != 1 && ver != 2:
         return 0
-    n := cell_load(p, 0)
+    n := decodeField(p, 0, signedLittleEndianField(8))
     if n <= 0:
         return 0
     if n > CONC_MAX_BODIES:
         return 0
-    if cell_load(p, 8) > CONC_MAX_CHANNELS:
+    if decodeField(p, 8, signedLittleEndianField(8)) > CONC_MAX_CHANNELS:
         return 0
-    if cell_load(p, 16) > CONC_MAX_EDGES:
+    if decodeField(p, 16, signedLittleEndianField(8)) > CONC_MAX_EDGES:
         return 0
-    bbase := load_str_ptr(p, 48)
-    i : ., mut = 0
+    bbase := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
+    i: mut = 0
     loop:
         if i >= n:
             break
-        kind := cell_load(bbase, i * 32)
-        params := cell_load(bbase, i * 32 + 16)
+        kind := decodeField(bbase, i * 32, signedLittleEndianField(8))
+        params := decodeField(bbase, i * 32 + 16, signedLittleEndianField(8))
         if kind < CONC_BODY_TASK || kind > CONC_BODY_PIPELINE:
             return 0
         if kind != CONC_BODY_DATA_PARALLEL && params > 1:
@@ -2016,15 +1985,15 @@ fn conc_plan_validate(plan: int) -> int:
         if params < 0:
             return 0
         i = i + 1
-    nch := cell_load(p, 8)
-    chbase := load_str_ptr(p, 56)
-    c : ., mut = 0
+    nch := decodeField(p, 8, signedLittleEndianField(8))
+    chbase := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
+    c: mut = 0
     loop:
         if c >= nch:
             break
-        elem := cell_load(chbase, c * 32)
-        cap := cell_load(chbase, c * 32 + 8)
-        pc := cell_load(chbase, c * 32 + 16)
+        elem := decodeField(chbase, c * 32, signedLittleEndianField(8))
+        cap := decodeField(chbase, c * 32 + 8, signedLittleEndianField(8))
+        pc := decodeField(chbase, c * 32 + 16, signedLittleEndianField(8))
         if elem <= 0 || cap < 0:
             return 0
         if pc != CONC_PC_SPSC && pc != CONC_PC_MPMC:
@@ -2036,28 +2005,28 @@ fn conc_plan_validate(plan: int) -> int:
         c = c + 1
     if _conc_plan_validate_edges(plan) != 0:
         return 0
-    nr := cell_load(p, 104)
+    nr := decodeField(p, 104, signedLittleEndianField(8))
     if nr > 64:
         return 0
-    rbase := load_str_ptr(p, 136)
-    r : ., mut = 0
+    rbase := _conc_handle_from_word(decodeField(p, 136, signedLittleEndianField(8)))
+    r: mut = 0
     loop:
         if r >= nr:
             break
-        if cell_load(rbase, r * 32) < 0 || cell_load(rbase, r * 32) >= n:
+        if decodeField(rbase, r * 32, signedLittleEndianField(8)) < 0 || decodeField(rbase, r * 32, signedLittleEndianField(8)) >= n:
             return 0
-        if cell_load(rbase, r * 32 + 16) <= 0:
+        if decodeField(rbase, r * 32 + 16, signedLittleEndianField(8)) <= 0:
             return 0
         r = r + 1
-    ns := cell_load(p, 96)
-    sbase := load_str_ptr(p, 144)
-    s : ., mut = 0
+    ns := decodeField(p, 96, signedLittleEndianField(8))
+    sbase := _conc_handle_from_word(decodeField(p, 144, signedLittleEndianField(8)))
+    s: mut = 0
     loop:
         if s >= ns:
             break
-        kind := cell_load(sbase, s * 32)
-        parent := cell_load(sbase, s * 32 + 8)
-        count := cell_load(sbase, s * 32 + 16)
+        kind := decodeField(sbase, s * 32, signedLittleEndianField(8))
+        parent := decodeField(sbase, s * 32 + 8, signedLittleEndianField(8))
+        count := decodeField(sbase, s * 32 + 16, signedLittleEndianField(8))
         if kind != CONC_SLOT_THREAD && kind != CONC_SLOT_FIBER:
             return 0
         if parent < -1 || parent >= s:
@@ -2065,72 +2034,72 @@ fn conc_plan_validate(plan: int) -> int:
         if count <= 0:
             return 0
         s = s + 1
-    nt := cell_load(p, 112)
-    tbase := load_str_ptr(p, 152)
-    t : ., mut = 0
+    nt := decodeField(p, 112, signedLittleEndianField(8))
+    tbase := _conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8)))
+    t: mut = 0
     loop:
         if t >= nt:
             break
-        kind := cell_load(tbase, t * 40)
-        src := cell_load(tbase, t * 40 + 8)
-        dst := cell_load(tbase, t * 40 + 16)
-        size := cell_load(tbase, t * 40 + 24)
+        kind := decodeField(tbase, t * 40, signedLittleEndianField(8))
+        src := decodeField(tbase, t * 40 + 8, signedLittleEndianField(8))
+        dst := decodeField(tbase, t * 40 + 16, signedLittleEndianField(8))
+        size := decodeField(tbase, t * 40 + 24, signedLittleEndianField(8))
         if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
             return 0
         if src < 0 || src >= n || dst < 0 || dst >= n || size <= 0:
             return 0
         t = t + 1
-    nb := cell_load(p, 120)
-    bbase2 := load_str_ptr(p, 160)
-    b : ., mut = 0
+    nb := decodeField(p, 120, signedLittleEndianField(8))
+    bbase2 := _conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8)))
+    b: mut = 0
     loop:
         if b >= nb:
             break
-        kind := cell_load(bbase2, b * 40)
-        st := cell_load(bbase2, b * 40 + 16)
+        kind := decodeField(bbase2, b * 40, signedLittleEndianField(8))
+        st := decodeField(bbase2, b * 40 + 16, signedLittleEndianField(8))
         if kind < CONC_BUDGET_PROGRESSIVE || kind > CONC_BUDGET_WAIT:
             return 0
         if st < CONC_STATUS_PROVED || st > CONC_STATUS_MEASURED:
             return 0
-        bd := cell_load(bbase2, b * 40 + 32)
+        bd := decodeField(bbase2, b * 40 + 32, signedLittleEndianField(8))
         if bd < -1 || bd >= n:
             return 0
         b = b + 1
-    nc := cell_load(p, 128)
-    cbase := load_str_ptr(p, 168)
-    cc : ., mut = 0
+    nc := decodeField(p, 128, signedLittleEndianField(8))
+    cbase := _conc_handle_from_word(decodeField(p, 168, signedLittleEndianField(8)))
+    cc: mut = 0
     loop:
         if cc >= nc:
             break
-        st := cell_load(cbase, cc * 32 + 8)
+        st := decodeField(cbase, cc * 32 + 8, signedLittleEndianField(8))
         if st < CONC_STATUS_PROVED || st > CONC_STATUS_MEASURED:
             return 0
         cc = cc + 1
-    nsp := cell_load(p, 224)
-    spbase := load_str_ptr(p, 232)
-    sp : ., mut = 0
+    nsp := decodeField(p, 224, signedLittleEndianField(8))
+    spbase := _conc_handle_from_word(decodeField(p, 232, signedLittleEndianField(8)))
+    sp: mut = 0
     loop:
         if sp >= nsp:
             break
-        kind := cell_load(spbase, sp * 32)
-        cap := cell_load(spbase, sp * 32 + 8)
+        kind := decodeField(spbase, sp * 32, signedLittleEndianField(8))
+        cap := decodeField(spbase, sp * 32 + 8, signedLittleEndianField(8))
         if kind != CONC_SPACE_HOST && kind != CONC_SPACE_DEVICE && kind != CONC_SPACE_REMOTE:
             return 0
         if cap <= 0:
             return 0
         sp = sp + 1
-    nx := cell_load(p, 240)
-    xbase := load_str_ptr(p, 248)
-    x : ., mut = 0
+    nx := decodeField(p, 240, signedLittleEndianField(8))
+    xbase := _conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8)))
+    x: mut = 0
     loop:
         if x >= nx:
             break
-        kind := cell_load(xbase, x * 56)
-        src := cell_load(xbase, x * 56 + 8)
-        dst := cell_load(xbase, x * 56 + 16)
-        size := cell_load(xbase, x * 56 + 24)
-        ss := cell_load(xbase, x * 56 + 32)
-        ds := cell_load(xbase, x * 56 + 40)
+        kind := decodeField(xbase, x * 56, signedLittleEndianField(8))
+        src := decodeField(xbase, x * 56 + 8, signedLittleEndianField(8))
+        dst := decodeField(xbase, x * 56 + 16, signedLittleEndianField(8))
+        size := decodeField(xbase, x * 56 + 24, signedLittleEndianField(8))
+        ss := decodeField(xbase, x * 56 + 32, signedLittleEndianField(8))
+        ds := decodeField(xbase, x * 56 + 40, signedLittleEndianField(8))
         if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
             return 0
         if src < 0 || src >= n || dst < 0 || dst >= n || size <= 0:
@@ -2138,27 +2107,27 @@ fn conc_plan_validate(plan: int) -> int:
         if ss < -1 || ss >= nsp || ds < -1 || ds >= nsp:
             return 0
         x = x + 1
-    nl := cell_load(p, 208)
-    lbase := load_str_ptr(p, 216)
-    l : ., mut = 0
+    nl := decodeField(p, 208, signedLittleEndianField(8))
+    lbase := _conc_handle_from_word(decodeField(p, 216, signedLittleEndianField(8)))
+    l: mut = 0
     loop:
         if l >= nl:
             break
-        if cell_load(lbase, l * 32) != l:
+        if decodeField(lbase, l * 32, signedLittleEndianField(8)) != l:
             return 0
-        if cell_load(lbase, l * 32 + 8) <= 0:
+        if decodeField(lbase, l * 32 + 8, signedLittleEndianField(8)) <= 0:
             return 0
         l = l + 1
-    nst := cell_load(p, 192)
-    stbase := load_str_ptr(p, 200)
-    st : ., mut = 0
+    nst := decodeField(p, 192, signedLittleEndianField(8))
+    stbase := _conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8)))
+    st: mut = 0
     loop:
         if st >= nst:
             break
-        body := cell_load(stbase, st * 32)
-        in_ch := cell_load(stbase, st * 32 + 8)
-        out_ch := cell_load(stbase, st * 32 + 16)
-        policy := cell_load(stbase, st * 32 + 24)
+        body := decodeField(stbase, st * 32, signedLittleEndianField(8))
+        in_ch := decodeField(stbase, st * 32 + 8, signedLittleEndianField(8))
+        out_ch := decodeField(stbase, st * 32 + 16, signedLittleEndianField(8))
+        policy := decodeField(stbase, st * 32 + 24, signedLittleEndianField(8))
         if body < 0 || body >= n:
             return 0
         if conc_plan_body_kind(plan, body) != CONC_BODY_PIPELINE:
@@ -2181,42 +2150,42 @@ fn _conc_num_str(n: int) -> string:
     if n == 0:
         return "0"
     buf := alloc(24)
-    v : ., mut = n
-    neg : ., mut = 0
+    v: mut = n
+    neg: mut = 0
     if v < 0:
         neg = 1
         v = 0 - v
-    pos : ., mut = 23
-    store8(buf, pos, 0)
+    pos: mut = 23
+    byteStore(buf, pos, 0)
     loop:
         if v <= 0:
             break
         pos = pos - 1
-        store8(buf, pos, 48 + v % 10)
+        byteStore(buf, pos, 48 + v % 10)
         v = v / 10
     if neg != 0:
         pos = pos - 1
-        store8(buf, pos, 45)
-    return str_sub(buf, pos, 23 - pos)
+        byteStore(buf, pos, 45)
+    return substr(buf, pos, 23 - pos)
 
 @[!pub]
 fn conc_plan_explain(plan: int) -> string:
     if _conc_plan_valid(plan) == 0:
         return "invalid plan"
     p := _conc_plan_at(plan)
-    out : ., mut = "v" + _conc_num_str(cell_load(p, 80))
-    out = out + " bodies " + _conc_num_str(cell_load(p, 0))
-    out = out + " channels " + _conc_num_str(cell_load(p, 8))
-    out = out + " edges " + _conc_num_str(cell_load(p, 16))
-    out = out + " slots " + _conc_num_str(cell_load(p, 96))
-    out = out + " stages " + _conc_num_str(cell_load(p, 192))
-    out = out + " layouts " + _conc_num_str(cell_load(p, 208))
-    out = out + " spaces " + _conc_num_str(cell_load(p, 224))
-    out = out + " xfers " + _conc_num_str(cell_load(p, 240))
-    out = out + " ranges " + _conc_num_str(cell_load(p, 104))
-    out = out + " transfers " + _conc_num_str(cell_load(p, 112))
-    out = out + " budgets " + _conc_num_str(cell_load(p, 120))
-    out = out + " certs " + _conc_num_str(cell_load(p, 128))
+    out: mut = "v" + _conc_num_str(decodeField(p, 80, signedLittleEndianField(8)))
+    out = out + " bodies " + _conc_num_str(decodeField(p, 0, signedLittleEndianField(8)))
+    out = out + " channels " + _conc_num_str(decodeField(p, 8, signedLittleEndianField(8)))
+    out = out + " edges " + _conc_num_str(decodeField(p, 16, signedLittleEndianField(8)))
+    out = out + " slots " + _conc_num_str(decodeField(p, 96, signedLittleEndianField(8)))
+    out = out + " stages " + _conc_num_str(decodeField(p, 192, signedLittleEndianField(8)))
+    out = out + " layouts " + _conc_num_str(decodeField(p, 208, signedLittleEndianField(8)))
+    out = out + " spaces " + _conc_num_str(decodeField(p, 224, signedLittleEndianField(8)))
+    out = out + " xfers " + _conc_num_str(decodeField(p, 240, signedLittleEndianField(8)))
+    out = out + " ranges " + _conc_num_str(decodeField(p, 104, signedLittleEndianField(8)))
+    out = out + " transfers " + _conc_num_str(decodeField(p, 112, signedLittleEndianField(8)))
+    out = out + " budgets " + _conc_num_str(decodeField(p, 120, signedLittleEndianField(8)))
+    out = out + " certs " + _conc_num_str(decodeField(p, 128, signedLittleEndianField(8)))
     out = out + " legal " + _conc_num_str(conc_plan_validate(plan))
     out = out + " budget_ok " + _conc_num_str(conc_plan_budget_ok(plan))
     out = out + " cert_ok " + _conc_num_str(conc_plan_cert_ok(plan))
@@ -2227,28 +2196,28 @@ fn conc_plan_explain(plan: int) -> string:
 fn conc_plan_body_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 0)
+    return decodeField(_conc_plan_at(plan), 0, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_channel_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 8)
+    return decodeField(_conc_plan_at(plan), 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_edge_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 16)
+    return decodeField(_conc_plan_at(plan), 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_bind_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    binds := load_str_ptr(_conc_plan_at(plan), 72)
+    binds := _conc_handle_from_word(decodeField(_conc_plan_at(plan), 72, signedLittleEndianField(8)))
     if _conc_is_null(binds) != 0:
         return 0
-    return cell_load(binds, 0)
+    return decodeField(binds, 0, signedLittleEndianField(8))
 
 // Bind one body parameter to a channel. A (body, param) pair may be bound only
 // once; a duplicate is rejected rather than overwritten. The bind table has a
@@ -2258,71 +2227,71 @@ fn conc_plan_bind_param(plan: int, body: int, param: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     b := _conc_body_at(plan, body)
-    if param < 0 || param >= cell_load(b, 16):
+    if param < 0 || param >= decodeField(b, 16, signedLittleEndianField(8)):
         return -1
-    if channel < 0 || channel >= cell_load(p, 8):
+    if channel < 0 || channel >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    binds := load_str_ptr(p, 72)
+    binds := _conc_handle_from_word(decodeField(p, 72, signedLittleEndianField(8)))
     if _conc_is_null(binds) != 0:
         return -1
-    n := cell_load(binds, 0)
-    cap := cell_load(binds, 8)
+    n := decodeField(binds, 0, signedLittleEndianField(8))
+    cap := decodeField(binds, 8, signedLittleEndianField(8))
     if n < 0 || n >= cap:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
         off := 16 + i * 24
-        if cell_load(binds, off) == body:
-            if cell_load(binds, off + 8) == param:
+        if decodeField(binds, off, signedLittleEndianField(8)) == body:
+            if decodeField(binds, off + 8, signedLittleEndianField(8)) == param:
                 return -1
         i = i + 1
     off2 := 16 + n * 24
-    cell_store(binds, off2, body)
-    cell_store(binds, off2 + 8, param)
-    cell_store(binds, off2 + 16, channel)
-    cell_store(binds, 0, n + 1)
+    encodeField(binds, off2, body, littleEndianField(8))
+    encodeField(binds, off2 + 8, param, littleEndianField(8))
+    encodeField(binds, off2 + 16, channel, littleEndianField(8))
+    encodeField(binds, 0, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_param_channel(plan: int, body: int, param: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    binds := load_str_ptr(_conc_plan_at(plan), 72)
+    binds := _conc_handle_from_word(decodeField(_conc_plan_at(plan), 72, signedLittleEndianField(8)))
     if _conc_is_null(binds) != 0:
         return -1
-    n := cell_load(binds, 0)
-    i : ., mut = 0
+    n := decodeField(binds, 0, signedLittleEndianField(8))
+    i: mut = 0
     loop:
         if i >= n:
             break
         off := 16 + i * 24
-        if cell_load(binds, off) == body:
-            if cell_load(binds, off + 8) == param:
-                return cell_load(binds, off + 16)
+        if decodeField(binds, off, signedLittleEndianField(8)) == body:
+            if decodeField(binds, off + 8, signedLittleEndianField(8)) == param:
+                return decodeField(binds, off + 16, signedLittleEndianField(8))
         i = i + 1
     return -1
 
 // Deep-copy a string into owner-region memory. Plan records must not retain
 // pointers into a caller's function arena, which dies when that call returns.
 fn _conc_global_str(s: string) -> string:
-    n := str_len(s)
+    n := strlen(s)
     p := _conc_global_alloc(n + 1)
     if _conc_is_null(p) != 0:
         return _conc_ptr(0)
     _conc_copy(p, s, n)
-    store8(p, n, 0)
+    byteStore(p, n, 0)
     return p
 
 @[!pub]
 fn conc_plan_version(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 80)
+    return decodeField(_conc_plan_at(plan), 80, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_set_version(plan: int, ver: int) -> int:
@@ -2330,7 +2299,7 @@ fn conc_plan_set_version(plan: int, ver: int) -> int:
         return -1
     if ver != 1 && ver != 2:
         return -1
-    cell_store(_conc_plan_at(plan), 80, ver)
+    encodeField(_conc_plan_at(plan), 80, ver, littleEndianField(8))
     return 0
 
 // Copy the target name into owner memory and store the slot/memory request.
@@ -2343,28 +2312,28 @@ fn conc_plan_set_target(plan: int, name: string, slots: int, memory: int) -> int
     copy := _conc_global_str(name)
     if _conc_is_null(copy) != 0:
         return -1
-    store_str_ptr(p, 88, copy)
-    cell_store(p, 176, slots)
-    cell_store(p, 184, memory)
+    encodeField(p, 88, _conc_handle_word(copy), littleEndianField(8))
+    encodeField(p, 176, slots, littleEndianField(8))
+    encodeField(p, 184, memory, littleEndianField(8))
     return 0
 
 @[!pub]
 fn conc_plan_target_name(plan: int) -> string:
     if _conc_plan_valid(plan) == 0:
         return _conc_ptr(0)
-    return load_str_ptr(_conc_plan_at(plan), 88)
+    return _conc_handle_from_word(decodeField(_conc_plan_at(plan), 88, signedLittleEndianField(8)))
 
 @[!pub]
 fn conc_plan_target_slots(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 176)
+    return decodeField(_conc_plan_at(plan), 176, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_target_memory(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 184)
+    return decodeField(_conc_plan_at(plan), 184, signedLittleEndianField(8))
 
 // ── TargetProfile / MappingPlan ───────────────────────────────────────────
 //
@@ -2400,7 +2369,7 @@ fn _conc_profile_valid(id: int) -> int:
         return 0
     if _conc_is_null(g_conc_profiles) != 0:
         return 0
-    p := load_str_ptr(g_conc_profiles, id * 8)
+    p := _conc_handle_from_word(decodeField(g_conc_profiles, id * 8, signedLittleEndianField(8)))
     if _conc_is_null(p) != 0:
         return 0
     return 1
@@ -2408,7 +2377,7 @@ fn _conc_profile_valid(id: int) -> int:
 fn _conc_profile_at(id: int) -> string:
     if _conc_profile_valid(id) == 0:
         return _conc_ptr(0)
-    return load_str_ptr(g_conc_profiles, id * 8)
+    return _conc_handle_from_word(decodeField(g_conc_profiles, id * 8, signedLittleEndianField(8)))
 
 // Parse one profile text into a fixed record (8 slot rows, 8 space rows, 16
 // transfer rows). Parsing uses the shared cursor, so only one text may be
@@ -2428,14 +2397,14 @@ fn conc_target_profile_load(text: string) -> int:
     xfers := _conc_global_alloc(16 * 24)
     if _conc_is_null(p) != 0 || _conc_is_null(slots) != 0 || _conc_is_null(spaces) != 0 || _conc_is_null(xfers) != 0:
         return -1
-    cell_store(p, 0, 0)
-    cell_store(p, 8, 0)
-    cell_store(p, 24, 0)
-    cell_store(p, 40, 0)
-    cell_store(p, 56, 0)
-    store_str_ptr(p, 16, slots)
-    store_str_ptr(p, 32, spaces)
-    store_str_ptr(p, 48, xfers)
+    encodeField(p, 0, 0, littleEndianField(8))
+    encodeField(p, 8, 0, littleEndianField(8))
+    encodeField(p, 24, 0, littleEndianField(8))
+    encodeField(p, 40, 0, littleEndianField(8))
+    encodeField(p, 56, 0, littleEndianField(8))
+    encodeField(p, 16, _conc_handle_word(slots), littleEndianField(8))
+    encodeField(p, 32, _conc_handle_word(spaces), littleEndianField(8))
+    encodeField(p, 48, _conc_handle_word(xfers), littleEndianField(8))
     g_conc_plan_parse_pos = 0
     loop:
         tok := _conc_plan_next(text)
@@ -2445,7 +2414,7 @@ fn conc_target_profile_load(text: string) -> int:
             v := _conc_plan_read_int(text)
             if v <= 0:
                 return -1
-            cell_store(p, 0, v)
+            encodeField(p, 0, v, littleEndianField(8))
         else:
             if tok == "slot":
                 kind := _conc_profile_slot_kind(_conc_plan_next(text))
@@ -2456,15 +2425,15 @@ fn conc_target_profile_load(text: string) -> int:
                 pre := _conc_plan_read_int(text)
                 if mn < 0 || mx < 0 || pre < 0 || pre > 1:
                     return -1
-                n := cell_load(p, 8)
+                n := decodeField(p, 8, signedLittleEndianField(8))
                 if n >= 8:
                     return -1
-                base := load_str_ptr(p, 16)
-                cell_store(base, n * 32, kind)
-                cell_store(base, n * 32 + 8, mn)
-                cell_store(base, n * 32 + 16, mx)
-                cell_store(base, n * 32 + 24, pre)
-                cell_store(p, 8, n + 1)
+                base := _conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8)))
+                encodeField(base, n * 32, kind, littleEndianField(8))
+                encodeField(base, n * 32 + 8, mn, littleEndianField(8))
+                encodeField(base, n * 32 + 16, mx, littleEndianField(8))
+                encodeField(base, n * 32 + 24, pre, littleEndianField(8))
+                encodeField(p, 8, n + 1, littleEndianField(8))
             else:
                 if tok == "space":
                     kind := _conc_profile_space_kind(_conc_plan_next(text))
@@ -2473,13 +2442,13 @@ fn conc_target_profile_load(text: string) -> int:
                     cap := _conc_plan_read_int(text)
                     if cap <= 0:
                         return -1
-                    n := cell_load(p, 24)
+                    n := decodeField(p, 24, signedLittleEndianField(8))
                     if n >= 8:
                         return -1
-                    base := load_str_ptr(p, 32)
-                    cell_store(base, n * 24, kind)
-                    cell_store(base, n * 24 + 8, cap)
-                    cell_store(p, 24, n + 1)
+                    base := _conc_handle_from_word(decodeField(p, 32, signedLittleEndianField(8)))
+                    encodeField(base, n * 24, kind, littleEndianField(8))
+                    encodeField(base, n * 24 + 8, cap, littleEndianField(8))
+                    encodeField(p, 24, n + 1, littleEndianField(8))
                 else:
                     if tok == "xfer":
                         src := _conc_profile_space_kind(_conc_plan_next(text))
@@ -2487,26 +2456,26 @@ fn conc_target_profile_load(text: string) -> int:
                         sup := _conc_plan_read_int(text)
                         if src < 0 || dst < 0 || sup < 0 || sup > 1:
                             return -1
-                        n := cell_load(p, 40)
+                        n := decodeField(p, 40, signedLittleEndianField(8))
                         if n >= 16:
                             return -1
-                        base := load_str_ptr(p, 48)
-                        cell_store(base, n * 24, src)
-                        cell_store(base, n * 24 + 8, dst)
-                        cell_store(base, n * 24 + 16, sup)
-                        cell_store(p, 40, n + 1)
+                        base := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
+                        encodeField(base, n * 24, src, littleEndianField(8))
+                        encodeField(base, n * 24 + 8, dst, littleEndianField(8))
+                        encodeField(base, n * 24 + 16, sup, littleEndianField(8))
+                        encodeField(p, 40, n + 1, littleEndianField(8))
                     else:
                         if tok == "sched":
                             s := _conc_plan_read_int(text)
                             if s < 0 || s > 1:
                                 return -1
-                            cell_store(p, 56, s)
+                            encodeField(p, 56, s, littleEndianField(8))
                         else:
                             return -1
-    if cell_load(p, 0) <= 0 || cell_load(p, 8) <= 0 || cell_load(p, 24) <= 0:
+    if decodeField(p, 0, signedLittleEndianField(8)) <= 0 || decodeField(p, 8, signedLittleEndianField(8)) <= 0 || decodeField(p, 24, signedLittleEndianField(8)) <= 0:
         return -1
     id := g_conc_profile_count
-    store_str_ptr(g_conc_profiles, id * 8, p)
+    encodeField(g_conc_profiles, id * 8, _conc_handle_word(p), littleEndianField(8))
     g_conc_profile_count = id + 1
     return id
 
@@ -2518,94 +2487,94 @@ fn conc_target_profile_count() -> int:
 fn conc_target_profile_version(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
-    return cell_load(_conc_profile_at(id), 0)
+    return decodeField(_conc_profile_at(id), 0, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_slot_count(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
-    return cell_load(_conc_profile_at(id), 8)
+    return decodeField(_conc_profile_at(id), 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_slot_kind(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 8):
+    if i < 0 || i >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 16), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_slot_min(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 8):
+    if i < 0 || i >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 16), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_slot_max(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 8):
+    if i < 0 || i >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 16), i * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8))), i * 32 + 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_slot_preemptive(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 8):
+    if i < 0 || i >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 16), i * 32 + 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8))), i * 32 + 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_space_count(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
-    return cell_load(_conc_profile_at(id), 24)
+    return decodeField(_conc_profile_at(id), 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_space_kind(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 24):
+    if i < 0 || i >= decodeField(p, 24, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 32), i * 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 32, signedLittleEndianField(8))), i * 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_space_capacity(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    if i < 0 || i >= cell_load(p, 24):
+    if i < 0 || i >= decodeField(p, 24, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 32), i * 24 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 32, signedLittleEndianField(8))), i * 24 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_target_profile_xfer_supported(id: int, src_kind: int, dst_kind: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
-    n := cell_load(p, 40)
-    base := load_str_ptr(p, 48)
-    i : ., mut = 0
+    n := decodeField(p, 40, signedLittleEndianField(8))
+    base := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
+    i: mut = 0
     loop:
         if i >= n:
             return 0
-        if cell_load(base, i * 24) == src_kind && cell_load(base, i * 24 + 8) == dst_kind:
-            return cell_load(base, i * 24 + 16)
+        if decodeField(base, i * 24, signedLittleEndianField(8)) == src_kind && decodeField(base, i * 24 + 8, signedLittleEndianField(8)) == dst_kind:
+            return decodeField(base, i * 24 + 16, signedLittleEndianField(8))
         i = i + 1
 
 @[!pub]
 fn conc_target_profile_scheduling(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
-    return cell_load(_conc_profile_at(id), 56)
+    return decodeField(_conc_profile_at(id), 56, signedLittleEndianField(8))
 
 fn _conc_profile_slot_name(kind: int) -> string:
     if kind == CONC_SLOT_THREAD:
@@ -2629,62 +2598,62 @@ fn conc_target_profile_export(id: int) -> string:
     if _conc_profile_valid(id) == 0:
         return ""
     p := _conc_profile_at(id)
-    out : ., mut = "v " + _conc_num_str(cell_load(p, 0)) + "\n"
-    ns := cell_load(p, 8)
-    sbase := load_str_ptr(p, 16)
-    si : ., mut = 0
+    out: mut = "v " + _conc_num_str(decodeField(p, 0, signedLittleEndianField(8))) + "\n"
+    ns := decodeField(p, 8, signedLittleEndianField(8))
+    sbase := _conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8)))
+    si: mut = 0
     loop:
         if si >= ns:
             break
-        out = out + "slot " + _conc_profile_slot_name(cell_load(sbase, si * 32))
-        out = out + " " + _conc_num_str(cell_load(sbase, si * 32 + 8))
-        out = out + " " + _conc_num_str(cell_load(sbase, si * 32 + 16))
-        out = out + " " + _conc_num_str(cell_load(sbase, si * 32 + 24)) + "\n"
+        out = out + "slot " + _conc_profile_slot_name(decodeField(sbase, si * 32, signedLittleEndianField(8)))
+        out = out + " " + _conc_num_str(decodeField(sbase, si * 32 + 8, signedLittleEndianField(8)))
+        out = out + " " + _conc_num_str(decodeField(sbase, si * 32 + 16, signedLittleEndianField(8)))
+        out = out + " " + _conc_num_str(decodeField(sbase, si * 32 + 24, signedLittleEndianField(8))) + "\n"
         si = si + 1
-    nsp := cell_load(p, 24)
-    spbase := load_str_ptr(p, 32)
-    spi : ., mut = 0
+    nsp := decodeField(p, 24, signedLittleEndianField(8))
+    spbase := _conc_handle_from_word(decodeField(p, 32, signedLittleEndianField(8)))
+    spi: mut = 0
     loop:
         if spi >= nsp:
             break
-        out = out + "space " + _conc_profile_space_name(cell_load(spbase, spi * 24))
-        out = out + " " + _conc_num_str(cell_load(spbase, spi * 24 + 8)) + "\n"
+        out = out + "space " + _conc_profile_space_name(decodeField(spbase, spi * 24, signedLittleEndianField(8)))
+        out = out + " " + _conc_num_str(decodeField(spbase, spi * 24 + 8, signedLittleEndianField(8))) + "\n"
         spi = spi + 1
-    nx := cell_load(p, 40)
-    xbase := load_str_ptr(p, 48)
-    xi : ., mut = 0
+    nx := decodeField(p, 40, signedLittleEndianField(8))
+    xbase := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
+    xi: mut = 0
     loop:
         if xi >= nx:
             break
-        out = out + "xfer " + _conc_profile_space_name(cell_load(xbase, xi * 24))
-        out = out + " " + _conc_profile_space_name(cell_load(xbase, xi * 24 + 8))
-        out = out + " " + _conc_num_str(cell_load(xbase, xi * 24 + 16)) + "\n"
+        out = out + "xfer " + _conc_profile_space_name(decodeField(xbase, xi * 24, signedLittleEndianField(8)))
+        out = out + " " + _conc_profile_space_name(decodeField(xbase, xi * 24 + 8, signedLittleEndianField(8)))
+        out = out + " " + _conc_num_str(decodeField(xbase, xi * 24 + 16, signedLittleEndianField(8))) + "\n"
         xi = xi + 1
-    out = out + "sched " + _conc_num_str(cell_load(p, 56)) + "\n"
+    out = out + "sched " + _conc_num_str(decodeField(p, 56, signedLittleEndianField(8))) + "\n"
     return out
 
 fn _conc_profile_slot_max_for(profile: int, kind: int) -> int:
     p := _conc_profile_at(profile)
-    n := cell_load(p, 8)
-    base := load_str_ptr(p, 16)
-    i : ., mut = 0
+    n := decodeField(p, 8, signedLittleEndianField(8))
+    base := _conc_handle_from_word(decodeField(p, 16, signedLittleEndianField(8)))
+    i: mut = 0
     loop:
         if i >= n:
             return -1
-        if cell_load(base, i * 32) == kind:
-            return cell_load(base, i * 32 + 16)
+        if decodeField(base, i * 32, signedLittleEndianField(8)) == kind:
+            return decodeField(base, i * 32 + 16, signedLittleEndianField(8))
         i = i + 1
 
 fn _conc_profile_space_cap_for(profile: int, kind: int) -> int:
     p := _conc_profile_at(profile)
-    n := cell_load(p, 24)
-    base := load_str_ptr(p, 32)
-    i : ., mut = 0
+    n := decodeField(p, 24, signedLittleEndianField(8))
+    base := _conc_handle_from_word(decodeField(p, 32, signedLittleEndianField(8)))
+    i: mut = 0
     loop:
         if i >= n:
             return -1
-        if cell_load(base, i * 24) == kind:
-            return cell_load(base, i * 24 + 8)
+        if decodeField(base, i * 24, signedLittleEndianField(8)) == kind:
+            return decodeField(base, i * 24 + 8, signedLittleEndianField(8))
         i = i + 1
 
 // Compatibility is a conjunction of static checks: every requested slot kind
@@ -2699,7 +2668,7 @@ fn conc_target_profile_compatible(profile: int, plan: int) -> int:
         return 0
     // Slots: kind must exist; requested count must fit max (0 = unlimited).
     ns := conc_plan_slot_count(plan)
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= ns:
             break
@@ -2713,7 +2682,7 @@ fn conc_target_profile_compatible(profile: int, plan: int) -> int:
         si = si + 1
     // Spaces: kind must exist and fit the declared capacity.
     nsp := conc_plan_space_count(plan)
-    spi : ., mut = 0
+    spi: mut = 0
     loop:
         if spi >= nsp:
             break
@@ -2726,7 +2695,7 @@ fn conc_target_profile_compatible(profile: int, plan: int) -> int:
         spi = spi + 1
     // Physical transfers: every concrete space pair must have a path.
     nx := conc_plan_xfer_count(plan)
-    xi : ., mut = 0
+    xi: mut = 0
     loop:
         if xi >= nx:
             break
@@ -2757,7 +2726,7 @@ fn conc_plan_bind_profile(plan: int, profile: int) -> int:
         return -1
     if _conc_is_null(g_conc_plan_profile) != 0:
         return -1
-    cell_store(g_conc_plan_profile, plan * 8, profile)
+    encodeField(g_conc_plan_profile, plan * 8, profile, littleEndianField(8))
     return 0
 
 @[!pub]
@@ -2766,14 +2735,14 @@ fn conc_plan_profile(plan: int) -> int:
         return -1
     if _conc_is_null(g_conc_plan_profile) != 0:
         return -1
-    return cell_load(g_conc_plan_profile, plan * 8)
+    return decodeField(g_conc_plan_profile, plan * 8, signedLittleEndianField(8))
 
 fn _conc_mapping_valid(id: int) -> int:
     if id < 0 || id >= g_conc_mapping_count:
         return 0
     if _conc_is_null(g_conc_mappings) != 0:
         return 0
-    p := load_str_ptr(g_conc_mappings, id * 8)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
     if _conc_is_null(p) != 0:
         return 0
     return 1
@@ -2793,11 +2762,11 @@ fn conc_mapping_plan_new(plan: int, profile: int) -> int:
     p := _conc_global_alloc(24)
     if _conc_is_null(p) != 0:
         return -1
-    cell_store(p, 0, plan)
-    cell_store(p, 8, profile)
-    cell_store(p, 16, 0)
+    encodeField(p, 0, plan, littleEndianField(8))
+    encodeField(p, 8, profile, littleEndianField(8))
+    encodeField(p, 16, 0, littleEndianField(8))
     id := g_conc_mapping_count
-    store_str_ptr(g_conc_mappings, id * 8, p)
+    encodeField(g_conc_mappings, id * 8, _conc_handle_word(p), littleEndianField(8))
     g_conc_mapping_count = id + 1
     conc_plan_bind_profile(plan, profile)
     return id
@@ -2810,50 +2779,50 @@ fn conc_mapping_plan_count() -> int:
 fn conc_mapping_plan_plan(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
-    return cell_load(load_str_ptr(g_conc_mappings, id * 8), 0)
+    return decodeField(_conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8))), 0, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_mapping_plan_profile(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
-    return cell_load(load_str_ptr(g_conc_mappings, id * 8), 8)
+    return decodeField(_conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8))), 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_mapping_plan_validate(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    return conc_target_profile_compatible(cell_load(p, 8), cell_load(p, 0))
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    return conc_target_profile_compatible(decodeField(p, 8, signedLittleEndianField(8)), decodeField(p, 0, signedLittleEndianField(8)))
 
 @[!pub]
 fn conc_mapping_plan_budget_ok(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    return conc_plan_budget_ok(cell_load(p, 0))
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    return conc_plan_budget_ok(decodeField(p, 0, signedLittleEndianField(8)))
 
 @[!pub]
 fn conc_mapping_plan_cert_ok(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    return conc_plan_cert_ok(cell_load(p, 0))
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    return conc_plan_cert_ok(decodeField(p, 0, signedLittleEndianField(8)))
 
 @[!pub]
 fn conc_mapping_plan_cert_prove(id: int, kind: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    return conc_plan_cert_prove(cell_load(p, 0), kind)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    return conc_plan_cert_prove(decodeField(p, 0, signedLittleEndianField(8)), kind)
 
 @[!pub]
 fn conc_mapping_plan_explain(id: int) -> string:
     if _conc_mapping_valid(id) == 0:
         return ""
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    plan := cell_load(p, 0)
-    prof := cell_load(p, 8)
-    out : ., mut = "mapping plan=" + _conc_num_str(plan)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    plan := decodeField(p, 0, signedLittleEndianField(8))
+    prof := decodeField(p, 8, signedLittleEndianField(8))
+    out: mut = "mapping plan=" + _conc_num_str(plan)
     out = out + " profile=" + _conc_num_str(prof)
     out = out + " legal=" + _conc_num_str(conc_mapping_plan_validate(id))
     out = out + " budgets=" + _conc_num_str(conc_mapping_plan_budget_ok(id))
@@ -2868,14 +2837,14 @@ fn conc_mapping_plan_choose_slot(id: int, body: int) -> int:
     // falling back to another execution model.
     if _conc_mapping_valid(id) == 0:
         return -1
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    plan := cell_load(p, 0)
-    prof := cell_load(p, 8)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    plan := decodeField(p, 0, signedLittleEndianField(8))
+    prof := decodeField(p, 8, signedLittleEndianField(8))
     kind := conc_plan_body_kind(plan, body)
     if kind < 0:
         return -1
-    first : ., mut = CONC_SLOT_FIBER
-    second : ., mut = CONC_SLOT_THREAD
+    first: mut = CONC_SLOT_FIBER
+    second: mut = CONC_SLOT_THREAD
     if kind != CONC_BODY_DATA_PARALLEL:
         first = CONC_SLOT_THREAD
         second = CONC_SLOT_FIBER
@@ -2889,9 +2858,9 @@ fn conc_mapping_plan_choose_slot(id: int, body: int) -> int:
 fn conc_mapping_plan_choose_space(id: int, space_i: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    plan := cell_load(p, 0)
-    prof := cell_load(p, 8)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    plan := decodeField(p, 0, signedLittleEndianField(8))
+    prof := decodeField(p, 8, signedLittleEndianField(8))
     kind := conc_plan_space_kind(plan, space_i)
     if kind < 0:
         return -1
@@ -2905,10 +2874,10 @@ fn conc_mapping_plan_apply(id: int) -> int:
     // target profile cannot host.
     if _conc_mapping_valid(id) == 0:
         return 0
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    plan := cell_load(p, 0)
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    plan := decodeField(p, 0, signedLittleEndianField(8))
     n := conc_plan_body_count(plan)
-    b : ., mut = 0
+    b: mut = 0
     loop:
         if b >= n:
             break
@@ -2916,28 +2885,28 @@ fn conc_mapping_plan_apply(id: int) -> int:
             return 0
         b = b + 1
     nsp := conc_plan_space_count(plan)
-    s : ., mut = 0
+    s: mut = 0
     loop:
         if s >= nsp:
             break
         if conc_mapping_plan_choose_space(id, s) < 0:
             return 0
         s = s + 1
-    cell_store(p, 16, 1)
+    encodeField(p, 16, 1, littleEndianField(8))
     return 1
 
 @[!pub]
 fn conc_mapping_plan_applied(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
-    return cell_load(load_str_ptr(g_conc_mappings, id * 8), 16)
+    return decodeField(_conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8))), 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_mapping_plan_export(id: int) -> string:
     if _conc_mapping_valid(id) == 0:
         return ""
-    p := load_str_ptr(g_conc_mappings, id * 8)
-    return "mapping " + _conc_num_str(cell_load(p, 0)) + " " + _conc_num_str(cell_load(p, 8)) + "\n"
+    p := _conc_handle_from_word(decodeField(g_conc_mappings, id * 8, signedLittleEndianField(8)))
+    return "mapping " + _conc_num_str(decodeField(p, 0, signedLittleEndianField(8))) + " " + _conc_num_str(decodeField(p, 8, signedLittleEndianField(8))) + "\n"
 
 // ── Plan v2 records ──────────────────────────────────────────────────────
 //
@@ -2953,53 +2922,53 @@ fn conc_plan_add_range(plan: int, body: int, start: int, count: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     if start < 0 || count <= 0:
         return -1
-    n := cell_load(p, 104)
+    n := decodeField(p, 104, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 136)
+    base := _conc_handle_from_word(decodeField(p, 136, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, body)
-    cell_store(base, off + 8, start)
-    cell_store(base, off + 16, count)
-    cell_store(p, 104, n + 1)
+    encodeField(base, off, body, littleEndianField(8))
+    encodeField(base, off + 8, start, littleEndianField(8))
+    encodeField(base, off + 16, count, littleEndianField(8))
+    encodeField(p, 104, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_range_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 104)
+    return decodeField(_conc_plan_at(plan), 104, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_range_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 104):
+    if i < 0 || i >= decodeField(p, 104, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 136), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 136, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_range_start(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 104):
+    if i < 0 || i >= decodeField(p, 104, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 136), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 136, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_range_len(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 104):
+    if i < 0 || i >= decodeField(p, 104, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 136), i * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 136, signedLittleEndianField(8))), i * 32 + 16, signedLittleEndianField(8))
 
 // Slot rows describe the logical execution hierarchy. A parent must refer to an
 // earlier row, so the array is a forest in creation order.
@@ -3012,51 +2981,51 @@ fn conc_plan_add_slot(plan: int, kind: int, parent: int, count: int) -> int:
     if count <= 0:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 96)
+    n := decodeField(p, 96, signedLittleEndianField(8))
     if parent < -1 || parent >= n:
         return -1
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 144)
+    base := _conc_handle_from_word(decodeField(p, 144, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, parent)
-    cell_store(base, off + 16, count)
-    cell_store(p, 96, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, parent, littleEndianField(8))
+    encodeField(base, off + 16, count, littleEndianField(8))
+    encodeField(p, 96, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_slot_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 96)
+    return decodeField(_conc_plan_at(plan), 96, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_slot_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 96):
+    if i < 0 || i >= decodeField(p, 96, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 144), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 144, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_slot_parent(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 96):
+    if i < 0 || i >= decodeField(p, 96, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 144), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 144, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_slot_len(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 96):
+    if i < 0 || i >= decodeField(p, 96, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 144), i * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 144, signedLittleEndianField(8))), i * 32 + 16, signedLittleEndianField(8))
 
 // Logical transfer rows move a body's result from src to dst. Physical space
 // ids are added separately by conc_plan_add_xfer; this row stays
@@ -3068,66 +3037,66 @@ fn conc_plan_add_transfer(plan: int, kind: int, src: int, dst: int, size: int) -
     if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
         return -1
     p := _conc_plan_at(plan)
-    if src < 0 || src >= cell_load(p, 0):
+    if src < 0 || src >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    if dst < 0 || dst >= cell_load(p, 0):
+    if dst < 0 || dst >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     if size <= 0:
         return -1
-    n := cell_load(p, 112)
+    n := decodeField(p, 112, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 152)
+    base := _conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8)))
     off := n * 40
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, src)
-    cell_store(base, off + 16, dst)
-    cell_store(base, off + 24, size)
-    cell_store(base, off + 32, 0)
-    cell_store(p, 112, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, src, littleEndianField(8))
+    encodeField(base, off + 16, dst, littleEndianField(8))
+    encodeField(base, off + 24, size, littleEndianField(8))
+    encodeField(base, off + 32, 0, littleEndianField(8))
+    encodeField(p, 112, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_transfer_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 112)
+    return decodeField(_conc_plan_at(plan), 112, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_transfer_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 112):
+    if i < 0 || i >= decodeField(p, 112, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 152), i * 40)
+    return decodeField(_conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8))), i * 40, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_transfer_src(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 112):
+    if i < 0 || i >= decodeField(p, 112, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 152), i * 40 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8))), i * 40 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_transfer_dst(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 112):
+    if i < 0 || i >= decodeField(p, 112, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 152), i * 40 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8))), i * 40 + 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_transfer_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 112):
+    if i < 0 || i >= decodeField(p, 112, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 152), i * 40 + 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 152, signedLittleEndianField(8))), i * 40 + 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_add_budget(plan: int, kind: int, bound: int, status: int) -> int:
@@ -3146,19 +3115,19 @@ fn _conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int, bod
     if status < CONC_STATUS_PROVED || status > CONC_STATUS_MEASURED:
         return -1
     p := _conc_plan_at(plan)
-    if body < -1 || body >= cell_load(p, 0):
+    if body < -1 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    n := cell_load(p, 120)
+    n := decodeField(p, 120, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 160)
+    base := _conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8)))
     off := n * 40
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, bound)
-    cell_store(base, off + 16, status)
-    cell_store(base, off + 24, 0)
-    cell_store(base, off + 32, body)
-    cell_store(p, 120, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, bound, littleEndianField(8))
+    encodeField(base, off + 16, status, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(base, off + 32, body, littleEndianField(8))
+    encodeField(p, 120, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
@@ -3170,42 +3139,42 @@ fn conc_plan_budget_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 160), i * 40 + 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8))), i * 40 + 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_budget_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 120)
+    return decodeField(_conc_plan_at(plan), 120, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_budget_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 160), i * 40)
+    return decodeField(_conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8))), i * 40, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_budget_bound(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 160), i * 40 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8))), i * 40 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_budget_status(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 160), i * 40 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8))), i * 40 + 16, signedLittleEndianField(8))
 
 // Record an observed value and switch the row to MEASURED. This is evidence
 // produced by an executor, not a proof.
@@ -3214,13 +3183,13 @@ fn conc_plan_budget_measure(plan: int, i: int, value: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
     if value < 0:
         return -1
-    base := load_str_ptr(p, 160)
-    cell_store(base, i * 40 + 24, value)
-    cell_store(base, i * 40 + 16, CONC_STATUS_MEASURED)
+    base := _conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8)))
+    encodeField(base, i * 40 + 24, value, littleEndianField(8))
+    encodeField(base, i * 40 + 16, CONC_STATUS_MEASURED, littleEndianField(8))
     return 0
 
 @[!pub]
@@ -3228,9 +3197,9 @@ fn conc_plan_budget_value(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 120):
+    if i < 0 || i >= decodeField(p, 120, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 160), i * 40 + 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 160, signedLittleEndianField(8))), i * 40 + 24, signedLittleEndianField(8))
 
 // Certificate rows are appended with the caller-supplied status.
 // conc_plan_cert_prove later re-derives known kinds and updates the matching
@@ -3244,45 +3213,45 @@ fn conc_plan_add_cert(plan: int, kind: int, status: int) -> int:
     if status < CONC_STATUS_PROVED || status > CONC_STATUS_MEASURED:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 128)
+    n := decodeField(p, 128, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 168)
+    base := _conc_handle_from_word(decodeField(p, 168, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, status)
-    cell_store(base, off + 16, 0)
-    cell_store(base, off + 24, 0)
-    cell_store(p, 128, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, status, littleEndianField(8))
+    encodeField(base, off + 16, 0, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(p, 128, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_cert_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 128)
+    return decodeField(_conc_plan_at(plan), 128, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_cert_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 128):
+    if i < 0 || i >= decodeField(p, 128, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 168), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 168, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_cert_status(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 128):
+    if i < 0 || i >= decodeField(p, 128, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 168), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 168, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 fn _conc_plan_cert_find(plan: int, kind: int) -> int:
     n := conc_plan_cert_count(plan)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             return -1
@@ -3305,7 +3274,7 @@ fn conc_plan_cert_prove(plan: int, kind: int) -> int:
         return -1
     if kind < 0:
         return -1
-    st : ., mut = CONC_STATUS_UNKNOWN
+    st: mut = CONC_STATUS_UNKNOWN
     if kind == CONC_CERT_ACYCLIC:
         if conc_plan_acyclic(plan) != 0:
             st = CONC_STATUS_PROVED
@@ -3344,7 +3313,7 @@ fn conc_plan_cert_prove(plan: int, kind: int) -> int:
     i := _conc_plan_cert_find(plan, kind)
     if i >= 0:
         p := _conc_plan_at(plan)
-        cell_store(load_str_ptr(p, 168), i * 32 + 8, st)
+        encodeField(_conc_handle_from_word(decodeField(p, 168, signedLittleEndianField(8))), i * 32 + 8, st, littleEndianField(8))
         return i
     return conc_plan_add_cert(plan, kind, st)
 
@@ -3356,7 +3325,7 @@ fn conc_plan_obligations_ok(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     n := conc_plan_budget_count(plan)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3378,13 +3347,13 @@ fn conc_plan_obligations_ok(plan: int) -> int:
 
 @[!pub]
 fn conc_plan_explain_full(plan: int) -> string:
-    out : ., mut = conc_plan_explain(plan)
+    out: mut = conc_plan_explain(plan)
     out = out + " budget_ok " + _conc_num_str(conc_plan_budget_ok(plan))
     out = out + " cert_ok " + _conc_num_str(conc_plan_cert_ok(plan))
     out = out + " deterministic " + _conc_num_str(conc_plan_deterministic(plan))
     out = out + " obligations " + _conc_num_str(conc_plan_obligations_ok(plan))
     nb := conc_plan_budget_count(plan)
-    b : ., mut = 0
+    b: mut = 0
     loop:
         if b >= nb:
             break
@@ -3396,7 +3365,7 @@ fn conc_plan_explain_full(plan: int) -> string:
         out = out + " body " + _conc_num_str(conc_plan_budget_body(plan, b))
         b = b + 1
     nc := conc_plan_cert_count(plan)
-    c : ., mut = 0
+    c: mut = 0
     loop:
         if c >= nc:
             break
@@ -3405,7 +3374,7 @@ fn conc_plan_explain_full(plan: int) -> string:
         out = out + " status " + _conc_num_str(conc_plan_cert_status(plan, c))
         c = c + 1
     nx := conc_plan_xfer_count(plan)
-    x : ., mut = 0
+    x: mut = 0
     loop:
         if x >= nx:
             break
@@ -3428,41 +3397,41 @@ fn conc_plan_add_space(plan: int, kind: int, capacity: int) -> int:
     if capacity <= 0:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 224)
+    n := decodeField(p, 224, signedLittleEndianField(8))
     if n >= CONC_MAX_SPACES:
         return -1
-    base := load_str_ptr(p, 232)
+    base := _conc_handle_from_word(decodeField(p, 232, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, capacity)
-    cell_store(base, off + 16, 0)
-    cell_store(base, off + 24, 0)
-    cell_store(p, 224, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, capacity, littleEndianField(8))
+    encodeField(base, off + 16, 0, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(p, 224, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_space_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 224)
+    return decodeField(_conc_plan_at(plan), 224, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_space_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 224):
+    if i < 0 || i >= decodeField(p, 224, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 232), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 232, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_space_capacity(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 224):
+    if i < 0 || i >= decodeField(p, 224, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 232), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 232, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 // Physical transfer row: kind, src/dst bodies, byte count, and optional source
 // and destination space ids. A space id of -1 means the transfer is not bound
@@ -3474,81 +3443,81 @@ fn conc_plan_add_xfer(plan: int, kind: int, src: int, dst: int, size: int, src_s
     if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
         return -1
     p := _conc_plan_at(plan)
-    if src < 0 || src >= cell_load(p, 0):
+    if src < 0 || src >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    if dst < 0 || dst >= cell_load(p, 0):
+    if dst < 0 || dst >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     if size <= 0:
         return -1
-    ns := cell_load(p, 224)
+    ns := decodeField(p, 224, signedLittleEndianField(8))
     if src_space < -1 || src_space >= ns:
         return -1
     if dst_space < -1 || dst_space >= ns:
         return -1
-    n := cell_load(p, 240)
+    n := decodeField(p, 240, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 248)
+    base := _conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8)))
     off := n * 56
-    cell_store(base, off, kind)
-    cell_store(base, off + 8, src)
-    cell_store(base, off + 16, dst)
-    cell_store(base, off + 24, size)
-    cell_store(base, off + 32, src_space)
-    cell_store(base, off + 40, dst_space)
-    cell_store(base, off + 48, 0)
-    cell_store(p, 240, n + 1)
+    encodeField(base, off, kind, littleEndianField(8))
+    encodeField(base, off + 8, src, littleEndianField(8))
+    encodeField(base, off + 16, dst, littleEndianField(8))
+    encodeField(base, off + 24, size, littleEndianField(8))
+    encodeField(base, off + 32, src_space, littleEndianField(8))
+    encodeField(base, off + 40, dst_space, littleEndianField(8))
+    encodeField(base, off + 48, 0, littleEndianField(8))
+    encodeField(p, 240, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_xfer_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 240)
+    return decodeField(_conc_plan_at(plan), 240, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_xfer_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 240):
+    if i < 0 || i >= decodeField(p, 240, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 248), i * 56)
+    return decodeField(_conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8))), i * 56, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_xfer_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 240):
+    if i < 0 || i >= decodeField(p, 240, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 248), i * 56 + 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8))), i * 56 + 24, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_xfer_src_space(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 240):
+    if i < 0 || i >= decodeField(p, 240, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 248), i * 56 + 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8))), i * 56 + 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_xfer_dst_space(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 240):
+    if i < 0 || i >= decodeField(p, 240, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 248), i * 56 + 40)
+    return decodeField(_conc_handle_from_word(decodeField(p, 248, signedLittleEndianField(8))), i * 56 + 40, signedLittleEndianField(8))
 
 // Sum the declared transfer sizes. This is the planner's byte-cost estimate,
 // not a measurement of actual physical movement.
 @[!pub]
 fn conc_plan_xfer_bytes(plan: int) -> int:
     n := conc_plan_xfer_count(plan)
-    total : ., mut = 0
-    i : ., mut = 0
+    total: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3566,7 +3535,7 @@ fn conc_plan_apply_spaces(plan: int) -> int:
     n := conc_plan_space_count(plan)
     if n < 0:
         return -1
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3585,72 +3554,72 @@ fn conc_plan_add_stage(plan: int, body: int, in_ch: int, out_ch: int, policy: in
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
     if conc_plan_body_kind(plan, body) != CONC_BODY_PIPELINE:
         return -1
     if conc_plan_body_params(plan, body) != 1:
         return -1
-    nch := cell_load(p, 8)
+    nch := decodeField(p, 8, signedLittleEndianField(8))
     if in_ch < -1 || in_ch >= nch:
         return -1
     if out_ch < -1 || out_ch >= nch:
         return -1
     if policy != CONC_STAGE_BLOCKING && policy != CONC_STAGE_BOUNDED:
         return -1
-    n := cell_load(p, 192)
+    n := decodeField(p, 192, signedLittleEndianField(8))
     if n >= 64:
         return -1
-    base := load_str_ptr(p, 200)
+    base := _conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, body)
-    cell_store(base, off + 8, in_ch)
-    cell_store(base, off + 16, out_ch)
-    cell_store(base, off + 24, policy)
-    cell_store(p, 192, n + 1)
+    encodeField(base, off, body, littleEndianField(8))
+    encodeField(base, off + 8, in_ch, littleEndianField(8))
+    encodeField(base, off + 16, out_ch, littleEndianField(8))
+    encodeField(base, off + 24, policy, littleEndianField(8))
+    encodeField(p, 192, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_stage_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 192)
+    return decodeField(_conc_plan_at(plan), 192, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_stage_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 192):
+    if i < 0 || i >= decodeField(p, 192, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 200), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_stage_in(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 192):
+    if i < 0 || i >= decodeField(p, 192, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 200), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_stage_out(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 192):
+    if i < 0 || i >= decodeField(p, 192, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 200), i * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8))), i * 32 + 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_stage_policy(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 192):
+    if i < 0 || i >= decodeField(p, 192, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 200), i * 32 + 24)
+    return decodeField(_conc_handle_from_word(decodeField(p, 200, signedLittleEndianField(8))), i * 32 + 24, signedLittleEndianField(8))
 
 // Layout rows must be appended with id == current count, so the plan's layout
 // ids form a dense 0..n-1 sequence that conc_plan_apply_layouts can install.
@@ -3661,52 +3630,52 @@ fn conc_plan_add_layout(plan: int, layout: int, size: int, hash: int) -> int:
     if layout < 0 || layout >= CONC_MAX_LAYOUTS || size <= 0:
         return -1
     p := _conc_plan_at(plan)
-    n := cell_load(p, 208)
+    n := decodeField(p, 208, signedLittleEndianField(8))
     if n >= 64:
         return -1
     if n != layout:
         return -1
-    base := load_str_ptr(p, 216)
+    base := _conc_handle_from_word(decodeField(p, 216, signedLittleEndianField(8)))
     off := n * 32
-    cell_store(base, off, layout)
-    cell_store(base, off + 8, size)
-    cell_store(base, off + 16, hash)
-    cell_store(base, off + 24, 0)
-    cell_store(p, 208, n + 1)
+    encodeField(base, off, layout, littleEndianField(8))
+    encodeField(base, off + 8, size, littleEndianField(8))
+    encodeField(base, off + 16, hash, littleEndianField(8))
+    encodeField(base, off + 24, 0, littleEndianField(8))
+    encodeField(p, 208, n + 1, littleEndianField(8))
     return n
 
 @[!pub]
 fn conc_plan_layout_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    return cell_load(_conc_plan_at(plan), 208)
+    return decodeField(_conc_plan_at(plan), 208, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_layout_id(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 208):
+    if i < 0 || i >= decodeField(p, 208, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 216), i * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 216, signedLittleEndianField(8))), i * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_layout_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 208):
+    if i < 0 || i >= decodeField(p, 208, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 216), i * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 216, signedLittleEndianField(8))), i * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_layout_hash(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if i < 0 || i >= cell_load(p, 208):
+    if i < 0 || i >= decodeField(p, 208, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 216), i * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 216, signedLittleEndianField(8))), i * 32 + 16, signedLittleEndianField(8))
 
 // Install the plan's layouts into the runtime layout table. Declaration order
 // and ids must match; a mismatch aborts before the plan executes.
@@ -3715,7 +3684,7 @@ fn conc_plan_apply_layouts(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := conc_plan_layout_count(plan)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -3732,71 +3701,71 @@ fn conc_plan_body_kind(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 48), body * 32)
+    return decodeField(_conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8))), body * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_body_entry(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 48), body * 32 + 8)
+    return decodeField(_conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8))), body * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_body_params(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if body < 0 || body >= cell_load(p, 0):
+    if body < 0 || body >= decodeField(p, 0, signedLittleEndianField(8)):
         return -1
-    return cell_load(load_str_ptr(p, 48), body * 32 + 16)
+    return decodeField(_conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8))), body * 32 + 16, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_channel_elemsize(plan: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if channel < 0 || channel >= cell_load(p, 8):
+    if channel < 0 || channel >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    base := load_str_ptr(p, 56)
-    return cell_load(base, channel * 32)
+    base := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
+    return decodeField(base, channel * 32, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_channel_cap(plan: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if channel < 0 || channel >= cell_load(p, 8):
+    if channel < 0 || channel >= decodeField(p, 8, signedLittleEndianField(8)):
         return -1
-    base := load_str_ptr(p, 56)
-    return cell_load(base, channel * 32 + 8)
+    base := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
+    return decodeField(base, channel * 32 + 8, signedLittleEndianField(8))
 
 @[!pub]
 fn conc_plan_edge_kind(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
-    if edge < 0 || edge >= cell_load(p, 16):
+    if edge < 0 || edge >= decodeField(p, 16, signedLittleEndianField(8)):
         return -1
-    base := load_str_ptr(p, 64)
-    return cell_load(base, edge * 32 + 16)
+    base := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
+    return decodeField(base, edge * 32 + 16, signedLittleEndianField(8))
 
 // Edge-kind rules: SEND/RECV must name an existing channel; SPAWN/JOIN must
 // use -1. Unknown kinds are rejected.
 fn _conc_plan_validate_edges(plan: int) -> int:
     p := _conc_plan_at(plan)
-    n := cell_load(p, 16)
-    chn := cell_load(p, 8)
-    base := load_str_ptr(p, 64)
-    i : ., mut = 0
+    n := decodeField(p, 16, signedLittleEndianField(8))
+    chn := decodeField(p, 8, signedLittleEndianField(8))
+    base := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
+    i: mut = 0
     loop:
         if i >= n:
             break
-        kind := cell_load(base, i * 32 + 16)
-        ch := cell_load(base, i * 32 + 24)
+        kind := decodeField(base, i * 32 + 16, signedLittleEndianField(8))
+        ch := decodeField(base, i * 32 + 24, signedLittleEndianField(8))
         if kind == CONC_EDGE_SEND || kind == CONC_EDGE_RECV:
             if ch < 0 || ch >= chn:
                 return -1
@@ -3811,7 +3780,7 @@ fn _conc_plan_validate_edges(plan: int) -> int:
 
 fn _conc_body_at(plan: int, idx: int) -> string:
     p := _conc_plan_at(plan)
-    base := load_str_ptr(p, 48)
+    base := _conc_handle_from_word(decodeField(p, 48, signedLittleEndianField(8)))
     return _conc_ptr(_conc_addr(base) + idx * 32)
 
 // ── Executors ─────────────────────────────────────────────────────────────
@@ -3836,7 +3805,7 @@ fn _conc_call0(entry: int) -> int:
         return -1
     if _conc_call_ready() == 0:
         return -1
-    cell_store(g_conc_call_table, 0, entry)
+    encodeField(g_conc_call_table, 0, entry, littleEndianField(8))
     return sched_call_0(_conc_addr(g_conc_call_table), 0)
 
 fn _conc_call_str(entry: int, arg: string) -> int:
@@ -3844,7 +3813,7 @@ fn _conc_call_str(entry: int, arg: string) -> int:
         return -1
     if _conc_call_ready() == 0:
         return -1
-    cell_store(g_conc_call_table, 0, entry)
+    encodeField(g_conc_call_table, 0, entry, littleEndianField(8))
     return sched_call_1(_conc_addr(g_conc_call_table), 0, _conc_addr(arg))
 
 fn _conc_call_int(entry: int, arg: int) -> int:
@@ -3852,7 +3821,7 @@ fn _conc_call_int(entry: int, arg: int) -> int:
         return -1
     if _conc_call_ready() == 0:
         return -1
-    cell_store(g_conc_call_table, 0, entry)
+    encodeField(g_conc_call_table, 0, entry, littleEndianField(8))
     return sched_call_1(_conc_addr(g_conc_call_table), 0, arg)
 
 // Serial host executor. Bodies run in plan order; TASK/PIPELINE take zero or
@@ -3862,15 +3831,15 @@ fn _conc_call_int(entry: int, arg: int) -> int:
 fn conc_run_host(plan: int, arg: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    n := cell_load(_conc_plan_at(plan), 0)
-    i : ., mut = 0
+    n := decodeField(_conc_plan_at(plan), 0, signedLittleEndianField(8))
+    i: mut = 0
     loop:
         if i >= n:
             break
         b := _conc_body_at(plan, i)
-        kind := cell_load(b, 0)
-        entry := cell_load(b, 8)
-        params := cell_load(b, 16)
+        kind := decodeField(b, 0, signedLittleEndianField(8))
+        entry := decodeField(b, 8, signedLittleEndianField(8))
+        params := decodeField(b, 16, signedLittleEndianField(8))
         if kind == CONC_BODY_TASK || kind == CONC_BODY_PIPELINE:
             if params == 0:
                 rc := _conc_call0(entry)
@@ -3885,7 +3854,7 @@ fn conc_run_host(plan: int, arg: string) -> int:
                     return -1
         else:
             if kind == CONC_BODY_DATA_PARALLEL:
-                j : ., mut = 0
+                j: mut = 0
                 loop:
                     if j >= params:
                         break
@@ -3904,13 +3873,13 @@ fn conc_run_host(plan: int, arg: string) -> int:
 fn conc_run_body(plan: int, body: int, arg: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    n := cell_load(_conc_plan_at(plan), 0)
+    n := decodeField(_conc_plan_at(plan), 0, signedLittleEndianField(8))
     if body < 0 || body >= n:
         return -1
     b := _conc_body_at(plan, body)
-    kind := cell_load(b, 0)
-    entry := cell_load(b, 8)
-    params := cell_load(b, 16)
+    kind := decodeField(b, 0, signedLittleEndianField(8))
+    entry := decodeField(b, 8, signedLittleEndianField(8))
+    params := decodeField(b, 16, signedLittleEndianField(8))
     if kind == CONC_BODY_TASK || kind == CONC_BODY_PIPELINE:
         if params == 0:
             return _conc_call0(entry)
@@ -3918,7 +3887,7 @@ fn conc_run_body(plan: int, body: int, arg: string) -> int:
             return _conc_call_str(entry, arg)
         return -1
     if kind == CONC_BODY_DATA_PARALLEL:
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= params:
                 break
@@ -3935,15 +3904,15 @@ fn conc_run_body(plan: int, body: int, arg: string) -> int:
 fn conc_run_body_bound(plan: int, body: int, channels: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
-    n := cell_load(_conc_plan_at(plan), 0)
+    n := decodeField(_conc_plan_at(plan), 0, signedLittleEndianField(8))
     if body < 0 || body >= n:
         return -1
     if _conc_is_null(channels) != 0:
         return -1
     b := _conc_body_at(plan, body)
-    kind := cell_load(b, 0)
-    entry := cell_load(b, 8)
-    params := cell_load(b, 16)
+    kind := decodeField(b, 0, signedLittleEndianField(8))
+    entry := decodeField(b, 8, signedLittleEndianField(8))
+    params := decodeField(b, 16, signedLittleEndianField(8))
     if kind == CONC_BODY_TASK || kind == CONC_BODY_PIPELINE:
         if params == 0:
             return _conc_call0(entry)
@@ -3951,13 +3920,13 @@ fn conc_run_body_bound(plan: int, body: int, channels: string) -> int:
             ch := conc_plan_param_channel(plan, body, 0)
             if ch < 0:
                 return -1
-            handle := load_str_ptr(channels, ch * 8)
+            handle := _conc_handle_from_word(decodeField(channels, ch * 8, signedLittleEndianField(8)))
             if _conc_is_null(handle) != 0:
                 return -1
             return _conc_call_str(entry, handle)
         return -1
     if kind == CONC_BODY_DATA_PARALLEL:
-        j : ., mut = 0
+        j: mut = 0
         loop:
             if j >= params:
                 break
@@ -3979,20 +3948,20 @@ fn conc_run_lanes(plan: int, start: int, end: int) -> int:
         return -1
     if end < start:
         return -1
-    n := cell_load(_conc_plan_at(plan), 0)
-    i : ., mut = 0
+    n := decodeField(_conc_plan_at(plan), 0, signedLittleEndianField(8))
+    i: mut = 0
     loop:
         if i >= n:
             break
         b := _conc_body_at(plan, i)
-        kind := cell_load(b, 0)
+        kind := decodeField(b, 0, signedLittleEndianField(8))
         if kind != CONC_BODY_DATA_PARALLEL:
             return -1
-        params := cell_load(b, 16)
+        params := decodeField(b, 16, signedLittleEndianField(8))
         if end > params:
             return -1
-        entry := cell_load(b, 8)
-        j : ., mut = start
+        entry := decodeField(b, 8, signedLittleEndianField(8))
+        j: mut = start
         loop:
             if j >= end:
                 break
@@ -4010,7 +3979,7 @@ fn conc_plan_budget_ok(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     n := conc_plan_budget_count(plan)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -4025,7 +3994,7 @@ fn conc_plan_cert_ok(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     n := conc_plan_cert_count(plan)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -4043,25 +4012,25 @@ fn conc_plan_deterministic(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     p := _conc_plan_at(plan)
-    nch := cell_load(p, 8)
-    chbase := load_str_ptr(p, 56)
-    c : ., mut = 0
+    nch := decodeField(p, 8, signedLittleEndianField(8))
+    chbase := _conc_handle_from_word(decodeField(p, 56, signedLittleEndianField(8)))
+    c: mut = 0
     loop:
         if c >= nch:
             break
-        pc := cell_load(chbase, c * 32 + 16)
+        pc := decodeField(chbase, c * 32 + 16, signedLittleEndianField(8))
         if pc == CONC_PC_MPMC:
             return 0
-        sends : ., mut = 0
-        recvs : ., mut = 0
-        ne := cell_load(p, 16)
-        ebase := load_str_ptr(p, 64)
-        e : ., mut = 0
+        sends: mut = 0
+        recvs: mut = 0
+        ne := decodeField(p, 16, signedLittleEndianField(8))
+        ebase := _conc_handle_from_word(decodeField(p, 64, signedLittleEndianField(8)))
+        e: mut = 0
         loop:
             if e >= ne:
                 break
-            kind := cell_load(ebase, e * 32 + 16)
-            ch := cell_load(ebase, e * 32 + 24)
+            kind := decodeField(ebase, e * 32 + 16, signedLittleEndianField(8))
+            ch := decodeField(ebase, e * 32 + 24, signedLittleEndianField(8))
             if ch == c:
                 if kind == CONC_EDGE_SEND:
                     sends = sends + 1
@@ -4084,22 +4053,22 @@ fn conc_run_range(plan: int, body: int, start: int, end: int, out: string) -> in
     if body < 0 || body >= conc_plan_body_count(plan):
         return -1
     b := _conc_body_at(plan, body)
-    if cell_load(b, 0) != CONC_BODY_DATA_PARALLEL:
+    if decodeField(b, 0, signedLittleEndianField(8)) != CONC_BODY_DATA_PARALLEL:
         return -1
-    params := cell_load(b, 16)
+    params := decodeField(b, 16, signedLittleEndianField(8))
     if start < 0 || end < start || end > params:
         return -1
-    entry := cell_load(b, 8)
-    j : ., mut = start
+    entry := decodeField(b, 8, signedLittleEndianField(8))
+    j: mut = start
     loop:
         if j >= end:
             break
         rc := _conc_call_int(entry, j)
-        cell_store(out, (j - start) * 8, rc)
+        encodeField(out, (j - start) * 8, rc, littleEndianField(8))
         j = j + 1
     // A scoped COUNT obligation on this body becomes a measured budget.
     nb := conc_plan_budget_count(plan)
-    bi : ., mut = 0
+    bi: mut = 0
     loop:
         if bi >= nb:
             break
@@ -4118,18 +4087,18 @@ fn conc_run_range(plan: int, body: int, start: int, end: int, out: string) -> in
 //   channel <id> <elem_size> <cap> SPSC
 //   edge <from> <to> SPAWN|SEND|JOIN|RECV <channel_id|-1>
 //
-// `entries` is a raw table: cell_load(entries, i * 8) is body i's entry
+// `entries` is a raw table: decodeField(entries, i * 8, signedLittleEndianField(8)) is body i's entry
 // address. Unsupported or malformed input returns -1; the caller must not
 // execute a partially loaded plan.
 
 // Strict decimal token check: optional leading '-', then at least one digit.
 // Returns 1 for a valid integer token and 0 otherwise.
 fn _conc_int_token(t: string) -> int:
-    n := str_len(t)
+    n := strlen(t)
     if n <= 0:
         return 0
-    i : ., mut = 0
-    c : ., mut = get_char(t, 0)
+    i: mut = 0
+    c: mut = get_char(t, 0)
     if c == "-":
         if n <= 1:
             return 0
@@ -4138,9 +4107,9 @@ fn _conc_int_token(t: string) -> int:
         if i >= n:
             return 1
         c = get_char(t, i)
-        if str_cmp(c, "0") < 0:
+        if strcmp(c, "0") < 0:
             return 0
-        if str_cmp(c, "9") > 0:
+        if strcmp(c, "9") > 0:
             return 0
         i = i + 1
     return 1
@@ -4148,8 +4117,8 @@ fn _conc_int_token(t: string) -> int:
 // Whitespace tokenizer over the shared parse cursor. Returns "" at end of
 // input; the cursor is left on the terminating whitespace.
 fn _conc_plan_next(text: string) -> string:
-    n := str_len(text)
-    p : ., mut = g_conc_plan_parse_pos
+    n := strlen(text)
+    p: mut = g_conc_plan_parse_pos
     loop:
         if p >= n:
             break
@@ -4169,13 +4138,13 @@ fn _conc_plan_next(text: string) -> string:
     g_conc_plan_parse_pos = p
     if p <= start:
         return ""
-    return str_sub(text, start, p - start)
+    return substr(text, start, p - start)
 
 fn _conc_plan_read_int(text: string) -> int:
     t := _conc_plan_next(text)
     if _conc_int_token(t) == 0:
         return -1
-    return str_int(t)
+    return atoi(t)
 
 // Dispatch one v2 keyword. Every record-producing branch consumes its operands
 // in a fixed order and requires ids to match the current table length, so a
@@ -4185,7 +4154,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
         name := _conc_plan_next(text)
         slots := _conc_plan_read_int(text)
         memory := _conc_plan_read_int(text)
-        if str_len(name) <= 0 || slots < 0 || memory < 0:
+        if strlen(name) <= 0 || slots < 0 || memory < 0:
             return -1
         if conc_plan_set_target(p, name, slots, memory) != 0:
             return -1
@@ -4193,7 +4162,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "slot":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "THREAD":
             kind = CONC_SLOT_THREAD
         else:
@@ -4225,7 +4194,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "space":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "HOST":
             kind = CONC_SPACE_HOST
         else:
@@ -4243,7 +4212,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "xfer":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "MOVE":
             kind = CONC_TRANSFER_MOVE
         else:
@@ -4274,7 +4243,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
         in_ch := _conc_plan_read_int(text)
         out_ch := _conc_plan_read_int(text)
         ps := _conc_plan_next(text)
-        policy : ., mut = -1
+        policy: mut = -1
         if ps == "BLOCKING":
             policy = CONC_STAGE_BLOCKING
         else:
@@ -4290,7 +4259,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "transfer":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "MOVE":
             kind = CONC_TRANSFER_MOVE
         else:
@@ -4318,7 +4287,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "budget":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "PROGRESSIVE":
             kind = CONC_BUDGET_PROGRESSIVE
         else:
@@ -4329,7 +4298,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
                     kind = CONC_BUDGET_WAIT
         bound := _conc_plan_read_int(text)
         ss := _conc_plan_next(text)
-        status : ., mut = -1
+        status: mut = -1
         if ss == "PROVED":
             status = CONC_STATUS_PROVED
         else:
@@ -4351,7 +4320,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
     if tok == "obligation":
         id := _conc_plan_read_int(text)
         ks := _conc_plan_next(text)
-        kind : ., mut = -1
+        kind: mut = -1
         if ks == "PROGRESSIVE":
             kind = CONC_BUDGET_PROGRESSIVE
         else:
@@ -4362,7 +4331,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
                     kind = CONC_BUDGET_WAIT
         bound := _conc_plan_read_int(text)
         ss := _conc_plan_next(text)
-        status : ., mut = -1
+        status: mut = -1
         if ss == "PROVED":
             status = CONC_STATUS_PROVED
         else:
@@ -4386,7 +4355,7 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
         id := _conc_plan_read_int(text)
         kind := _conc_plan_read_int(text)
         ss := _conc_plan_next(text)
-        status : ., mut = -1
+        status: mut = -1
         if ss == "PROVED":
             status = CONC_STATUS_PROVED
         else:
@@ -4426,19 +4395,19 @@ fn conc_plan_load(text: string, entries: string) -> int:
         return -1
     if ec > CONC_MAX_ENTRIES:
         return -1
-    if str_len(entries) + 1 < ec * 8:
+    if strlen(entries) + 1 < ec * 8:
         return -1
     p := conc_plan_new()
     if p < 0:
         return -1
     loop:
         tok := _conc_plan_next(text)
-        if str_len(tok) == 0:
+        if strlen(tok) == 0:
             break
         if tok == "body":
             id := _conc_plan_read_int(text)
             ks := _conc_plan_next(text)
-            kind : ., mut = -1
+            kind: mut = -1
             if ks == "TASK":
                 kind = CONC_BODY_TASK
             else:
@@ -4461,7 +4430,7 @@ fn conc_plan_load(text: string, entries: string) -> int:
                 return -1
             if id != conc_plan_body_count(p):
                 return -1
-            entry := cell_load(entries, ei * 8)
+            entry := decodeField(entries, ei * 8, signedLittleEndianField(8))
             if entry <= 0:
                 return -1
             if conc_plan_add_body(p, kind, entry, params) != id:
@@ -4476,7 +4445,7 @@ fn conc_plan_load(text: string, entries: string) -> int:
                     return -1
                 if id >= CONC_MAX_CHANNELS:
                     return -1
-                pcv : ., mut = -1
+                pcv: mut = -1
                 if pc == "SPSC":
                     if cap <= 0:
                         return -1
@@ -4506,7 +4475,7 @@ fn conc_plan_load(text: string, entries: string) -> int:
                         from_body := _conc_plan_read_int(text)
                         to_body := _conc_plan_read_int(text)
                         ks := _conc_plan_next(text)
-                        kind : ., mut = -1
+                        kind: mut = -1
                         if ks == "SPAWN":
                             kind = CONC_EDGE_SPAWN
                         else:
@@ -4523,7 +4492,7 @@ fn conc_plan_load(text: string, entries: string) -> int:
                         ct := _conc_plan_next(text)
                         if _conc_int_token(ct) == 0:
                             return -1
-                        ch := str_int(ct)
+                        ch := atoi(ct)
                         if conc_plan_edge_count(p) >= CONC_MAX_EDGES:
                             return -1
                         if conc_plan_add_edge_ch(p, from_body, to_body, kind, ch) < 0:
@@ -4535,7 +4504,7 @@ fn conc_plan_load(text: string, entries: string) -> int:
                             return -1
     if _conc_plan_validate_edges(p) != 0:
         return -1
-    cell_store(_conc_plan_at(p), 80, ver)
+    encodeField(_conc_plan_at(p), 80, ver, littleEndianField(8))
     return p
 
 // Measure the plan's total declared transfer bytes into one budget row. The

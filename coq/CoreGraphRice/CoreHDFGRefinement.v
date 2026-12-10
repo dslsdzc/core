@@ -18,6 +18,7 @@
 
 From Stdlib Require Import ZArith List Lia Bool PeanoNat.
 From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite Simulation.
+From CoreGraphRice Require Import PathValidity.
 Import ListNotations.
 Local Open Scope nat_scope.
 
@@ -177,6 +178,79 @@ Definition core_to_formal_graph_only (c : core_hdfg) (m : fragment_marking)
     : option graph :=
   option_map fp_graph (core_to_formal_graph c m).
 
+(* The lossless projection is useful for diagnostics even for a bad marking.
+   This separate entry point admits only canonical tape paths, without
+   rebuilding or discarding any projection data. *)
+Definition projected_cell (n : node) : Z * nat :=
+  (node_id n,
+   match node_label_of n with CellNode a => a | ControlNode _ => 0 end).
+
+Local Definition projection_node_eq_dec :
+  forall a b : node, {a = b} + {a <> b}.
+Proof. repeat decide equality. Defined.
+
+Local Definition projection_edge_eq_dec :
+  forall a b : edge, {a = b} + {a <> b}.
+Proof. repeat decide equality. Defined.
+
+Local Fixpoint projection_nodup_dec (ids : list Z) :
+  {NoDup ids} + {~ NoDup ids}.
+Proof.
+  destruct ids as [| id ids].
+  - left. constructor.
+  - destruct (in_dec Z.eq_dec id ids) as [Hin | Hnotin].
+    + right. intro H. inversion H. contradiction.
+    + destruct (projection_nodup_dec ids) as [Hunique | Hduplicate].
+      * left. now constructor.
+      * right. intro H. inversion H. contradiction.
+Defined.
+
+Definition projected_path_witness (g : graph) : {valid_graph g} + {True}.
+Proof.
+  destruct g as [nodes edges].
+  destruct nodes as [| [id lbl] nodes]; [right; exact I|].
+  destruct lbl as [q | a]; [|right; exact I].
+  destruct (find_head_list edges) as [e |]; [|right; exact I].
+  pose (head := edge_dst e).
+  pose (cells := map projected_cell nodes).
+  destruct (list_eq_dec projection_node_eq_dec nodes (map cell_to_node cells))
+    as [Hnodes | _]; [|right; exact I].
+  destruct (list_eq_dec projection_edge_eq_dec edges
+    (chain_edges cells ++ [Edge id HeadAtEdge head])) as [Hedges | _];
+    [|right; exact I].
+  destruct (in_dec Z.eq_dec head (map fst cells)) as [Hhead | _];
+    [|right; exact I].
+  destruct (projection_nodup_dec (map fst cells)) as [Hunique | _];
+    [|right; exact I].
+  destruct (in_dec Z.eq_dec id (map fst cells)) as [_ | Hdisjoint];
+    [right; exact I|].
+  left. unfold valid_graph, valid_path_graph.
+  exists (Node id (ControlNode q)), cells, head.
+  simpl. repeat split; try assumption; try exact I.
+  now rewrite Hnodes.
+Defined.
+
+Definition checked_core_to_formal_graph (c : core_hdfg) (m : fragment_marking)
+    : option formal_projection :=
+  match core_to_formal_graph c m with
+  | None => None
+  | Some proj =>
+      match projected_path_witness (fp_graph proj) with
+      | left _ => Some proj
+      | right _ => None
+      end
+  end.
+
+Theorem checked_core_to_formal_graph_sound : forall c m proj,
+  checked_core_to_formal_graph c m = Some proj ->
+  core_to_formal_graph c m = Some proj /\ valid_graph (fp_graph proj).
+Proof.
+  intros c m proj. unfold checked_core_to_formal_graph.
+  destruct (core_to_formal_graph c m) as [raw |] eqn:Hraw; [|discriminate].
+  destruct (projected_path_witness (fp_graph raw)); [|discriminate].
+  intros H. injection H as <-. split; [reflexivity | assumption].
+Qed.
+
 (* 原始 Data/State/Error 边始终完整保留，不并入 Next/Head。 *)
 Definition core_annotations (c : core_hdfg) : list core_edge := ch_edges c.
 
@@ -246,6 +320,34 @@ Definition example_marking : fragment_marking :=
      fm_next := [(11, 12)];
      fm_head_ctrl := 10;
      fm_head_cell := 11 |}.
+
+Example checked_projection_accepts_path :
+  checked_core_to_formal_graph example_core example_marking =
+  core_to_formal_graph example_core example_marking.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition example_cyclic_marking : fragment_marking :=
+  FragmentMarking [(10, 0%nat)] [(11, 0%nat); (12, 1%nat)]
+    [(11, 12); (12, 11)] 10 11.
+
+Example checked_projection_rejects_cycle :
+  checked_core_to_formal_graph example_core example_cyclic_marking = None.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition example_multiple_controls : fragment_marking :=
+  FragmentMarking [(10, 0%nat); (12, 1%nat)] [(11, 0%nat)] [] 10 11.
+
+Example checked_projection_rejects_multiple_controls :
+  checked_core_to_formal_graph example_core example_multiple_controls = None.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition example_duplicate_cell : fragment_marking :=
+  FragmentMarking [(10, 0%nat)] [(11, 0%nat); (12, 1%nat); (11, 0%nat)]
+    [(11, 12); (12, 11)] 10 11.
+
+Example checked_projection_rejects_duplicate_cell :
+  checked_core_to_formal_graph example_core example_duplicate_cell = None.
+Proof. vm_compute. reflexivity. Qed.
 
 Example example_projection :
   exists proj,

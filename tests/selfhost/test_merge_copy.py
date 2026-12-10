@@ -68,25 +68,25 @@ def has_split(diag):
 
 
 BASIC = """fn main() -> int:
-    arr : ., mut = [0, 0]
-    y : ., mut = 1
+    arr: mut = [0, 0]
+    y: mut = 1
     if y < 2:
         arr = [7, 8]
     return arr[0] - 7
 """
 
 FALSE_PATH = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 3
+    arr: mut = [5, 6]
+    y: mut = 3
     if y < 2:
         arr = [7, 8]
     return arr[0] - 5
 """
 
 ELSE_BRANCH = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 3
-    x : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 3
+    x: mut = 0
     if y < 2:
         x = 1
     else:
@@ -95,8 +95,8 @@ ELSE_BRANCH = """fn main() -> int:
 """
 
 MUTATE = """fn main() -> int:
-    arr : ., mut = [0, 0]
-    y : ., mut = 1
+    arr: mut = [0, 0]
+    y: mut = 1
     if y < 2:
         arr = [7, 8]
         arr[1] = 9
@@ -105,18 +105,18 @@ MUTATE = """fn main() -> int:
 """
 
 ALIAS = """fn main() -> int:
-    arr : ., mut = [0, 0]
-    y : ., mut = 1
-    q : ., mut = arr
+    arr: mut = [0, 0]
+    y: mut = 1
+    q: mut = arr
     if y < 2:
         arr = [7, 8]
     return q[0] + arr[0] - 7
 """
 
 SLICE_ESCAPE = """fn main() -> int:
-    arr : ., mut = [0, 0]
-    y : ., mut = 1
-    s : ., mut = arr[0..1]
+    arr: mut = [0, 0]
+    y: mut = 1
+    s: mut = arr[0..1]
     if y < 2:
         arr = [7, 8]
         s = arr[0..1]
@@ -125,8 +125,8 @@ SLICE_ESCAPE = """fn main() -> int:
 
 GLOBAL_ESCAPE = """g : [int; 2], mut = [0, 0]
 fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
     if y < 2:
         arr = [7, 8]
         g = arr
@@ -134,8 +134,8 @@ fn main() -> int:
 """
 
 LOOP_ANCESTOR = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    i : ., mut = 0
+    arr: mut = [5, 6]
+    i: mut = 0
     while i < 2:
         if i == 1:
             arr = [7, 8]
@@ -144,11 +144,11 @@ LOOP_ANCESTOR = """fn main() -> int:
 """
 
 NESTED_LOOP = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
     if y < 2:
-        i : ., mut = 0
+        i: mut = 0
         while i < 1:
             if z < 2:
                 arr = [7, 8]
@@ -157,12 +157,12 @@ NESTED_LOOP = """fn main() -> int:
 """
 
 INNER_LOOP = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         arr = [7, 8]
-        i : ., mut = 0
+        i: mut = 0
         while i < 2:
             total = total + arr[0]
             i = i + 1
@@ -170,8 +170,8 @@ INNER_LOOP = """fn main() -> int:
 """
 
 BRANCH_RETURN = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
     if y < 2:
         arr = [7, 8]
         return arr[0] - 7
@@ -179,10 +179,10 @@ BRANCH_RETURN = """fn main() -> int:
 """
 
 NESTED_MERGE_OUTER_SPLIT = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         tmp := [1, 2]
         total = tmp[0]
@@ -192,9 +192,9 @@ NESTED_MERGE_OUTER_SPLIT = """fn main() -> int:
 """
 
 NESTED_MERGE_PLAIN = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
     if y < 2:
         if z < 2:
             arr = [7, 8]
@@ -206,7 +206,7 @@ KNOWN_SIZE = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -219,7 +219,7 @@ KNOWN_SIZE_AFTER = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         b : [int; 2], mut
         b[0] = 7
@@ -232,11 +232,11 @@ KNOWN_SIZE_AFTER = """fn main() -> int:
 """
 
 NESTED_ESCAPE_ALLOC = """fn main() -> int:
-    out : ., mut = [0, 0]
-    q : ., mut = out
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
+    out: mut = [0, 0]
+    q: mut = out
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
     if y < 2:
         arr = [7, 8]
         if z < 2:
@@ -245,10 +245,10 @@ NESTED_ESCAPE_ALLOC = """fn main() -> int:
 """
 
 NESTED_LOCAL = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    z : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    z: mut = 1
+    total: mut = 0
     if y < 2:
         arr = [7, 8]
         if z < 2:
@@ -259,8 +259,8 @@ NESTED_LOCAL = """fn main() -> int:
 
 
 LEN_ONE = """fn main() -> int:
-    a : ., mut = [0]
-    y : ., mut = 1
+    a: mut = [0]
+    y: mut = 1
     if y < 2:
         a = [7]
     return a[0] - 7
@@ -268,14 +268,14 @@ LEN_ONE = """fn main() -> int:
 
 LEN_64 = """fn main() -> int:
     arr : [int; 64], mut
-    i : ., mut = 0
+    i: mut = 0
     while i < 64:
         arr[i] = 0
         i = i + 1
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         b : [int; 64], mut
-        j : ., mut = 0
+        j: mut = 0
         while j < 64:
             b[j] = j
             j = j + 1
@@ -285,14 +285,14 @@ LEN_64 = """fn main() -> int:
 
 LEN_65 = """fn main() -> int:
     arr : [int; 65], mut
-    i : ., mut = 0
+    i: mut = 0
     while i < 65:
         arr[i] = 0
         i = i + 1
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         b : [int; 65], mut
-        j : ., mut = 0
+        j: mut = 0
         while j < 65:
             b[j] = j
             j = j + 1
@@ -302,7 +302,7 @@ LEN_65 = """fn main() -> int:
 
 LEN_ZERO = """fn main() -> int:
     a : [int; 0], mut
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         b : [int; 0], mut
         a = b
@@ -310,8 +310,8 @@ LEN_ZERO = """fn main() -> int:
 """
 
 STRING_MERGE = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = "hello"
     if s == "hello":
@@ -320,8 +320,8 @@ STRING_MERGE = """fn main() -> int:
 """
 
 STRING_MERGE_FALSE = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 3
+    s: mut = "old"
+    c: mut = 3
     if c == 0:
         s = "hello"
     if s == "old":
@@ -330,8 +330,8 @@ STRING_MERGE_FALSE = """fn main() -> int:
 """
 
 STRING_MERGE_ELSE_TRUE = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = "cat"
     else:
@@ -344,8 +344,8 @@ STRING_MERGE_ELSE_TRUE = """fn main() -> int:
 """
 
 STRING_MERGE_ELSE_FALSE = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 3
+    s: mut = "old"
+    c: mut = 3
     if c == 0:
         s = "cat"
     else:
@@ -358,8 +358,8 @@ STRING_MERGE_ELSE_FALSE = """fn main() -> int:
 """
 
 STRING_MERGE_EMPTY = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = ""
     if s == "":
@@ -368,8 +368,8 @@ STRING_MERGE_EMPTY = """fn main() -> int:
 """
 
 STRING_DYNAMIC = """fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         t := s
         s = t
@@ -381,8 +381,8 @@ STRING_DYNAMIC = """fn main() -> int:
 STRING_CONCAT = """import fmt
 
 fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = concat("a", "b")
     if s == "ab":
@@ -393,17 +393,17 @@ fn main() -> int:
 STRING_LONG = """import fmt
 
 fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-    if str_len(s) != 300:
+    if strlen(s) != 300:
         return 1
     return 0
 """
 
 STRING_PARAM = """fn choose(s: string, c: int) -> int:
-    t : ., mut = "old"
+    t: mut = "old"
     if c == 0:
         t = s
     if t == "abc":
@@ -418,8 +418,8 @@ fn main() -> int:
 
 STRING_LOCAL = """fn main() -> int:
     u := "abc"
-    t : ., mut = "old"
-    c : ., mut = 0
+    t: mut = "old"
+    c: mut = 0
     if c == 0:
         t = u
     if t == "abc":
@@ -428,7 +428,7 @@ STRING_LOCAL = """fn main() -> int:
 """
 
 STRING_PARAM_FALSE = """fn choose(s: string, c: int) -> int:
-    t : ., mut = "old"
+    t: mut = "old"
     if c == 0:
         t = s
     if t == "old":
@@ -442,7 +442,7 @@ fn main() -> int:
 STRING_ARENA = """import arena
 
 fn choose(s: string, c: int) -> int:
-    t : ., mut = "old"
+    t: mut = "old"
     if c == 0:
         t = s
     if t == "abc":
@@ -461,8 +461,8 @@ STRING_USER_CALL = """fn mk() -> string:
     return "ab"
 
 fn main() -> int:
-    s : ., mut = "old"
-    c : ., mut = 0
+    s: mut = "old"
+    c: mut = 0
     if c == 0:
         s = mk()
     if s == "ab":
@@ -471,9 +471,9 @@ fn main() -> int:
 """
 
 LOOP_LOCAL_MERGE = """fn main() -> int:
-    total : ., mut = 0
-    i : ., mut = 0
-    y : ., mut = 1
+    total: mut = 0
+    i: mut = 0
+    y: mut = 1
     while i < 2:
         arr : [int; 2], mut
         arr[0] = 5
@@ -492,8 +492,8 @@ LOOP_ESCAPE = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
-    i : ., mut = 0
+    y: mut = 1
+    i: mut = 0
     while i < 2:
         if y < 2:
             b : [int; 2], mut
@@ -505,8 +505,8 @@ LOOP_ESCAPE = """fn main() -> int:
 """
 
 FOR_LOCAL_MERGE = """fn main() -> int:
-    total : ., mut = 0
-    y : ., mut = 1
+    total: mut = 0
+    y: mut = 1
     for i in 0..2:
         arr : [int; 2], mut
         arr[0] = 5
@@ -525,7 +525,7 @@ POD_STRUCT = """struct P:
 
 fn main() -> int:
     p : P, mut = P { x = 1, y = true }
-    c : ., mut = 0
+    c: mut = 0
     if c == 0:
         p = P { x = 7, y = false }
     if p.y:
@@ -538,7 +538,7 @@ POD_STRUCT_FALSE = """struct P:
 
 fn main() -> int:
     p : P, mut = P { x = 1, y = true }
-    c : ., mut = 3
+    c: mut = 3
     if c == 0:
         p = P { x = 7, y = false }
     if p.y:
@@ -551,7 +551,7 @@ POD_STRUCT_MUTATE = """struct P:
 
 fn main() -> int:
     p : P, mut = P { x = 1, y = true }
-    c : ., mut = 0
+    c: mut = 0
     if c == 0:
         p = P { x = 7, y = false }
         p.x = 9
@@ -559,24 +559,24 @@ fn main() -> int:
 """
 
 POD_TUPLE = """fn main() -> int:
-    t : ., mut = (1, 2)
-    c : ., mut = 0
+    t: mut = (1, 2)
+    c: mut = 0
     if c == 0:
         t = (7, 8)
     return t . 0 + t . 1 - 15
 """
 
 POD_TUPLE_FALSE = """fn main() -> int:
-    t : ., mut = (1, 2)
-    c : ., mut = 3
+    t: mut = (1, 2)
+    c: mut = 3
     if c == 0:
         t = (7, 8)
     return t . 0 + t . 1 - 3
 """
 
 POD_TUPLE_MUTATE = """fn main() -> int:
-    t : ., mut = (1, 2)
-    c : ., mut = 0
+    t: mut = (1, 2)
+    c: mut = 0
     if c == 0:
         t = (7, 8)
         t . 0 = 9
@@ -588,7 +588,7 @@ POD_STRUCT_POINTER_FIELD = """struct H:
 
 fn main() -> int:
     h : H, mut = H { a = [1, 2], b = 3 }
-    c : ., mut = 0
+    c: mut = 0
     if c == 0:
         h = H { a = [7, 8], b = 9 }
     return h.a[0] - 7
@@ -598,7 +598,7 @@ STRING_ARRAY_DEEP = """fn main() -> int:
     a : [string; 2], mut
     a[0] = "old"
     a[1] = "old"
-    c : ., mut = 0
+    c: mut = 0
     if c == 0:
         b : [string; 2], mut
         b[0] = "x"
@@ -610,8 +610,8 @@ STRING_ARRAY_DEEP = """fn main() -> int:
 """
 
 STRING_TUPLE = """fn main() -> int:
-    t : ., mut = ("old", 1)
-    c : ., mut = 0
+    t: mut = ("old", 1)
+    c: mut = 0
     if c == 0:
         t = ("new", 2)
     if t . 0 == "new":
@@ -624,23 +624,23 @@ POD_STRUCT_STRING_FIELD = """struct S:
 
 fn main() -> int:
     x : S, mut = S { s = "a", n = 1 }
-    c : ., mut = 0
+    c: mut = 0
     if c == 0:
         x = S { s = "b", n = 2 }
     return x.n - 2
 """
 
 POD_TUPLE_POINTER_ELEMENT = """fn main() -> int:
-    t : ., mut = ([1, 2], 3)
-    c : ., mut = 0
+    t: mut = ([1, 2], 3)
+    c: mut = 0
     if c == 0:
         t = ([7, 8], 9)
     return t . 0 [0] - 7
 """
 
 BOTH_BRANCHES = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
     if y < 2:
         arr = [7, 8]
     else:
@@ -649,8 +649,8 @@ BOTH_BRANCHES = """fn main() -> int:
 """
 
 BOTH_BRANCHES_FALSE = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 3
+    arr: mut = [5, 6]
+    y: mut = 3
     if y < 2:
         arr = [7, 8]
     else:
@@ -662,7 +662,7 @@ BOTH_BRANCH_MUTATE = """fn main() -> int:
     arr : [int; 2], mut
     arr[0] = 5
     arr[1] = 6
-    y : ., mut = 1
+    y: mut = 1
     if y < 2:
         a : [int; 2], mut
         a[0] = 7
@@ -675,8 +675,8 @@ BOTH_BRANCH_MUTATE = """fn main() -> int:
         b[1] = 10
         b[1] = b[0] + 1
         arr = b
-    i : ., mut = 0
-    total : ., mut = 0
+    i: mut = 0
+    total: mut = 0
     while i < 2:
         total = total + arr[1]
         i = i + 1
@@ -684,9 +684,9 @@ BOTH_BRANCH_MUTATE = """fn main() -> int:
 """
 
 MULTI_MERGE = """fn main() -> int:
-    a : ., mut = [0]
-    b : ., mut = [0]
-    y : ., mut = 1
+    a: mut = [0]
+    b: mut = [0]
+    y: mut = 1
     if y < 2:
         a = [1]
     if y < 2:
@@ -695,9 +695,9 @@ MULTI_MERGE = """fn main() -> int:
 """
 
 DYN_INDEX = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    i : ., mut = 1
+    arr: mut = [5, 6]
+    y: mut = 1
+    i: mut = 1
     if y < 2:
         arr = [7, 8]
         arr[i] = 9
@@ -705,9 +705,9 @@ DYN_INDEX = """fn main() -> int:
 """
 
 PRE_USE = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    x : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    x: mut = 0
     if arr[0] == 5:
         x = arr[0]
         arr = [7, 8]
@@ -715,8 +715,8 @@ PRE_USE = """fn main() -> int:
 """
 
 BOOL_ARRAY = """fn main() -> int:
-    a : ., mut = [true, false]
-    y : ., mut = 1
+    a: mut = [true, false]
+    y: mut = 1
     if y < 2:
         a = [false, true]
     if a[1]:
@@ -725,8 +725,8 @@ BOOL_ARRAY = """fn main() -> int:
 """
 
 CHAR_ARRAY = """fn main() -> int:
-    a : ., mut = ['x', 'y']
-    y : ., mut = 1
+    a: mut = ['x', 'y']
+    y: mut = 1
     if y < 2:
         a = ['p', 'q']
     if a[0] == 'p':
@@ -735,12 +735,12 @@ CHAR_ARRAY = """fn main() -> int:
 """
 
 LOOP_AFTER = """fn main() -> int:
-    arr : ., mut = [5, 6]
-    y : ., mut = 1
-    total : ., mut = 0
+    arr: mut = [5, 6]
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         arr = [7, 8]
-    i : ., mut = 0
+    i: mut = 0
     while i < 2:
         total = total + arr[0]
         i = i + 1
@@ -748,8 +748,8 @@ LOOP_AFTER = """fn main() -> int:
 """
 
 STRING_ARRAY = """fn main() -> int:
-    a : ., mut = ["x", "y"]
-    y : ., mut = 1
+    a: mut = ["x", "y"]
+    y: mut = 1
     if y < 2:
         a = ["p", "q"]
     if a[0] == "p":
@@ -758,8 +758,8 @@ STRING_ARRAY = """fn main() -> int:
 """
 
 NO_ESCAPE = """fn main() -> int:
-    y : ., mut = 1
-    total : ., mut = 0
+    y: mut = 1
+    total: mut = 0
     if y < 2:
         a := [7, 8]
         total = a[0]

@@ -263,7 +263,7 @@ def test_anonymous_identity_tail():
         # Anonymous rows must be a tail block: no function entry range includes
         # them, and the file still loads / the loader keeps them as existence
         # facts. dump-existence prints every row, including the tail.
-        disp = _run([COREARCH, ccr, "--dump-existence"])
+        disp = _run([COREARCH, ccr, "--debug", "existence"])
         assert disp.returncode == 0, disp.stdout + disp.stderr
         dumped = [line for line in disp.stdout.splitlines()
                   if line.startswith("existence e ")]
@@ -278,7 +278,7 @@ def test_loader_reads_produced_fields_back():
         r, ccr, data = _compile(td)
         assert r.returncode == 0, r.stdout + r.stderr
         rows = _ent_rows(data)
-        disp = _run([COREARCH, ccr, "--dump-existence"])
+        disp = _run([COREARCH, ccr, "--debug", "existence"])
         assert disp.returncode == 0, disp.stdout + disp.stderr
         got = []
         for line in disp.stdout.splitlines():

@@ -85,7 +85,7 @@ fn main() -> int:
     s := match b:
         N => ""
         S(v) => v
-    return x + str_len(s)
+    return x + strlen(s)
 """,
         42,
     ))

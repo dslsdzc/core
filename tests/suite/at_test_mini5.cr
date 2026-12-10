@@ -15,7 +15,7 @@ fn main() -> int:
     r6 := test_inline_hint()
     if r6 != 0:
         print("FAIL inline: ")
-        println(int_str(r6))
+        println(intStr(r6))
         return r6
     println("ALL PASS")
     return 0

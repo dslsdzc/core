@@ -16,6 +16,6 @@ fn main() -> int:
     b := identity("core")
     if a != 42:
         return 1
-    if str_len(b) != 4:
+    if strlen(b) != 4:
         return 2
     return 0

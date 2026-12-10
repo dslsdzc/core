@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""R2 P5 Task 1 回归：`.cir` 快照暖态 SIGSEGV 根因修复（装载读缓冲累计 ⇒ 堆耗尽 ⇒ NULL ⇒ str_len 解引用）。
+"""R2 P5 Task 1 回归：`.cir` 快照暖态 SIGSEGV 根因修复（装载读缓冲累计 ⇒ 堆耗尽 ⇒ NULL ⇒ strlen 解引用）。
 
 RED（修复前 = P5 起点基线 `/tmp/p5t0/base/corec`，同病；P4 T5 §7-5 首次登记）：
     `corec build src/compiler/main.cr -O 0`  冷态 rc=0 / **暖态 rc=139**
-    gdb: #0 load64(rdi=0, rsi=-8) ← #2026-07-31-1 str_len ← #2026-07-27-1 load_cir_cache
+    gdb: #0 load64(rdi=0, rsi=-8) ← #2026-07-31-1 strlen ← #2026-07-27-1 load_cir_cache
 根因链（本任务实测；数字见 `.superpowers/sdd/p5-task1-report.md`）：
-    ① 装载侧逐函数 `read_file` = `alloc(fsize+1)`，而 bump 分配器（rt.s `alloc`）**不回收**
+    ① 装载侧逐函数 `readFile` = `alloc(fsize+1)`，而 bump 分配器（rt.s `alloc`）**不回收**
        ⇒ 各函数读缓冲**累计驻留**（本单根因：瞬态载荷驻留于无回收分配器）
     ② 单文件尺寸是 O(程序) 而非 O(函数)：快照含**全程序边表** + 全程序字符串表
        （实测 `nod_s3`（13 节点函数）条目 2595772B，其中 98.7% = 80100 条全程序边 ×32B）
        ⇒ 946 个快照共 1.1674GiB（1,253,453,548B）> 1GiB 堆（rt.s `heap_start: .space 1024*1024*1024`）
-    ③ `alloc` 耗尽返回 0（`.Lalloc_oom`）⇒ `read_file` 把 0 当 string 返回
-    ④ `load_cir_cache` 首行 `str_len(0)` → `load64(0, -8)` = SIGSEGV（冷态不读快照故 rc=0）
+    ③ `alloc` 耗尽返回 0（`.Lalloc_oom`）⇒ `readFile` 把 0 当 string 返回
+    ④ `load_cir_cache` 首行 `strlen(0)` → `load64(0, -8)` = SIGSEGV（冷态不读快照故 rc=0）
 修复（`src/compiler/cir_cache.cr::cir_read_snapshot`）：快照内容对装载是**瞬态**的
     ⇒ **单一复用缓冲**（峰值 = 最大单文件尺寸，而非全体累计）；open 失败/空文件/短读/
     缓冲不可得 ⇒ -1 = cache miss（三态纪律：载入失败 ⇒ 拒绝，不得静默当空表）。
@@ -64,7 +64,7 @@ fn pick(i: int) -> string:
     return "gamma"
 
 fn main() -> int:
-    s : ., mut = add(1, 2)
+    s: mut = add(1, 2)
     s = s + scale(4)
     t := pick(0)
     return s
@@ -75,8 +75,8 @@ fn twice(x: int) -> int:
     return x * 2
 
 fn main() -> int:
-    a : ., mut = 0
-    i : ., mut = 1
+    a: mut = 0
+    i: mut = 1
     loop:
         if i > 8:
             break

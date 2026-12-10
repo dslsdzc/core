@@ -99,7 +99,7 @@ impl S1:
         return @raw_int(x) / 1000000
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S1 { v = 0 }
+    s: mut = S1 { v = 0 }
     return s.m(d)
 """, 7, "方法调用实参（#2026-09-16-17 原形）"),
     ("method_arg_self_offset", """
@@ -110,7 +110,7 @@ impl S2:
         return @raw_int(x) / 1000000
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S2 { v = 0 }
+    s: mut = S2 { v = 0 }
     return s.m(1, d)
 """, 7, "方法调用 + self/形参偏移（接收者占 arg_vars[0]）"),
     ("module_qualified_call", """
@@ -118,10 +118,10 @@ import dex
 fn main() -> int:
     d : dex, apx = 7.0
     a := dex_str(d)
-    if !str_eq(a, "7"):
+    if !streq(a, "7"):
         return 3
     b := dex.dex_str(d)
-    if !str_eq(b, "7"):
+    if !streq(b, "7"):
         return 4
     return 7
 """, 7, "模块限定调用 m.f(x)（apx 阶段 T2 新增活点；rc=4 即该形态未转换）"),
@@ -133,7 +133,7 @@ impl S9:
     fn m(self, a: dex, b: dex, c: dex, e: dex, f: dex, g: dex, h: dex, i: dex, x: dex) -> int:
         return @raw_int(x) / 1000000
 fn main() -> int:
-    s : ., mut = S9 { v = 0 }
+    s: mut = S9 { v = 0 }
     a1 : dex, apx = 1.0
     a2 : dex, apx = 2.0
     a3 : dex, apx = 3.0
@@ -166,7 +166,7 @@ struct S3:
     f: dex
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S3 { f = d }
+    s: mut = S3 { f = d }
     return @raw_int(s.f) / 1000000
 """, 7, "结构体字面量字段写点"),
     ("struct_field_assign", """
@@ -174,7 +174,7 @@ struct S3:
     f: dex
 fn main() -> int:
     d : dex, apx = 7.0
-    s : ., mut = S3 { f = 1.0 }
+    s: mut = S3 { f = 1.0 }
     s.f = d
     return @raw_int(s.f) / 1000000
 """, 7, "字段赋值写点"),
@@ -188,7 +188,7 @@ fn main() -> int:
 fn main() -> int:
     d : dex, apx = 7.0
     a : [dex; 2] = [1.0, 1.0]
-    i : ., mut = 0
+    i: mut = 0
     a[i] = d
     return @raw_int(a[i]) / 1000000
 """, 7, "动态下标赋值写点"),
@@ -240,7 +240,7 @@ impl S1:
         return @raw_int(x) / 1000000
 g13 : dex, apx, mut = 7.0
 fn main() -> int:
-    s : ., mut = S1 { v = 0 }
+    s: mut = S1 { v = 0 }
     return s.m(g13)
 """, 7, "apx 全局作方法实参（全局 vs 局部同形对拍）"),
     # ── 比较点声明面查表（L10）──
@@ -249,7 +249,7 @@ struct S3:
     f: dex
 fn main() -> int:
     e : dex = 1.5
-    s : ., mut = S3 { f = 1.5 }
+    s: mut = S3 { f = 1.5 }
     if s.f == e:
         return 1
     return 0
@@ -282,7 +282,7 @@ struct S3:
     f: dex
 fn main() -> int:
     d : dex = 7.0
-    s : ., mut = S3 { f = d }
+    s: mut = S3 { f = d }
     return @raw_int(s.f) / 1000000
 """, 7, "精确形对照（结构体字段）"),
     ("nonreg_exact_array", """
@@ -409,7 +409,7 @@ struct S3:
     f: dex
 fn main() -> int:
     d : D = DVAL
-    s : ., mut = S3 { f = d }
+    s: mut = S3 { f = d }
     return @raw_int(s.f) / 1000000
 """),
         ("elem", """

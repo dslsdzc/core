@@ -10,7 +10,7 @@ fn main() -> int:
     r3 := test_alignof_int()
     if r3 != 0:
         print("FAIL alignof_int: ")
-        println(int_str(r3))
+        println(intStr(r3))
         return r3
     println("ALL PASS")
     return 0

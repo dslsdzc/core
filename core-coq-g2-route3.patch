@@ -1,0 +1,1174 @@
+diff --git a/.github/workflows/coq.yml b/.github/workflows/coq.yml
+index b6404e7..f2e0c4d 100644
+--- a/.github/workflows/coq.yml
++++ b/.github/workflows/coq.yml
+@@ -3,12 +3,12 @@ name: Coq / Rocq proofs
+ on:
+   pull_request:
+     paths:
+-      - "coq/CoreGraphRice/**"
++      - "coq/**"
+       - ".github/workflows/coq.yml"
+   push:
+     branches: [develop]
+     paths:
+-      - "coq/CoreGraphRice/**"
++      - "coq/**"
+       - ".github/workflows/coq.yml"
+   workflow_dispatch:
+ 
+@@ -26,24 +26,34 @@ jobs:
+     timeout-minutes: 180
+     steps:
+       - name: checkout
+-        uses: actions/checkout@v4
++        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+ 
+       - name: system dependencies
+         run: |
+           sudo apt-get update
+-          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev
++          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev opam
+ 
+-      - name: OCaml / opam
+-        uses: ocaml/setup-ocaml@v3
+-        with:
+-          ocaml-compiler: 5.4.1
+-          dune-cache: false
++      - name: pinned OCaml 5.4.1
++        env:
++          OPAMYES: "true"
++        run: |
++          # The GitHub-hosted runner is ephemeral; Ubuntu may deny opam's user namespace.
++          opam init --bare --disable-sandboxing --no-setup
++          opam switch create core-coq ocaml-base-compiler.5.4.1
++          opam exec -- ocamlc -version
+ 
+       - name: pinned Rocq 9.2
+         run: |
+           opam install -y coq.9.2.0
+           opam exec -- coqc --version
+ 
++      - name: standalone signed-decimal proof
++        run: |
++          output=$(opam exec -- coqc coq/fmt_int.v)
++          printf '%s\n' "$output"
++          test "$(grep -Fxc 'Closed under the global context' <<< "$output")" -eq 2
++          ! grep -q '^Axioms:' <<< "$output"
++
+       - name: external library (pinned commit)
+         run: |
+           cd coq/CoreGraphRice
+@@ -58,3 +68,10 @@ jobs:
+         run: |
+           cd coq/CoreGraphRice
+           opam exec -- ./audit.sh "$(opam exec -- which coqc)"
++
++      - name: independent G2 blocking analysis
++        run: |
++          cd coq/CoreGraphRice
++          opam exec -- coqc -R . CoreGraphRice \
++            -R external/coq-library-undecidability/theories Undecidability \
++            ../analysis/StrongUndecBlocked.v
+diff --git a/coq/CoreGraphRice/Audit.v b/coq/CoreGraphRice/Audit.v
+index a5b7f2b..3929293 100644
+--- a/coq/CoreGraphRice/Audit.v
++++ b/coq/CoreGraphRice/Audit.v
+@@ -3,7 +3,7 @@ From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet
+                                         ProgramEncoding Encoding Simulation PathValidity GraphStepPreservation PathCounterexample
+                                         GraphCompleteness OutputLength UniversalInterpreter UniversalInterpreterReader UniversalInterpreterPair UniversalInterpreterCounter UniversalInterpreterLoop UniversalInterpreterCycle UniversalInterpreterMover UniversalInterpreterSegment UniversalInterpreterRound GraphRice GraphTMCompile GraphHaltingSynthetic
+                                         TuringEquivalence Diverge GraphHalting UniversalProgram EncodedOutput BinaryUniversal BinaryCompiler HaltTMToH10C UniversalRA TMToExternal TMToBinary TMToSBTMBinary SBTMToBSMOutput BSMToMMOutput MMToMMAOutput MMAToLLOutput KrivineMMAExact LToUTMOutput CPSDecode RegsDecode TapeDecode UTMTapeDecode TMToBinaryDecode MMADecode ChainToUTM TMToUTMDecode GraphProgramOfTMOutput UniversalGraphProgramOutput UniversalPrefix UniversalPrefixComplete UniversalPrefixUMT UTMInputShape UniversalPrefixOutput UniversalPrefixTerm UTMDecode GraphToH10C
+-                                        CoreHDFGRefinement.
++                                        CoreHDFGRefinement TMDecider.
+ Set Printing Width 120.
+ 
+ Check compile_sbtm.
+@@ -243,28 +243,42 @@ Check universal_interpreter_computes_some.
+ Check universal_interpreter_reduces_halting.
+ Check wait_then_program_correct.
+ Check wait_then_graph_correct.
+-Check rice_no_total_decider.
++Check tm_self_halting_undecidable.
++Check tm_halting_undecidable.
+ Check encode_program.
+ Check decode_program_encode.
+ Check encode_program_injective.
+ Check decode_program_bits_encode.
+ Check graph_halts_on_iff_computes.
+-Check halting_undecidable.
+ Check core_to_formal_graph.
++Check checked_core_to_formal_graph_sound.
+ Check RefinementObligations.
+ Check core_to_formal_graph_preserves_data.
+ Check core_to_formal_graph_preserves_regions.
+ Check core_to_formal_graph_preserves_annotations.
+ 
+ Print Assumptions graph_step_preserves_valid.
++Print Assumptions checked_core_to_formal_graph_sound.
+ Print Assumptions graph_step_mod_iso_preserves_valid.
+ Print Assumptions graph_step_canonical_function_preserves_path_false.
+ Print Assumptions path_graph_rewrite_turing_equivalent.
+ Print Assumptions graph_computational_completeness.
+ Print Assumptions graph_halts_iff_tm_halts.
+ Print Assumptions diverge_never_returns.
+-Print Assumptions rice_no_total_decider.
+-Print Assumptions halting_undecidable.
++Goal True.
++  idtac "BEGIN tm_self_halting_undecidable". exact I.
++Qed.
++Print Assumptions tm_self_halting_undecidable.
++Goal True.
++  idtac "END tm_self_halting_undecidable". exact I.
++Qed.
++Goal True.
++  idtac "BEGIN tm_halting_undecidable". exact I.
++Qed.
++Print Assumptions tm_halting_undecidable.
++Goal True.
++  idtac "END tm_halting_undecidable". exact I.
++Qed.
+ Print Assumptions same_semantics_iff_obs_equiv.
+ Print Assumptions sbtm_halts_iff_tm_halts.
+ Print Assumptions sbtm_step_of_tm_step.
+diff --git a/coq/CoreGraphRice/CoreHDFGRefinement.v b/coq/CoreGraphRice/CoreHDFGRefinement.v
+index 9df93fa..679eabe 100644
+--- a/coq/CoreGraphRice/CoreHDFGRefinement.v
++++ b/coq/CoreGraphRice/CoreHDFGRefinement.v
+@@ -18,6 +18,7 @@
+ 
+ From Stdlib Require Import ZArith List Lia Bool PeanoNat.
+ From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite Simulation.
++From CoreGraphRice Require Import PathValidity.
+ Import ListNotations.
+ Local Open Scope nat_scope.
+ 
+@@ -177,6 +178,79 @@ Definition core_to_formal_graph_only (c : core_hdfg) (m : fragment_marking)
+     : option graph :=
+   option_map fp_graph (core_to_formal_graph c m).
+ 
++(* The lossless projection is useful for diagnostics even for a bad marking.
++   This separate entry point admits only canonical tape paths, without
++   rebuilding or discarding any projection data. *)
++Definition projected_cell (n : node) : Z * nat :=
++  (node_id n,
++   match node_label_of n with CellNode a => a | ControlNode _ => 0 end).
++
++Local Definition projection_node_eq_dec :
++  forall a b : node, {a = b} + {a <> b}.
++Proof. repeat decide equality. Defined.
++
++Local Definition projection_edge_eq_dec :
++  forall a b : edge, {a = b} + {a <> b}.
++Proof. repeat decide equality. Defined.
++
++Local Fixpoint projection_nodup_dec (ids : list Z) :
++  {NoDup ids} + {~ NoDup ids}.
++Proof.
++  destruct ids as [| id ids].
++  - left. constructor.
++  - destruct (in_dec Z.eq_dec id ids) as [Hin | Hnotin].
++    + right. intro H. inversion H. contradiction.
++    + destruct (projection_nodup_dec ids) as [Hunique | Hduplicate].
++      * left. now constructor.
++      * right. intro H. inversion H. contradiction.
++Defined.
++
++Definition projected_path_witness (g : graph) : {valid_graph g} + {True}.
++Proof.
++  destruct g as [nodes edges].
++  destruct nodes as [| [id lbl] nodes]; [right; exact I|].
++  destruct lbl as [q | a]; [|right; exact I].
++  destruct (find_head_list edges) as [e |]; [|right; exact I].
++  pose (head := edge_dst e).
++  pose (cells := map projected_cell nodes).
++  destruct (list_eq_dec projection_node_eq_dec nodes (map cell_to_node cells))
++    as [Hnodes | _]; [|right; exact I].
++  destruct (list_eq_dec projection_edge_eq_dec edges
++    (chain_edges cells ++ [Edge id HeadAtEdge head])) as [Hedges | _];
++    [|right; exact I].
++  destruct (in_dec Z.eq_dec head (map fst cells)) as [Hhead | _];
++    [|right; exact I].
++  destruct (projection_nodup_dec (map fst cells)) as [Hunique | _];
++    [|right; exact I].
++  destruct (in_dec Z.eq_dec id (map fst cells)) as [_ | Hdisjoint];
++    [right; exact I|].
++  left. unfold valid_graph, valid_path_graph.
++  exists (Node id (ControlNode q)), cells, head.
++  simpl. repeat split; try assumption; try exact I.
++  now rewrite Hnodes.
++Defined.
++
++Definition checked_core_to_formal_graph (c : core_hdfg) (m : fragment_marking)
++    : option formal_projection :=
++  match core_to_formal_graph c m with
++  | None => None
++  | Some proj =>
++      match projected_path_witness (fp_graph proj) with
++      | left _ => Some proj
++      | right _ => None
++      end
++  end.
++
++Theorem checked_core_to_formal_graph_sound : forall c m proj,
++  checked_core_to_formal_graph c m = Some proj ->
++  core_to_formal_graph c m = Some proj /\ valid_graph (fp_graph proj).
++Proof.
++  intros c m proj. unfold checked_core_to_formal_graph.
++  destruct (core_to_formal_graph c m) as [raw |] eqn:Hraw; [|discriminate].
++  destruct (projected_path_witness (fp_graph raw)); [|discriminate].
++  intros H. injection H as <-. split; [reflexivity | assumption].
++Qed.
++
+ (* 原始 Data/State/Error 边始终完整保留，不并入 Next/Head。 *)
+ Definition core_annotations (c : core_hdfg) : list core_edge := ch_edges c.
+ 
+@@ -247,6 +321,34 @@ Definition example_marking : fragment_marking :=
+      fm_head_ctrl := 10;
+      fm_head_cell := 11 |}.
+ 
++Example checked_projection_accepts_path :
++  checked_core_to_formal_graph example_core example_marking =
++  core_to_formal_graph example_core example_marking.
++Proof. vm_compute. reflexivity. Qed.
++
++Definition example_cyclic_marking : fragment_marking :=
++  FragmentMarking [(10, 0%nat)] [(11, 0%nat); (12, 1%nat)]
++    [(11, 12); (12, 11)] 10 11.
++
++Example checked_projection_rejects_cycle :
++  checked_core_to_formal_graph example_core example_cyclic_marking = None.
++Proof. vm_compute. reflexivity. Qed.
++
++Definition example_multiple_controls : fragment_marking :=
++  FragmentMarking [(10, 0%nat); (12, 1%nat)] [(11, 0%nat)] [] 10 11.
++
++Example checked_projection_rejects_multiple_controls :
++  checked_core_to_formal_graph example_core example_multiple_controls = None.
++Proof. vm_compute. reflexivity. Qed.
++
++Definition example_duplicate_cell : fragment_marking :=
++  FragmentMarking [(10, 0%nat)] [(11, 0%nat); (12, 1%nat); (11, 0%nat)]
++    [(11, 12); (12, 11)] 10 11.
++
++Example checked_projection_rejects_duplicate_cell :
++  checked_core_to_formal_graph example_core example_duplicate_cell = None.
++Proof. vm_compute. reflexivity. Qed.
++
+ Example example_projection :
+   exists proj,
+     core_to_formal_graph example_core example_marking = Some proj /\
+diff --git a/coq/CoreGraphRice/GraphHalting.v b/coq/CoreGraphRice/GraphHalting.v
+index 8157ac3..8e35f23 100644
+--- a/coq/CoreGraphRice/GraphHalting.v
++++ b/coq/CoreGraphRice/GraphHalting.v
+@@ -1,20 +1,12 @@
+ (* =====================================================================
+    GraphHalting.v — 图停机问题不可判定
+ 
+-   任务书第八部分要求：
+-     ~ exists d, forall p x, d p x = true <-> graph_halts p x
+-
+-   本文件不重新做对角线；它从 GraphRice.rice_no_total_decider 推出
+-   停机不可判定。为此先证明：对规范初始图，graph_halts_on 与
+-   “存在可观察输出”的 graph_computes 等价。
+-
+-   注意：这个停机不可判定定理最终仍依赖 RiceExternal 的
+-   H10C_SAT_undec 公理，以及 Classical_Prop.classic 和
+-   constructive_indefinite_description。它没有构造通用图解释器。
++   保留规范初始图、停机与输出的对应，以及全输入停机的正负见证。
++   不再把任意 Rocq 布尔函数当作算法；显式机器定理见 TMDecider.v，
++   图停机的合成不可判定性另见 GraphHaltingSynthetic.v。
+    ===================================================================== *)
+ 
+ From Stdlib Require Import ZArith List Lia Bool PeanoNat.
+-From Stdlib Require Import Classical_Prop ClassicalDescription.
+ From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite
+   Encoding Simulation GraphCompleteness GraphRice Diverge.
+ Import ListNotations.
+@@ -166,35 +158,3 @@ Proof.
+   intro H. apply diverge_not_terminates_all.
+   intros x. apply (proj1 (graph_halts_on_iff_computes diverge x)). apply H.
+ Qed.
+-
+-(* ---------------------------------------------------------------------
+-   5. 停机不可判定
+-   --------------------------------------------------------------------- *)
+-
+-Theorem halting_undecidable :
+-  ~ exists d : graph_program -> Input -> bool,
+-      forall p x, d p x = true <-> graph_halts_on p x.
+-Proof.
+-  intros [d Hd].
+-  pose (dec := fun p : graph_program =>
+-    if excluded_middle_informative (forall x, d p x = true)
+-    then true else false).
+-  assert (Hdec : forall p, dec p = true <-> terminates_all_halts p).
+-  { intro p. unfold dec.
+-    destruct (excluded_middle_informative (forall x, d p x = true))
+-      as [Hall | Hnot].
+-    - simpl. split.
+-      + intros _ x. apply (proj1 (Hd p x)). apply Hall.
+-      + intros _. reflexivity.
+-    - simpl. split.
+-      + intros H. discriminate H.
+-      + intros Ht. exfalso. apply Hnot. intro x.
+-        apply (proj2 (Hd p x)). apply Ht. }
+-  exact (rice_no_total_decider terminates_all_halts
+-           terminates_all_halts_ext
+-           (ex_intro (fun p => terminates_all_halts p) halt_all
+-              halt_all_terminates_all_halts)
+-           (ex_intro (fun p => ~ terminates_all_halts p) diverge
+-              diverge_not_terminates_all_halts)
+-           dec Hdec).
+-Qed.
+diff --git a/coq/CoreGraphRice/GraphHaltingSynthetic.v b/coq/CoreGraphRice/GraphHaltingSynthetic.v
+index 2fa2857..58d307d 100644
+--- a/coq/CoreGraphRice/GraphHaltingSynthetic.v
++++ b/coq/CoreGraphRice/GraphHaltingSynthetic.v
+@@ -9,8 +9,7 @@
+    graph_halting_problem 的合成不可判定性。
+ 
+    这里的 undecidable 是 coq-library-undecidability 的合成概念，
+-   不是 GraphHalting.halting_undecidable 的经典“不存在判定器”陈述；
+-   后者仍由 Rice 路线给出。
++   不是 TMDecider.v 中显式机器意义的不可判定性陈述。
+    ===================================================================== *)
+ 
+ From Undecidability.TM Require Import SBTM SBTM_undec.
+diff --git a/coq/CoreGraphRice/GraphRice.v b/coq/CoreGraphRice/GraphRice.v
+index 4c0884f..53ac298 100644
+--- a/coq/CoreGraphRice/GraphRice.v
++++ b/coq/CoreGraphRice/GraphRice.v
+@@ -10,19 +10,11 @@
+    graph_computes 的“存在有限步停机”语义就变成 Program 的
+    “存在 fuel 返回 Some”语义。
+ 
+-   Rice 证明不需要另造通用图解释器或 wait_then：外部 Rice 定理对
+-   所有 Program（不只是可计算的 Program）成立，因此可以用经典选择
+-   把“图程序判定器”提升成“Program 判定器”。
+-
+-   本文件因此依赖：
+-   - RiceExternal.H10C_SAT_undec（外部合成不可判定性公理）；
+-   - Classical_Prop.classic；
+-   - ClassicalDescription.constructive_indefinite_description。
+-   这些依赖在 Audit.v 中列出。
++   本文件只保留可复用的 step-indexed 语义及其与图语义的对应。
++   旧的 Rice 结论将任意 Rocq 函数视为判定器，不能用于显式机器路线。
+    ===================================================================== *)
+ 
+-From Stdlib Require Import ZArith List Lia Bool PeanoNat.
+-From Stdlib Require Import Classical_Prop ClassicalDescription ClassicalEpsilon.
++From Stdlib Require Import ZArith List Lia Bool PeanoNat Classical_Prop.
+ From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite
+   Encoding Simulation GraphCompleteness RiceExternal.
+ Import ListNotations.
+@@ -318,143 +310,3 @@ Proof.
+       { rewrite HN; [exact Hqk|lia]. }
+       apply (proj2 (graph_computes_iff_run p x y)). exists (fuel + N). exact Hpk.
+ Qed.
+-
+-(* ---------------------------------------------------------------------
+-   5. 把图程序语义性质提升到 Program 空间
+-   --------------------------------------------------------------------- *)
+-
+-Definition lift_P (P : graph_program -> Prop)
+-    (q : RiceExternal.Program) : Prop :=
+-  exists p, RiceExternal.obs_equiv q (run_program p) /\ P p.
+-
+-Lemma lift_P_extensional : forall P e f,
+-  RiceExternal.obs_equiv e f ->
+-  (lift_P P e <-> lift_P P f).
+-Proof.
+-  intros P e f Hef. split; intros [p [Hp HP]].
+-  - exists p. split; [|exact HP].
+-    exact (RiceExternal.obs_equiv_trans f e (run_program p)
+-             (RiceExternal.obs_equiv_sym e f Hef) Hp).
+-  - exists p. split; [|exact HP].
+-    exact (RiceExternal.obs_equiv_trans e f (run_program p) Hef Hp).
+-Qed.
+-
+-Definition lift_SemanticProperty (P : graph_program -> Prop)
+-    : RiceExternal.SemanticProperty :=
+-  RiceExternal.Build_SemanticProperty (lift_P P) (lift_P_extensional P).
+-
+-Definition inhabited_graph_program : inhabited graph_program :=
+-  inhabits {| graph_start := 0%nat; graph_rules := [] |}.
+-
+-Lemma lift_NonTrivial : forall P,
+-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
+-  (exists p, P p) ->
+-  (exists q, ~ P q) ->
+-  RiceExternal.NonTrivial (lift_SemanticProperty P).
+-Proof.
+-  intros P Hext Hpos Hneg.
+-  pose (p1 := epsilon inhabited_graph_program (fun p => P p)).
+-  pose proof (epsilon_spec inhabited_graph_program (fun p => P p) Hpos)
+-    as HP1.
+-  pose (p0 := epsilon inhabited_graph_program (fun q => ~ P q)).
+-  pose proof (epsilon_spec inhabited_graph_program (fun q => ~ P q) Hneg)
+-    as HNP0.
+-  refine (RiceExternal.Build_NonTrivial (lift_SemanticProperty P)
+-            (run_program p0) (run_program p1) _ _).
+-  - intro H. destruct H as [p [Heq HP]].
+-    assert (Hsame : same_semantics p0 p).
+-    { apply (proj2 (same_semantics_iff_obs_equiv p0 p)). exact Heq. }
+-    apply HNP0.
+-    exact (proj2 (Hext p0 p Hsame) HP).
+-  - exists p1. split; [apply RiceExternal.obs_equiv_refl|exact HP1].
+-Qed.
+-
+-(* ---------------------------------------------------------------------
+-   6. 用经典选择把图判定器提升为 Program 判定器
+-   --------------------------------------------------------------------- *)
+-
+-Definition lift_dec (d : graph_program -> bool)
+-    : RiceExternal.Program -> Z :=
+-  fun q =>
+-    match excluded_middle_informative
+-            (exists p, RiceExternal.obs_equiv q (run_program p)) with
+-    | left H =>
+-      let p := epsilon inhabited_graph_program
+-                   (fun p => RiceExternal.obs_equiv q (run_program p)) in
+-      if d p then 1%Z else 0%Z
+-    | right _ => 0%Z
+-    end.
+-
+-Lemma lift_dec_range : forall d q,
+-  lift_dec d q = 1%Z \/ lift_dec d q = 0%Z.
+-Proof.
+-  intros d q. unfold lift_dec.
+-  destruct (excluded_middle_informative
+-              (exists p, RiceExternal.obs_equiv q (run_program p))) as [H|H].
+-  - destruct (d (epsilon inhabited_graph_program
+-                     (fun p => RiceExternal.obs_equiv q (run_program p))))
+-      eqn:E; simpl; [left|right]; reflexivity.
+-  - right. reflexivity.
+-Qed.
+-
+-Lemma lift_dec_correct : forall P (d : graph_program -> bool),
+-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
+-  (forall p, d p = true <-> P p) ->
+-  forall q, lift_dec d q = 1%Z <-> lift_P P q.
+-Proof.
+-  intros P d Hext Hd q. unfold lift_dec.
+-  destruct (excluded_middle_informative
+-              (exists p, RiceExternal.obs_equiv q (run_program p))) as [H|H].
+-  - set (p := epsilon inhabited_graph_program
+-                    (fun p => RiceExternal.obs_equiv q (run_program p))).
+-    pose proof (epsilon_spec inhabited_graph_program
+-                  (fun p => RiceExternal.obs_equiv q (run_program p)) H)
+-      as Hp.
+-    destruct (d p) eqn:Ed; simpl.
+-    + split.
+-      * intros _. exists p. split; [exact Hp|].
+-        apply (proj1 (Hd p)). exact Ed.
+-      * intros _. reflexivity.
+-    + split.
+-      * intros H1. discriminate H1.
+-      * intros [p' [Hp' HP']].
+-        assert (Hsame : same_semantics p' p).
+-        { apply (proj2 (same_semantics_iff_obs_equiv p' p)).
+-          exact (RiceExternal.obs_equiv_trans (run_program p') q (run_program p)
+-                   (RiceExternal.obs_equiv_sym q (run_program p') Hp') Hp). }
+-        assert (HPP : P p).
+-        { apply (proj1 (Hext p' p Hsame)). exact HP'. }
+-        assert (HnP : ~ P p).
+-        { intro HP. assert (Htrue : d p = true)
+-            by (apply (proj2 (Hd p)); exact HP).
+-          rewrite Ed in Htrue. discriminate Htrue. }
+-        exfalso. exact (HnP HPP).
+-  - split.
+-    + intros H1. discriminate H1.
+-    + intros [p [Hp HP]]. exfalso. apply H. exists p. exact Hp.
+-Qed.
+-
+-(* ---------------------------------------------------------------------
+-   7. Rice 定理（图程序版本）
+-   --------------------------------------------------------------------- *)
+-
+-Theorem rice_no_total_decider : forall (P : graph_program -> Prop),
+-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
+-  (exists p, P p) ->
+-  (exists q, ~ P q) ->
+-  forall dec : graph_program -> bool,
+-    (forall p, dec p = true <-> P p) ->
+-    False.
+-Proof.
+-  intros P Hext Hpos Hneg dec Hdec.
+-  pose (sp := lift_SemanticProperty P).
+-  pose (wit := lift_NonTrivial P Hext Hpos Hneg).
+-  assert (Hdec' : exists dec' : RiceExternal.Program -> Z,
+-    (forall q, dec' q = 1%Z \/ dec' q = 0%Z) /\
+-    (forall q, dec' q = 1%Z <-> RiceExternal.P_pred sp q)).
+-  { exists (lift_dec dec). split.
+-    - apply lift_dec_range.
+-    - intros q. apply lift_dec_correct;
+-        [exact Hext|exact Hdec]. }
+-  exact (RiceExternal.Rice_Theorem RiceExternal.MRDP_from_LW sp wit Hdec').
+-Qed.
+diff --git a/coq/CoreGraphRice/README.md b/coq/CoreGraphRice/README.md
+index 19dcadc..d5a36c3 100644
+--- a/coq/CoreGraphRice/README.md
++++ b/coq/CoreGraphRice/README.md
+@@ -1,5 +1,12 @@
+ # CoreGraphRice
+ 
++## 当前可信范围：G2 路线三
++
++- `TMDecider.v` 只把能执行到停机且返回正确答案的有限图灵机当作判定器。`tm_self_halting_undecidable` 证明自输入停机对角结果；`tm_halting_undecidable` 对包含显式自输入查询的停机接口给出结论。两条都由 `audit.sh` 单独要求无公理。
++- 全局公理 `RiceExternal.H10C_SAT_undec` 和依赖它的旧图 Rice/图停机结论已撤下。原前提仅作为命题 `StrongH10C` 留存，供条件归约和独立反驳使用。`graph_halting_synthetic_undec` 仍是已证明的合成结果，不等同于路线三。
++- 尚未验证：把路线三连接到原生图程序/输入编码所需的可计算归约、显式机器版图 Rice、固定通用图解释器的端到端构造、实际 Core HDFG 的完整双向精化。下面的旧路线记录保留作历史背景，不能当作当前通过项。
++
++
+ Core 图计算表达完备性与 Rice 不可判定性的 Rocq/Coq 形式化。
+ 
+ 本目录是独立 Coq 工程。T1–T3、示例与阶段 1（SBTM → `tm`）只依赖
+diff --git a/coq/CoreGraphRice/RiceExternal.v b/coq/CoreGraphRice/RiceExternal.v
+index 7019816..351001d 100644
+--- a/coq/CoreGraphRice/RiceExternal.v
++++ b/coq/CoreGraphRice/RiceExternal.v
+@@ -5,36 +5,9 @@
+    via Hilbert's Tenth Problem", https://github.com/endrazine/rice-constructive
+    文件 rice.v，CC BY 4.0。
+ 
+-   本文件把该证明结构包装为 Module RiceExternal。
+-   本地公理：H10C_SAT_undec，声明的是强形式（不存在 H10C 判定器）。
+-   注意（2026-11-29 审查）：它不是从 coq-library-undecidability 导入的定理。
+-   外部库只证明弱形式 undecidable H10C_SAT（可判定性推出 SBTM_HALT 补集可枚举）；
+-   强形式与弱形式不等价，导入桥接尚未完成。T4 的 Rice 与停机结论因此依赖本地显式强假设。
++   保留原证明的归约和条件性定理，以复用编码与 Program 语义。
++   StrongH10C 是命题，不是全局公理；其经典反驳见 coq/analysis。
+    ===================================================================== *)
+-(** * A Constructive Proof of Rice's Theorem via Hilbert's Tenth Problem
+-    Author: Jonathan Brossard <jonathan.brossard@moabi.com>
+-
+-    This file contains the complete Rocq (Coq) formalization accompanying
+-    the paper of the same title.
+-
+-    AXIOMS:
+-    - H10C_SAT_undec: local strong assumption (no decider for H10C).
+-      The external library only provides the weak synthetic form
+-      (decidable -> co-enumerable SBTM_HALT); the bridge is not formalized here.
+-
+-    THEOREM HIERARCHY:
+-    - H10C_SAT_undec   (axiom: local strong form; external weak form not bridged)
+-        --> bridge: H10C_SAT <= H10c_sat
+-    - LW_H10c_undec    (proved: 0 admits)
+-        --> poly_encode_correct (proved: 0 axioms)
+-    - MRDP_from_LW     (proved: 0 axioms once LW proved)
+-        --> S_D construction
+-    - Rice_Theorem     (proved: closed under global context)
+-        --> instantiation
+-    - Halting_Problem  (proved: closed under global context)
+-
+-    Tested with Rocq (Coq) 8.18 and 8.20 (deprecation warnings on 8.20 are harmless).
+-*)
+ 
+ Require Import Arith List Bool Lia ZArith Ring.
+ Import ListNotations.
+@@ -700,9 +673,7 @@ Section Rice_Theorem.
+   Qed.
+ 
+ 
+-  (** H10C undecidability, strong form.
+-      2026-11-29 审查：外部库只提供弱形式（undecidable = 可判定性推出补集可枚举），
+-      不能直接替换本假设；下面的强形式是本地显式假设，桥接未完成。 *)
++  (** Historical strong formulation, retained only as an explicit premise. *)
+   (* ==============================================================  *)
+   (* 6.bridge  BRIDGE: H10C_SAT -> H10c_sat (replaces LW axiom)     *)
+   (* ==============================================================  *)
+@@ -723,7 +694,7 @@ Section Rice_Theorem.
+   Definition H10C_SAT (cs : list h10c) :=
+     exists (phi : nat -> nat), forall c, In c cs -> h10c_sem c phi.
+ 
+-  Axiom H10C_SAT_undec :
++  Definition StrongH10C : Prop :=
+     ~ exists (f : list h10c -> bool),
+         (forall cs, H10C_SAT cs -> f cs = true) /\
+         (forall cs, ~ H10C_SAT cs -> f cs = false).
+@@ -1504,13 +1475,14 @@ Section Rice_Theorem.
+   (* ================================================================ *)
+ 
+   Theorem LW_H10c_undec :
+-    ~ exists (g : h10c_inst -> bool),
++    StrongH10C -> ~ exists (g : h10c_inst -> bool),
+         (forall x,   H10c_sat x -> g x = true) /\
+         (forall x, ~ H10c_sat x -> g x = false).
+   Proof.
++    intros Hstrong.
+     destruct h10c_sat_reduction_exists as [reduce Hreduce].
+     intro Hg. destruct Hg as [g [Hfwd Hbwd]].
+-    apply H10C_SAT_undec.
++    apply Hstrong.
+     exists (fun cs => g (reduce cs)).
+     split.
+     - intros cs Hcs.
+@@ -1680,16 +1652,17 @@ Section Rice_Theorem.
+       Strategy: given a bool separator f for Poly, compose with h10c_to_Poly
+       to get a bool separator for H10c_sat, contradicting LW_H10c_undec. *)
+   Theorem MRDP_from_LW :
+-    ~ exists (F : nat -> Poly -> Z),
++    StrongH10C -> ~ exists (F : nat -> Poly -> Z),
+         (forall ar D, is_solvable   ar D -> F ar D = 1%Z) /\
+         (forall ar D, is_unsolvable ar D -> F ar D = 0%Z).
+   Proof.
+     (* Use poly_encode_correct (proved with zero axioms) to convert
+        a bool_sep for Poly into a bool_sep for h10c_inst, then
+        apply LW_H10c_undec. All steps fully constructive. *)
++    intro Hstrong.
+     apply bridge_logical_unfolded.
+     intros [g [Hg_fwd Hg_bwd]].
+-    apply LW_H10c_undec.
++    apply (LW_H10c_undec Hstrong).
+     (* Compose g with poly_encode: h(inst) := g(h10c_ar inst, h10c_pos/neg to Poly) *)
+     (* Actually: we have bool_sep g for Poly (forall ar p, is_solvable -> g=true, etc.) *)
+     (* We need bool_sep for h10c_inst: use poly_encode_correct for both directions. *)
+@@ -1715,23 +1688,9 @@ Section Rice_Theorem.
+   (*    (Hypothesis pending completion of Section 6.2 above)         *)
+   (* ================================================================ *)
+ 
+-  (** This hypothesis states the undecidability of Hilbert's Tenth Problem.
+-      Section 6 above mechanizes why this is a justified assumption:
+-        - Lemma Z_sep_to_bool_sep (no axioms) shows that any Z-valued
+-          separator yields a boolean one.
+-        - Theorem bridge_logical_unfolded (no axioms) shows the LW
+-          result implies this hypothesis.
+-        - Axioms poly_encode_correct and LW_H10c_undec (Section 6.2)
+-          are both fully proved (poly_encode_correct: zero axioms).
+-          Theorem MRDP_from_LW above replaces this Hypothesis entirely.
+-
+-      F takes the arity ar and the polynomial D; it must map every
+-      solvable (ar,D) pair to 1%Z and every unsolvable pair to 0%Z. *)
+-  (* NOTE: This Hypothesis is discharged by Theorem MRDP_from_LW above.
+-     It appears here as a section-local assumption per standard Rocq
+-     Section idiom: Rice_Theorem and Halting_Problem are universally
+-     quantified over it at section close.
+-     Print Assumptions confirms both are Closed under the global context. *)
++  (* The legacy Rice and halting results below are conditional on this
++     explicit section argument. MRDP_from_LW requires StrongH10C, which is
++     classically refutable, so it cannot discharge the argument unconditionally. *)
+   Hypothesis MRDP_undecidable :
+     ~ exists (F : nat -> Poly -> Z),
+         (forall ar D, is_solvable   ar D -> F ar D = 1%Z) /\
+diff --git a/coq/CoreGraphRice/TMDecider.v b/coq/CoreGraphRice/TMDecider.v
+new file mode 100644
+index 0000000..159d88f
+--- /dev/null
++++ b/coq/CoreGraphRice/TMDecider.v
+@@ -0,0 +1,132 @@
++(* Route 3: decidability means execution by a concrete finite machine.
++   The encoding is explicit: neither arbitrary Coq functions nor a
++   Church–Turing axiom are being used as deciders. *)
++From Stdlib Require Import Bool Vector.
++From Undecidability Require Import TM.TM Shared.Libs.PSL.FiniteTypes.FinTypesDef.
++
++Section ExplicitDeciders.
++  Context {alphabet : finType} {tapes : nat}.
++  Local Abbreviation Machine := (TM alphabet tapes).
++  Local Abbreviation Tapes := (Vector.t (tape alphabet) tapes).
++
++  Definition tm_decides {X : Type} (encode : X -> Tapes)
++      (m : Machine) (accept : state m -> bool) (x : X) (p : X -> Prop) : Prop :=
++    exists q t, eval m (start m) (encode x) q t /\ (accept q = true <-> p x).
++
++  Definition TMDecider {X : Type} (encode : X -> Tapes) (p : X -> Prop) : Prop :=
++    exists (m : Machine) (accept : state m -> bool),
++      forall x, tm_decides encode m accept x p.
++
++  (* Keep the configuration at a former accepting halt in a loop.  Former
++     rejecting halts are the only halts of the new machine. *)
++  Definition reject_to_halt (m : Machine) (accept : state m -> bool) : Machine :=
++    @Build_TM alphabet tapes (state m)
++      (fun '(q, symbols) =>
++         if halt m q then (q, Vector.const (None, Nmove) tapes)
++         else trans m (q, symbols))
++      (start m) (fun q => halt m q && negb (accept q)).
++
++  Lemma reject_to_halt_sink (m : Machine) (accept : state m -> bool) :
++    forall q t r u,
++      eval (reject_to_halt m accept) q t r u ->
++      halt m q = true -> accept q = true -> False.
++  Proof.
++    intros q t r u H.
++    induction H as [q t Hhalt | q t q' a r u Hhalt Hstep Hrun IH];
++      intros Ehalt Eaccept.
++    - change (halt m q && negb (accept q) = true) in Hhalt.
++      rewrite Ehalt, Eaccept in Hhalt. discriminate.
++    - simpl in Hstep. rewrite Ehalt in Hstep. inversion Hstep; subst.
++      exact (IH Ehalt Eaccept).
++  Qed.
++
++  Lemma reject_to_halt_sound (m : Machine) (accept : state m -> bool) :
++    forall q t r u, eval (reject_to_halt m accept) q t r u ->
++      eval m q t r u /\ accept r = false.
++  Proof.
++    intros q t r u H.
++    induction H as [q t Hhalt | q t q' a r u Hhalt Hstep Hrun IH].
++    - change (halt m q && negb (accept q) = true) in Hhalt.
++      apply andb_true_iff in Hhalt as [Hhalt Hreject].
++      apply negb_true_iff in Hreject. split; [constructor |]; assumption.
++    - simpl in Hstep, Hhalt.
++      destruct (halt m q) eqn:E.
++      + destruct (accept q) eqn:A; [|discriminate Hhalt].
++        inversion Hstep; subst.
++        exfalso. eapply reject_to_halt_sink; eassumption.
++      + destruct IH as [Heval Hreject].
++        split; [econstructor; eassumption | exact Hreject].
++  Qed.
++
++  Lemma reject_to_halt_complete (m : Machine) (accept : state m -> bool) :
++    forall q t r u, eval m q t r u -> accept r = false ->
++      eval (reject_to_halt m accept) q t r u.
++  Proof.
++    intros q t r u H.
++    induction H as [q t Hhalt | q t q' a r u Hhalt Hstep Hrun IH];
++      intro Hreject.
++    - constructor. change (halt m q && negb (accept q) = true).
++      now rewrite Hhalt, Hreject.
++    - econstructor.
++      + change (halt m q && negb (accept q) = false). now rewrite Hhalt.
++      + simpl. now rewrite Hhalt, Hstep.
++      + now apply IH.
++  Qed.
++
++  Lemma tm_eval_deterministic (m : Machine) :
++    forall q t r u, eval m q t r u ->
++    forall r' u', eval m q t r' u' -> r = r' /\ u = u'.
++  Proof.
++    intros q t r u H. induction H as [q t Hhalt | q t q' a r u Hhalt Hstep Hrun IH];
++      intros r' u' E; inversion E; subst; try congruence.
++    - split; reflexivity.
++    - match goal with
++      | Hstep' : trans m (q, Vector.map current t) = _ |- _ =>
++          rewrite Hstep in Hstep'; inversion Hstep'; subst
++      end.
++      eauto.
++  Qed.
++
++  (* This is self-halting, not a claim that an arbitrary translation into
++     another encoding is machine-computable.  For the usual concrete machine
++     encoding it is the diagonal subproblem of general halting. *)
++  Definition self_halts (encode : Machine -> Tapes) (m : Machine) : Prop :=
++    HaltsTM m (encode m).
++
++  Theorem tm_self_halting_undecidable (encode : Machine -> Tapes) :
++    ~ TMDecider encode (self_halts encode).
++  Proof.
++    intros [m [accept Hdec]].
++    pose (d := reject_to_halt m accept).
++    destruct (Hdec d) as [q [t [Hrun Hcorrect]]].
++    change (eval m (start m) (encode d) q t) in Hrun.
++    destruct (accept q) eqn:A.
++    - destruct (proj1 Hcorrect eq_refl) as [r [u Hr]].
++      apply reject_to_halt_sound in Hr as [Hr F].
++      destruct (tm_eval_deterministic m _ _ _ _ Hrun _ _ Hr) as [<- _].
++      congruence.
++    - assert (HaltD : self_halts encode d).
++      { exists q, t. now apply reject_to_halt_complete. }
++      discriminate (proj2 Hcorrect HaltD).
++  Qed.
++  (* Input format for HALT.  A self query is an explicit code convention:
++     the query tape is also the machine's input.  Ordinary machine/input
++     queries remain available.  No implicit pairing/preprocessor is assumed. *)
++  Inductive halt_query :=
++  | SelfInput (m : Machine)
++  | WithInput (m : Machine) (t : Tapes).
++
++  Definition HALT (encode : halt_query -> Tapes) (query : halt_query) : Prop :=
++    match query with
++    | SelfInput m => HaltsTM m (encode (SelfInput m))
++    | WithInput m t => HaltsTM m t
++    end.
++
++  Theorem tm_halting_undecidable (encode : halt_query -> Tapes) :
++    ~ TMDecider encode (HALT encode).
++  Proof.
++    intros [m [accept H]].
++    apply (tm_self_halting_undecidable (fun m => encode (SelfInput m))).
++    exists m, accept. intros x. exact (H (SelfInput x)).
++  Qed.
++End ExplicitDeciders.
+diff --git a/coq/CoreGraphRice/audit.sh b/coq/CoreGraphRice/audit.sh
+index ceed45e..3251e0e 100755
+--- a/coq/CoreGraphRice/audit.sh
++++ b/coq/CoreGraphRice/audit.sh
+@@ -4,7 +4,6 @@
+ # Usage: ./audit.sh [coqc]
+ #
+ # 允许清单只列当前审计确认的依赖。新增公理必须先审计并更新本文件；
+-# H10C_SAT_undec 是当前待根治的本地强假设，关闭后应从白名单移除。
+ set -euo pipefail
+ cd "$(dirname "$0")"
+ COQC="${1:-coqc}"
+@@ -33,28 +32,45 @@ ALLOWED = {
+     "Classical_Prop.classic",
+     "ClassicalEpsilon.constructive_indefinite_description",
+     "Description.constructive_definite_description",
+-    "RiceExternal.H10C_SAT_undec",
+ }
+ 
+ lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+ found = set()
+-in_axioms = False
+-for line in lines:
+-    if line == "Axioms:":
+-        in_axioms = True
++reports = 0
++for i, line in enumerate(lines):
++    if line == "Closed under the global context":
++        reports += 1
++    if line != "Axioms:":
+         continue
+-    if not in_axioms:
+-        continue
+-    if line.startswith(("  ", "\t")):
+-        continue
+-    if line == "" or line == "Closed under the global context" or line.startswith("Section variables"):
+-        in_axioms = False
+-        continue
+-    match = re.match(r"^([A-Za-z0-9_.]+) :", line)
+-    if match:
+-        found.add(match.group(1))
+-        continue
+-    in_axioms = False
++    reports += 1
++    j = i + 1
++    block = set()
++    while j < len(lines):
++        row = lines[j]
++        match = re.match(r"^([A-Za-z0-9_.]+)(?: +:|$)", row)
++        if match:
++            if ":" not in row and not (
++                j + 1 < len(lines) and re.match(r"^\s+:", lines[j + 1])
++            ):
++                break
++            block.add(match.group(1))
++        elif not row.startswith((" ", "\t")):
++            break
++        j += 1
++    if not block:
++        sys.exit(f"could not parse axiom report at line {i + 1}")
++    found.update(block)
++
++if not reports:
++    sys.exit("no Print Assumptions output found")
++for name in ("tm_self_halting_undecidable", "tm_halting_undecidable"):
++    try:
++        start = lines.index("BEGIN " + name)
++        end = lines.index("END " + name, start + 1)
++    except ValueError:
++        sys.exit("missing assumption report: " + name)
++    if lines[start + 1:end] != ["Closed under the global context"]:
++        sys.exit("expected a closed assumption report: " + name)
+ 
+ unexpected = sorted(found - ALLOWED)
+ if unexpected:
+diff --git a/coq/analysis/README.md b/coq/analysis/README.md
+index 052e4d2..fe5c045 100644
+--- a/coq/analysis/README.md
++++ b/coq/analysis/README.md
+@@ -1,20 +1,16 @@
+-# Coq 分析材料（不参与 CoreGraphRice 构建）
++# Coq 分析材料
+ 
+-本目录保存不进入 `coq/CoreGraphRice/build.sh` 的 Coq 证据与阻塞分析。它们不是可信库的一部分，只用于复现审查结论。
++`StrongUndecBlocked.v` 独立复现旧路线为何不能和经典选择混用：
+ 
+-## `StrongUndecBlocked.v`
++- 外部库的 `undecidable` 只断言 `decidable p -> enumerable (complement SBTM_HALT)`。
++- 经典选择给出任意谓词的布尔判定函数，因而反驳补集不可枚举的旧强形式。
++- `RiceExternal.StrongH10C` 是一个命题，不再是公理。这里证明它的否定，而不是将它装进主构建后推出 `False`。
+ 
+-任务 G2（2026-11-29）的机器验证阻塞证明。结论：
+-
+-- 外部 `Undecidability.Synthetic.undecidable` 是弱形式 `decidable p -> enumerable (complement SBTM_HALT)`。
+-- 在项目已使用的经典公理下，任意谓词都合成可判定，因此 `~ enumerable (complement SBTM_HALT)` 可被反驳。
+-- 本地强假设 `RiceExternal.H10C_SAT_undec` 与 `Classical_Prop.classic`、`ClassicalEpsilon.constructive_indefinite_description` 一起可推出 `False`；这与 `rice_no_total_decider` 的公理集相同。
+-
+-验证方式（需要已构建的 `coq/CoreGraphRice` 与外部库）：
++主工程和固定版本的外部库构建后，可单独复现：
+ 
+ ```bash
+ cd coq/CoreGraphRice
+ coqc -R . CoreGraphRice -R external/coq-library-undecidability/theories Undecidability ../analysis/StrongUndecBlocked.v
+ ```
+ 
+-该文件不进入主构建，也不进入审计白名单。它证明的是“方向 B 在当前合成框架下不可行”，不是完成。
++显式机器的 G2 路线在主工程的 `TMDecider.v` 中，使用机器执行关系而非任意布尔函数。
+diff --git a/coq/analysis/StrongUndecBlocked.v b/coq/analysis/StrongUndecBlocked.v
+index 99d2783..9c756e6 100644
+--- a/coq/analysis/StrongUndecBlocked.v
++++ b/coq/analysis/StrongUndecBlocked.v
+@@ -1,50 +1,6 @@
+ (* =====================================================================
+-   StrongUndecBlocked.v — 阻塞分析：为什么无法删除 H10C_SAT_undec
+-
+-   状态（2026-11-29, 任务 G2）：这不是一次完成，而是对“方向 B”的
+-   机器验证阻塞证明。结论：按维护者要求删除
+-   `RiceExternal.H10C_SAT_undec`、并把外部库的弱形式桥接为“强不可判定性”，
+-   在 Coq 中不可能完成；所需的缺失引理在经典逻辑下是假的。
+-
+-   事实链（全部机器验证，见下）：
+-
+-   (1) 外部库的 `decidable p` 是“存在任意布尔函数 f，逐点反射 p”，
+-       `enumerable p` 是“存在任意枚举函数”，都不要求函数可计算
+-       （Undecidability.Synthetic.Definitions）。
+-
+-   (2) 因此在经典逻辑下，任何谓词都是 `decidable` 的：
+-       用 `excluded_middle_informative` 逐点造 f 即可。
+-       于是 `SBTM_HALT` 也 `decidable`，再由外部库的
+-       `dec_count_enum'` 与 `SBTM_HALT_INSTANCE_enumeration` 得到
+-       `enumerable (complement SBTM_HALT)`。
+-
+-   (3) 因此维护者要求的缺失引理
+-         SBTM_HALT_no_coenum : ~ enumerable (complement SBTM_HALT)
+-       在 Coq + 经典逻辑下是假的；本文件证明其双重否定
+-       `~~ enumerable (complement SBTM_HALT)`。
+-
+-   (4) 本地强假设 `H10C_SAT_undec` 恰是 “不存在逐点反射 H10C_SAT 的
+-       布尔函数”，由 (2) 同理在经典逻辑下可被反驳；本文件从
+-       {Classical_Prop.classic, ClassicalEpsilon.constructive_indefinite_description,
+-        RiceExternal.H10C_SAT_undec} 直接推出 False。
+-       这三个公理正是 `Print Assumptions rice_no_total_decider`
+-       报告的集合，因此当前审计白名单同时包含互相矛盾的公理。
+-
+-   外部库为什么不再进一步：coq-library-undecidability 刻意采用弱形式
+-     undecidable p := decidable p -> enumerable (complement SBTM_HALT)
+-   作为“归约目标”，并把“补集不可枚举”留作显式假设（例如
+-   FOL.Reductions.PCPb_to_FOL.UA := ~ enumerable (complement PCPb)）。
+-   它没有、也不能在经典逻辑下证明任何 `~ enumerable (complement ...)`。
+-
+-   结论：要得到“强”结论，只有两条自洽路线：
+-     (A) 把目标改写成合成形式（`Undecidability.Synthetic.Undecidability.undecidable`），
+-         即“可判定性 -> SBTM_HALT 补集可枚举”的归约陈述；
+-     (B) 显式引入反经典的可计算性公理（如 Church 论题，或直接把
+-         `~ enumerable (complement SBTM_HALT)` 作为公理）——这只是换一个
+-         公理，并未删除假设，且与经典逻辑不相容。
+-
+-   本文件仅作为证据保留；它不改变 RiceExternal.v 的定理层级，
+-   也不参与 Audit.v 的白名单检查。
++   StrongUndecBlocked.v — 独立复现：经典框架不支持旧的任意函数强形式。
++   StrongH10C 现在是待反驳的命题，不再是全局公理。
+    ===================================================================== *)
+ 
+ From Undecidability.TM Require Import SBTM SBTM_undec.
+@@ -108,16 +64,14 @@ Module StrongUndecBlocked.
+       + reflexivity.
+   Qed.
+ 
+-  (** 因此本地强假设在经典逻辑下不可满足：
+-      它的假设集合与 `rice_no_total_decider` / `halting_undecidable`
+-      报告的假设集合一致。 *)
+-  Theorem local_strong_axiom_inconsistent_with_classic : False.
++  (** 经典逻辑反驳原先的局部强前提。 *)
++  Theorem local_strong_premise_refuted_classically : ~ StrongH10C.
+   Proof.
+-    apply RiceExternal.H10C_SAT_undec.
++    intros Hstrong. apply Hstrong.
+     exact H10C_SAT_separator_exists_classically.
+   Qed.
+ 
+   Print Assumptions no_coenum_SBTM_HALT_strong_refuted.
+-  Print Assumptions local_strong_axiom_inconsistent_with_classic.
++  Print Assumptions local_strong_premise_refuted_classically.
+ 
+ End StrongUndecBlocked.
+diff --git a/coq/fmt_int.v b/coq/fmt_int.v
+index adf2584..7ace1f5 100644
+--- a/coq/fmt_int.v
++++ b/coq/fmt_int.v
+@@ -1,13 +1,12 @@
+ (* =====================================================================
+    fmt_int.v — 用 Coq (Rocq) 验证 Core stdlib 的 int_str ↔ str_int 互逆
+ 
+-   源码: src/stdlib/fmt.cr:96 (int_str), src/stdlib/fmt.cr:134 (str_int)
++   源码: src/stdlib/fmt.cr (int_str, str_int)
+    文档: docs/coq/README.md
+ 
+    建模约定 (见 docs/coq/README.md 第①步):
+-   - string 建模为 list nat (digits 0..9), 消去 alloc/load8/store8/header
+-   - ASCII +48/-48 消去 (验证算法语义, 不是字符编码)
+-   - int 建模为 nat (非负情形; 负数/溢出留待后续)
++   - 先在 nat 上证明十进制位转换，再用 list nat 表示 ASCII 字节和符号
++   - 有符号算术建模为 Z；不建模机器溢出、最小整数取负或内存行为
+ 
+    翻译对照:
+    - int_str 循环1 (数位数, 决定 buffer 大小) → 消去 (list 自动增长)
+@@ -16,12 +15,13 @@
+ 
+    验证目标:
+    Theorem roundtrip : forall n, parse_fwd 0 (digits n) = n.
+-   (对任意非负整数 n: str_int(int_str(n)) == n)
++   Theorem signed_decimal_roundtrip : forall n, str_int_bytes (int_str_bytes n) = n.
+    ===================================================================== *)
+ 
+-From Stdlib Require Import List PeanoNat Recdef Lia.
++From Stdlib Require Import List PeanoNat Recdef Lia ZArith Bool.
+ From Stdlib Require Import Wf_nat.
+ Import ListNotations.
++Local Open Scope nat_scope.
+ 
+ (* ---- int_str 循环2 的翻译: 逆序 digits (低位在前) ----
+    除法递归, 结构上不递减, 需 measure + 终止性证明 *)
+@@ -113,3 +113,124 @@ Proof.
+   - rewrite parse_fwd_rev.              (* 正序解析 = 逆序解析 *)
+     apply parse_rev_digits_rev.         (* 核心引理 *)
+ Qed.
++
++
++(* Formatter and parser at the byte-sequence boundary.  The optional leading
++   minus is handled once; parsing stops at the first non-decimal byte.  The
++   accumulator is unbounded here, unlike the production machine integer. *)
++
++Lemma digits_rev_range : forall n, Forall (fun d => d < 10) (digits_rev n).
++Proof.
++  induction n as [n IH] using lt_wf_ind.
++  destruct n as [| n]; rewrite digits_rev_equation.
++  - constructor.
++  - constructor.
++    + apply Nat.mod_upper_bound; lia.
++    + apply IH. apply Nat.div_lt; lia.
++Qed.
++
++Lemma digits_range : forall n, Forall (fun d => d < 10) (digits n).
++Proof.
++  intros [| n].
++  - unfold digits. constructor; [lia | constructor].
++  - change (Forall (fun d => d < 10) (rev (digits_rev (S n)))).
++    apply Forall_rev. apply digits_rev_range.
++Qed.
++
++Definition ascii_digits (ds : list nat) : list nat := map (Nat.add 48) ds.
++
++Fixpoint parse_ascii_prefix (acc : nat) (bs : list nat) : nat :=
++  match bs with
++  | [] => acc
++  | b :: rest =>
++      if (48 <=? b) && (b <=? 57)
++      then parse_ascii_prefix (acc * 10 + (b - 48)) rest
++      else acc
++  end.
++
++Lemma parse_ascii_digits : forall ds acc suffix,
++  Forall (fun d => d < 10) ds ->
++  parse_ascii_prefix acc (ascii_digits ds ++ suffix) =
++  parse_ascii_prefix (parse_fwd acc ds) suffix.
++Proof.
++  intros ds acc suffix Hdigits.
++  revert acc.
++  induction Hdigits as [| d ds Hd Hds IH]; intro acc.
++  - reflexivity.
++  - change
++      ((if (48 <=? 48 + d) && (48 + d <=? 57)
++        then parse_ascii_prefix (acc * 10 + (48 + d - 48))
++               (ascii_digits ds ++ suffix)
++        else acc) =
++       parse_ascii_prefix (parse_fwd (acc * 10 + d) ds) suffix).
++    assert (Hlo : (48 <=? 48 + d) = true) by (apply Nat.leb_le; lia).
++    assert (Hhi : (48 + d <=? 57) = true) by (apply Nat.leb_le; lia).
++    rewrite Hlo, Hhi.
++    replace (48 + d - 48) with d by lia.
++    exact (IH (acc * 10 + d)).
++Qed.
++
++Lemma parse_decimal_digits : forall n,
++  parse_ascii_prefix 0 (ascii_digits (digits n)) = n.
++Proof.
++  intro n.
++  pose proof (parse_ascii_digits (digits n) 0 [] (digits_range n)) as H.
++  rewrite app_nil_r, roundtrip in H.
++  exact H.
++Qed.
++
++Definition int_str_bytes (n : Z) : list nat :=
++  if Z.ltb n 0
++  then 45 :: ascii_digits (digits (Z.to_nat (Z.opp n)))
++  else ascii_digits (digits (Z.to_nat n)).
++
++Definition str_int_bytes (bs : list nat) : Z :=
++  if Nat.eqb (hd 0 bs) 45
++  then Z.opp (Z.of_nat (parse_ascii_prefix 0 (tl bs)))
++  else Z.of_nat (parse_ascii_prefix 0 bs).
++
++Lemma ascii_digits_no_sign : forall ds,
++  Nat.eqb (hd 0 (ascii_digits ds)) 45 = false.
++Proof. intros [| d ds]; reflexivity. Qed.
++
++Theorem signed_decimal_roundtrip : forall n : Z,
++  str_int_bytes (int_str_bytes n) = n.
++Proof.
++  intro n.
++  unfold int_str_bytes, str_int_bytes.
++  destruct (Z.ltb n 0) eqn:Hn.
++  - change (Z.opp (Z.of_nat
++                  (parse_ascii_prefix 0 (ascii_digits (digits (Z.to_nat (Z.opp n))))))
++            = n).
++    apply Z.ltb_lt in Hn.
++    rewrite parse_decimal_digits, Z2Nat.id by lia. lia.
++  - apply Z.ltb_ge in Hn.
++    rewrite ascii_digits_no_sign, parse_decimal_digits.
++    apply Z2Nat.id. exact Hn.
++Qed.
++
++Example decimal_parse_sign_only : str_int_bytes [45] = 0%Z.
++Proof. reflexivity. Qed.
++
++Example decimal_parse_empty : str_int_bytes [] = 0%Z.
++Proof. reflexivity. Qed.
++
++Lemma parse_ascii_stop : forall acc b suffix,
++  b < 48 \/ 57 < b -> parse_ascii_prefix acc (b :: suffix) = acc.
++Proof.
++  intros acc b suffix [Hlo | Hhi].
++  - assert (E : (48 <=? b) = false) by (apply Nat.leb_gt; lia).
++    change ((if (48 <=? b) && (b <=? 57)
++      then parse_ascii_prefix (acc * 10 + (b - 48)) suffix
++      else acc) = acc).
++    rewrite E. reflexivity.
++  - assert (E : (b <=? 57) = false) by (apply Nat.leb_gt; lia).
++    change ((if (48 <=? b) && (b <=? 57)
++      then parse_ascii_prefix (acc * 10 + (b - 48)) suffix
++      else acc) = acc).
++    rewrite E. destruct (48 <=? b); reflexivity.
++Qed.
++
++(* CI checks these contracts are both closed under the global context. *)
++Print Assumptions signed_decimal_roundtrip.
++Print Assumptions parse_ascii_stop.
+diff --git a/docs/coq/README.md b/docs/coq/README.md
+index bb6c67d..2c00e59 100644
+--- a/docs/coq/README.md
++++ b/docs/coq/README.md
+@@ -75,6 +75,7 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
+ ## 成果
+ 
+ - 证明文件：`coq/fmt_int.v`（编译命令：`coqc coq/fmt_int.v`）
++- 有符号字节模型：`signed_decimal_roundtrip` 证明数学整数（`Z`）的十进制字节往返；不覆盖机器整数溢出或内存实现。
+ - 主定理：`roundtrip : forall n : nat, parse_fwd 0 (digits n) = n`，即 `str_int(int_str(n)) == n`（非负情形）
+ - 引理：
+   - `parse_rev_digits_rev`：核心引理，逆序 digits 解析回来等于原数（良基归纳 + div_mod）
+@@ -91,7 +92,6 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
+ 
+ ## 下一步候选
+ 
+-- `int_str` 负数分支（neg 处理，用 Z）
+ - 溢出语义（64 位机器整数，用 bitvector 或 mod 2^64）
+ - `concat` 正确性（`str_len(concat a b) = str_len a + str_len b`）
+ - `str_eq` 等价关系
+@@ -104,14 +104,14 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
+ 
+ ## CoreGraphRice：图计算表达完备性（独立工程）
+ 
+-`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应、表达完备性与 Rice 不可判定性。
++`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应与表达完备性。Rice 的显式机器路线单独跟踪。
+ 
+ 构建：`cd coq/CoreGraphRice && ./external.sh && ./build.sh <rocq-9.2-coqc>`。`external.sh` 固定外部库 commit `c7257b736763d7b2bc3bd25ac47d5fb7ce749c9c`；`audit.sh <coqc>` 编译 `Audit.v` 并检查依赖公理是否在允许清单内。
+ 
+ 状态入口以 `coq/CoreGraphRice/README.md` 为准。要点：
+ 
+ - T1–T3 完成，无自定义公理；T2 已强化为任意结构路径图的合法性保持。
+-- T4 的 Rice 与停机不可判定是**条件完成**：`RiceExternal.v` 的 `H10C_SAT_undec` 是本地显式强假设，不是外部导入定理；外部库只证明弱形式（可判定性推出 `SBTM_HALT` 补集可枚举），强形式桥接未完成。
++- T4：旧强假设已移出全局环境；图停机已有合成不可判定性。路线三在 `TMDecider.v` 证明显式机器的停机对角定理。原生图输入编码的可计算归约与完整图 Rice 仍待证明。
+ - 构造路线阶段 1、2、2b、3a、3b、3c-a 与输出层已完成；固定通用图解释器仍未构造，k 轮归纳是其中一个子问题。
+ - T5 Core HDFG 精化：接口完成、义务未完成；marking 不变量还需要加强。
+ - Coq 构建尚未接入 CI。本文件不再维护独立的进度描述，避免与 `coq/CoreGraphRice/README.md` 冲突。

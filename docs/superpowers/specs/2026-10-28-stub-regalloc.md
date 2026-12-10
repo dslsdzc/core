@@ -77,7 +77,7 @@ stub 的上下文默认值：
 | uses | 1 | 候选构造不统计使用次数 |
 | depth | 0 | 直线指令序列没有区域嵌套 |
 | remat_cost | -1 | 没有再生方法 |
-| store_cost / load_cost | 1 | 单位成本 |
+| store_cost、load_cost | 1 | 单位成本 |
 
 `depth = 0` 使溢出成本为 0，stub 不启用驱逐。寄存器不足时，新候选溢出到 home 槽。这保持区间序 First Fit 的行为。
 
@@ -89,8 +89,8 @@ stub 没有调用点，不传 `call_at`。
 `emit_alloc_body_legacy`（30 条指令的 stub）已经删除，`--alloc-legacy` 开关
 不再存在。
 `StubAllocator` 分配寄存器，再用 `assigned` 的结果生成字节。`mul` 需要的
-`rax/r10` 和 `rep stosb` 需要的 `rdi/rcx/rax` 通过 pin 固定；`base` 和 `cursor`
-固定在 `r11/r9`，避免被清零路径覆盖。
+`rax`、`r10` 和 `rep stosb` 需要的 `rdi`、`rcx`、`rax` 通过 pin 固定；`base` 和 `cursor`
+固定在 `r11`、`r9`，避免被清零路径覆盖。
 
 arena 路径是直线代码。请求超过 1TB、没有可用的 slot、游标超出上限都执行
 `ud2`，不返回 0。超过 64MB 的请求走独立 `mmap` extent，`arena_reset` 时 `munmap`。
@@ -98,7 +98,7 @@ arena 路径是直线代码。请求超过 1TB、没有可用的 slot、游标�
 
 分配器 stub 有意只用七个物理寄存器，使 class 索引无法在定义点获得寄存器。
 `StubAllocator` 把它溢出到 `g_alloc_home_idx`，编码器在该值的两次使用前后
-插入 `mov [home]` / `mov home`。分配器把 `rbp` 当 scratch，所以 `rbp`、`r14`、
+插入 `mov [home]` 和 `mov home`。分配器把 `rbp` 当 scratch，所以 `rbp`、`r14`、
 `r15` 都在入口保存，在每条返回路径恢复；`push` 三次保持 `heap_expand` 调用前的
 16 字节对齐。`arena_grow_pool` 是普通编译代码，调用前后保存 `r8`、`r9`、`r10`、
 `r11` 四个 caller-saved 值。
@@ -136,6 +136,6 @@ arena 路径是直线代码。请求超过 1TB、没有可用的 slot、游标�
 
 1. pool 由 64MB segment 组成，每个 segment 64 个 1MB slot。上限由 `Core.toml`
    的 `arena_pool_limit` 配置；超过上限时 `arena_grow_pool` 打印错误，分配器随后 trap。
-2. 档位 0 到 24 每次切 4KB 块；块用尽后再切一块。档位 25 使用当前 slot 的剩余
+2. 大小等级 0 到 24 每次切 4KB 块；块用尽后再切一块。大小等级 25 使用当前 slot 的剩余
    空间，用尽后切新 slot。
 3. 1MB 到 64MB 的请求取最新 segment 的连续 slot；超过 64MB 的请求走 mmap extent。

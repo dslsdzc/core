@@ -33,7 +33,7 @@ RC=1
 ```
 $ ./build/corec run 'fn main()->int{x := 1_000; return x;}'
 [1/5] tokenize... [2/5] resolve imports... [3/5] parse... [4/5] type check... [5/5] frontend done
-RC=0                     ← 静默成功，x = 0（`1_000` 被当后缀消费 到 T_INT 取「无值」0）
+RC=0                     ← 静默成功，x = 0（`1_000` 被当后缀消费 到 T_INT 取“无值”0）
 $ ./build/corec run 'fn main()->int{return 10f32;}'
 error[TF01]: Function return type mismatch ...   ← 宽度后缀静默丢弃，只剩类型错
 RC=0

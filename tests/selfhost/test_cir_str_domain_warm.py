@@ -41,7 +41,7 @@ BASE = pathlib.Path(__file__).resolve().parents[2]
 COREC = pathlib.Path(os.environ.get("COREC_BIN", str(BASE / "build" / "corec")))
 
 # ── 语料 ────────────────────────────────────────────────────────────────────
-# Use the non-generic `print_str` / `println_str` sinks here. The fixture's
+# Use the non-generic `printStr` / `printlnStr` sinks here. The fixture's
 # subject is the CIR intern journal; generic `print` creates a monomorph
 # instance during IR generation, which conservatively disables the CIR cache
 # for that function (see main.cr) and would hide the cached entry under test.
@@ -52,14 +52,14 @@ struct Point:
 
 fn fields_of_point() -> int:
     f := @fields(Point)
-    print_str("fields=[")
-    print_str(f)
-    print_str("] len=")
-    println_str(int_str(str_len(f)))
-    return str_len(f)
+    printStr("fields=[")
+    printStr(f)
+    printStr("] len=")
+    printlnStr(intStr(strlen(f)))
+    return strlen(f)
 
 fn main() -> int:
-    r : ., mut = fields_of_point()
+    r: mut = fields_of_point()
     return r - 3
 """
 
@@ -71,18 +71,18 @@ struct Two:
     x: int, y: int
 
 fn main() -> int:
-    print_str("ONE=")
-    println_str(@fields(One))
-    print_str("TWO=")
-    println_str(@fields(Two))
+    printStr("ONE=")
+    printlnStr(@fields(One))
+    printStr("TWO=")
+    printlnStr(@fields(Two))
     return 0
 """
 
 VARNAME = """import io
 
 fn cat_helper(a: string, b: string) -> int:
-    print_str("CAT=")
-    println_str(a + b)
+    printStr("CAT=")
+    printlnStr(a + b)
     return 0
 
 fn main() -> int:
@@ -93,8 +93,8 @@ fn main() -> int:
 MIX = """import io
 
 fn f1(n: int) -> int:
-    s : ., mut = 0
-    i : ., mut = 0
+    s: mut = 0
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -106,8 +106,8 @@ fn f1(n: int) -> int:
     return s
 
 fn f2(n: int) -> int:
-    s : ., mut = 1
-    i : ., mut = 0
+    s: mut = 1
+    i: mut = 0
     loop:
         if i >= n:
             break
@@ -119,8 +119,8 @@ fn f2(n: int) -> int:
     return s
 
 fn main() -> int:
-    print_str("R=")
-    println_str(int_str(f1(10) + f2(9)))
+    printStr("R=")
+    printlnStr(intStr(f1(10) + f2(9)))
     return 0
 """
 

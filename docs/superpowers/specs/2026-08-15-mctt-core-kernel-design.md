@@ -80,14 +80,15 @@ docs/verifier/kernel-spec.md   规范转写（Claude 写，M1 第一步）
 
 ## 数据流与共享格式
 
-```
-语料文本（术语查询 + 判定目标）
-   ├── tools/mctt_ref/（OCaml：读取器 -> McTT 提取检查器）得到结果 A
-    └── kernel CLI（Core：term_io 读取器 -> 检查器）得到结果 B
-差分对拍：A ≡ B 逐位一致
+```mermaid
+flowchart TD
+    corpus["语料文本<br/>术语查询 + 判定目标"] --> ref["tools/mctt_ref<br/>OCaml 读取器到 McTT 提取检查器，得到结果 A"]
+    corpus --> cli["kernel CLI<br/>Core term_io 读取器到检查器，得到结果 B"]
+    ref --> diff["差分对拍<br/>A ≡ B 逐位一致"]
+    cli --> diff
 ```
 
-查询类型（四种，覆盖内核全部判定面）：
+查询类型（四种，覆盖内核全部判定范围）：
 
 | 查询 | 输入 | 输出 |
 |---|---|---|

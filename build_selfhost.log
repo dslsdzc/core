@@ -1,0 +1,32 @@
+=== Building Core native binaries ===
+
+--- Runtime (rt.s) ---
+  -> build/runtime.4.o
+
+[GUARD] corec: manifest OK (65 files)
+--- corec ---
+  Tokens: 170184
+Traceback (most recent call last):
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 534, in <module>
+    main()
+    ~~~~^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 416, in main
+    compile_and_assemble(corec_src, label='corec', out_name='corec',
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         module_aliases=module_aliases)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 347, in compile_and_assemble
+    resolver.resolve(ast)
+    ~~~~~~~~~~~~~~~~^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/name_resolver.py", line 69, in resolve
+    self._declare_type(decl)
+    ~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/name_resolver.py", line 94, in _declare_type
+    self.symtab.define(decl.name, SymbolKind.TYPE, decl=decl)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/ir/symbol_table.py", line 54, in define
+    self.current_scope.define(sym)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/ir/symbol_table.py", line 28, in define
+    raise NameError(f"Duplicate definition: {sym.name}")
+NameError: Duplicate definition: GuardArm

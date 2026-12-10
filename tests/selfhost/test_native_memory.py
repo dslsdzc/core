@@ -30,7 +30,7 @@ fn main() -> int:
 struct Pair:
     x: int, y: int
 fn main() -> int:
-    p : ., mut = Pair { x = 10, y = 20 }
+    p: mut = Pair { x = 10, y = 20 }
     p.x = 7
     return p.x + p.y
 """,
@@ -41,7 +41,7 @@ fn main() -> int:
         "array_constant_index",
         """
 fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     arr[1] = 9
     return arr[0] + arr[1] + arr[2]
 """,
@@ -52,7 +52,7 @@ fn main() -> int:
         "array_variable_index",
         """
 fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     i := 1
     arr[i] = 9
     return arr[0] + arr[i] + arr[2]
@@ -80,10 +80,10 @@ fn main() -> int:
         "array_pointer_deref_store",
         """
 fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     p := &arr[1]
     *p = 41
-    x : ., mut = 7
+    x: mut = 7
     q := &x
     *q = 8
     return *p + x + arr[0] + arr[2]
@@ -123,7 +123,7 @@ struct Pair:
     x: int, y: int
 fn main() -> int:
     p := Pair { x = 7, y = 20 }
-    arr : ., mut = [3, 4, 5]
+    arr: mut = [3, 4, 5]
     i := 1
     arr[i] = 9
     return p.x + p.y + arr[0] + arr[i] + arr[2]

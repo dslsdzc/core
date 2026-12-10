@@ -277,7 +277,7 @@ src/compiler/     （共 38 个 .cr；2026-09-16 文档审计修订：原清单�
 
 ```
 src/lattice/ent_kernel.cr 语义内核（与范式无关），corec 和 corearch 双 concat 共享（`kernel_files`）
-src/arch/hit/             HIT 表引擎（hit.cr + lower_to_core.cr），与架构轴的表数据 `core-x86.toml` 分工
+src/arch/hit/             HIT 通用内核（hit_kernel.cr：表/事件/投影/步，与平台无关）；x86 实例的适配、发射和类型化降低在 src/arch/x86_64/hit_x86.cr / hit_emit.cr / hit_lower.cr，表数据 `core-x86.toml` 也在架构轴
 src/kernel/               McTT 到 Core 验证内核移植（bytes/term_io/mctt/subst/nbe/subtype/check/kernel_main）
                           由根目录 `build_kernel.py` 单独构建出 `build/kernel`（复用 bootstrap 管线的
                           `concat`/`compile_and_assemble`，不在 build_selfhost_native.py 的任何清单内）
@@ -328,10 +328,10 @@ src/stdlib/       （共 19 个 .cr；2026-09-16 文档审计修订：原清单�
         单元归属以该脚本按全路径核定的清单为准（2026-09-16 审计实核）
 ```
 
-### Runtime (`src/runtime/`)
+### Runtime (`src/os/linux/runtime/`)
 
 ```
-src/runtime/
+src/os/linux/runtime/
 ├── rt.s    汇编：_start、bump 分配器、__builtin_* 函数
 └── rt.cr   Core 运行时全局变量（g_rt_argc、g_rt_argv_ptr）
 ```

@@ -15,7 +15,7 @@ fn main() -> int:
     r1 := test_chan_basic()
     if r1 != 0:
         print("FAIL: ")
-        println(int_str(r1))
+        println(intStr(r1))
         return r1
     println("ALL PASS")
     return 0

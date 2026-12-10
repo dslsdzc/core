@@ -3,6 +3,7 @@ from corec.ir.symbol_table import SymbolTable, SymbolKind
 
 class TypeChecker:
     def __init__(self, symtab: SymbolTable):
+        self.current_function = None
         self.symtab = symtab
         self.errors = []
         self.struct_fields = {}
@@ -272,6 +273,8 @@ class TypeChecker:
                     self._record_borrow_holder(name, borrowed_name, decl.values[i].op == '&mut')
 
     def _check_function(self, decl: FunctionDecl):
+        previous_function = self.current_function
+        self.current_function = decl.name
         self._cur_fn = decl.name
         self.symtab.push_scope()
         self.generic_scopes.append(set(decl.generics))
@@ -337,6 +340,18 @@ class TypeChecker:
                         symbol.type = right_t
                     return right_t
                 if not self._compatible(left_t, right_t):
+                    # A desugared match result starts from the first arm's type.
+                    # An arm yielding `none` widens that result to optional; the
+                    # arms are checked independently, so the temporary is the one
+                    # place where the optional domain becomes known.
+                    if (isinstance(expr.left, Ident)
+                            and expr.left.name.startswith('__match_tmp_')
+                            and isinstance(right_t, OptionalType)
+                            and not isinstance(left_t, OptionalType)):
+                        symbol = self.symtab.lookup(expr.left.name)
+                        if symbol is not None:
+                            symbol.type = OptionalType(left_t)
+                        return OptionalType(left_t)
                     self.errors.append(f"Assignment type mismatch: {left_t} = {right_t} (in {getattr(self, '_cur_fn', '?')})")
                 return left_t
             left_t = self._infer_expr(expr.left)
@@ -455,7 +470,12 @@ class TypeChecker:
             self.errors.append(f"Unary operator {expr.op} not supported")
             return BaseType('never')
         elif isinstance(expr, Call):
-            return self._infer_call(expr)
+            result = self._infer_call(expr)
+            # A temporary `&value` argument ends at the call boundary, not at
+            # the end of the enclosing statement; release it before the caller
+            # continues to use the original binding.
+            self._release_temp_borrows()
+            return result
         elif isinstance(expr, EnumConstructor):
             var_name = expr.path[-1]
             qualifier = expr.path[-2] if len(expr.path) >= 2 else None
@@ -474,7 +494,7 @@ class TypeChecker:
                 for arg, expected in zip(expr.args, payload_types):
                     arg_type = self._infer_expr(arg)
                     if not self._compatible(expected, arg_type):
-                        self.errors.append("Enum constructor argument type mismatch")
+                        self.errors.append(f"Enum constructor {qualifier}::{var_name} argument: expected {expected}, got {arg_type} (in {self.current_function})")
                 return PathType([qualifier])
             sym = self.symtab.lookup(var_name)
             if sym is None or sym.kind != SymbolKind.FUNCTION:
@@ -601,11 +621,11 @@ class TypeChecker:
                             inferred.update(sub)
                             substituted = self._substitute_type(field_t, {**inferred})
                             if not self._compatible(substituted, val_t):
-                                self.errors.append("Field type mismatch")
+                                self.errors.append(f"Field type mismatch in {struct_name}.{fname}: expected {field_t}, got {val_t} (in {self.current_function})")
                         else:
-                            self.errors.append("Field type mismatch")
+                            self.errors.append(f"Field type mismatch in {struct_name}.{fname}: expected {field_t}, got {val_t} (in {self.current_function})")
                     elif not self._compatible(field_t, val_t):
-                        self.errors.append("Field type mismatch")
+                        self.errors.append(f"Field type mismatch in {struct_name}.{fname}: expected {field_t}, got {val_t} (in {self.current_function})")
             if generics_list and inferred:
                 concrete_args = [self._substitute_type(PathType([g]), inferred) for g in generics_list]
                 return GenericApplyType(expr.path, concrete_args)
@@ -636,11 +656,12 @@ class TypeChecker:
                     if self._compatible(elem_type, first_type):
                         first_type = elem_type
                     else:
-                        self.errors.append("Array elements must have same type")
+                        self.errors.append(f"Array elements must have same type (in {getattr(self, '_cur_fn', None)})")
                         return BaseType('never')
-            if has_spread:
-                return SliceType(first_type)
-            return ArrayType(first_type, len(expr.elements))
+            # The IR allocates a runtime sequence for a literal; the bootstrap
+            # pipeline has one dynamic representation. A fixed-array annotation
+            # still accepts this value through Array/Slice compatibility.
+            return SliceType(first_type)
         elif isinstance(expr, Index):
             arr_t = self._infer_expr(expr.object)
             if isinstance(arr_t, TupleType) and isinstance(expr.index, Literal) and expr.index.kind == 'int':
@@ -654,6 +675,11 @@ class TypeChecker:
             if isinstance(arr_t, SliceType):
                 return arr_t.inner
             if hasattr(arr_t, 'name') and arr_t.name == 'array':
+                return BaseType('int')
+            # A string is a byte buffer. Indexing it reads one byte as an int;
+            # the target backend already lowers that to a byte load, so the
+            # checker owes the same answer.
+            if isinstance(arr_t, BaseType) and arr_t.name == 'string':
                 return BaseType('int')
             self.errors.append("Indexing non-array type")
             return BaseType('never')
@@ -845,7 +871,7 @@ class TypeChecker:
                 var_type = typ
                 if var_type is None:
                     if inferred is None:
-                        self.errors.append(f"Cannot infer type of variable {name}")
+                        self.errors.append(f"Cannot infer type of variable {name} (in {self.current_function})")
                         continue
                     var_type = inferred
                 else:
@@ -949,8 +975,7 @@ class TypeChecker:
             return BaseType('never')
         # Handle runtime functions (defined in rt.s, no decl node)
         rt_funcs = {'alloc', 'get_arg', 'syscall3', 'syscall4', 'syscall6', 'fiber_init', 'fiber_switch', 'sched_call_0', 'sched_call_1', 'sched_call_2', 'sched_call_3', 'sched_call_4',
-                    'load8', 'store8', 'r64', 'w64', 'strlen', 'core_arr_concat2',
-                    'load_str_ptr', 'store_str_ptr',
+                    'strlen', 'core_arr_concat2', 'sequenceCount',
                     'g_set_curg', 'g_get_curg', 'm_start_workers',
                     'rt_m_idx', 'rt_set_m_idx', 'rt_sigreturn_stub', 'rt_current_arena', 'rt_set_current_arena',
                     'rt_arena_suspend', 'rt_set_arena_suspend',
@@ -1175,6 +1200,8 @@ class TypeChecker:
         while actual is the inner value or a concrete sequence."""
         if self._is_never(expected) or self._is_never(actual):
             return True
+        if isinstance(expected, BaseType) and expected.name == 'dyn':
+            return True
         # `alloc` yields a raw machine word; the bootstrap IR has no typed
         # allocation, so a word may flow into any word-shaped slot.
         if ((isinstance(expected, BaseType) and expected.name == 'word')
@@ -1193,7 +1220,36 @@ class TypeChecker:
             if expected.inner is None or actual.inner is None:
                 return True
             return self._compatible(expected.inner, actual.inner)
+        # Named record aliases are structural: `type A = <x: int>` and
+        # `type B = <x: int>` name the same relation shape, unlike Enum names.
+        # An anonymous relation literal lowered to a synthetic record name may
+        # therefore arrive as a different PathType with the same field shape.
+        if isinstance(expected, PathType) and isinstance(actual, PathType):
+            if expected.path != actual.path and self._record_shape_compatible(expected, actual, set()):
+                return True
         return self._type_equal(expected, actual)
+
+    def _record_shape_compatible(self, left: PathType, right: PathType, seen: set) -> bool:
+        lname = left.path[-1] if left.path else None
+        rname = right.path[-1] if right.path else None
+        if not lname or not rname:
+            return False
+        if lname not in self.struct_fields or rname not in self.struct_fields:
+            return False
+        key = (lname, rname)
+        if key in seen:
+            return True
+        seen.add(key)
+        lfields = self.struct_fields[lname]
+        rfields = self.struct_fields[rname]
+        if len(lfields) != len(rfields):
+            return False
+        for (lf, lt), (rf, rt) in zip(lfields, rfields):
+            if lf != rf:
+                return False
+            if not self._compatible(lt, rt):
+                return False
+        return True
 
     def _bind_conditional_pattern(self, pattern, value_type):
         if isinstance(pattern, IdentPattern):

@@ -60,7 +60,7 @@ fn pcsrc_reset():
     g_pcsrc_x2 = 0
 
 fn pcsrc_unwrap(n: int) -> int:
-    x : ., mut = n
+    x: mut = n
     while x >= 0 && ast_kind(x) == EXPR_STMT:
         x = ast_a(x)
     return x
@@ -80,7 +80,7 @@ fn pcsrc_name(n: int) -> string:
 fn pcsrc_same_name(n: int, name: string) -> int:
     if n < 0:
         return 0
-    if str_eq(pcsrc_name(n), name) != 0:
+    if streq(pcsrc_name(n), name) != 0:
         return 1
     return 0
 
@@ -90,7 +90,7 @@ fn pcsrc_block_n(b: int) -> int:
     return ast_b(b)
 
 fn pcsrc_block_at(b: int, i: int) -> int:
-    return cell_load(g_block_stmts, (ast_a(b) + i) * 8)
+    return decodeField(g_block_stmts, (ast_a(b) + i) * 8, signedLittleEndianField(8))
 
 // f(x) with only x, bool literals, !, &&, ||. Returns -1 for anything else.
 fn pcsrc_set_vars1(name: string, x: int):
@@ -115,9 +115,9 @@ fn pcsrc_eval(e: int, depth: int) -> int:
         return ast_int_val(e) % 2
     if k == EXPR_IDENT:
         name := istr_get(ast_int_val(e))
-        if g_pcsrc_nvars >= 1 && str_eq(name, g_pcsrc_v1) != 0:
+        if g_pcsrc_nvars >= 1 && streq(name, g_pcsrc_v1) != 0:
             return g_pcsrc_x1
-        if g_pcsrc_nvars >= 2 && str_eq(name, g_pcsrc_v2) != 0:
+        if g_pcsrc_nvars >= 2 && streq(name, g_pcsrc_v2) != 0:
             return g_pcsrc_x2
         return -1
     if k == EXPR_UNARY:
@@ -151,7 +151,7 @@ fn pcsrc_block_has_break(b: int) -> int:
         return 0
     if ast_kind(b) == EXPR_BLOCK:
         n := pcsrc_block_n(b)
-        i : ., mut = 0
+        i: mut = 0
         while i < n:
             s := pcsrc_unwrap(pcsrc_block_at(b, i))
             if s >= 0 && ast_kind(s) == EXPR_BREAK:
@@ -188,11 +188,11 @@ fn pcsrc_has_bool_mut(body: int, name: string) -> int:
     if body < 0 || ast_kind(body) != EXPR_BLOCK:
         return 0
     n := pcsrc_block_n(body)
-    i : ., mut = 0
+    i: mut = 0
     while i < n:
         s := pcsrc_unwrap(pcsrc_block_at(body, i))
         if s >= 0 && ast_kind(s) == EXPR_LET:
-            if str_eq(pcsrc_let_name(s), name) != 0 && ast_data(s) != 0 && ast_type_val(ast_b(s)) == TY_BOOL:
+            if streq(pcsrc_let_name(s), name) != 0 && ast_data(s) != 0 && ast_type_val(ast_b(s)) == TY_BOOL:
                 return 1
         i = i + 1
     return 0
@@ -228,10 +228,10 @@ fn pcsrc_match_fixpt(body: int, fn_body: int) -> int:
         return 0
     g_pcsp_kind = PCSP_KIND_FIXPT
     g_pcsp_op_n = 2
-    cell_store(g_pcsp_op_in, 0, 0)
-    cell_store(g_pcsp_op_out, 0, f0)
-    cell_store(g_pcsp_op_in, 1 * 8, 1)
-    cell_store(g_pcsp_op_out, 1 * 8, f1)
+    encodeField(g_pcsp_op_in, 0, 0, littleEndianField(8))
+    encodeField(g_pcsp_op_out, 0, f0, littleEndianField(8))
+    encodeField(g_pcsp_op_in, 1 * 8, 1, littleEndianField(8))
+    encodeField(g_pcsp_op_out, 1 * 8, f1, littleEndianField(8))
     return 1
 
 // Extract the two-variable MUTUAL pattern. `loop` is the EXPR_LOOP node and its
@@ -267,9 +267,9 @@ fn pcsrc_match_mutual(body: int, fn_body: int) -> int:
     g := ast_c(s1)
     pcsrc_set_vars2(a1, a2)
     g_pcsp_joint_n = 0
-    av : ., mut = 0
+    av: mut = 0
     while av < 2:
-        bv : ., mut = 0
+        bv: mut = 0
         while bv < 2:
             g_pcsrc_x1 = av
             g_pcsrc_x2 = bv
@@ -277,8 +277,8 @@ fn pcsrc_match_mutual(body: int, fn_body: int) -> int:
             gv := pcsrc_eval(g, 0)
             if fo < 0 || gv < 0:
                 return 0
-            cell_store(g_pcsp_joint_x, g_pcsp_joint_n * 8, fo)
-            cell_store(g_pcsp_joint_y, g_pcsp_joint_n * 8, gv)
+            encodeField(g_pcsp_joint_x, g_pcsp_joint_n * 8, fo, littleEndianField(8))
+            encodeField(g_pcsp_joint_y, g_pcsp_joint_n * 8, gv, littleEndianField(8))
             g_pcsp_joint_n = g_pcsp_joint_n + 1
             bv = bv + 1
         av = av + 1
@@ -336,7 +336,7 @@ fn pcsrc_scan_stmt(s0: int, fn_body: int, fn_name: string) -> int:
 
 fn pcsrc_scan_block(body: int, fn_body: int, fn_name: string) -> int:
     n := pcsrc_block_n(body)
-    i : ., mut = 0
+    i: mut = 0
     while i < n:
         if pcsrc_scan_stmt(pcsrc_block_at(body, i), fn_body, fn_name) != 0:
             return 1
@@ -344,7 +344,7 @@ fn pcsrc_scan_block(body: int, fn_body: int, fn_name: string) -> int:
     return 0
 
 fn pcsrc_scan() -> int:
-    i : ., mut = 0
+    i: mut = 0
     while i < g_ast_count:
         if ast_kind(i) == EXPR_FN:
             body := ast_data(i)
@@ -357,15 +357,15 @@ fn pcsrc_scan() -> int:
 
 fn pcsrc_init_lattice():
     g_pcsp_carrier_n = 2
-    cell_store(g_pcsp_carrier, 0, 0)
-    cell_store(g_pcsp_carrier, 1 * 8, 1)
+    encodeField(g_pcsp_carrier, 0, 0, littleEndianField(8))
+    encodeField(g_pcsp_carrier, 1 * 8, 1, littleEndianField(8))
     g_pcsp_leq_n = 3
-    cell_store(g_pcsp_leq, 0, 0)
-    cell_store(g_pcsp_leq, 1 * 8, 0)
-    cell_store(g_pcsp_leq, 2 * 8, 0)
-    cell_store(g_pcsp_leq, 3 * 8, 1)
-    cell_store(g_pcsp_leq, 4 * 8, 1)
-    cell_store(g_pcsp_leq, 5 * 8, 1)
+    encodeField(g_pcsp_leq, 0, 0, littleEndianField(8))
+    encodeField(g_pcsp_leq, 1 * 8, 0, littleEndianField(8))
+    encodeField(g_pcsp_leq, 2 * 8, 0, littleEndianField(8))
+    encodeField(g_pcsp_leq, 3 * 8, 1, littleEndianField(8))
+    encodeField(g_pcsp_leq, 4 * 8, 1, littleEndianField(8))
+    encodeField(g_pcsp_leq, 5 * 8, 1, littleEndianField(8))
 
 // --- Receipt (`.pcr`) ---
 //
@@ -387,28 +387,28 @@ g_pcr_csr_digest : string, mut
 g_pcr_cert_n : int, mut
 
 fn pcsrc_write_receipt(path: string, csr_path: string, expected: int) -> int:
-    out : ., mut = "pcr 1\n"
+    out: mut = "pcr 1\n"
     out = out + "kind "
     if g_pcsp_kind == PCSP_KIND_FIXPT:
         out = out + "FIXPT\n"
     else:
         out = out + "MUTUAL\n"
     out = out + "graph " + g_pcsp_graph + "\n"
-    out = out + "region " + int_str(g_pcsp_region) + "\n"
-    out = out + "identity " + int_str(g_pcsp_identity_computed) + "\n"
+    out = out + "region " + intStr(g_pcsp_region) + "\n"
+    out = out + "identity " + intStr(g_pcsp_identity_computed) + "\n"
     out = out + "source_digest " + g_pcsrc_digest + "\n"
-    out = out + "obligations " + int_str(expected) + "\n"
+    out = out + "obligations " + intStr(expected) + "\n"
     out = out + "csr " + csr_path + "\n"
-    csr_text := read_file(csr_path)
+    csr_text := readFile(csr_path)
     out = out + "csr_digest " + csr1_hex(csr1_sha256(csr_text)) + "\n"
-    i : ., mut = 0
+    i: mut = 0
     while i < g_spec_count:
-        if cell_load(g_csr1_vc_res, i * 8) == 1:
-            oid := cell_load_str(g_csr1_vc_oblig, i * 8)
-            eid := csr1_evidence_id(oid, cell_load_str(g_csr1_vc_ptext, i * 8), cell_load_str(g_csr1_vc_pdig, i * 8))
+        if decodeField(g_csr1_vc_res, i * 8, signedLittleEndianField(8)) == 1:
+            oid := handleFromWord(decodeField(g_csr1_vc_oblig, i * 8, signedLittleEndianField(8)))
+            eid := csr1_evidence_id(oid, handleFromWord(decodeField(g_csr1_vc_ptext, i * 8, signedLittleEndianField(8))), handleFromWord(decodeField(g_csr1_vc_pdig, i * 8, signedLittleEndianField(8))))
             out = out + "cert " + csr1_hex(oid) + " " + csr1_hex(eid) + "\n"
         i = i + 1
-    if write_file(path, out) < 0:
+    if writeFile(path, out) < 0:
         return -1
     return 0
 
@@ -426,79 +426,79 @@ fn pcr_reset():
 
 fn pcr_parse(text: string) -> int:
     pcr_reset()
-    if str_len(text) == 0:
+    if strlen(text) == 0:
         return 0
-    pos : ., mut = 0
-    seen : ., mut = 0
-    while pos < str_len(text):
-        start : ., mut = pos
-        ls : ., mut = pos
-        while ls < str_len(text) && load8(text, ls) != 10 && load8(text, ls) != 13:
+    pos: mut = 0
+    seen: mut = 0
+    while pos < strlen(text):
+        start: mut = pos
+        ls: mut = pos
+        while ls < strlen(text) && byteLoad(text, ls) != 10 && byteLoad(text, ls) != 13:
             ls = ls + 1
-        le : ., mut = ls
+        le: mut = ls
         pos = le
-        if pos < str_len(text) && load8(text, pos) == 13:
+        if pos < strlen(text) && byteLoad(text, pos) == 13:
             pos = pos + 1
-        if pos < str_len(text) && load8(text, pos) == 10:
+        if pos < strlen(text) && byteLoad(text, pos) == 10:
             pos = pos + 1
         // trim trailing spaces
-        while le > 0 && (load8(text, le - 1) == 32 || load8(text, le - 1) == 9):
+        while le > 0 && (byteLoad(text, le - 1) == 32 || byteLoad(text, le - 1) == 9):
             le = le - 1
-        a : ., mut = start
-        while a < le && (load8(text, a) == 32 || load8(text, a) == 9):
+        a: mut = start
+        while a < le && (byteLoad(text, a) == 32 || byteLoad(text, a) == 9):
             a = a + 1
-        if a >= le || load8(text, a) == 35:
+        if a >= le || byteLoad(text, a) == 35:
             next
-        kend : ., mut = a
-        while kend < le && load8(text, kend) != 32 && load8(text, kend) != 9:
+        kend: mut = a
+        while kend < le && byteLoad(text, kend) != 32 && byteLoad(text, kend) != 9:
             kend = kend + 1
-        key := str_sub(text, a, kend - a)
-        vstart : ., mut = kend
-        while vstart < le && (load8(text, vstart) == 32 || load8(text, vstart) == 9):
+        key := substr(text, a, kend - a)
+        vstart: mut = kend
+        while vstart < le && (byteLoad(text, vstart) == 32 || byteLoad(text, vstart) == 9):
             vstart = vstart + 1
-        if str_eq(key, "pcr") != 0:
-            if str_eq(str_sub(text, vstart, le - vstart), "1") == 0:
+        if streq(key, "pcr") != 0:
+            if streq(substr(text, vstart, le - vstart), "1") == 0:
                 return 0
             seen = 1
             next
-        if str_eq(key, "kind") != 0:
-            kv := str_sub(text, vstart, le - vstart)
-            if str_eq(kv, "FIXPT") != 0:
+        if streq(key, "kind") != 0:
+            kv := substr(text, vstart, le - vstart)
+            if streq(kv, "FIXPT") != 0:
                 g_pcr_kind = PCSP_KIND_FIXPT
-            else if str_eq(kv, "MUTUAL") != 0:
+            else if streq(kv, "MUTUAL") != 0:
                 g_pcr_kind = PCSP_KIND_MUTUAL
             else:
                 return 0
-        else if str_eq(key, "graph") != 0:
-            g_pcr_graph = str_sub(text, vstart, le - vstart)
-        else if str_eq(key, "region") != 0:
+        else if streq(key, "graph") != 0:
+            g_pcr_graph = substr(text, vstart, le - vstart)
+        else if streq(key, "region") != 0:
             v := pcsp_parse_int(text, vstart)
             if v < 0:
                 return 0
             g_pcr_region = v
-        else if str_eq(key, "identity") != 0:
+        else if streq(key, "identity") != 0:
             v := pcsp_parse_int(text, vstart)
             if v < 0:
                 return 0
             g_pcr_identity = v
-        else if str_eq(key, "source_digest") != 0:
-            g_pcr_digest = str_sub(text, vstart, le - vstart)
-        else if str_eq(key, "obligations") != 0:
+        else if streq(key, "source_digest") != 0:
+            g_pcr_digest = substr(text, vstart, le - vstart)
+        else if streq(key, "obligations") != 0:
             v := pcsp_parse_int(text, vstart)
             if v < 0:
                 return 0
             g_pcr_obligations = v
-        else if str_eq(key, "csr") != 0:
-            g_pcr_csr = str_sub(text, vstart, le - vstart)
-        else if str_eq(key, "csr_digest") != 0:
-            g_pcr_csr_digest = str_sub(text, vstart, le - vstart)
-        else if str_eq(key, "cert") != 0:
+        else if streq(key, "csr") != 0:
+            g_pcr_csr = substr(text, vstart, le - vstart)
+        else if streq(key, "csr_digest") != 0:
+            g_pcr_csr_digest = substr(text, vstart, le - vstart)
+        else if streq(key, "cert") != 0:
             g_pcr_cert_n = g_pcr_cert_n + 1
         else:
             return 0
         if pos <= ls:
             break
-    if seen == 0 || g_pcr_kind == 0 || str_len(g_pcr_graph) == 0 || g_pcr_region < 0 || g_pcr_identity < 0 || str_len(g_pcr_digest) == 0 || g_pcr_obligations < 0 || str_len(g_pcr_csr) == 0 || str_len(g_pcr_csr_digest) == 0:
+    if seen == 0 || g_pcr_kind == 0 || strlen(g_pcr_graph) == 0 || g_pcr_region < 0 || g_pcr_identity < 0 || strlen(g_pcr_digest) == 0 || g_pcr_obligations < 0 || strlen(g_pcr_csr) == 0 || strlen(g_pcr_csr_digest) == 0:
         return 0
     return 1
 
@@ -507,19 +507,19 @@ fn pcr_unavailable(reason: string):
     println(reason)
 
 fn pc_receipt_check(receipt_path: string, src_path: string) -> int:
-    text := read_file(receipt_path)
+    text := readFile(receipt_path)
     if pcr_parse(text) == 0:
         pcr_unavailable("PC20-receipt-format")
         return 1
     if g_pcr_cert_n != g_pcr_obligations:
         pcr_unavailable("PC11-missing-cert")
         return 1
-    csr_text := read_file(g_pcr_csr)
-    if str_len(csr_text) == 0:
+    csr_text := readFile(g_pcr_csr)
+    if strlen(csr_text) == 0:
         pcr_unavailable("PC11-missing-cert")
         return 1
     csr_digest := csr1_hex(csr1_sha256(csr_text))
-    if str_eq(csr_digest, g_pcr_csr_digest) == 0:
+    if streq(csr_digest, g_pcr_csr_digest) == 0:
         pcr_unavailable("PC15-csr-digest")
         return 1
     cmd := "nice -n 19 python3 tests/kernel/csr_check.py --check \"" + g_pcr_csr + "\" --require-kernel"
@@ -529,17 +529,17 @@ fn pc_receipt_check(receipt_path: string, src_path: string) -> int:
     if pcsrc_prepare(src_path) == 0:
         pcr_unavailable("PC10-source-digest")
         return 1
-    if str_eq(g_pcsrc_digest, g_pcr_digest) == 0:
+    if streq(g_pcsrc_digest, g_pcr_digest) == 0:
         pcr_unavailable("PC10-source-digest")
         return 1
-    if g_pcsp_kind != g_pcr_kind || g_pcsp_region != g_pcr_region || g_pcsp_identity_computed != g_pcr_identity || str_eq(g_pcsp_graph, g_pcr_graph) == 0:
+    if g_pcsp_kind != g_pcr_kind || g_pcsp_region != g_pcr_region || g_pcsp_identity_computed != g_pcr_identity || streq(g_pcsp_graph, g_pcr_graph) == 0:
         pcr_unavailable("PC12-identity")
         return 1
     // Generate the graph facts and locate the loop region by AST position.
     ir_gen_all()
     classification_analyze()
-    target : ., mut = -1
-    si : ., mut = 0
+    target: mut = -1
+    si: mut = 0
     while si < g_sg_count:
         node := sg_ast_node(si)
         if node >= 0:
@@ -565,7 +565,7 @@ fn pc_receipt_check(receipt_path: string, src_path: string) -> int:
         pcr_unavailable("PC13-region")
         return 1
     f := classification_region_facts(target)
-    kind : ., mut = PC_KIND_FIXPT
+    kind: mut = PC_KIND_FIXPT
     if g_pcr_kind == PCSP_KIND_MUTUAL:
         kind = PC_KIND_MUTUAL
     gid := pc_region_graph_identity(target)
@@ -573,7 +573,7 @@ fn pc_receipt_check(receipt_path: string, src_path: string) -> int:
     sid := pc_solution_identity(gid, cid, kind)
     pc_register_receipt(kind, PC_STATUS_VERIFIED, 0, gid, cid, sid, 0, 0)
     classification_analyze()
-    ok : ., mut = 0
+    ok: mut = 0
     if kind == PC_KIND_FIXPT:
         if classification_region_loop(target) == CLS_LOOP_FIXPT:
             ok = 1
@@ -590,13 +590,13 @@ fn pc_receipt_check(receipt_path: string, src_path: string) -> int:
     else:
         print("MUTUAL")
     print(" region=")
-    print(int_str(target))
+    print(intStr(target))
     print(" graph=")
     print(g_pcsp_graph)
     print(" identity=")
-    print(int_str(g_pcsp_identity_computed))
+    print(intStr(g_pcsp_identity_computed))
     print(" obligations=")
-    println(int_str(g_pcr_obligations))
+    println(intStr(g_pcr_obligations))
     print("[pc-receipt] classification=")
     if kind == PC_KIND_FIXPT:
         print("FIXPT")
@@ -616,22 +616,22 @@ fn pcsrc_emit(out_path: string, require_kernel: int, receipt_path: string) -> in
     if rc != 0:
         print("[pc-verify-source] classification=UNKNOWN reason=PC07-csr-write\n")
         return 1
-    proved : ., mut = 0
-    certs : ., mut = 0
-    i : ., mut = 0
+    proved: mut = 0
+    certs: mut = 0
+    i: mut = 0
     while i < g_spec_count:
-        if cell_load(g_csr1_vc_res, i * 8) == 1:
+        if decodeField(g_csr1_vc_res, i * 8, signedLittleEndianField(8)) == 1:
             proved = proved + 1
-            if cell_load(g_csr1_vc_cert, i * 8) != 4294967295:
+            if decodeField(g_csr1_vc_cert, i * 8, signedLittleEndianField(8)) != 4294967295:
                 certs = certs + 1
         i = i + 1
-    if proved != expected || certs != expected || str_len(g_csr1_kernel_build) == 0:
+    if proved != expected || certs != expected || strlen(g_csr1_kernel_build) == 0:
         print("[pc-verify-source] classification=UNKNOWN reason=PC08-unproven csr=")
         print(out_path)
         print(" proved=")
-        print(int_str(proved))
+        print(intStr(proved))
         print(" certs=")
-        println(int_str(certs))
+        println(intStr(certs))
         return 1
     if require_kernel != 0:
         cmd := "nice -n 19 python3 tests/kernel/csr_check.py --check \"" + out_path + "\" --require-kernel"
@@ -639,7 +639,7 @@ fn pcsrc_emit(out_path: string, require_kernel: int, receipt_path: string) -> in
             print("[pc-verify-source] classification=UNKNOWN reason=PC09-external-check csr=")
             println(out_path)
             return 1
-    if str_len(receipt_path) > 0:
+    if strlen(receipt_path) > 0:
         if pcsrc_write_receipt(receipt_path, out_path, expected) != 0:
             print("[pc-verify-source] classification=UNKNOWN reason=PC15-receipt-write\n")
             return 1
@@ -651,15 +651,15 @@ fn pcsrc_emit(out_path: string, require_kernel: int, receipt_path: string) -> in
     print(" graph=")
     print(g_pcsp_graph)
     print(" region=")
-    print(int_str(g_pcsp_region))
+    print(intStr(g_pcsp_region))
     print(" identity=")
-    print(int_str(g_pcsp_identity_computed))
+    print(intStr(g_pcsp_identity_computed))
     print(" obligations=")
-    print(int_str(expected))
+    print(intStr(expected))
     print(" proved=")
-    print(int_str(proved))
+    print(intStr(proved))
     print(" certs=")
-    print(int_str(certs))
+    print(intStr(certs))
     print(" csr=")
     println(out_path)
     return 0
@@ -675,8 +675,8 @@ fn pcsrc_prepare(src_path: string) -> int:
     // Source identity = content digest + function/loop position. The digest is
     // injected into graph and the position into region, so the same source at a
     // different position or content cannot reuse a certificate.
-    g_pcsrc_digest = csr1_hex(csr1_hash_parts("CORE-PC-SOURCE-1", g_source, ""))
-    g_pcsp_graph = "source:" + csr1_basename(src_path) + "#" + g_pcsrc_digest + "@" + g_pcsrc_fn_name + ":" + int_str(g_pcsrc_line) + ":" + int_str(g_pcsrc_col)
+    g_pcsrc_digest = csr1_hex(csr1_hash_parts("CORE-PC-SOURCE-1", sm_main_text(), ""))
+    g_pcsp_graph = "source:" + csr1_basename(src_path) + "#" + g_pcsrc_digest + "@" + g_pcsrc_fn_name + ":" + intStr(g_pcsrc_line) + ":" + intStr(g_pcsrc_col)
     g_pcsp_region = g_pcsrc_line * 10000 + g_pcsrc_col
     if g_pcsrc_kind == PCSP_KIND_MUTUAL:
         g_pcsp_least = 0
@@ -696,6 +696,6 @@ fn pc_verify_source_run(src_path: string, out_path: string, require_kernel: int,
             print("[pc-verify-source] classification=UNKNOWN reason=PCS01-pattern ")
             println("no finite bool fixed-point loop recognised")
         return 1
-    if str_len(out_path) == 0:
+    if strlen(out_path) == 0:
         out_path = "build/pc-verify-source.csr"
     return pcsrc_emit(out_path, require_kernel, receipt_path)

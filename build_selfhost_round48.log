@@ -1,0 +1,54 @@
+=== Building Core native binaries ===
+
+--- Runtime (rt.s) ---
+  -> build/runtime.3.o
+
+[GUARD] corec: manifest OK (72 files)
+--- corec ---
+  Tokens: 197356
+Traceback (most recent call last):
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 534, in <module>
+    main()
+    ~~~~^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 416, in main
+    compile_and_assemble(corec_src, label='corec', out_name='corec',
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         module_aliases=module_aliases)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/build_selfhost_native.py", line 335, in compile_and_assemble
+    ast = lower_compilation_unit(ast)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 668, in lower_compilation_unit
+    transformed = _transform(ast, context)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 647, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name), context))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 563, in _transform
+    return [_transform(x, context) for x in node]
+            ~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 647, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name), context))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 528, in _transform
+    changed = _transform(statement, context)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 647, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name), context))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 647, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name), context))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 528, in _transform
+    changed = _transform(statement, context)
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 647, in _transform
+    setattr(node, f.name, _transform(getattr(node, f.name), context))
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 602, in _transform
+    lowered_args.append(_transform(arg, context))
+                        ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 602, in _transform
+    lowered_args.append(_transform(arg, context))
+                        ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/DslsDZC/core/bootstrap/corec/frontend/v6_lower.py", line 631, in _transform
+    raise V6LowerError(
+        f'named relation literal {names!r} does not uniquely match a '
+        f'record declaration; cannot lower without guessing; fields={node.fields!r}')
+corec.frontend.v6_lower.V6LowerError: named relation literal ['needed', 'capacity'] does not uniquely match a record declaration; cannot lower without guessing; fields=[('needed', Ident(name='headerNeeded')), ('capacity', Ident(name='capacity'))]

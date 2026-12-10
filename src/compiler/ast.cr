@@ -177,24 +177,9 @@ MAX_GENERICS : int = 4      // max generic params per declaration (language limi
 // fields and variants moved to side tables. P022/P023 are no longer emitted. The
 // layout source is dyn_arr.cr's OFF_SI_*/OFF_EI_* constants and side-table accessors.
 
-// Token struct
-type Token = <
-    kind: int
-    lexeme: string
-    int_val: int
-    line: int
-    col: int
->
-
 // The old FuncInfo, StructInfo, EnumInfo, and EnumVariant mirror structs had no
 // type users and no longer matched the runtime layout. They were removed. The
 // layout source is dyn_arr.cr's ESZ_*/OFF_* constants and side-table accessors.
-// Loop context (for break/continue)
-type LoopInfo = <
-    start_label: string
-    end_label: string
->
-
 // Block statement index storage: sequential statement indices for each block
 // EXPR_BLOCK uses a=start_idx_into_g_block_stmts, b=stmt_count
 
@@ -281,7 +266,7 @@ EXPR_EXTERN : int = 48  // a=name_ni, b=first_param, c=param_count, data=ffi_lan
 EXPR_OPTIONAL : int = 49  // a=inner type node (T? 类型位置)
 
 // String interpolation hole. The parser splits "a${expr}b" into
-// ("a" + HOLE(int_str(expr))) + "b". The checker rewrites the HOLE node in place to
+// ("a" + HOLE(intStr(expr))) + "b". The checker rewrites the HOLE node in place to
 // a typed conversion call. data is the interned hole text; line and col locate the
 // hole for diagnostics.
 EXPR_INTERP_HOLE : int = 50  // data=hole text ni（解析期）；checker 改写后本 kind 不再存在
@@ -455,6 +440,16 @@ OP_GT : int = 9
 OP_LE : int = 10
 OP_GE : int = 11
 OP_AND : int = 12
+
+// §9.9 interpolation formats. The IR records which format was written; how a target renders it is the backend's business.
+FORMAT_DEFAULT : int = 0
+FORMAT_DECIMAL : int = 1
+FORMAT_HEX : int = 2
+FORMAT_BINARY : int = 3
+FORMAT_FIXED : int = 4
+FORMAT_LEFT : int = 5
+FORMAT_RIGHT : int = 6
+FORMAT_CENTER : int = 7
 OP_OR : int = 13
 OP_ASSIGN : int = 14
 OP_SHL : int = 15  // strength reduction: x << n
@@ -807,16 +802,9 @@ SYM_SO_FN : int = 6
 SYM_FN_ALIAS : int = 7
 
 // Parameter/function tag flags (stored in sym_type for SYM_SO_FN)
-TAG_VARIADIC : int = 1
-TAG_AUTO_STR  : int = 2
 
-g_gen_apply_data : string, mut
-g_gen_apply_data_count : int, mut
-g_gen_apply_data_cap : int, mut
 
 // Module system globals
-g_line_count : int, mut
-g_source_dir : string, mut  // directory of the main source file (for _import.core lookup)
 
 // IR instruction opcodes
 IR_NOP : int = 0
@@ -898,42 +886,66 @@ type IRInstr = <
     type_kind: int // type info
 >
 
-// === Dataflow Graph (.cir) structures ===
-
-type DFNode = <
-    opcode: int
-    dest_var: int // IR var this node defines (-1 if none)
-    src1: int // original operands (same semantics as IRInstr)
-    src2: int
-    src3: int
-    type_kind: int
-    first_edge: int // index of first outgoing edge into g_df_edges (-1 = none)
-    edge_count: int // number of outgoing edges
->
-
-type DFEdge = <
-    from_node: int
-    to_node: int
-    next_out: int // next edge from same source (-1 = none)
-    kind: int // 0=data (def-use), 1=state (ordering/termination)
->
-
 // Dataflow graph arrays
-g_df_nodes : string, mut
-g_df_node_count : int, mut
-g_df_node_cap : int, mut
-g_df_edges : string, mut
-g_df_edge_count : int, mut
-g_df_edge_cap : int, mut
-g_df_var_producer : string, mut
-g_df_func_node_start : string, mut
-g_df_func_node_count : string, mut
 // Per-function edge start. df_begin_func records g_df_edge_count; the function's
 // edges are [edge_start, g_df_edge_count). This avoids writing the whole edge table
 // for every function.
-g_df_func_edge_start : string, mut
-g_df_cap : int, mut
 
 // Usage count: how many consumers each IR variable has
-g_var_use_count : string, mut
-g_var_use_count_cap : int, mut
+
+
+// ── typed compiler tables ──
+// These records are the semantic form of the tables the .ccr carrier also
+// serializes. Field order and byte layout belong to the carrier; analysis code
+// uses these names and types directly.
+type MethodRow = <
+    ownerType: int
+    methodName: int
+    mangledName: int
+    library: int
+>
+
+type FileRow = <
+    nameId: int
+    path: string
+    sourceMap: int
+>
+
+type ModuleRow = <
+    aliasName: int
+    fileId: int
+    path: string
+>
+
+type PluginTagRow = <
+    namespace: int
+    name: int
+    data: int
+>
+
+type PluginRtypeRow = <
+    rtypeNamespace: int
+    rtypeName: int
+    rtypeData: int
+>
+
+type OpenDocRow = <
+    path: string
+    source: string
+    length: int
+>
+
+type PurityInstanceRow = <
+    source: int
+    typeArgs: int
+    instance: int
+>
+
+type RegionLabelRow = <
+    node: int
+    labels: int
+    function: int
+    parent: int
+>
+
+// Legacy flat-AST buffers.

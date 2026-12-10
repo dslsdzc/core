@@ -21,8 +21,8 @@ fn work(n: int) -> int:
 fn main() -> int:
     sched_init_n(4)
     t0 := conc_now_ms()
-    sum : ., mut = 0
-    i : ., mut = 0
+    sum: mut = 0
+    i: mut = 0
     loop:
         if i >= 2000:
             break
@@ -32,7 +32,7 @@ fn main() -> int:
     t1 := conc_now_ms()
     if sum != 1999000:
         return 1
-    println_i(t1 - t0)
+    println("${t1 - t0}")
     return 0
 """
 

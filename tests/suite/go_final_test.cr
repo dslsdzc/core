@@ -16,7 +16,7 @@ fn main() -> int:
     result := chan_recv(ch)
     if result != 441:
         print("FAIL: ")
-        println(int_str(result))
+        println(intStr(result))
         return 1
     println("ALL PASS")
     return 0

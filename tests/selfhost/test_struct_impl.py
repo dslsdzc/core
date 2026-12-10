@@ -289,7 +289,7 @@ impl C:
         self.n = self.n + 1
 
 fn main() -> int:
-    c : ., mut = C { n = 40 }
+    c: mut = C { n = 40 }
     c.bump()
     c.bump()
     return c.n

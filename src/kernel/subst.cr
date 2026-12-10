@@ -22,8 +22,8 @@ fn subst_id_of(e : int) -> int:
 // Wk composed n times. Context lookup adds one Wk per level, so index x is
 // weakened x+1 times.
 fn subst_wk_n(n : int) -> int:
-    s : ., mut = mk_weaken()
-    i : ., mut = 1
+    s: mut = mk_weaken()
+    i: mut = 1
     loop:
         if i >= n:
             break

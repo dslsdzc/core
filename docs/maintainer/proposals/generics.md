@@ -1,6 +1,6 @@
 # Core 泛型
 
-> 定位：受众 = 维护者/贡献者；状态 = 已退役（V4 删除显式泛型语法）。泛型函数/struct + 跨模块实例化（monomorph.cr）已纳入自举；本设计文档留作机制参考，细节见 checker.cr/monomorph.cr/tests/suite/generics_test.cr。
+> 定位：受众 = 维护者、贡献者；状态 = 已退役（V4 删除显式泛型语法）。泛型函数、泛型 struct 与跨模块实例化（monomorph.cr）已纳入自举；本文留作机制参考，细节见 checker.cr/monomorph.cr/tests/suite/generics_test.cr。
 
 ## 设计原则
 
@@ -73,18 +73,11 @@ add("a", "b");       //  string 支持 +
 
 泛型函数的每次实例化在图上产生独立子图。
 
-```
-源代码：
-    x := identity(42);
-    y := identity("hello");
-
-图：
-    ┌─ identity(int) ────┐    ┌─ identity(string) ──┐
-    │  CONST(42)          │    │  CONST("hello")      │
-    │  RETURN             │    │  RETURN              │
-    └────────────────────┘    └──────────────────────┘
-    一次实例化                 一次实例化
-    独立子图                    独立子图
+```mermaid
+flowchart LR
+    SRC["源代码<br/>x := identity(42)<br/>y := identity(#quot;hello#quot;)"]
+    SRC -->|实例化| I1["identity(int)<br/>CONST(42)、RETURN<br/>一次实例化，独立子图"]
+    SRC -->|实例化| I2["identity(string)<br/>CONST(#quot;hello#quot;)、RETURN<br/>一次实例化，独立子图"]
 ```
 
 ### 跨模块泛型

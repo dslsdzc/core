@@ -18,8 +18,10 @@ it, rather than a guess being made here.
 from dataclasses import fields, is_dataclass
 
 from corec.syntax.ast import (
-    Block, Call, Compose, ExprStmt, FunctionDecl, Ident, IdentPattern, ImplDecl, Lambda,
-    LetStmt, Literal, Param, ReturnStmt, Stmt, Wildcard,
+    AliasPattern, Block, Call, Compose, ExprStmt, FunctionDecl, GuardPattern, Ident,
+    IdentPattern, ImplDecl, Lambda, LetStmt, ListPattern, Literal, MappingPattern, Match,
+    NamedRelationPattern, OrPattern, Param, RestPattern, ReturnStmt, Stmt, StructPattern,
+    TuplePattern, TypePattern, Wildcard,
 )
 
 
@@ -53,9 +55,52 @@ def _names_in(node, found):
     return found
 
 
+def _pattern_names(pattern, bound):
+    if isinstance(pattern, IdentPattern):
+        bound.add(pattern.name)
+    elif isinstance(pattern, AliasPattern):
+        bound.add(pattern.name)
+        _pattern_names(pattern.pattern, bound)
+    elif isinstance(pattern, RestPattern):
+        if pattern.name:
+            bound.add(pattern.name)
+    elif isinstance(pattern, TuplePattern):
+        for item in pattern.patterns:
+            _pattern_names(item, bound)
+    elif isinstance(pattern, ListPattern):
+        for item in pattern.patterns:
+            _pattern_names(item, bound)
+        if pattern.rest:
+            bound.add(pattern.rest)
+    elif isinstance(pattern, OrPattern):
+        for item in pattern.patterns:
+            _pattern_names(item, bound)
+    elif isinstance(pattern, StructPattern):
+        for _, item in pattern.fields:
+            _pattern_names(item, bound)
+    elif isinstance(pattern, NamedRelationPattern):
+        for _, item in pattern.fields:
+            _pattern_names(item, bound)
+        if pattern.rest:
+            bound.add(pattern.rest)
+    elif isinstance(pattern, MappingPattern):
+        for _, item in pattern.entries:
+            _pattern_names(item, bound)
+        if pattern.rest:
+            bound.add(pattern.rest)
+    elif isinstance(pattern, TypePattern):
+        _pattern_names(pattern.pattern, bound)
+    elif isinstance(pattern, GuardPattern):
+        _pattern_names(pattern.pattern, bound)
+    return bound
+
+
 def _lets_in(node, bound):
     if isinstance(node, LetStmt):
         bound.update(node.names)
+    if isinstance(node, Match):
+        for arm in node.arms:
+            _pattern_names(arm.pattern, bound)
     if is_dataclass(node):
         for f in fields(node):
             _lets_in(getattr(node, f.name), bound)

@@ -26,7 +26,7 @@ python3 tests/bootstrap/test_generics.py
 核心文件有三个：
 
 - test_compile.py：自举管线的基本检查（拼接编译器源码并编译，执行示例程序并比对结果）
-- test_impl.py：impl/方法接收者/self 字段。CHECK_CASES（check 通过）和 NATIVE_CASES（编译成 ELF 运行，断言退出码）
+- test_impl.py：impl、方法接收者、self 字段。CHECK_CASES（check 通过）和 NATIVE_CASES（编译成 ELF 运行，断言退出码）
 - test_borrow.py：借用检查的 7 条规则（分类见第二节）。用例是 `(名称, 内联源码, 期望是否报借用错)`，测试写临时 `.cr` 文件并运行 `corec check`。约定：期望有诊断时退出码为 1，无诊断时为 0（check 命令按“有诊断即失败”处理；断言以当前约定为准，见文件内注释）
 
 运行方法：
@@ -56,7 +56,7 @@ chmod +x /tmp/core_suite_bin && /tmp/core_suite_bin
 
 通用结构：文件头部定义 helper，中间是用例列表或内联调用，结尾汇总结果（passed/failed，然后调用 sys.exit）。添加后先运行单文件，再运行该套件的全部用例；修改编译器本体后还要执行第三节的 full-bootstrap。
 
-- bootstrap 管线类：模块体直接调用 `run_test(name, src, expected)`（int 结果）或 `run_test_raw(name, src, expected)`（string/float）：
+- bootstrap 管线类：模块体直接调用 `run_test(name, src, expected)`（int 结果）或 `run_test_raw(name, src, expected)`（string 或 float 结果）：
   ```python
   run_test("add", "fn add(a: int, b: int) -> int { return a + b; } fn main() -> int { return add(2, 3); }", 5)
   ```
@@ -69,7 +69,7 @@ chmod +x /tmp/core_suite_bin && /tmp/core_suite_bin
   5. borrow released after block scope exit
   6. normal copy use
   7. mutable then immutable borrow
-- selfhost impl/编译（test_impl.py）：CHECK_CASES 添加 `(名称, 源码)`（check 通过）；NATIVE_CASES 添加 `(名称, 源码, 期望退出码)`（运行原生 ELF）。
+- selfhost impl 与编译（test_impl.py）：CHECK_CASES 添加 `(名称, 源码)`（check 通过）；NATIVE_CASES 添加 `(名称, 源码, 期望退出码)`（运行原生 ELF）。
 - suite 集成：新建 `tests/suite/xxx_test.cr`，`fn main() -> int` 的正常路径 `return 0`；崩溃或非零退出为失败。`*_mini*.cr` 命名会被 CI 跳过。
 
 ## 三、回归流程
@@ -86,7 +86,7 @@ cp ./build/corearch /tmp/corearch && chmod +x /tmp/corec2 /tmp/corearch
 cmp /tmp/corec2 /tmp/corec3                                             # 检查：两代编译器输出逐字节一致
 ```
 
-说明：固定使用 `-O 0`（CI 实录；O1 现状见第四节）。生成 corec3 后运行一次 `--help` 做基本检查。后端独立回归（ELF 后端/自举 corearch）：`python3 tests/selfhost/test_backend_bootstrap.py`（三阶段自举 corearch 并比对，内置 nice 和超时）。
+说明：固定使用 `-O 0`（CI 实录；O1 现状见第四节）。生成 corec3 后运行一次 `--help` 做基本检查。后端独立回归（ELF 后端与自举 corearch）：`python3 tests/selfhost/test_backend_bootstrap.py`（三阶段自举 corearch 并比对，内置 nice 和超时）。
 
 CI job 列表（本地复现命令为 `CI_JOB_NAME=<job> src/ci/run.sh`；run.sh 已内置 `ulimit -c 0`）。2026-11-07 起 PR 层按 area 选择，命令为 `python3 src/ci/run_tests.py --area <area> --profile pr`，完整 area 清单见 `src/ci/areas.toml`：
 
@@ -123,7 +123,7 @@ nice -n 19 python3 tests/selfhost/test_compile.py
 
 ### ELF 字节不一致或产物错乱
 
-- 先检查指令编码层，再怀疑逻辑：[src/arch/x86_64/](../../src/arch/x86_64/) 下的 instr.cr（指令发射编码）、sizes.cr（`sz_*` 字节数预估，label 前向引用依赖它）；[src/format/elf/](../../src/format/elf/) 下的 resolve.cr（label 解析后的填充）。修改指令发射时同步修改 instr 和 sizes 两处。
+- 排查顺序：先检查指令编码层，再检查逻辑：[src/arch/x86_64/](../../src/arch/x86_64/) 下的 instr.cr（指令发射编码）、sizes.cr（`sz_*` 字节数预估，label 前向引用依赖它）；[src/format/elf/](../../src/format/elf/) 下的 resolve.cr（label 解析后的填充）。指令发射的修改需要同步覆盖 instr 与 sizes 两处。
 - 比对方法：O0 下 corec2 与 corec3 不一致，说明编译不自洽。排除输出差异（路径或环境）后缩小到最小复现，修复后先运行 suite，再运行 full-bootstrap。
 
 ### trap 类测试挂起（桌面环境）

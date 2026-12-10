@@ -7,15 +7,15 @@ Status: DONE
 
 ---
 
-## 0. 本报告「复跑 / 继承」口径（诚实声明）
+## 0. 本报告“复跑 / 继承”口径（诚实声明）
 
 | 类别 | 内容 |
 |---|---|
 | 本 Task 实际运行 | ① 全量回归 46 套件（含 `selftest-types` 212/212、`test_iface_ops` 76/76）；② ELF canary 开/关影子两态；③ `.ccr` 4 档（对 base1/base5/cur 三方）；④ 21 档语料 + 自源 check 的同源双编译器对拍（base1/base5/cur 三方）；⑤ 32 档影子通道复跑（base5 vs cur）；⑥ 自举链 + N06 + 冒烟 + 构建确定性；⑦ 构建产物 sha 复核。 |
-| 继承（未重跑，理由 = 同批已完成且输入未变） | ① 各任务的突变控制（T2/T3/T4/T5/T6 各自的三/四层探针实验），本 Task 空间上不可重跑（探针已撤、纪律禁还原）；② 各任务的行为探针（T4 32 例 / T5 44 例 / T6 52 例），其永久形态即 `type_selftest.cr` 的 212 例与 `test_iface_ops.py` 的 76 例，本 Task 已复跑并全部通过；③ 计划 第 5 节 记的「计划本未复测」项（ELF 基线、影子 71 文件口径），本 Task 用同源对拍取代历史数字。 |
-| 基线二进制（冻结拷贝，sha 已核） | `/tmp/p2b2_base_bin/corec` = `80c1b6c7…`（T1 完成态；T1 报告实测「与 P2b 前逐字节同」因此 可以作为 pre-P2b 行为的代理）· `/tmp/p2b5_base_bin/corec` = `b3a1a6b2…`（T5 完成态 = T6 的直接前驱）。 |
+| 继承（未重跑，理由 = 同批已完成且输入未变） | ① 各任务的突变控制（T2/T3/T4/T5/T6 各自的三/四层探针实验），本 Task 空间上不可重跑（探针已撤、纪律禁还原）；② 各任务的行为探针（T4 32 例 / T5 44 例 / T6 52 例），其永久形态即 `type_selftest.cr` 的 212 例与 `test_iface_ops.py` 的 76 例，本 Task 已复跑并全部通过；③ 计划 第 5 节 记的“计划本未复测”项（ELF 基线、影子 71 文件口径），本 Task 用同源对拍取代历史数字。 |
+| 基线二进制（冻结拷贝，sha 已核） | `/tmp/p2b2_base_bin/corec` = `80c1b6c7…`（T1 完成态；T1 报告实测“与 P2b 前逐字节同”因此 可以作为 pre-P2b 行为的代理）· `/tmp/p2b5_base_bin/corec` = `b3a1a6b2…`（T5 完成态 = T6 的直接前驱）。 |
 
-为什么 base1 可作 pre-P2b 代理：Task 1 是纯建层（零消费者），T1 报告 第 2 节 判据 3/4/5 实测「ELF 逐字节同 + `.ccr` 逐字节同 + 32 语料 check 输出逐字节同」；且 T2~T6 各自与其直接前驱的对拍（同源双编译器）逐字节空 因此 传递链为 base1 == base2 == … == base5 == cur（本 Task 亲自复验了链上两端：base1 vs cur、base5 vs cur）。
+为什么 base1 可作 pre-P2b 代理：Task 1 是纯建层（零消费者），T1 报告 第 2 节 判据 3/4/5 实测“ELF 逐字节同 + `.ccr` 逐字节同 + 32 语料 check 输出逐字节同”；且 T2~T6 各自与其直接前驱的对拍（同源双编译器）逐字节空 因此 传递链为 base1 == base2 == … == base5 == cur（本 Task 亲自复验了链上两端：base1 vs cur、base5 vs cur）。
 
 ---
 
@@ -23,7 +23,7 @@ Status: DONE
 
 命令：`for f in tests/bootstrap/*.py tests/selfhost/*.py; do timeout 1200 nice -n 19 python3 "$f"; done`（脚本 `/tmp/p2b7_regress.sh`，摘要 `/tmp/p2b7_regress_run1/summary.txt`）
 
-结果：46/46 rc=0（7 bootstrap + 39 selfhost）。逐套件（rc=0 全部；「判据行」= 各测试自报）：
+结果：46/46 rc=0（7 bootstrap + 39 selfhost）。逐套件（rc=0 全部；“判据行”= 各测试自报）：
 
 | # | 套件（bootstrap 7） | 判据行 | # | 套件（selfhost 39） | 判据行 |
 |---|---|---|---|---|---|
@@ -62,7 +62,7 @@ Status: DONE
 | | | | 45 | test_tuple_slots | 14/14 |
 | | | | 46 | test_type_engine | PASS（selftest-types 212/212） |
 
-计数口径勘误（诚实声明）：计划/TODO #27 记「38 套件（7 + 31）」。本 Task 实测 = 46（`ls tests/bootstrap/*.py` = 7 · `ls tests/selfhost/*.py` = 39），差 8 = TODO #27 收尾时点之后的新增套件（`test_iface_ops` 本批新增 + 期间他人批次的 test_* 新增），非计划漏算。CI 挂点现状（`src/ci/run.sh` 实核）：`bootstrap-tests` 挂 3 档（pipeline/borrow/generics）、`selfhost-tests` 挂 15 档（compile/type_engine/iface_ops/purity/ccr_v7/impl/borrow/pointer_safety/params_limit/tuple_slots/agg_slots/agg_checks/nested_fn/interp_parity/cache_identity），其余 28 档（39−15 selfhost + 4 bootstrap）未挂 CI（本 Task 照原样回归，全部通过，没有自行改动挂点）。
+计数口径勘误（诚实声明）：计划/TODO #27 记“38 套件（7 + 31）”。本 Task 实测 = 46（`ls tests/bootstrap/*.py` = 7 · `ls tests/selfhost/*.py` = 39），差 8 = TODO #27 收尾时点之后的新增套件（`test_iface_ops` 本批新增 + 期间他人批次的 test_* 新增），非计划漏算。CI 挂点现状（`src/ci/run.sh` 实核）：`bootstrap-tests` 挂 3 档（pipeline/borrow/generics）、`selfhost-tests` 挂 15 档（compile/type_engine/iface_ops/purity/ccr_v7/impl/borrow/pointer_safety/params_limit/tuple_slots/agg_slots/agg_checks/nested_fn/interp_parity/cache_identity），其余 28 档（39−15 selfhost + 4 bootstrap）未挂 CI（本 Task 照原样回归，全部通过，没有自行改动挂点）。
 
 直接命令复核：`nice -n 19 ./build/corec selftest-types | tail -1` 输出 `212/212 type-engine cases passed`（rc=0）。
 
@@ -89,7 +89,7 @@ nice -n 19 ./build/corec clean-cache && nice -n 19 ./build/corec build tests/sui
 | generics_test | `35cf0f261c1bd052d69d660bf0c2c148a4bef815eccab48ee5e13fd2adbf5d23` |
 | dyn_test | `dfb82d2b873cc3c90b62a89edbf4f809b197a092cc3946f8216f2bccbba1626f` |
 
-因此 `.ccr` 变更面 = 空（四档与 T1~T6 报告值逐字一致，跨批可比；注册表「不 alloc `g_types` 行」的设计兑现）。
+因此 `.ccr` 变更面 = 空（四档与 T1~T6 报告值逐字一致，跨批可比；注册表“不 alloc `g_types` 行”的设计兑现）。
 
 ### 2.3 同源双编译器对拍（语料 + 自源 + 影子）
 
@@ -105,7 +105,7 @@ nice -n 19 ./build/corec clean-cache && nice -n 19 ./build/corec build tests/sui
 
 ---
 
-## 3. 既有 red 复确认（「2 条 TF01 非本批引入」）
+## 3. 既有 red 复确认（“2 条 TF01 非本批引入”）
 
 `check src/compiler` 输出（stdout）两编译器在同一份源上逐字节相同，内容恰 2 条：
 
@@ -140,23 +140,23 @@ nice -n 19 ./build/corec run 'fn main() -> int { return 42; }'   # rc=42
 
 ## 5. 收紧清单（计划 Step 4）：= 空
 
-- 本批「旧接受到新拒绝」= 零条；反向「旧拒绝到新接受」= 零条。
+- 本批“旧接受到新拒绝”= 零条；反向“旧拒绝到新接受”= 零条。
 - 证据方法（计划指定口径）：旧二进制 × 新源 vs 新二进制 × 新源，① 21 档语料 `check` 输出（stdout+stderr+rc）逐字节同；② 自源 `check src/compiler` 逐字节同；③ 32 档影子通道逐字节同；④ 4 档 `.ccr` 三方同；⑤ ELF canary 开/关两态同。旧侧取 base1（T1 完成态 = pre-P2b 行为代理，传递链见 第 0 节）与 base5（直接前驱）双基准。
-- 与任务侧台账一致：T4/T5/T6 各自报「收紧清单 = 空」且各自与前一任务基线同源对拍空，本 Task 在批级上把链的两端亲自复验（base1↔cur、base5↔cur），故「空」不是逐任务声明的简单叠加。
+- 与任务侧台账一致：T4/T5/T6 各自报“收紧清单 = 空”且各自与前一任务基线同源对拍空，本 Task 在批级上把链的两端亲自复验（base1↔cur、base5↔cur），故“空”不是逐任务声明的简单叠加。
 - 为什么预期为空（结构性）：表的每一格 = 现状代码逐格转录（格注现状 `file:line`）；且本批 36 个候选站点中仅 5 个门可零行为变化接线（读表 = 同判定的寻址替换）。未接线站点逐条实测理由见 第 6 节。
 
 ---
 
 ## 6. P3 交接包（本 Task 最有价值产出；计划 Step 5 + lead 加码）
 
-落点选择（已声明）：① P3 计划新增「附录 A：R2 P2b 交接包」（`docs/superpowers/plans/2026-09-11-r2-p3-capabilities.md`，+94 行），主实现方式（P3 实施者的第一读物；且在该计划「与 P2b 的交接面」节就地加了重定注释：交接契约 ① `iface_satisfies` 未交付、条目无变型字段 因此 Task 2/6 开工前先补）；② findings 文档新增第 12 节「P2b 后：公理区事实表」（+23 行），计划 Step 5 指定的九条宽松面落格记录。
+落点选择（已声明）：① P3 计划新增“附录 A：R2 P2b 交接包”（`docs/superpowers/plans/2026-09-11-r2-p3-capabilities.md`，+94 行），主实现方式（P3 实施者的第一读物；且在该计划“与 P2b 的交接面”节就地加了重定注释：交接契约 ① `iface_satisfies` 未交付、条目无变型字段 因此 Task 2/6 开工前先补）；② findings 文档新增第 12 节“P2b 后：公理区事实表”（+23 行），计划 Step 5 指定的九条宽松面落格记录。
 
 附录 A 内容（dense 表 + file:line）：
-- A.1 已接线面（P3 的「已就位」清单）：字面量定型 5 处 `checker.cr:1906/1908/1909/1910/1911` · 算术门 `:1969` · 逻辑门 `:1984` · `if` 门 `:2298` · `while` 门 `:2411` · 索引后备门 `:2678` · TY 到 TI 单表 8 站点（`:742/:1397/:1063/:1089/:1146/:1682/:1737/:2159` 对应 `iface_registry.cr:259-270`）。
+- A.1 已接线面（P3 的“已就位”清单）：字面量定型 5 处 `checker.cr:1906/1908/1909/1910/1911` · 算术门 `:1969` · 逻辑门 `:1984` · `if` 门 `:2298` · `while` 门 `:2411` · 索引后备门 `:2678` · TY 到 TI 单表 8 站点（`:742/:1397/:1063/:1089/:1146/:1682/:1737/:2159` 对应 `iface_registry.cr:259-270`）。
 - A.2 未接线站点台账 31 条（= T4 的 14 + T5 的 17），逐条：站点行号（P2b 末，报告接线前的行号）· 现状语义 · 不接线的实测理由 · P3 动作。理由三分类：结果规则 / 无拒绝路径 / 谓词非类级位 ，全部有探针或全行枚举或突变实证支持（引用 T4/T5 报告节号）。
-- A.3 P3 裁决点 10 项：① `iface_satisfies` 未交付（P3 先补）② `name_ni=-1`（.ccr STR 段约束，首个消费者裁决）③ `TY_DEX_S` 不入表 ④ `never` 调用位点=unit 而类型位点=never（插桩实测可达）⑤ 「全许可列」11 位 × 13 类（比较 6 / 一元 4 / 转换 1）⑥ 字段·转换面无拒绝路径 ⑦ dyn 逐行谓词 + 位图 64 上限 ⑧ 索引侧缺「须 int」位 ⑨ 枚举域无 `AK_SUM`/`AK_FN` 条目（Task 3/4 走桥接展开，勿查注册表）⑩ 性能面（13 条线性扫；扩到热路径前先看编译耗时）。
-  - 勘误一（计数）：lead 简报记「20 个全许可列站点」，无法复现；实测 = 11 个 op 位 × 13 类 = 143 格，未接线站点合计 31（已写入 A.3-⑤，逐条见 A.2）。
-- A.4 表结构事实：40B × 5 字段布局 · 位下标约定（`OP_*` 直用 / `UOP_*`+20 / `IP_*`=25..31）与「`IP_*` 必须落 `globals.cr`」的声明序约束 · 三态纪律 · 初始化挂点与「不得 `str_intern`」 · 桥接单源化边界（`sh_native_ak(TI_DYN) == -1`） · 单表码 7 撞车格与 `TY_DEX_S` 归 P4/P5 · AK↔TI 语义分派守卫。
+- A.3 P3 裁决点 10 项：① `iface_satisfies` 未交付（P3 先补）② `name_ni=-1`（.ccr STR 段约束，首个消费者裁决）③ `TY_DEX_S` 不入表 ④ `never` 调用位点=unit 而类型位点=never（插桩实测可达）⑤ “全许可列”11 位 × 13 类（比较 6 / 一元 4 / 转换 1）⑥ 字段·转换面无拒绝路径 ⑦ dyn 逐行谓词 + 位图 64 上限 ⑧ 索引侧缺“须 int”位 ⑨ 枚举域无 `AK_SUM`/`AK_FN` 条目（Task 3/4 走桥接展开，勿查注册表）⑩ 性能面（13 条线性扫；扩到热路径前先看编译耗时）。
+  - 勘误一（计数）：lead 简报记“20 个全许可列站点”，无法复现；实测 = 11 个 op 位 × 13 类 = 143 格，未接线站点合计 31（已写入 A.3-⑤，逐条见 A.2）。
+- A.4 表结构事实：40B × 5 字段布局 · 位下标约定（`OP_*` 直用 / `UOP_*`+20 / `IP_*`=25..31）与“`IP_*` 必须落 `globals.cr`”的声明序约束 · 三态纪律 · 初始化挂点与“不得 `str_intern`” · 桥接单源化边界（`sh_native_ak(TI_DYN) == -1`） · 单表码 7 撞车格与 `TY_DEX_S` 归 P4/P5 · AK↔TI 语义分派守卫。
 - A.5 指 findings 第 12 节。
 - findings 第 12 节：从九条宽松面到表中格、现状诊断（全部行为探针来源）、P2b 处置、P3 收紧建议（10 行表：比较/算术门/串拼接/一元/解引用/索引类型/字段落空/转换/dyn/range 索引）+ 收紧清单=空声明与证据。
 
@@ -166,21 +166,21 @@ nice -n 19 ./build/corec run 'fn main() -> int { return 42; }'   # rc=42
 
 | 文档 | 改动 |
 |---|---|
-| `docs/superpowers/plans/2026-09-11-r2-p3-capabilities.md` | 「与 P2b 的交接面」加契约重定注（`iface_satisfies` 未交付等）+ 新增附录 A（94 行） |
-| `docs/superpowers/implementation/2026-09-10-type-shadow-findings.md` | 新增第 12 节「P2b 后：公理区事实表」（23 行） |
+| `docs/superpowers/plans/2026-09-11-r2-p3-capabilities.md` | “与 P2b 的交接面”加契约重定注（`iface_satisfies` 未交付等）+ 新增附录 A（94 行） |
+| `docs/superpowers/implementation/2026-09-10-type-shadow-findings.md` | 新增第 12 节“P2b 后：公理区事实表”（23 行） |
 | `docs/superpowers/specs/2026-09-10-type-interface-unification-design.md` | 第 9 节 P2 行 (b) 标为已实施（落点/提交链七提交/判据/未覆盖面/P5 继承项），照 P0/P1/P2a 行的格式 |
-| `TODO.md` | 新增 #30「R2 P2b 实施」（落点 / 提交链七提交 / 判据兑现 / P3 交接指针 / 未覆盖面 / P5 继承项）；#24 末行「P2b 待办」划销并转指 #30；另记 CI 挂点现状（selfhost-tests 15 档含 `test_type_engine.py`（212 例）与 `test_iface_ops.py`（76 例），前者此前 P0/P1/P2a 一路漏挂，本批补挂） |
+| `TODO.md` | 新增 #30“R2 P2b 实施”（落点 / 提交链七提交 / 判据兑现 / P3 交接指针 / 未覆盖面 / P5 继承项）；#24 末行“P2b 待办”划销并转指 #30；另记 CI 挂点现状（selfhost-tests 15 档含 `test_type_engine.py`（212 例）与 `test_iface_ops.py`（76 例），前者此前 P0/P1/P2a 一路漏挂，本批补挂） |
 
 ---
 
 ## 8. 偏差 / concerns（需 lead 过目）
 
-1. 计数勘误（计划数字）：计划 Task 7 Step 1 记「38 套件（7 bootstrap + 31 selfhost）」，实测 46（39 selfhost，差 8 = 期间新增）。本报告一律用实测值；未改计划文件正文（plan-p2b 已收尾，改动面收敛在 TODO/spec/附录）。
-2. lead 简报的「20 个全许可列站点」不可复现，实测 11 位/143 格（见第 6 节勘误一）。若该「20」指别的口径（如 18+18 候选站点或某报告行数），请指出，我可回填；当前以实测口径写入交接包。
-3. 未挂 CI 的 28 档：本 Task 只做回归（全部通过），未扩 CI 挂点（计划未授权、且扩挂点会改 `run.sh` 判据面）。建议单开一条「测试挂点补全」条目（Bootstrap 侧 4 档 + selfhost 侧 24 档）。注：本批新挂的两处（type_engine/iface_ops）是计划 Step 6 明列的，已挂。
+1. 计数勘误（计划数字）：计划 Task 7 Step 1 记“38 套件（7 bootstrap + 31 selfhost）”，实测 46（39 selfhost，差 8 = 期间新增）。本报告一律用实测值；未改计划文件正文（plan-p2b 已收尾，改动面收敛在 TODO/spec/附录）。
+2. lead 简报的“20 个全许可列站点”不可复现，实测 11 位/143 格（见第 6 节勘误一）。若该“20”指别的口径（如 18+18 候选站点或某报告行数），请指出，我可回填；当前以实测口径写入交接包。
+3. 未挂 CI 的 28 档：本 Task 只做回归（全部通过），未扩 CI 挂点（计划未授权、且扩挂点会改 `run.sh` 判据面）。建议单开一条“测试挂点补全”条目（Bootstrap 侧 4 档 + selfhost 侧 24 档）。注：本批新挂的两处（type_engine/iface_ops）是计划 Step 6 明列的，已挂。
 4. 继承而非复跑的项：突变控制与三组行为探针（T4/T5/T6）未重跑（探针已撤、纪律禁还原），其永久形态（selftest 212 + iface_ops 76）已由本 Task 复跑并全部通过，覆盖了该面；如需批级突变复验，须重开探针（建议留给 P3 首任务，照 T6 的三层法）。
 5. `tests/suite/*.cr.{out,rc}`（64 个他人 scratch）仍在工作副本（未删、未入库；路径限定可核）。建议由创建者处置或另立清理条目（删需许可）。
-6. 交接面重定属「实质性」改动：P3 计划原文的交接契约 ① 要求 `iface_satisfies`，P2b 未交付（范围明标零调用者）。附录 A 与交接面注均已写明「P3 Task 2/6 开工前先补」，若 lead 期望 P2b 收口前补出该 API，需另开任务（本 Task 范围 = 收尾，未扩面）。
+6. 交接面重定属“实质性”改动：P3 计划原文的交接契约 ① 要求 `iface_satisfies`，P2b 未交付（范围明标零调用者）。附录 A 与交接面注均已写明“P3 Task 2/6 开工前先补”，若 lead 期望 P2b 收口前补出该 API，需另开任务（本 Task 范围 = 收尾，未扩面）。
 
 ---
 

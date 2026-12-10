@@ -24,8 +24,8 @@ fn g2_slot(v: int) -> int {
 
 fn g2_str_off(si: int) -> int {
     // Each string: [.balign 8] .quad(N) .asciz "..." .balign 8
-    total : ., mut = 0;
-    i : ., mut = 0;
+    total: mut = 0;
+    i: mut = 0;
     loop {
         if i >= g_x86_str_count { break; }
         cur_ni := r64(g_x86_str_offs, i * 8);
@@ -58,7 +58,7 @@ fn g2_rodata_sz() -> int {
 fn e2_w8(buf: string, pos: int, val: int) { store8(buf, pos, val % 256); }
 fn e2_w16(buf: string, off: int, val: int) { e2_w8(buf, off, val % 256); e2_w8(buf, off+1, (val/256) % 256); }
 fn e2_w32(buf: string, pos: int, val: int) {
-    uv : ., mut = val;
+    uv: mut = val;
     if uv < 0 { uv = uv + 4294967296; }  // two's complement for negative rel32
     e2_w8(buf, pos, uv % 256); e2_w8(buf, pos+1, (uv/256) % 256);
     e2_w8(buf, pos+2, (uv/65536) % 256); e2_w8(buf, pos+3, (uv/16777216) % 256);
@@ -151,10 +151,10 @@ fn instr_size(instr_idx: int) -> int {
     }
     if op == IR_CALL {
         fn2 := ""; if s3 >= 0 { fn2 = istr_get(s3); }
-        if str_eq(fn2, "syscall3") != 0 {
+        if streq(fn2, "syscall3") != 0 {
             sz := inst.src2 * 4 + 17; if d >= 0 { sz = sz + 4; } return sz;
         }
-        if str_len(fn2) > 0 {
+        if strlen(fn2) > 0 {
             sz := 5; if d >= 0 { sz = sz + e2_st_size(0, g2_slot(d)); } return sz;
         }
         sz := 2; if d >= 0 { sz = sz + e2_st_size(0, g2_slot(d)); } return sz;
@@ -249,7 +249,7 @@ fn emit_instr(instr_idx: int, buf: string, pos: int) -> int {
             if ai == 0 { r = 7; } if ai == 1 { r = 6; } if ai == 2 { r = 2; } if ai == 3 { r = 1; } if ai == 4 { r = 8; } if ai == 5 { r = 9; }
             if r >= 0 { cp = cp + e2_ld(buf, pos+cp, r, ao); }
         ai = ai + 1; }
-        if str_eq(fn2, "syscall3") != 0 {
+        if streq(fn2, "syscall3") != 0 {
             cp = cp + e2_mov(buf, pos+cp, 0, 7);
             cp = cp + e2_mov(buf, pos+cp, 7, 6);
             cp = cp + e2_mov(buf, pos+cp, 6, 2);
@@ -257,9 +257,9 @@ fn emit_instr(instr_idx: int, buf: string, pos: int) -> int {
             e2_w8(buf, pos+cp, 77); e2_w8(buf, pos+cp+1, 49); e2_w8(buf, pos+cp+2, 210); cp = cp + 3;
             e2_w8(buf, pos+cp, 15); e2_w8(buf, pos+cp+1, 5); cp = cp + 2;
             if d >= 0 { cp = cp + e2_st(buf, pos+cp, 0, g2_slot(d)); }
-        } else if str_len(fn2) > 0 {
+        } else if strlen(fn2) > 0 {
             to := -1; tf := 0;
-            loop { if tf >= g_x86_func_off_count { break; } if str_eq(istr_get(r64(g_x86_func_offsets, tf*16)), fn2) != 0 { to = r64(g_x86_func_offsets, tf*16+8); break; } tf = tf + 1; }
+            loop { if tf >= g_x86_func_off_count { break; } if streq(istr_get(r64(g_x86_func_offsets, tf*16)), fn2) != 0 { to = r64(g_x86_func_offsets, tf*16+8); break; } tf = tf + 1; }
             rel := 0; if to >= 0 { rel = (176 + to) - (pos + cp + 5); }
             cp = cp + e2_call(buf, pos+cp, rel);
             if d >= 0 { cp = cp + e2_st(buf, pos+cp, 0, g2_slot(d)); }

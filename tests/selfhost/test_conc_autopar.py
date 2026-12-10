@@ -56,7 +56,7 @@ fn square(x: int) -> int:
 
 fn main() -> int:
     sched_init()
-    sum : ., mut = 0
+    sum: mut = 0
     for i in 0..100:
         sum = sum + square(i)
     if sum != 328350:
@@ -69,12 +69,12 @@ import sched
 import chan
 
 fn helper(x: int) -> int:
-    y := str_len("abcd")
+    y := strlen("abcd")
     return x + y
 
 fn main() -> int:
     sched_init()
-    sum : ., mut = 0
+    sum: mut = 0
     for i in 0..10:
         sum = sum + helper(i)
     if sum != 85:
@@ -111,7 +111,7 @@ fn step(x: int) -> int:
 
 fn main() -> int:
     sched_init()
-    prod : ., mut = 1
+    prod: mut = 1
     for i in 0..4:
         prod = prod * step(i)
     if prod != 24:
@@ -128,7 +128,7 @@ fn ident(x: int) -> int:
 
 fn main() -> int:
     sched_init()
-    sum : ., mut = 0
+    sum: mut = 0
     for i in 0..4:
         sum = sum - ident(i)
     if sum != -6:
@@ -160,7 +160,7 @@ import sched
 import chan
 
 fn helper(x: int) -> int:
-    y := str_len("abcd")
+    y := strlen("abcd")
     return x + y
 
 fn main() -> int:

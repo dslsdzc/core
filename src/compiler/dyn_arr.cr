@@ -245,16 +245,16 @@ IFACE_ENTRY_COUNT : int = 16
 fn iface_shape_grow(needed: int):
     if needed <= g_iface_shape_cap:
         return
-    nc : ., mut = g_iface_shape_cap * 2
+    nc: mut = g_iface_shape_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * 8)
-    cell_copy(g_iface_shape_names, g_iface_shape_cap * 8, nb)
+    byteCopy(g_iface_shape_names, 0, nb, 0, g_iface_shape_cap * 8)
     g_iface_shape_names = nb
     nt := alloc(nc * 8)
-    cell_copy(g_iface_shape_terms, g_iface_shape_cap * 8, nt)
+    byteCopy(g_iface_shape_terms, 0, nt, 0, g_iface_shape_cap * 8)
     g_iface_shape_terms = nt
     g_iface_shape_cap = nc
 
@@ -290,52 +290,52 @@ fn _grow(buf_name: string, cap_name: int, esz: int, min_init: int):
 fn grow_tokens(needed: int):
     if needed < g_tok_cap:
         return
-    nc : ., mut = g_tok_cap * 2
+    nc: mut = g_tok_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_TOKEN)
-    cell_copy(g_tokens, g_tok_cap * ESZ_TOKEN, nb)
+    byteCopy(g_tokens, 0, nb, 0, g_tok_cap * ESZ_TOKEN)
     g_tokens = nb
     g_tok_cap = nc
 
 fn grow_ast(needed: int):
     if needed < g_ast_cap:
         return
-    nc : ., mut = g_ast_cap * 2
+    nc: mut = g_ast_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_ASTNODE)
-    cell_copy(g_ast, g_ast_cap * ESZ_ASTNODE, nb)
+    byteCopy(g_ast, 0, nb, 0, g_ast_cap * ESZ_ASTNODE)
     g_ast = nb
     // Inferred-type side table, one cell per AST node. It is filled only for
     // nodes whose type has to reach IR generation; unwritten rows stay 0.
     tb := alloc(nc * 8)
     if g_ast_cap > 0:
-        cell_copy(g_ast_ti, g_ast_cap * 8, tb)
+        byteCopy(g_ast_ti, 0, tb, 0, g_ast_cap * 8)
     g_ast_ti = tb
     g_ast_cap = nc
 
 fn grow_syms(needed: int):
     if needed < g_sym_cap:
         return
-    nc : ., mut = g_sym_cap * 2
+    nc: mut = g_sym_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * ESZ_SYMENTRY)
-    cell_copy(g_syms, g_sym_cap * ESZ_SYMENTRY, nb)
+    byteCopy(g_syms, 0, nb, 0, g_sym_cap * ESZ_SYMENTRY)
     g_syms = nb
     g_sym_cap = nc
 
 fn grow_types(needed: int):
     if needed < g_type_cap:
         return
-    nc : ., mut = g_type_cap * 2
+    nc: mut = g_type_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
@@ -343,7 +343,7 @@ fn grow_types(needed: int):
     // Row size comes from ESZ_TYPE_ROW in globals.cr, shared with alloc_type and
     // TYPE-segment serialization.
     nb := alloc(nc * ESZ_TYPE_ROW)
-    cell_copy(g_types, g_type_cap * ESZ_TYPE_ROW, nb)
+    byteCopy(g_types, 0, nb, 0, g_type_cap * ESZ_TYPE_ROW)
     g_types = nb
     g_type_cap = nc
 
@@ -352,17 +352,17 @@ fn grow_types(needed: int):
 // checker layer. Out-of-range rows return the same sentinels as before.
 fn get_type_kind(ti: int) -> int:
     if ti >= 0 && ti < g_type_count:
-        return cell_load(g_types, ti * ESZ_TYPE_ROW + OFF_TR_KIND)
+        return decodeField(g_types, ti * ESZ_TYPE_ROW + OFF_TR_KIND, signedLittleEndianField(8))
     return -1
 
 fn get_type_data(ti: int) -> int:
     if ti >= 0 && ti < g_type_count:
-        return cell_load(g_types, ti * ESZ_TYPE_ROW + OFF_TR_DATA)
+        return decodeField(g_types, ti * ESZ_TYPE_ROW + OFF_TR_DATA, signedLittleEndianField(8))
     return 0
 
 fn get_type_extra(ti: int) -> int:
     if ti >= 0 && ti < g_type_count:
-        return cell_load(g_types, ti * ESZ_TYPE_ROW + OFF_TR_EXTRA)
+        return decodeField(g_types, ti * ESZ_TYPE_ROW + OFF_TR_EXTRA, signedLittleEndianField(8))
     return 0
 
 // TYP_PTR extra is a two-field bit pattern: address space + 2 * mutability.
@@ -381,153 +381,153 @@ fn ptr_mut(extra: int) -> int:
 fn grow_funcs(needed: int):
     if needed < g_func_cap:
         return
-    nc : ., mut = g_func_cap * 2
+    nc: mut = g_func_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * ESZ_FUNCINFO)
-    cell_copy(g_funcs, g_func_cap * ESZ_FUNCINFO, nb)
+    byteCopy(g_funcs, 0, nb, 0, g_func_cap * ESZ_FUNCINFO)
     g_funcs = nb
     nbl := alloc(nc * 8)
-    cell_copy(g_func_link, g_func_cap * 8, nbl)
+    byteCopy(g_func_link, 0, nbl, 0, g_func_cap * 8)
     g_func_link = nbl
     g_func_cap = nc
 
 fn grow_func_ret(needed: int):
     if needed < g_func_ret_cap:
         return
-    nc : ., mut = g_func_ret_cap * 2
+    nc: mut = g_func_ret_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_func_ret_ti, g_func_ret_cap * 8, nb)
+    byteCopy(g_func_ret_ti, 0, nb, 0, g_func_ret_cap * 8)
     g_func_ret_ti = nb
     g_func_ret_cap = nc
 
 fn grow_structs(needed: int):
     if needed < g_struct_cap:
         return
-    nc : ., mut = g_struct_cap * 2
+    nc: mut = g_struct_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * ESZ_STRUCTINFO)
-    cell_copy(g_structs, g_struct_cap * ESZ_STRUCTINFO, nb)
+    byteCopy(g_structs, 0, nb, 0, g_struct_cap * ESZ_STRUCTINFO)
     g_structs = nb
     ab := alloc(nc * 8)
     if g_struct_cap > 0:
-        cell_copy(g_si_layout_align, g_struct_cap * 8, ab)
+        byteCopy(g_si_layout_align, 0, ab, 0, g_struct_cap * 8)
     g_si_layout_align = ab
     g_struct_cap = nc
 
 fn grow_enums(needed: int):
     if needed < g_enum_cap:
         return
-    nc : ., mut = g_enum_cap * 2
+    nc: mut = g_enum_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * ESZ_ENUMINFO)
-    cell_copy(g_enums, g_enum_cap * ESZ_ENUMINFO, nb)
+    byteCopy(g_enums, 0, nb, 0, g_enum_cap * ESZ_ENUMINFO)
     g_enums = nb
     g_enum_cap = nc
 
 fn grow_ifaces(needed: int):
     if needed < g_iface_cap:
         return
-    nc : ., mut = g_iface_cap * 2
+    nc: mut = g_iface_cap * 2
     if nc < 4:
         nc = 4
     if nc < needed:
         nc = needed + 4
     nb := alloc(nc * ESZ_IFACEINFO)
-    cell_copy(g_ifaces, g_iface_cap * ESZ_IFACEINFO, nb)
+    byteCopy(g_ifaces, 0, nb, 0, g_iface_cap * ESZ_IFACEINFO)
     g_ifaces = nb
     g_iface_cap = nc
 
 fn grow_ir_vars(needed: int):
     if needed < g_ir_var_cap:
         return
-    nc : ., mut = g_ir_var_cap * 2
+    nc: mut = g_ir_var_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_IRVAR)
-    cell_copy(g_ir_vars, g_ir_var_cap * ESZ_IRVAR, nb)
+    byteCopy(g_ir_vars, 0, nb, 0, g_ir_var_cap * ESZ_IRVAR)
     g_ir_vars = nb
     g_ir_var_cap = nc
 
 fn grow_ir_instrs(needed: int):
     if needed < g_ir_instr_cap:
         return
-    nc : ., mut = g_ir_instr_cap * 2
+    nc: mut = g_ir_instr_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_IRINSTR)
-    cell_copy(g_ir_instrs, g_ir_instr_cap * ESZ_IRINSTR, nb)
+    byteCopy(g_ir_instrs, 0, nb, 0, g_ir_instr_cap * ESZ_IRINSTR)
     g_ir_instrs = nb
     g_ir_instr_cap = nc
 
 fn grow_ir_locals(needed: int):
     if needed < g_ir_local_cap:
         return
-    nc : ., mut = g_ir_local_cap * 2
+    nc: mut = g_ir_local_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 16)
-    cell_copy(g_ir_locals, g_ir_local_cap * 16, nb)
+    byteCopy(g_ir_locals, 0, nb, 0, g_ir_local_cap * 16)
     g_ir_locals = nb
     g_ir_local_cap = nc
 
 fn grow_ir_globals(needed: int):
     if needed < g_ir_global_cap:
         return
-    nc : ., mut = g_ir_global_cap * 2
+    nc: mut = g_ir_global_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
-    nb := alloc(nc * 24)
-    cell_copy(g_ir_globals, g_ir_global_cap * 24, nb)
+    nb := alloc(nc * GLOBAL_ROW_STRIDE)
+    byteCopy(g_ir_globals, 0, nb, 0, g_ir_global_cap * GLOBAL_ROW_STRIDE)
     g_ir_globals = nb
     nbl := alloc(nc * 8)
-    cell_copy(g_ir_global_lib, g_ir_global_cap * 8, nbl)
+    byteCopy(g_ir_global_lib, 0, nbl, 0, g_ir_global_cap * 8)
     g_ir_global_lib = nbl
     g_ir_global_cap = nc
 
 fn grow_ir_str_consts(needed: int):
     if needed < g_ir_str_const_cap:
         return
-    nc : ., mut = g_ir_str_const_cap * 2
+    nc: mut = g_ir_str_const_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_ir_str_consts, g_ir_str_const_cap * 8, nb)
+    byteCopy(g_ir_str_consts, 0, nb, 0, g_ir_str_const_cap * 8)
     g_ir_str_consts = nb
     g_ir_str_const_cap = nc
 
 fn grow_block_stmts(needed: int):
     if needed < g_block_stmt_cap:
         return
-    nc : ., mut = g_block_stmt_cap * 2
+    nc: mut = g_block_stmt_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_block_stmts, g_block_stmt_cap * 8, nb)
+    byteCopy(g_block_stmts, 0, nb, 0, g_block_stmt_cap * 8)
     g_block_stmts = nb
     g_block_stmt_cap = nc
 
@@ -536,32 +536,32 @@ fn grow_ir_func_meta(needed: int):
         return
     if needed < g_ir_func_name_idx_cap:
         return
-    nc : ., mut = g_ir_func_name_idx_cap * 2
+    nc: mut = g_ir_func_name_idx_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_ir_func_name_idx, g_ir_func_name_idx_cap*8, n1)
+    byteCopy(g_ir_func_name_idx, 0, n1, 0, g_ir_func_name_idx_cap*8)
     g_ir_func_name_idx = n1
     n2 := alloc(sz)
-    cell_copy(g_ir_func_ret_type, g_ir_func_ret_type_cap*8, n2)
+    byteCopy(g_ir_func_ret_type, 0, n2, 0, g_ir_func_ret_type_cap*8)
     g_ir_func_ret_type = n2
     n3 := alloc(sz)
-    cell_copy(g_ir_func_instr_start, g_ir_func_instr_start_cap*8, n3)
+    byteCopy(g_ir_func_instr_start, 0, n3, 0, g_ir_func_instr_start_cap*8)
     g_ir_func_instr_start = n3
     n4 := alloc(sz)
-    cell_copy(g_ir_func_instr_count, g_ir_func_instr_count_cap*8, n4)
+    byteCopy(g_ir_func_instr_count, 0, n4, 0, g_ir_func_instr_count_cap*8)
     g_ir_func_instr_count = n4
     n5 := alloc(sz)
-    cell_copy(g_ir_func_var_start, g_ir_func_var_start_cap*8, n5)
+    byteCopy(g_ir_func_var_start, 0, n5, 0, g_ir_func_var_start_cap*8)
     g_ir_func_var_start = n5
     n6 := alloc(sz)
-    cell_copy(g_ir_func_var_count, g_ir_func_var_count_cap*8, n6)
+    byteCopy(g_ir_func_var_count, 0, n6, 0, g_ir_func_var_count_cap*8)
     g_ir_func_var_count = n6
     n7 := alloc(sz)
-    cell_copy(g_ir_func_param_count, g_ir_func_param_count_cap*8, n7)
+    byteCopy(g_ir_func_param_count, 0, n7, 0, g_ir_func_param_count_cap*8)
     g_ir_func_param_count = n7
     g_ir_func_name_idx_cap=nc
     g_ir_func_ret_type_cap=nc
@@ -575,57 +575,57 @@ fn grow_ir_func_meta(needed: int):
 // Accessor helpers for AST node fields
 // ============================================================
 fn ast_kind(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_KIND)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_KIND, signedLittleEndianField(8))
 fn ast_a(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_A)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_A, signedLittleEndianField(8))
 fn ast_b(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_B)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_B, signedLittleEndianField(8))
 fn ast_c(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_C)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_C, signedLittleEndianField(8))
 fn ast_int_val(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_INTVAL)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_INTVAL, signedLittleEndianField(8))
 fn ast_type_val(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_TYPEVAL)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_TYPEVAL, signedLittleEndianField(8))
 fn ast_data(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_DATA)
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_DATA, signedLittleEndianField(8))
 fn ast_lo(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_SPAN) % 4294967296
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_SPAN, signedLittleEndianField(8)) % 4294967296
 fn ast_hi(n: int) -> int:
-    return cell_load(g_ast, n * ESZ_ASTNODE + OFF_AS_SPAN) / 4294967296
+    return decodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_SPAN, signedLittleEndianField(8)) / 4294967296
 
 fn ast_set_kind(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_KIND, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_KIND, v, littleEndianField(8))
 fn ast_set_a(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_A, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_A, v, littleEndianField(8))
 fn ast_set_b(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_B, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_B, v, littleEndianField(8))
 fn ast_set_c(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_C, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_C, v, littleEndianField(8))
 fn ast_set_int_val(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_INTVAL, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_INTVAL, v, littleEndianField(8))
 fn ast_set_type_val(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_TYPEVAL, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_TYPEVAL, v, littleEndianField(8))
 fn ast_set_data(n: int, v: int):
-    cell_store(g_ast, n * ESZ_ASTNODE + OFF_AS_DATA, v)
+    encodeField(g_ast, n * ESZ_ASTNODE + OFF_AS_DATA, v, littleEndianField(8))
 
 
 fn ast_alloc(kind: int, a: int, b: int, c: int, iv: int, tv: int, d: int, line: int, col: int) -> int:
     idx := g_ast_count
     grow_ast(idx + 1)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_KIND, kind)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_A, a)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_B, b)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_C, c)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_INTVAL, iv)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_TYPEVAL, tv)
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_DATA, d)
-    slo : ., mut = line
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_KIND, kind, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_A, a, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_B, b, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_C, c, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_INTVAL, iv, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_TYPEVAL, tv, littleEndianField(8))
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_DATA, d, littleEndianField(8))
+    slo: mut = line
     if slo < 0:
         slo = 0
-    shi : ., mut = col
+    shi: mut = col
     if shi < 0:
         shi = 0
-    cell_store(g_ast, idx * ESZ_ASTNODE + OFF_AS_SPAN, slo + shi * 4294967296)
+    encodeField(g_ast, idx * ESZ_ASTNODE + OFF_AS_SPAN, slo + shi * 4294967296, littleEndianField(8))
     g_ast_count = idx + 1
     return idx
 
@@ -637,94 +637,123 @@ fn ast_alloc(kind: int, a: int, b: int, c: int, iv: int, tv: int, d: int, line: 
 fn sym_name(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return -1
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_NAME)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_NAME, signedLittleEndianField(8))
 fn sym_kind(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return -1
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_KIND)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_KIND, signedLittleEndianField(8))
 fn sym_type(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return -1
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_TYPE)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_TYPE, signedLittleEndianField(8))
 fn sym_node(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return -1
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_NODE)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_NODE, signedLittleEndianField(8))
 fn sym_set_name(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_NAME, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_NAME, v, littleEndianField(8))
 fn sym_set_kind(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_KIND, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_KIND, v, littleEndianField(8))
 fn sym_set_type(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_TYPE, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_TYPE, v, littleEndianField(8))
 fn sym_set_node(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_NODE, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_NODE, v, littleEndianField(8))
 fn sym_owner_field(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return -1
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_OWNER)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_OWNER, signedLittleEndianField(8))
 fn sym_pub_field(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return 0
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_PUB)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_PUB, signedLittleEndianField(8))
 fn sym_set_owner(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_OWNER, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_OWNER, v, littleEndianField(8))
 fn sym_set_pub(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_PUB, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_PUB, v, littleEndianField(8))
 fn sym_mut_field(n: int) -> int:
     if n < 0 || n >= g_sym_count:
         return 0
-    return cell_load(g_syms, n * ESZ_SYMENTRY + OFF_SY_MUT)
+    return decodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_MUT, signedLittleEndianField(8))
 fn sym_set_mut(n: int, v: int):
-    cell_store(g_syms, n * ESZ_SYMENTRY + OFF_SY_MUT, v)
+    encodeField(g_syms, n * ESZ_SYMENTRY + OFF_SY_MUT, v, littleEndianField(8))
 
 // IRVar helpers
 fn irv_name(n: int) -> int:
     if n < 0 || n >= g_ir_var_count:
         return -1
-    return cell_load(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_NAME)
+    return decodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_NAME, signedLittleEndianField(8))
 fn irv_id(n: int) -> int:
     if n < 0 || n >= g_ir_var_count:
         return -1
-    return cell_load(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_ID)
+    return decodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_ID, signedLittleEndianField(8))
 fn irv_type(n: int) -> int:
     // Defensive bound: the loader rejects out-of-domain operands, but a few
     // diagnostic/projection paths still call this with arbitrary ints. Returning
     // -1 keeps them from reading outside the var table.
     if n < 0 || n >= g_ir_var_count:
         return -1
-    return cell_load(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_TYPE)
+    return decodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_TYPE, signedLittleEndianField(8))
 fn irv_set_name(n: int, v: int):
-    cell_store(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_NAME, v)
+    encodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_NAME, v, littleEndianField(8))
 fn irv_set_id(n: int, v: int):
-    cell_store(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_ID, v)
+    encodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_ID, v, littleEndianField(8))
 fn irv_set_type(n: int, v: int):
-    cell_store(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_TYPE, v)
+    encodeField(g_ir_vars, n * ESZ_IRVAR + OFF_IRV_TYPE, v, littleEndianField(8))
 
 // IRInstr helpers
+fn irInstrCount() -> int:
+    return g_ir_instr_count
+
+fn irVarCount() -> int:
+    return g_ir_var_count
+
+fn irCaseFlags(base: int) -> int:
+    return decodeField(g_ccr_case, base + CCR_CASE_FLAGS, littleEndianField(4))
+
+fn irCaseKind(base: int) -> int:
+    return decodeField(g_ccr_case, base + CCR_CASE_KIND, littleEndianField(4))
+
+fn irCaseTarget(base: int) -> int:
+    return decodeField(g_ccr_case, base + CCR_CASE_TARGET, signedLittleEndianField(4))
+
+fn irCaseValue(base: int) -> int:
+    return decodeField(g_ccr_case, base + CCR_CASE_VALUE, signedLittleEndianField(8))
+
 fn iri_op(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_OP)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_OP, signedLittleEndianField(8))
 fn iri_dest(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_DEST)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_DEST, signedLittleEndianField(8))
 fn iri_s1(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S1)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S1, signedLittleEndianField(8))
 fn iri_s2(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S2)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S2, signedLittleEndianField(8))
 fn iri_s3(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S3)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S3, signedLittleEndianField(8))
 fn iri_tk(n: int) -> int:
-    return cell_load(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_TK)
+    return decodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_TK, signedLittleEndianField(8))
 fn iri_set_op(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_OP, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_OP, v, littleEndianField(8))
 fn iri_set_dest(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_DEST, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_DEST, v, littleEndianField(8))
 fn iri_set_s1(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S1, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S1, v, littleEndianField(8))
 fn iri_set_s2(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S2, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S2, v, littleEndianField(8))
 fn iri_set_s3(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S3, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_S3, v, littleEndianField(8))
 fn iri_set_tk(n: int, v: int):
-    cell_store(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_TK, v)
+    encodeField(g_ir_instrs, n * ESZ_IRINSTR + OFF_IRI_TK, v, littleEndianField(8))
+
+// Function-table accessors. Callers ask a function for its name index and
+// instruction range; the flat table layout stays here.
+fn irFunctionNameIndex(functionIndex: int) -> int:
+    return decodeField(g_ir_func_name_idx, functionIndex * 8, signedLittleEndianField(8))
+
+fn irFunctionInstrStart(functionIndex: int) -> int:
+    return decodeField(g_ir_func_instr_start, functionIndex * 8, signedLittleEndianField(8))
+
+fn irFunctionInstrCount(functionIndex: int) -> int:
+    return decodeField(g_ir_func_instr_count, functionIndex * 8, signedLittleEndianField(8))
 
 // Variable-name lookup. It lives here because regalloc.cr in corearch consumes it,
 // and the corearch build does not include ir_gen.cr.
@@ -736,76 +765,76 @@ fn get_ir_var_name(var_idx: int) -> string:
 
 // FuncInfo helpers
 fn fi_name(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_NAME)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_NAME, signedLittleEndianField(8))
 fn fi_param_count(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_COUNT)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_COUNT, signedLittleEndianField(8))
 fn fi_return_type(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_RETURN_TYPE)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_RETURN_TYPE, signedLittleEndianField(8))
 fn fn_node_is_pub(node: int) -> int:
     if node < 0:
         return 0
     return (ast_int_val(node) / 65536) % 2
 
 fn fi_ast_node(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_AST_NODE)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_AST_NODE, signedLittleEndianField(8))
 fn fi_generic_count(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_COUNT)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_COUNT, signedLittleEndianField(8))
 fn fi_param_type(n: int, pi: int) -> int:
     if pi < 0 || pi >= MAX_FN_PARAMS:
         return 0
     // Out of range: read guard only; writes have the same guard plus parser P020.
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_TYPES + pi * 8)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_TYPES + pi * 8, signedLittleEndianField(8))
 fn fi_generic_name(n: int, gi: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi * 8, signedLittleEndianField(8))
 fn fi_set_name(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_NAME, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_NAME, v, littleEndianField(8))
 fn func_link(n: int) -> int:
     if n < 0 || n >= g_func_count:
         return -1
-    return cell_load(g_func_link, n * 8)
+    return decodeField(g_func_link, n * 8, signedLittleEndianField(8))
 fn func_set_link(n: int, v: int):
     if n < 0 || n >= g_func_cap:
         return
-    cell_store(g_func_link, n * 8, v)
+    encodeField(g_func_link, n * 8, v, littleEndianField(8))
 fn fi_set_param_count(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_COUNT, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_COUNT, v, littleEndianField(8))
 fn fi_set_param_type(n: int, pi: int, v: int):
     if pi < 0 || pi >= MAX_FN_PARAMS:
         return
     // Slot guard. An out-of-range write would overwrite return_type, ast_node,
     // generic_*, and ispure.
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_TYPES + pi*8, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_PARAM_TYPES + pi*8, v, littleEndianField(8))
 fn fi_set_return_type(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_RETURN_TYPE, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_RETURN_TYPE, v, littleEndianField(8))
 fn fi_set_ast_node(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_AST_NODE, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_AST_NODE, v, littleEndianField(8))
 fn fi_set_generic_name(n: int, gi: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi*8, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_NAMES + gi*8, v, littleEndianField(8))
 fn fi_set_generic_count(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_COUNT, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_GENERIC_COUNT, v, littleEndianField(8))
 
 fn fi_ispure(n: int) -> int:
-    return cell_load(g_funcs, n * ESZ_FUNCINFO + OFF_FI_ISPURE)
+    return decodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_ISPURE, signedLittleEndianField(8))
 fn fi_set_ispure(n: int, v: int):
-    cell_store(g_funcs, n * ESZ_FUNCINFO + OFF_FI_ISPURE, v)
+    encodeField(g_funcs, n * ESZ_FUNCINFO + OFF_FI_ISPURE, v, littleEndianField(8))
 
 // StructInfo helpers
 fn si_decl_line(n: int) -> int:
     if n < 0 || n >= g_struct_count:
         return -1
-    return cell_load(g_structs, n * ESZ_STRUCTINFO + OFF_SI_DECL_LINE)
+    return decodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_DECL_LINE, signedLittleEndianField(8))
 
 fn ei_decl_line(n: int) -> int:
     if n < 0 || n >= g_enum_count:
         return -1
-    return cell_load(g_enums, n * ESZ_ENUMINFO + OFF_EI_DECL_LINE)
+    return decodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_DECL_LINE, signedLittleEndianField(8))
 
 fn si_name(n: int) -> int:
-    return cell_load(g_structs, n * ESZ_STRUCTINFO + OFF_SI_NAME)
+    return decodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_NAME, signedLittleEndianField(8))
 fn si_field_count(n: int) -> int:
-    return cell_load(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT)
+    return decodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_COUNT, signedLittleEndianField(8))
 fn si_generic_count(n: int) -> int:
-    return cell_load(g_structs, n * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT)
+    return decodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_GENERIC_COUNT, signedLittleEndianField(8))
 // Struct field side tables. OFF_SI_FIELD_BASE is the starting row and
 // OFF_SI_FIELD_COUNT is the true count. Three flat tables are addressed by record
 // base + field index. si_commit_fields advances g_si_f_used, reserving the whole
@@ -813,31 +842,31 @@ fn si_generic_count(n: int) -> int:
 fn grow_si_fields(needed: int):
     if needed <= g_si_f_cap:
         return
-    nc : ., mut = g_si_f_cap * 2
+    nc: mut = g_si_f_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_si_f_names, g_si_f_cap * 8, nb)
+    byteCopy(g_si_f_names, 0, nb, 0, g_si_f_cap * 8)
     g_si_f_names = nb
     tb := alloc(nc * 8)
-    cell_copy(g_si_f_types, g_si_f_cap * 8, tb)
+    byteCopy(g_si_f_types, 0, tb, 0, g_si_f_cap * 8)
     g_si_f_types = tb
     ob := alloc(nc * 8)
-    cell_copy(g_si_f_nodes, g_si_f_cap * 8, ob)
+    byteCopy(g_si_f_nodes, 0, ob, 0, g_si_f_cap * 8)
     g_si_f_nodes = ob
     pb := alloc(nc * 8)
-    cell_copy(g_si_f_pub, g_si_f_cap * 8, pb)
+    byteCopy(g_si_f_pub, 0, pb, 0, g_si_f_cap * 8)
     g_si_f_pub = pb
     wb := alloc(nc * 8)
-    cell_copy(g_si_f_witness, g_si_f_cap * 8, wb)
+    byteCopy(g_si_f_witness, 0, wb, 0, g_si_f_cap * 8)
     g_si_f_witness = wb
     g_si_f_cap = nc
 fn si_field_base(n: int) -> int:
-    return cell_load(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_BASE)
+    return decodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_BASE, signedLittleEndianField(8))
 fn si_set_field_base(n: int, v: int):
-    cell_store(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_BASE, v)
+    encodeField(g_structs, n * ESZ_STRUCTINFO + OFF_SI_FIELD_BASE, v, littleEndianField(8))
 // Commit the field range, advancing the high-water mark to base + count. parser and
 // the ccr_io loader share this.
 fn si_commit_fields(n: int, fc: int):
@@ -863,53 +892,53 @@ fn si_field_name(n: int, fi: int) -> int:
     r := si_field_row(n, fi)
     if r < 0:
         return -1
-    return cell_load(g_si_f_names, r * 8)
+    return decodeField(g_si_f_names, r * 8, signedLittleEndianField(8))
 fn si_field_type(n: int, fi: int) -> int:
     r := si_field_row(n, fi)
     if r < 0:
         return -1
-    return cell_load(g_si_f_types, r * 8)
+    return decodeField(g_si_f_types, r * 8, signedLittleEndianField(8))
 fn si_field_type_node(n: int, fi: int) -> int:
     r := si_field_row(n, fi)
     if r < 0:
         return -1
-    return cell_load(g_si_f_nodes, r * 8)
+    return decodeField(g_si_f_nodes, r * 8, signedLittleEndianField(8))
 fn si_field_pub(n: int, fi: int) -> int:
     r := si_field_row(n, fi)
     if r < 0:
         return 0
-    return cell_load(g_si_f_pub, r * 8)
+    return decodeField(g_si_f_pub, r * 8, signedLittleEndianField(8))
 fn si_field_witness(n: int, fi: int) -> int:
     r := si_field_row(n, fi)
     if r < 0:
         return 0
-    return cell_load(g_si_f_witness, r * 8)
+    return decodeField(g_si_f_witness, r * 8, signedLittleEndianField(8))
 fn si_set_field_witness(n: int, fi: int, v: int):
     b := si_field_base(n)
     if b < 0 || fi < 0:
         return
     grow_si_fields(b + fi + 1)
-    cell_store(g_si_f_witness, (b + fi) * 8, v)
+    encodeField(g_si_f_witness, (b + fi) * 8, v, littleEndianField(8))
 // Declared layout alignment for a struct row (0 = default packed layout).
 fn si_layout_align(n: int) -> int:
     if n < 0 || n >= g_struct_cap:
         return 0
-    return cell_load(g_si_layout_align, n * 8)
+    return decodeField(g_si_layout_align, n * 8, signedLittleEndianField(8))
 fn si_set_layout_align(n: int, v: int):
     if n < 0 || n >= g_struct_cap:
         return
-    cell_store(g_si_layout_align, n * 8, v)
+    encodeField(g_si_layout_align, n * 8, v, littleEndianField(8))
 // Inferred type row of an AST node (0 = no entry). Only expression roots whose
 // type must survive into IR generation are recorded.
 fn ast_ti_get(n: int) -> int:
     if n < 0 || n >= g_ast_cap:
         return 0
-    return cell_load(g_ast_ti, n * 8)
+    return decodeField(g_ast_ti, n * 8, signedLittleEndianField(8))
 fn ast_ti_set(n: int, ti: int):
     if n < 0:
         return
     grow_ast(n + 1)
-    cell_store(g_ast_ti, n * 8, ti)
+    encodeField(g_ast_ti, n * 8, ti, littleEndianField(8))
 fn si_set_field_pub(n: int, fi: int, v: int):
     if fi < 0:
         return
@@ -917,66 +946,66 @@ fn si_set_field_pub(n: int, fi: int, v: int):
     if b < 0:
         return
     grow_si_fields(b + fi + 1)
-    cell_store(g_si_f_pub, (b + fi) * 8, v)
+    encodeField(g_si_f_pub, (b + fi) * 8, v, littleEndianField(8))
 fn si_generic_name(n: int, gi: int) -> int:
-    return cell_load(g_structs, n*ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + gi*8)
+    return decodeField(g_structs, n*ESZ_STRUCTINFO + OFF_SI_GENERIC_NAMES + gi*8, signedLittleEndianField(8))
 
 // EnumInfo helpers
 fn ei_name(n: int) -> int:
-    return cell_load(g_enums, n * ESZ_ENUMINFO + OFF_EI_NAME)
+    return decodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_NAME, signedLittleEndianField(8))
 fn ei_variant_count(n: int) -> int:
-    return cell_load(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT)
+    return decodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANT_COUNT, signedLittleEndianField(8))
 fn ei_generic_count(n: int) -> int:
-    return cell_load(g_enums, n * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT)
+    return decodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_GENERIC_COUNT, signedLittleEndianField(8))
 fn ei_generic_name(n: int, gi: int) -> int:
-    return cell_load(g_enums, n*ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + gi*8)
+    return decodeField(g_enums, n*ESZ_ENUMINFO + OFF_EI_GENERIC_NAMES + gi*8, signedLittleEndianField(8))
 // Read guard: out-of-range reads return -1 for names, type codes, and type nodes,
 // and 0 for counts. They never read the neighboring record.
 // Enum variant side tables, the same shape as struct fields.
 fn grow_ei_variants(needed: int):
     if needed <= g_ei_v_cap:
         return
-    nc : ., mut = g_ei_v_cap * 2
+    nc: mut = g_ei_v_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     a := alloc(nc * 8)
-    cell_copy(g_ei_v_names, g_ei_v_cap * 8, a)
+    byteCopy(g_ei_v_names, 0, a, 0, g_ei_v_cap * 8)
     g_ei_v_names = a
     b := alloc(nc * 8)
-    cell_copy(g_ei_v_tbase, g_ei_v_cap * 8, b)
+    byteCopy(g_ei_v_tbase, 0, b, 0, g_ei_v_cap * 8)
     g_ei_v_tbase = b
     c := alloc(nc * 8)
-    cell_copy(g_ei_v_tcount, g_ei_v_cap * 8, c)
+    byteCopy(g_ei_v_tcount, 0, c, 0, g_ei_v_cap * 8)
     g_ei_v_tcount = c
-    z : ., mut = g_ei_v_cap
+    z: mut = g_ei_v_cap
     loop:
         if z >= nc:
             break
-        cell_store(b, z * 8, -1)
+        encodeField(b, z * 8, -1, littleEndianField(8))
         z = z + 1
     // tbase 新槽 = -1 哨兵
     g_ei_v_cap = nc
 fn grow_ei_vtypes(needed: int):
     if needed <= g_ei_vt_cap:
         return
-    nc : ., mut = g_ei_vt_cap * 2
+    nc: mut = g_ei_vt_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     a := alloc(nc * 8)
-    cell_copy(g_ei_vt_types, g_ei_vt_cap * 8, a)
+    byteCopy(g_ei_vt_types, 0, a, 0, g_ei_vt_cap * 8)
     g_ei_vt_types = a
     b := alloc(nc * 8)
-    cell_copy(g_ei_vt_nodes, g_ei_vt_cap * 8, b)
+    byteCopy(g_ei_vt_nodes, 0, b, 0, g_ei_vt_cap * 8)
     g_ei_vt_nodes = b
     g_ei_vt_cap = nc
 fn ei_variant_base(n: int) -> int:
-    return cell_load(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANTS)
+    return decodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANTS, signedLittleEndianField(8))
 fn ei_set_variant_base(n: int, v: int):
-    cell_store(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANTS, v)
+    encodeField(g_enums, n * ESZ_ENUMINFO + OFF_EI_VARIANTS, v, littleEndianField(8))
 fn ei_commit_variants(n: int, vc: int):
     b := ei_variant_base(n)
     if b < 0:
@@ -998,22 +1027,22 @@ fn ei_variant_name(n: int, vi: int) -> int:
     r := ei_variant_row(n, vi)
     if r < 0:
         return -1
-    return cell_load(g_ei_v_names, r * 8)
+    return decodeField(g_ei_v_names, r * 8, signedLittleEndianField(8))
 fn ei_variant_type_count(n: int, vi: int) -> int:
     r := ei_variant_row(n, vi)
     if r < 0:
         return 0
-    return cell_load(g_ei_v_tcount, r * 8)
+    return decodeField(g_ei_v_tcount, r * 8, signedLittleEndianField(8))
 fn ei_variant_type(n: int, vi: int, ti: int) -> int:
     r := ei_variant_row(n, vi)
     if r < 0:
         return -1
-    if ti < 0 || ti >= cell_load(g_ei_v_tcount, r * 8):
+    if ti < 0 || ti >= decodeField(g_ei_v_tcount, r * 8, signedLittleEndianField(8)):
         return -1
-    tb := cell_load(g_ei_v_tbase, r * 8)
+    tb := decodeField(g_ei_v_tbase, r * 8, signedLittleEndianField(8))
     if tb < 0:
         return -1
-    return cell_load(g_ei_vt_types, (tb + ti) * 8)
+    return decodeField(g_ei_vt_types, (tb + ti) * 8, signedLittleEndianField(8))
 // Type node of payload ti, or -1/0 when there is no information. The .ccr does not
 // store this column, so a loader read returns 0. Consumers must bound ti by
 // type_count and must not interpret 0 as node 0.
@@ -1021,12 +1050,12 @@ fn ei_variant_type_node(n: int, vi: int, ti: int) -> int:
     r := ei_variant_row(n, vi)
     if r < 0:
         return -1
-    if ti < 0 || ti >= cell_load(g_ei_v_tcount, r * 8):
+    if ti < 0 || ti >= decodeField(g_ei_v_tcount, r * 8, signedLittleEndianField(8)):
         return -1
-    tb := cell_load(g_ei_v_tbase, r * 8)
+    tb := decodeField(g_ei_v_tbase, r * 8, signedLittleEndianField(8))
     if tb < 0:
         return -1
-    return cell_load(g_ei_vt_nodes, (tb + ti) * 8)
+    return decodeField(g_ei_vt_nodes, (tb + ti) * 8, signedLittleEndianField(8))
 
 // Guarded enum and struct accessors.
 // Field and variant storage now lives in side tables. The setters below are the
@@ -1045,7 +1074,7 @@ fn ei_set_variant_name(n: int, vi: int, v: int):
     grow_ei_variants(b + vi + 1)
     if b + vi + 1 > g_ei_v_used:
         g_ei_v_used = b + vi + 1
-    cell_store(g_ei_v_names, (b + vi) * 8, v)
+    encodeField(g_ei_v_names, (b + vi) * 8, v, littleEndianField(8))
 // Payload bases are allocated lazily: the first payload write reserves from the high-water mark.
 
 fn ei_variant_tbase_ensure(n: int, vi: int) -> int:
@@ -1054,10 +1083,10 @@ fn ei_variant_tbase_ensure(n: int, vi: int) -> int:
         return -1
     grow_ei_variants(b + vi + 1)
     r := b + vi
-    tb : ., mut = cell_load(g_ei_v_tbase, r * 8)
+    tb: mut = decodeField(g_ei_v_tbase, r * 8, signedLittleEndianField(8))
     if tb < 0:
         tb = g_ei_vt_used
-        cell_store(g_ei_v_tbase, r * 8, tb)
+        encodeField(g_ei_v_tbase, r * 8, tb, littleEndianField(8))
     return tb
 fn ei_set_variant_type(n: int, vi: int, ti: int, v: int):
     if vi < 0 || ti < 0:
@@ -1066,7 +1095,7 @@ fn ei_set_variant_type(n: int, vi: int, ti: int, v: int):
     if tb < 0:
         return
     grow_ei_vtypes(tb + ti + 1)
-    cell_store(g_ei_vt_types, (tb + ti) * 8, v)
+    encodeField(g_ei_vt_types, (tb + ti) * 8, v, littleEndianField(8))
     if tb + ti + 1 > g_ei_vt_used:
         g_ei_vt_used = tb + ti + 1
 fn ei_set_variant_type_count(n: int, vi: int, v: int):
@@ -1076,7 +1105,7 @@ fn ei_set_variant_type_count(n: int, vi: int, v: int):
     if b < 0:
         return
     grow_ei_variants(b + vi + 1)
-    cell_store(g_ei_v_tcount, (b + vi) * 8, v)
+    encodeField(g_ei_v_tcount, (b + vi) * 8, v, littleEndianField(8))
     if v > 0:
         tb := ei_variant_tbase_ensure(n, vi)   // 申报区间整体占位（未写槽亦不与他人重叠）
         if tb >= 0 && tb + v > g_ei_vt_used:
@@ -1088,7 +1117,7 @@ fn ei_set_variant_type_node(n: int, vi: int, ti: int, v: int):
     if tb < 0:
         return
     grow_ei_vtypes(tb + ti + 1)
-    cell_store(g_ei_vt_nodes, (tb + ti) * 8, v)
+    encodeField(g_ei_vt_nodes, (tb + ti) * 8, v, littleEndianField(8))
     if tb + ti + 1 > g_ei_vt_used:
         g_ei_vt_used = tb + ti + 1
 fn si_set_field_name(n: int, fi: int, v: int):
@@ -1100,7 +1129,7 @@ fn si_set_field_name(n: int, fi: int, v: int):
     grow_si_fields(b + fi + 1)
     if b + fi + 1 > g_si_f_used:
         g_si_f_used = b + fi + 1
-    cell_store(g_si_f_names, (b + fi) * 8, v)
+    encodeField(g_si_f_names, (b + fi) * 8, v, littleEndianField(8))
 fn si_set_field_type(n: int, fi: int, v: int):
     if fi < 0:
         return
@@ -1110,7 +1139,7 @@ fn si_set_field_type(n: int, fi: int, v: int):
     grow_si_fields(b + fi + 1)
     if b + fi + 1 > g_si_f_used:
         g_si_f_used = b + fi + 1
-    cell_store(g_si_f_types, (b + fi) * 8, v)
+    encodeField(g_si_f_types, (b + fi) * 8, v, littleEndianField(8))
 fn si_set_field_type_node(n: int, fi: int, v: int):
     if fi < 0:
         return
@@ -1120,29 +1149,33 @@ fn si_set_field_type_node(n: int, fi: int, v: int):
     grow_si_fields(b + fi + 1)
     if b + fi + 1 > g_si_f_used:
         g_si_f_used = b + fi + 1
-    cell_store(g_si_f_nodes, (b + fi) * 8, v)
+    encodeField(g_si_f_nodes, (b + fi) * 8, v, littleEndianField(8))
 
 // ============================================================
 // String table helpers (dynamic byte buffer)
 // ============================================================
-fn grow_g_strs(needed: int):
-    if needed < g_str_cap:
-        return
-    nc : ., mut = g_str_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 8)
-    cell_copy(g_strs, g_str_cap * 8, nb)
-    g_strs = nb
-    g_str_cap = nc
+// Bitwise AND for the hash bucket masks. V6 has no bitwise operator; this keeps
+// the exact bucket mapping the tables were built with.
+fn bitAnd(a: int, b: int) -> int:
+    #check(a >= 0)
+    #check(b >= 0)
+    left: mut = a
+    right: mut = b
+    result: mut = 0
+    place: mut = 1
+    while left > 0 && right > 0:
+        if left % 2 == 1 && right % 2 == 1:
+            result = result + place
+        left = left / 2
+        right = right / 2
+        place = place * 2
+    return result
 
 fn str_hash(s: string) -> int:
-    h : ., mut = 5381
-    i : ., mut = 0
+    h: mut = 5381
+    i: mut = 0
     loop:
-        c := cell_load_byte(s, i)
+        c := byteLoad(s, i)
         if c == 0:
             break
         h = h * 33 + c
@@ -1153,39 +1186,39 @@ fn str_hash(s: string) -> int:
 // Uses a multiplicative hash similar to str_hash but with FNV-inspired
 // constants for better distribution over byte ranges.
 fn hash_bytes(data: string, len: int) -> int:
-    h : ., mut = 2166136261  // FNV offset basis
-    i : ., mut = 0
+    h: mut = 2166136261  // FNV offset basis
+    i: mut = 0
     loop:
         if i >= len:
             break
         h = h * 16777619  // FNV prime
-        h = h + (cell_load_byte(data, i) % 256)
+        h = h + (byteLoad(data, i) % 256)
         i = i + 1
     return h
 
 fn _grow_str_hash(ncap: int):
     // Allocate new table filled with -1, rehash all existing strings
     nb := alloc(ncap * 8)
-    i : ., mut = 0
+    i: mut = 0
     loop:
         if i >= ncap:
             break
-        cell_store(nb, i * 8, -1)
+        encodeField(nb, i * 8, -1, littleEndianField(8))
         i = i + 1
 
     // Rehash all strings already in g_strs into new table
-    si : ., mut = 0
+    si: mut = 0
     loop:
         if si >= g_str_count:
             break
-        s := cell_load_str(g_strs, si * 8)
+        s := g_strs[si]
         h := str_hash(s)
-        pos : ., mut = h % ncap
+        pos: mut = h % ncap
         if pos < 0:
             pos = -pos
         loop:
-            if cell_load(nb, pos * 8) < 0:
-                cell_store(nb, pos * 8, si)
+            if decodeField(nb, pos * 8, signedLittleEndianField(8)) < 0:
+                encodeField(nb, pos * 8, si, littleEndianField(8))
                 break
             pos = (pos + 1) % ncap
         si = si + 1
@@ -1200,22 +1233,22 @@ fn str_intern(s: string) -> int:
     // Hash lookup
     h := str_hash(s)
     cap := g_str_hash_cap
-    pos : ., mut = h % cap
+    pos: mut = h % cap
     if pos < 0:
         pos = -pos
     loop:
-        si := cell_load(g_str_hash, pos * 8)
+        si := decodeField(g_str_hash, pos * 8, signedLittleEndianField(8))
         if si < 0:
             break
         // Empty slot means not found.
-        if str_eq(cell_load_str(g_strs, si * 8), s) != 0:
+        if streq(g_strs[si], s) != 0:
             return si
         pos = (pos + 1) % cap
 
-    // Not found: insert
-    grow_g_strs(g_str_count + 1)
-    cell_store_str(g_strs, g_str_count * 8, s)
-    g_str_count = g_str_count + 1
+    // Not found: insert. The sequence grows itself, and its element index is the
+    // string id, so the count and the table cannot drift apart.
+    g_strs = [...g_strs, s]
+    g_str_count = sequenceCount(g_strs)
 
     // This is the only insertion path for interned strings, so every new string
     // created during generation enters the journal. See globals.cr.
@@ -1223,7 +1256,7 @@ fn str_intern(s: string) -> int:
         cir_rec_push(g_str_count - 1)
 
     // Insert into hash table (pos is the empty slot we found)
-    cell_store(g_str_hash, pos * 8, g_str_count - 1)
+    encodeField(g_str_hash, pos * 8, g_str_count - 1, littleEndianField(8))
 
     // Auto-rehash if load > 70%
     if g_str_count * 10 > g_str_hash_cap * 7:
@@ -1235,179 +1268,179 @@ fn str_intern(s: string) -> int:
 // saving, because ids are not meaningful across processes.
 fn cir_rec_push(si: int):
     if g_cir_rec_count >= g_cir_rec_cap:
-        nc : ., mut = g_cir_rec_cap * 2
+        nc: mut = g_cir_rec_cap * 2
         if nc < 64:
             nc = 64
         nb := alloc(nc * 8)
-        cell_copy(g_cir_rec_ids, g_cir_rec_cap * 8, nb)
+        byteCopy(g_cir_rec_ids, 0, nb, 0, g_cir_rec_cap * 8)
         g_cir_rec_ids = nb
         g_cir_rec_cap = nc
-    cell_store(g_cir_rec_ids, g_cir_rec_count * 8, si)
+    encodeField(g_cir_rec_ids, g_cir_rec_count * 8, si, littleEndianField(8))
     g_cir_rec_count = g_cir_rec_count + 1
 
 fn istr_get(idx: int) -> string:
     if idx < 0 || idx >= g_str_count:
         return ""
-    return cell_load_str(g_strs, idx * 8)
+    return g_strs[idx]
 
 fn istr_len(idx: int) -> int:
     if idx < 0 || idx >= g_str_count:
         return 0
-    return str_len(istr_get(idx))
+    return strlen(istr_get(idx))
 
 fn str_load8(idx: int, ci: int) -> int:
     if idx < 0 || idx >= g_str_count:
         return 0
-    return cell_load_byte(istr_get(idx), ci)
+    return byteLoad(istr_get(idx), ci)
 
 fn grow_gen_apply_data(needed: int):
     if needed < g_gen_apply_data_cap:
         return
-    nc : ., mut = g_gen_apply_data_cap * 2
+    nc: mut = g_gen_apply_data_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_gen_apply_data, g_gen_apply_data_cap * 8, nb)
+    byteCopy(g_gen_apply_data, 0, nb, 0, g_gen_apply_data_cap * 8)
     g_gen_apply_data = nb
     g_gen_apply_data_cap = nc
 fn grow_df_nodes(needed: int):
     if needed < g_df_node_cap:
         return
-    nc : ., mut = g_df_node_cap * 2
+    nc: mut = g_df_node_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_DFNODE)
-    cell_copy(g_df_nodes, g_df_node_cap * ESZ_DFNODE, nb)
+    byteCopy(g_df_nodes, 0, nb, 0, g_df_node_cap * ESZ_DFNODE)
     g_df_nodes = nb
     g_df_node_cap = nc
 fn grow_df_node_region(needed: int):
     if needed < g_df_node_region_cap:
         return
-    nc : ., mut = g_df_node_region_cap * 2
+    nc: mut = g_df_node_region_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * 8)
-    cell_copy(g_df_node_region, g_df_node_region_cap * 8, nb)
+    byteCopy(g_df_node_region, 0, nb, 0, g_df_node_region_cap * 8)
     g_df_node_region = nb
     g_df_node_region_cap = nc
 fn grow_df_edges(needed: int):
     if needed < g_df_edge_cap:
         return
-    nc : ., mut = g_df_edge_cap * 2
+    nc: mut = g_df_edge_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     nb := alloc(nc * ESZ_DFEDGE)
-    cell_copy(g_df_edges, g_df_edge_cap * ESZ_DFEDGE, nb)
+    byteCopy(g_df_edges, 0, nb, 0, g_df_edge_cap * ESZ_DFEDGE)
     g_df_edges = nb
     g_df_edge_cap = nc
 fn grow_df_arrays(needed: int):
     if needed < g_df_cap:
         return
-    nc : ., mut = g_df_cap * 2
+    nc: mut = g_df_cap * 2
     if nc < 128:
         nc = 128
     if nc < needed:
         nc = needed + 128
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_df_var_producer, g_df_cap * 8, n1)
+    byteCopy(g_df_var_producer, 0, n1, 0, g_df_cap * 8)
     // Initialize producer slots to -1. Newly allocated memory is not guaranteed to
     // be zeroed, and a zero would mean node 0, creating ghost edges 0->X and a
     // self-loop. The new range is filled explicitly; the copied range keeps its
     // values. df_create_node overwrites producers for variables it defines.
-    zi : ., mut = g_df_cap
+    zi: mut = g_df_cap
     loop:
         if zi >= nc:
             break
-        cell_store(n1, zi * 8, -1)
+        encodeField(n1, zi * 8, -1, littleEndianField(8))
         zi = zi + 1
     g_df_var_producer = n1
     n2 := alloc(sz)
-    cell_copy(g_df_func_node_start, g_df_cap * 8, n2)
+    byteCopy(g_df_func_node_start, 0, n2, 0, g_df_cap * 8)
     g_df_func_node_start = n2
     n3 := alloc(sz)
-    cell_copy(g_df_func_node_count, g_df_cap * 8, n3)
+    byteCopy(g_df_func_node_count, 0, n3, 0, g_df_cap * 8)
     g_df_func_node_count = n3
     // Per-function edge starts grow with g_df_cap. df_begin_func overwrites the
     // slot for each function, and readers only access it afterwards.
     n4 := alloc(sz)
-    cell_copy(g_df_func_edge_start, g_df_cap * 8, n4)
+    byteCopy(g_df_func_edge_start, 0, n4, 0, g_df_cap * 8)
     g_df_func_edge_start = n4
     g_df_cap = nc
 
 fn grow_gen_map(needed: int):
     if needed < g_gen_map_cap:
         return
-    nc : ., mut = g_gen_map_cap * 2
+    nc: mut = g_gen_map_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_gen_map_names, g_gen_map_cap*8, n1)
+    byteCopy(g_gen_map_names, 0, n1, 0, g_gen_map_cap*8)
     g_gen_map_names = n1
     n2 := alloc(sz)
-    cell_copy(g_gen_map_types, g_gen_map_cap*8, n2)
+    byteCopy(g_gen_map_types, 0, n2, 0, g_gen_map_cap*8)
     g_gen_map_types = n2
     g_gen_map_cap = nc
 fn grow_borrow_vars(needed: int):
     if needed < g_borrow_cap:
         return
-    nc : ., mut = g_borrow_cap * 2
+    nc: mut = g_borrow_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_borrow_vars, g_borrow_cap*8, n1)
+    byteCopy(g_borrow_vars, 0, n1, 0, g_borrow_cap*8)
     g_borrow_vars = n1
     n2 := alloc(sz)
-    cell_copy(g_borrow_refs, g_borrow_cap*8, n2)
+    byteCopy(g_borrow_refs, 0, n2, 0, g_borrow_cap*8)
     g_borrow_refs = n2
     n3 := alloc(sz)
-    cell_copy(g_borrow_muts, g_borrow_cap*8, n3)
+    byteCopy(g_borrow_muts, 0, n3, 0, g_borrow_cap*8)
     g_borrow_muts = n3
     g_borrow_cap = nc
 fn grow_holder(needed: int):
     if needed < g_holder_cap:
         return
-    nc : ., mut = g_holder_cap * 2
+    nc: mut = g_holder_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_holder_borrowers, g_holder_cap*8, n1)
+    byteCopy(g_holder_borrowers, 0, n1, 0, g_holder_cap*8)
     g_holder_borrowers = n1
     n2 := alloc(sz)
-    cell_copy(g_holder_borrowed, g_holder_cap*8, n2)
+    byteCopy(g_holder_borrowed, 0, n2, 0, g_holder_cap*8)
     g_holder_borrowed = n2
     n3 := alloc(sz)
-    cell_copy(g_holder_is_mut, g_holder_cap*8, n3)
+    byteCopy(g_holder_is_mut, 0, n3, 0, g_holder_cap*8)
     g_holder_is_mut = n3
     g_holder_cap = nc
 
 fn grow_global_lets(needed: int):
     if needed < g_global_lets_cap:
         return
-    nc : ., mut = g_global_lets_cap * 2
+    nc: mut = g_global_lets_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_global_lets, g_global_lets_cap * 8, nb)
+    byteCopy(g_global_lets, 0, nb, 0, g_global_lets_cap * 8)
     g_global_lets = nb
     g_global_lets_cap = nc
 
@@ -1416,13 +1449,13 @@ fn grow_global_lets(needed: int):
 fn grow_comptime_decls(needed: int):
     if needed < g_comptime_decl_cap:
         return
-    nc : ., mut = g_comptime_decl_cap * 2
+    nc: mut = g_comptime_decl_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_comptime_decls, g_comptime_decl_cap * 8, nb)
+    byteCopy(g_comptime_decls, 0, nb, 0, g_comptime_decl_cap * 8)
     g_comptime_decls = nb
     g_comptime_decl_cap = nc
 
@@ -1431,289 +1464,227 @@ fn grow_comptime_decls(needed: int):
 fn grow_fn_labels(needed: int):
     if needed < g_fn_label_cap:
         return
-    nc : ., mut = g_fn_label_cap * 2
+    nc: mut = g_fn_label_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 16)
-    cell_copy(g_fn_labels, g_fn_label_cap * 16, nb)
+    byteCopy(g_fn_labels, 0, nb, 0, g_fn_label_cap * 16)
     g_fn_labels = nb
     g_fn_label_cap = nc
 
 fn grow_region_labels(needed: int):
-    if needed < g_region_label_cap:
-        return
-    nc : ., mut = g_region_label_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * 32)
-    cell_copy(g_region_labels, g_region_label_cap * 32, nb)
-    g_region_labels = nb
-    g_region_label_cap = nc
-
+    return
 fn grow_region_stack(needed: int):
     if needed < g_region_stack_cap:
         return
-    nc : ., mut = g_region_stack_cap * 2
+    nc: mut = g_region_stack_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_region_stack, g_region_stack_cap * 8, nb)
+    byteCopy(g_region_stack, 0, nb, 0, g_region_stack_cap * 8)
     g_region_stack = nb
     g_region_stack_cap = nc
 
 fn grow_stmt_label_items(needed: int):
     if needed < g_stmt_label_cap:
         return
-    nc : ., mut = g_stmt_label_cap * 2
+    nc: mut = g_stmt_label_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_stmt_label_items, g_stmt_label_cap * 8, nb)
+    byteCopy(g_stmt_label_items, 0, nb, 0, g_stmt_label_cap * 8)
     g_stmt_label_items = nb
     g_stmt_label_cap = nc
 
 fn grow_gen_impl_bits(needed: int):
     if g_gen_impl_alloc == 0:
         g_gen_impl_bits = alloc((g_func_count + 64) * 8)
-        i : ., mut = 0
+        i: mut = 0
         loop:
             if i >= g_func_count + 64:
                 break
-            cell_store(g_gen_impl_bits, i * 8, 0)
+            encodeField(g_gen_impl_bits, i * 8, 0, littleEndianField(8))
             i = i + 1
         g_gen_impl_alloc = 1
 
 fn grow_gen_type_rows(needed: int):
     if needed < g_gen_type_cap:
         return
-    nc : ., mut = g_gen_type_cap * 2
+    nc: mut = g_gen_type_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 16)
-    cell_copy(g_gen_type_rows, g_gen_type_cap * 16, nb)
+    byteCopy(g_gen_type_rows, 0, nb, 0, g_gen_type_cap * 16)
     g_gen_type_rows = nb
     g_gen_type_cap = nc
 
 fn grow_gen_enum_is(needed: int):
     if needed < g_gen_enum_cap:
         return
-    nc : ., mut = g_gen_enum_cap * 2
+    nc: mut = g_gen_enum_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_enum_is, g_gen_enum_cap * 8, nb)
+    byteCopy(g_gen_enum_is, 0, nb, 0, g_gen_enum_cap * 8)
     g_gen_enum_is = nb
     g_gen_enum_cap = nc
 
 fn grow_import_edges(needed: int):
     if needed < g_import_edge_cap:
         return
-    nc : ., mut = g_import_edge_cap * 2
+    nc: mut = g_import_edge_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nf := alloc(nc * 8)
     nt := alloc(nc * 8)
-    cell_copy(g_import_from_sm, g_import_edge_cap * 8, nf)
-    cell_copy(g_import_to_sm, g_import_edge_cap * 8, nt)
+    byteCopy(g_import_from_sm, 0, nf, 0, g_import_edge_cap * 8)
+    byteCopy(g_import_to_sm, 0, nt, 0, g_import_edge_cap * 8)
     g_import_from_sm = nf
     g_import_to_sm = nt
     g_import_edge_cap = nc
 
-fn grow_exec_cfg_domains(needed: int):
-    if needed < g_exec_cfg_domain_cap:
-        return
-    nc : ., mut = g_exec_cfg_domain_cap * 2
-    if nc < 8:
-        nc = 8
-    if nc < needed:
-        nc = needed + 8
-    n1 := alloc(nc * 8)
-    cell_copy(g_exec_cfg_domain_name, g_exec_cfg_domain_cap * 8, n1)
-    g_exec_cfg_domain_name = n1
-    n2 := alloc(nc * 8)
-    cell_copy(g_exec_cfg_domain_backend, g_exec_cfg_domain_cap * 8, n2)
-    g_exec_cfg_domain_backend = n2
-    n3 := alloc(nc * 8)
-    cell_copy(g_exec_cfg_domain_device, g_exec_cfg_domain_cap * 8, n3)
-    g_exec_cfg_domain_device = n3
-    n4 := alloc(nc * 8)
-    cell_copy(g_exec_cfg_domain_alias, g_exec_cfg_domain_cap * 8, n4)
-    g_exec_cfg_domain_alias = n4
-    n5 := alloc(nc * 8)
-    cell_copy(g_exec_cfg_domain_avail, g_exec_cfg_domain_cap * 8, n5)
-    g_exec_cfg_domain_avail = n5
-    g_exec_cfg_domain_cap = nc
-
 fn grow_gen_fis(needed: int):
     if needed < g_gen_fn_cap:
         return
-    nc : ., mut = g_gen_fn_cap * 2
+    nc: mut = g_gen_fn_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_fn_fis, g_gen_fn_cap * 8, nb)
+    byteCopy(g_gen_fn_fis, 0, nb, 0, g_gen_fn_cap * 8)
     g_gen_fn_fis = nb
     g_gen_fn_cap = nc
 
 fn grow_gen_active(needed: int):
     if needed < g_gen_fn_active_cap:
         return
-    nc : ., mut = g_gen_fn_active_cap * 2
+    nc: mut = g_gen_fn_active_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_fn_active, g_gen_fn_active_cap * 8, nb)
+    byteCopy(g_gen_fn_active, 0, nb, 0, g_gen_fn_active_cap * 8)
     g_gen_fn_active = nb
     g_gen_fn_active_cap = nc
 
 fn grow_sx_rules(needed: int):
     if needed < g_sx_rule_cap:
         return
-    nc : ., mut = g_sx_rule_cap * 2
+    nc: mut = g_sx_rule_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * 9 * 8)
-    cell_copy(g_sx_rules, g_sx_rule_cap * 9 * 8, nb)
+    byteCopy(g_sx_rules, 0, nb, 0, g_sx_rule_cap * 9 * 8)
     g_sx_rules = nb
     g_sx_rule_cap = nc
 
 fn grow_sx_pats(needed: int):
     if needed < g_sx_pat_cap:
         return
-    nc : ., mut = g_sx_pat_cap * 2
+    nc: mut = g_sx_pat_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nk := alloc(nc * 8)
     nv := alloc(nc * 8)
-    cell_copy(g_sx_pat_kind, g_sx_pat_cap * 8, nk)
-    cell_copy(g_sx_pat_val, g_sx_pat_cap * 8, nv)
+    byteCopy(g_sx_pat_kind, 0, nk, 0, g_sx_pat_cap * 8)
+    byteCopy(g_sx_pat_val, 0, nv, 0, g_sx_pat_cap * 8)
     g_sx_pat_kind = nk
     g_sx_pat_val = nv
     g_sx_pat_cap = nc
 
-fn grow_loop_stack(needed: int):
-    if needed < g_loop_stack_cap:
-        return
-    nc : ., mut = g_loop_stack_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 24)
-    cell_copy(g_loop_stack, g_loop_stack_cap * 24, nb)
-    g_loop_stack = nb
-    g_loop_stack_cap = nc
 fn grow_type_aliases(needed: int):
     if needed < g_type_alias_cap:
         return
-    nc : ., mut = g_type_alias_cap * 2
+    nc: mut = g_type_alias_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * ESZ_TYPE_ALIAS)
-    cell_copy(g_type_aliases, g_type_alias_cap * ESZ_TYPE_ALIAS, nb)
+    byteCopy(g_type_aliases, 0, nb, 0, g_type_alias_cap * ESZ_TYPE_ALIAS)
     g_type_aliases = nb
     g_type_alias_cap = nc
 fn grow_scope_bounds(needed: int):
     if needed < g_scope_bounds_cap:
         return
-    nc : ., mut = g_scope_bounds_cap * 2
+    nc: mut = g_scope_bounds_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_scope_bounds, g_scope_bounds_cap * 8, nb)
+    byteCopy(g_scope_bounds, 0, nb, 0, g_scope_bounds_cap * 8)
     g_scope_bounds = nb
     g_scope_bounds_cap = nc
 fn grow_methods(needed: int):
-    if needed < g_method_cap:
-        return
-    nc : ., mut = g_method_cap * 2
-    if nc < 64:
-        nc = 64
-    if nc < needed:
-        nc = needed + 64
-    nb := alloc(nc * 24)
-    cell_copy(g_methods, g_method_cap * 24, nb)
-    g_methods = nb
-    nbl := alloc(nc * 8)
-    cell_copy(g_method_lib, g_method_cap * 8, nbl)
-    g_method_lib = nbl
-    g_method_cap = nc
+    return
 fn grow_decl_map(needed: int):
     if needed < g_decl_map_cap:
         return
-    nc : ., mut = g_decl_map_cap * 2
+    nc: mut = g_decl_map_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * 40)
-    cell_copy(g_decl_map, g_decl_map_cap * 40, nb)
+    byteCopy(g_decl_map, 0, nb, 0, g_decl_map_cap * 40)
     g_decl_map = nb
     g_decl_map_cap = nc
 
 fn grow_borrow_markers(needed: int):
     if needed < g_borrow_scope_markers_cap:
         return
-    nc : ., mut = g_borrow_scope_markers_cap * 2
+    nc: mut = g_borrow_scope_markers_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_borrow_scope_markers, g_borrow_scope_markers_cap * 8, nb)
+    byteCopy(g_borrow_scope_markers, 0, nb, 0, g_borrow_scope_markers_cap * 8)
     g_borrow_scope_markers = nb
     g_borrow_scope_markers_cap = nc
 
 fn istr_eq(idx: int, lit: string) -> int:
     if idx < 0 || idx >= g_str_count:
         return 0
-    if str_eq(istr_get(idx), lit) != 0:
+    if streq(istr_get(idx), lit) != 0:
         return 1
     return 0
 
 fn grow_so_side(needed: int):
     if needed < g_so_side_cap:
         return
-    nc : ., mut = g_so_side_cap * 2
+    nc: mut = g_so_side_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     sz := nc * 8
-    n1 := alloc(sz)
-    cell_copy(g_so_side_name, g_so_side_cap*8, n1)
-    g_so_side_name = n1
+    while sequenceCount(g_so_side_name) < nc:
+        g_so_side_name = [...g_so_side_name, ""]
     n2 := alloc(sz)
-    cell_copy(g_so_side_tags, g_so_side_cap*8, n2)
+    byteCopy(g_so_side_tags, 0, n2, 0, g_so_side_cap*8)
     g_so_side_tags = n2
     n3 := alloc(sz)
-    cell_copy(g_so_side_type, g_so_side_cap*8, n3)
+    byteCopy(g_so_side_type, 0, n3, 0, g_so_side_cap*8)
     g_so_side_type = n3
     g_so_side_cap = nc
 
@@ -1721,53 +1692,53 @@ fn grow_so_side(needed: int):
 fn grow_spec_side(needed: int):
     if needed < g_spec_cap:
         return
-    nc : ., mut = g_spec_cap * 2
+    nc: mut = g_spec_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_spec_fn, g_spec_cap*8, n1)
+    byteCopy(g_spec_fn, 0, n1, 0, g_spec_cap*8)
     g_spec_fn = n1
     n6 := alloc(sz)
-    cell_copy(g_spec_fnode, g_spec_cap*8, n6)
+    byteCopy(g_spec_fnode, 0, n6, 0, g_spec_cap*8)
     g_spec_fnode = n6
     n7 := alloc(sz)
-    cell_copy(g_spec_status, g_spec_cap*8, n7)
+    byteCopy(g_spec_status, 0, n7, 0, g_spec_cap*8)
     g_spec_status = n7
     n2 := alloc(sz)
-    cell_copy(g_spec_kind, g_spec_cap*8, n2)
+    byteCopy(g_spec_kind, 0, n2, 0, g_spec_cap*8)
     g_spec_kind = n2
     n3 := alloc(sz)
-    cell_copy(g_spec_expr, g_spec_cap*8, n3)
+    byteCopy(g_spec_expr, 0, n3, 0, g_spec_cap*8)
     g_spec_expr = n3
     n4 := alloc(sz)
-    cell_copy(g_spec_line, g_spec_cap*8, n4)
+    byteCopy(g_spec_line, 0, n4, 0, g_spec_cap*8)
     g_spec_line = n4
     n5 := alloc(sz)
-    cell_copy(g_spec_col, g_spec_cap*8, n5)
+    byteCopy(g_spec_col, 0, n5, 0, g_spec_cap*8)
     g_spec_col = n5
     n8 := alloc(sz)
-    cell_copy(g_spec_site_line, g_spec_cap*8, n8)
+    byteCopy(g_spec_site_line, 0, n8, 0, g_spec_cap*8)
     g_spec_site_line = n8
     n9 := alloc(sz)
-    cell_copy(g_spec_site_col, g_spec_cap*8, n9)
+    byteCopy(g_spec_site_col, 0, n9, 0, g_spec_cap*8)
     g_spec_site_col = n9
     n10 := alloc(sz)
-    cell_copy(g_spec_callsite, g_spec_cap*8, n10)
+    byteCopy(g_spec_callsite, 0, n10, 0, g_spec_cap*8)
     g_spec_callsite = n10
     n11 := alloc(sz)
-    cell_copy(g_spec_path, g_spec_cap*8, n11)
+    byteCopy(g_spec_path, 0, n11, 0, g_spec_cap*8)
     g_spec_path = n11
     n12 := alloc(sz)
-    cell_copy(g_spec_loop_var, g_spec_cap*8, n12)
+    byteCopy(g_spec_loop_var, 0, n12, 0, g_spec_cap*8)
     g_spec_loop_var = n12
     n13 := alloc(sz)
-    cell_copy(g_spec_cases, g_spec_cap*8, n13)
+    byteCopy(g_spec_cases, 0, n13, 0, g_spec_cap*8)
     g_spec_cases = n13
     n14 := alloc(sz)
-    cell_copy(g_spec_simp, g_spec_cap*8, n14)
+    byteCopy(g_spec_simp, 0, n14, 0, g_spec_cap*8)
     g_spec_simp = n14
     g_spec_cap = nc
 
@@ -1777,260 +1748,282 @@ fn grow_spec_side(needed: int):
 fn spec_add(fn_ni: int, kind: int, expr: int, line: int, col: int, site_line: int, site_col: int):
     grow_spec_side(g_spec_count + 1)
     i := g_spec_count
-    cell_store(g_spec_fn, i * 8, fn_ni)
-    cell_store(g_spec_fnode, i * 8, -1)   // 由 parser 在 EXPR_FN 分配后回填（spec_set_fnode）
-    cell_store(g_spec_status, i * 8, SPEC_ST_YELLOW)
-    cell_store(g_spec_kind, i * 8, kind)
-    cell_store(g_spec_expr, i * 8, expr)
-    cell_store(g_spec_line, i * 8, line)
-    cell_store(g_spec_col, i * 8, col)
-    cell_store(g_spec_site_line, i * 8, site_line)
-    cell_store(g_spec_site_col, i * 8, site_col)
-    cell_store(g_spec_callsite, i * 8, 0)
-    cell_store(g_spec_path, i * 8, 0)
-    cell_store(g_spec_loop_var, i * 8, -1)
-    cell_store(g_spec_cases, i * 8, 0)
-    cell_store(g_spec_simp, i * 8, 0)
+    encodeField(g_spec_fn, i * 8, fn_ni, littleEndianField(8))
+    encodeField(g_spec_fnode, i * 8, -1, littleEndianField(8))   // 由 parser 在 EXPR_FN 分配后回填（spec_set_fnode）
+    encodeField(g_spec_status, i * 8, SPEC_ST_YELLOW, littleEndianField(8))
+    encodeField(g_spec_kind, i * 8, kind, littleEndianField(8))
+    encodeField(g_spec_expr, i * 8, expr, littleEndianField(8))
+    encodeField(g_spec_line, i * 8, line, littleEndianField(8))
+    encodeField(g_spec_col, i * 8, col, littleEndianField(8))
+    encodeField(g_spec_site_line, i * 8, site_line, littleEndianField(8))
+    encodeField(g_spec_site_col, i * 8, site_col, littleEndianField(8))
+    encodeField(g_spec_callsite, i * 8, 0, littleEndianField(8))
+    encodeField(g_spec_path, i * 8, 0, littleEndianField(8))
+    encodeField(g_spec_loop_var, i * 8, -1, littleEndianField(8))
+    encodeField(g_spec_cases, i * 8, 0, littleEndianField(8))
+    encodeField(g_spec_simp, i * 8, 0, littleEndianField(8))
     g_spec_count = i + 1
 
 // Guarded read accessors: out-of-range indexes return the sentinel and never read a neighboring record.
 fn spec_fn(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_fn, i * 8)
+    return decodeField(g_spec_fn, i * 8, signedLittleEndianField(8))
 fn spec_fnode(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_fnode, i * 8)
+    return decodeField(g_spec_fnode, i * 8, signedLittleEndianField(8))
 fn spec_status(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_status, i * 8)
+    return decodeField(g_spec_status, i * 8, signedLittleEndianField(8))
 // Status write: red is sticky. A later green must not erase a hard error.
 fn spec_set_status(i: int, st: int):
     if i < 0 || i >= g_spec_count:
         return
-    cur := cell_load(g_spec_status, i * 8)
+    cur := decodeField(g_spec_status, i * 8, signedLittleEndianField(8))
     if cur == SPEC_ST_RED:
         return
-    cell_store(g_spec_status, i * 8, st)
+    encodeField(g_spec_status, i * 8, st, littleEndianField(8))
 fn spec_set_fnode(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_fnode, i * 8, v)
+    encodeField(g_spec_fnode, i * 8, v, littleEndianField(8))
 fn spec_kind(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_kind, i * 8)
+    return decodeField(g_spec_kind, i * 8, signedLittleEndianField(8))
 fn spec_expr(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_expr, i * 8)
+    return decodeField(g_spec_expr, i * 8, signedLittleEndianField(8))
 fn spec_line(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_line, i * 8)
+    return decodeField(g_spec_line, i * 8, signedLittleEndianField(8))
 fn spec_col(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_col, i * 8)
+    return decodeField(g_spec_col, i * 8, signedLittleEndianField(8))
 fn spec_site_line(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_site_line, i * 8)
+    return decodeField(g_spec_site_line, i * 8, signedLittleEndianField(8))
 fn spec_site_col(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_site_col, i * 8)
+    return decodeField(g_spec_site_col, i * 8, signedLittleEndianField(8))
 fn spec_callsite(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_callsite, i * 8)
+    return decodeField(g_spec_callsite, i * 8, signedLittleEndianField(8))
 fn spec_set_callsite(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_callsite, i * 8, v)
+    encodeField(g_spec_callsite, i * 8, v, littleEndianField(8))
 fn spec_path(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_path, i * 8)
+    return decodeField(g_spec_path, i * 8, signedLittleEndianField(8))
 fn spec_set_path(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_path, i * 8, v)
+    encodeField(g_spec_path, i * 8, v, littleEndianField(8))
 fn spec_loop_var(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
-    return cell_load(g_spec_loop_var, i * 8)
+    return decodeField(g_spec_loop_var, i * 8, signedLittleEndianField(8))
 fn spec_set_loop_var(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_loop_var, i * 8, v)
+    encodeField(g_spec_loop_var, i * 8, v, littleEndianField(8))
 fn spec_cases(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_cases, i * 8)
+    return decodeField(g_spec_cases, i * 8, signedLittleEndianField(8))
 fn spec_set_cases(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_cases, i * 8, v)
+    encodeField(g_spec_cases, i * 8, v, littleEndianField(8))
 fn spec_simp(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return 0
-    return cell_load(g_spec_simp, i * 8)
+    return decodeField(g_spec_simp, i * 8, signedLittleEndianField(8))
 fn spec_set_simp(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_simp, i * 8, v)
+    encodeField(g_spec_simp, i * 8, v, littleEndianField(8))
 fn spec_set_expr(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_expr, i * 8, v)
+    encodeField(g_spec_expr, i * 8, v, littleEndianField(8))
 fn spec_set_line(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_line, i * 8, v)
+    encodeField(g_spec_line, i * 8, v, littleEndianField(8))
 fn spec_set_col(i: int, v: int):
     if i < 0 || i >= g_spec_count:
         return
-    cell_store(g_spec_col, i * 8, v)
+    encodeField(g_spec_col, i * 8, v, littleEndianField(8))
 
 // ── Proof tactic side table ──
 fn grow_tac_side(needed: int):
     if needed < g_tac_cap:
         return
-    nc : ., mut = g_tac_cap * 2
+    nc: mut = g_tac_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_tac_fnode, g_tac_cap * 8, n1)
+    byteCopy(g_tac_fnode, 0, n1, 0, g_tac_cap * 8)
     g_tac_fnode = n1
     n2 := alloc(sz)
-    cell_copy(g_tac_kind, g_tac_cap * 8, n2)
+    byteCopy(g_tac_kind, 0, n2, 0, g_tac_cap * 8)
     g_tac_kind = n2
     n3 := alloc(sz)
-    cell_copy(g_tac_name, g_tac_cap * 8, n3)
+    byteCopy(g_tac_name, 0, n3, 0, g_tac_cap * 8)
     g_tac_name = n3
     n4 := alloc(sz)
-    cell_copy(g_tac_arg, g_tac_cap * 8, n4)
+    byteCopy(g_tac_arg, 0, n4, 0, g_tac_cap * 8)
     g_tac_arg = n4
     n5 := alloc(sz)
-    cell_copy(g_tac_line, g_tac_cap * 8, n5)
+    byteCopy(g_tac_line, 0, n5, 0, g_tac_cap * 8)
     g_tac_line = n5
     n6 := alloc(sz)
-    cell_copy(g_tac_col, g_tac_cap * 8, n6)
+    byteCopy(g_tac_col, 0, n6, 0, g_tac_cap * 8)
     g_tac_col = n6
     g_tac_cap = nc
 
 fn tac_add(kind: int, name_ni: int, arg_ni: int, line: int, col: int):
     grow_tac_side(g_tac_count + 1)
     i := g_tac_count
-    cell_store(g_tac_fnode, i * 8, -1)
-    cell_store(g_tac_kind, i * 8, kind)
-    cell_store(g_tac_name, i * 8, name_ni)
-    cell_store(g_tac_arg, i * 8, arg_ni)
-    cell_store(g_tac_line, i * 8, line)
-    cell_store(g_tac_col, i * 8, col)
+    encodeField(g_tac_fnode, i * 8, -1, littleEndianField(8))
+    encodeField(g_tac_kind, i * 8, kind, littleEndianField(8))
+    encodeField(g_tac_name, i * 8, name_ni, littleEndianField(8))
+    encodeField(g_tac_arg, i * 8, arg_ni, littleEndianField(8))
+    encodeField(g_tac_line, i * 8, line, littleEndianField(8))
+    encodeField(g_tac_col, i * 8, col, littleEndianField(8))
     g_tac_count = i + 1
 
 fn tac_fnode(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return -1
-    return cell_load(g_tac_fnode, i * 8)
+    return decodeField(g_tac_fnode, i * 8, signedLittleEndianField(8))
 fn tac_set_fnode(i: int, v: int):
     if i < 0 || i >= g_tac_count:
         return
-    cell_store(g_tac_fnode, i * 8, v)
+    encodeField(g_tac_fnode, i * 8, v, littleEndianField(8))
 fn tac_kind(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return 0
-    return cell_load(g_tac_kind, i * 8)
+    return decodeField(g_tac_kind, i * 8, signedLittleEndianField(8))
 fn tac_name(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return -1
-    return cell_load(g_tac_name, i * 8)
+    return decodeField(g_tac_name, i * 8, signedLittleEndianField(8))
 fn tac_arg(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return -1
-    return cell_load(g_tac_arg, i * 8)
+    return decodeField(g_tac_arg, i * 8, signedLittleEndianField(8))
 fn tac_line(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return 0
-    return cell_load(g_tac_line, i * 8)
+    return decodeField(g_tac_line, i * 8, signedLittleEndianField(8))
 fn tac_col(i: int) -> int:
     if i < 0 || i >= g_tac_count:
         return 0
-    return cell_load(g_tac_col, i * 8)
+    return decodeField(g_tac_col, i * 8, signedLittleEndianField(8))
 
 fn grow_pending(needed: int):
     if needed < g_pending_cap:
         return
-    nc : ., mut = g_pending_cap * 2
+    nc: mut = g_pending_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_pending_pos, g_pending_cap * 8, nb)
+    byteCopy(g_pending_pos, 0, nb, 0, g_pending_cap * 8)
     g_pending_pos = nb
     nb2 := alloc(nc * 8)
-    cell_copy(g_pending_label, g_pending_cap * 8, nb2)
+    byteCopy(g_pending_label, 0, nb2, 0, g_pending_cap * 8)
     g_pending_label = nb2
+    nb3 := alloc(nc * 8)
+    byteCopy(g_pending_next, 0, nb3, 0, g_pending_cap * 8)
+    g_pending_next = nb3
     g_pending_cap = nc
+
+fn grow_pending_head(needed: int):
+    if needed < g_pending_head_cap:
+        return
+    nc: mut = g_pending_head_cap * 2
+    if nc < 64:
+        nc = 64
+    if nc < needed:
+        nc = needed + 64
+    nb := alloc(nc * 8)
+    byteCopy(g_pending_head, 0, nb, 0, g_pending_head_cap * 8)
+    i: mut = g_pending_head_cap
+    loop:
+        if i >= nc:
+            break
+        encodeField(nb, i * 8, -1, littleEndianField(8))
+        i = i + 1
+    g_pending_head = nb
+    g_pending_head_cap = nc
 fn grow_opt_meta(needed: int):
     if needed <= g_opt_meta_cap:
         return
-    nc : ., mut = g_opt_meta_cap * 2
+    nc: mut = g_opt_meta_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * OPT_META_STRIDE)
-    cell_copy(g_opt_meta, g_opt_meta_count * OPT_META_STRIDE, nb)
+    byteCopy(g_opt_meta, 0, nb, 0, g_opt_meta_count * OPT_META_STRIDE)
     g_opt_meta = nb
     g_opt_meta_cap = nc
 fn grow_ir_local_scopes(needed: int):
     if needed < g_ir_local_scopes_cap:
         return
-    nc : ., mut = g_ir_local_scopes_cap * 2
+    nc: mut = g_ir_local_scopes_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_ir_local_scopes, g_ir_local_scopes_cap * 8, nb)
+    byteCopy(g_ir_local_scopes, 0, nb, 0, g_ir_local_scopes_cap * 8)
     g_ir_local_scopes = nb
     g_ir_local_scopes_cap = nc
 
 fn grow_ir_loop_stacks(needed: int):
     if needed < g_ir_loop_stacks_cap:
         return
-    nc : ., mut = g_ir_loop_stacks_cap * 2
+    nc: mut = g_ir_loop_stacks_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     n1 := alloc(nc * 8)
-    cell_copy(g_ir_loop_header, g_ir_loop_stacks_cap * 8, n1)
+    byteCopy(g_ir_loop_header, 0, n1, 0, g_ir_loop_stacks_cap * 8)
     g_ir_loop_header = n1
     n2 := alloc(nc * 8)
-    cell_copy(g_ir_loop_exit, g_ir_loop_stacks_cap * 8, n2)
+    byteCopy(g_ir_loop_exit, 0, n2, 0, g_ir_loop_stacks_cap * 8)
     g_ir_loop_exit = n2
     g_ir_loop_stacks_cap = nc
 
 fn grow_label_poses(needed: int):
     if needed < g_label_cap:
         return
-    nc : ., mut = g_label_cap * 2
+    nc: mut = g_label_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_label_poses, g_label_cap * 8, nb)
+    byteCopy(g_label_poses, 0, nb, 0, g_label_cap * 8)
     g_label_poses = nb
     g_label_cap = nc
 
@@ -2040,77 +2033,43 @@ fn grow_label_poses(needed: int):
 
 // Diag struct: code(8) + msg(8) + line(8) + col(8) + file_id(8) = 40 bytes
 fn grow_diags(needed: int):
-    if needed < g_diag_cap:
-        return
-    nc : ., mut = g_diag_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * DIAG_REC_SIZE)
-    cell_copy(g_diags, g_diag_cap * DIAG_REC_SIZE, nb)
-    g_diags = nb
-    g_diag_cap = nc
-
+    return
 // FileEntry: fileid_ni(8) + path(8) + SourceManager id(8) = 24 bytes
 fn grow_files(needed: int):
-    if needed < g_file_cap:
-        return
-    nc : ., mut = g_file_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * 24)
-    cell_copy(g_files, g_file_cap * 24, nb)
-    g_files = nb
-    g_file_cap = nc
-
+    return
 fn grow_import_sms(needed: int):
     if needed < g_import_cap:
         return
-    nc : ., mut = g_import_cap * 2
+    nc: mut = g_import_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_import_sm, g_import_cap * 8, nb)
+    byteCopy(g_import_sm, 0, nb, 0, g_import_cap * 8)
     g_import_sm = nb
     g_import_cap = nc
 
 // ModEntry: alias_ni(8) + fileid_ni(8) + path(8) = 24 bytes
 fn grow_mods(needed: int):
-    if needed < g_mod_cap:
-        return
-    nc : ., mut = g_mod_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * 24)
-    cell_copy(g_mods, g_mod_cap * 24, nb)
-    g_mods = nb
-    g_mod_cap = nc
-
-// g_mod_func_fileids/names/tis: 3 parallel int arrays, 8 bytes per element each
+    return
 fn grow_mod_funcs(needed: int):
     if needed < g_mod_func_cap:
         return
-    nc : ., mut = g_mod_func_cap * 2
+    nc: mut = g_mod_func_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     sz := nc * 8
     n1 := alloc(sz)
-    cell_copy(g_mod_func_fileids, g_mod_func_cap * 8, n1)
+    byteCopy(g_mod_func_fileids, 0, n1, 0, g_mod_func_cap * 8)
     g_mod_func_fileids = n1
     n2 := alloc(sz)
-    cell_copy(g_mod_func_names, g_mod_func_cap * 8, n2)
+    byteCopy(g_mod_func_names, 0, n2, 0, g_mod_func_cap * 8)
     g_mod_func_names = n2
     n3 := alloc(sz)
-    cell_copy(g_mod_func_tis, g_mod_func_cap * 8, n3)
+    byteCopy(g_mod_func_tis, 0, n3, 0, g_mod_func_cap * 8)
     g_mod_func_tis = n3
     g_mod_func_cap = nc
 
@@ -2118,13 +2077,13 @@ fn grow_mod_funcs(needed: int):
 fn grow_mod_paths(needed: int):
     if needed < g_mod_path_cap:
         return
-    nc : ., mut = g_mod_path_cap * 2
+    nc: mut = g_mod_path_cap * 2
     if nc < 32:
         nc = 32
     if nc < needed:
         nc = needed + 32
     nb := alloc(nc * 8)
-    cell_copy(g_mod_path_names, g_mod_path_cap * 8, nb)
+    byteCopy(g_mod_path_names, 0, nb, 0, g_mod_path_cap * 8)
     g_mod_path_names = nb
     g_mod_path_cap = nc
 
@@ -2132,16 +2091,16 @@ fn grow_mod_paths(needed: int):
 fn grow_impl_for(needed: int):
     if needed < g_impl_for_cap:
         return
-    nc : ., mut = g_impl_for_cap * 2
+    nc: mut = g_impl_for_cap * 2
     if nc < 8:
         nc = 8
     if nc < needed:
         nc = needed + 8
     nb := alloc(nc * 16)
-    cell_copy(g_impl_for, g_impl_for_cap * 16, nb)
+    byteCopy(g_impl_for, 0, nb, 0, g_impl_for_cap * 16)
     g_impl_for = nb
     nbl := alloc(nc * 8)
-    cell_copy(g_impl_for_line, g_impl_for_cap * 8, nbl)
+    byteCopy(g_impl_for_line, 0, nbl, 0, g_impl_for_cap * 8)
     g_impl_for_line = nbl
     g_impl_for_cap = nc
 
@@ -2149,13 +2108,13 @@ fn grow_impl_for(needed: int):
 fn grow_gen_params(needed: int):
     if needed < g_gen_param_cap:
         return
-    nc : ., mut = g_gen_param_cap * 2
+    nc: mut = g_gen_param_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_gen_params, g_gen_param_cap * 8, nb)
+    byteCopy(g_gen_params, 0, nb, 0, g_gen_param_cap * 8)
     g_gen_params = nb
     g_gen_param_cap = nc
 
@@ -2163,13 +2122,13 @@ fn grow_gen_params(needed: int):
 fn grow_gen_constr(needed: int):
     if needed < g_generic_constr_cap:
         return
-    nc : ., mut = g_generic_constr_cap * 2
+    nc: mut = g_generic_constr_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_generic_constr, g_generic_constr_cap * 8, nb)
+    byteCopy(g_generic_constr, 0, nb, 0, g_generic_constr_cap * 8)
     g_generic_constr = nb
     g_generic_constr_cap = nc
 
@@ -2178,26 +2137,26 @@ fn grow_gen_constr(needed: int):
 fn grow_sgen_constr(needed: int):
     if needed < g_sgen_constr_cap:
         return
-    nc : ., mut = g_sgen_constr_cap * 2
+    nc: mut = g_sgen_constr_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_sgen_constr, g_sgen_constr_cap * 8, nb)
+    byteCopy(g_sgen_constr, 0, nb, 0, g_sgen_constr_cap * 8)
     g_sgen_constr = nb
     g_sgen_constr_cap = nc
 
 fn grow_egen_constr(needed: int):
     if needed < g_egen_constr_cap:
         return
-    nc : ., mut = g_egen_constr_cap * 2
+    nc: mut = g_egen_constr_cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
-    cell_copy(g_egen_constr, g_egen_constr_cap * 8, nb)
+    byteCopy(g_egen_constr, 0, nb, 0, g_egen_constr_cap * 8)
     g_egen_constr = nb
     g_egen_constr_cap = nc
 
@@ -2205,13 +2164,13 @@ fn grow_egen_constr(needed: int):
 fn grow_gen_binds(needed: int):
     if needed < g_gen_binds_cap:
         return
-    nc : ., mut = g_gen_binds_cap * 2
+    nc: mut = g_gen_binds_cap * 2
     if nc < 64:
         nc = 64
     if nc < needed:
         nc = needed + 64
     nb := alloc(nc * 8)
-    cell_copy(g_gen_binds, g_gen_binds_cap * 8, nb)
+    byteCopy(g_gen_binds, 0, nb, 0, g_gen_binds_cap * 8)
     g_gen_binds = nb
     g_gen_binds_cap = nc
 
@@ -2224,7 +2183,7 @@ fn si_gen_constr(n: int, gi: int) -> int:
     idx := n * MAX_GENERICS + gi
     if idx >= g_sgen_constr_count:
         return -1
-    return cell_load(g_sgen_constr, idx * 8)
+    return decodeField(g_sgen_constr, idx * 8, signedLittleEndianField(8))
 
 fn ei_gen_constr(n: int, gi: int) -> int:
     if n < 0 || gi < 0 || gi >= MAX_GENERICS:
@@ -2232,12 +2191,12 @@ fn ei_gen_constr(n: int, gi: int) -> int:
     idx := n * MAX_GENERICS + gi
     if idx >= g_egen_constr_count:
         return -1
-    return cell_load(g_egen_constr, idx * 8)
+    return decodeField(g_egen_constr, idx * 8, signedLittleEndianField(8))
 
 fn grow_sg(n: int):
     if n < g_sg_cap:
         return
-    nc : ., mut = g_sg_cap
+    nc: mut = g_sg_cap
     if nc == 0:
         nc = 16
     loop:
@@ -2246,33 +2205,33 @@ fn grow_sg(n: int):
         nc = nc * 2
     nb := alloc(nc * ESZ_SG)
     if g_sg_cap > 0:
-        cell_copy(g_sgs, g_sg_cap * ESZ_SG, nb)
+        byteCopy(g_sgs, 0, nb, 0, g_sg_cap * ESZ_SG)
     g_sgs = nb
     g_sg_cap = nc
 
 fn grow_pts(n: int):
     if n < g_pts_cap:
         return
-    nc : ., mut = g_pts_cap
+    nc: mut = g_pts_cap
     if nc == 0:
         nc = 16
     loop:
         if nc > n:
             break
         nc = nc * 2
-    words : ., mut = g_pts_words
+    words: mut = g_pts_words
     if words <= 0:
         words = 1
     nb := alloc(nc * words * 8)
     if g_pts_cap > 0:
-        cell_copy(g_pts, g_pts_cap * words * 8, nb)
+        byteCopy(g_pts, 0, nb, 0, g_pts_cap * words * 8)
     g_pts = nb
     g_pts_cap = nc
 
 fn grow_offsets(n: int):
     if n < g_offsets_cap:
         return
-    nc : ., mut = g_offsets_cap
+    nc: mut = g_offsets_cap
     if nc == 0:
         nc = 16
     loop:
@@ -2281,7 +2240,7 @@ fn grow_offsets(n: int):
         nc = nc * 2
     nb := alloc(nc * 8)
     if g_offsets_cap > 0:
-        cell_copy(g_offsets, g_offsets_cap * 8, nb)
+        byteCopy(g_offsets, 0, nb, 0, g_offsets_cap * 8)
     g_offsets = nb
     g_offsets_cap = nc
 
@@ -2289,43 +2248,63 @@ fn grow_offsets(n: int):
 // [0]=error string-index array, [1]=count, [2]=capacity.
 fn parse_diag_new() -> string:
     h := alloc(24)
-    cell_store(h, 0, alloc(16 * 8))
-    cell_store(h, 8, 0)
-    cell_store(h, 16, 16)
+    encodeField(h, 0, alloc(16 * 8), littleEndianField(8))
+    encodeField(h, 8, 0, littleEndianField(8))
+    encodeField(h, 16, 16, littleEndianField(8))
     return h
 
 fn parse_diag_reset(h: string):
     if h != "":
-        cell_store(h, 8, 0)
+        encodeField(h, 8, 0, littleEndianField(8))
 
 fn parse_diag_count(h: string) -> int:
     if h == "":
         return 0
-    return cell_load(h, 8)
+    return decodeField(h, 8, signedLittleEndianField(8))
 
 fn grow_errors(h: string, needed: int):
     if h == "":
         return
-    cap := cell_load(h, 16)
+    cap := decodeField(h, 16, signedLittleEndianField(8))
     if needed < cap:
         return
-    nc : ., mut = cap * 2
+    nc: mut = cap * 2
     if nc < 16:
         nc = 16
     if nc < needed:
         nc = needed + 16
     nb := alloc(nc * 8)
+    current := handleFromWord(decodeField(h, 0, signedLittleEndianField(8)))
     for ci in 0..cap:
-        cell_store(nb, ci * 8, cell_load(cell_load(h, 0), ci * 8))
-    cell_store(h, 0, nb)
-    cell_store(h, 16, nc)
+        encodeField(nb, ci * 8, decodeField(current, ci * 8, signedLittleEndianField(8)), littleEndianField(8))
+    encodeField(h, 0, handleWordOf(nb), littleEndianField(8))
+    encodeField(h, 16, nc, littleEndianField(8))
 
 fn add_error(h: string, msg: string):
     if h == "":
         return
     mi := str_intern(msg)
-    cnt := cell_load(h, 8)
+    cnt := decodeField(h, 8, signedLittleEndianField(8))
     grow_errors(h, cnt + 1)
-    cell_store(cell_load(h, 0), cnt * 8, mi)
-    cell_store(h, 8, cnt + 1)
+    entries := handleFromWord(decodeField(h, 0, signedLittleEndianField(8)))
+    encodeField(entries, cnt * 8, mi, littleEndianField(8))
+    encodeField(h, 8, cnt + 1, littleEndianField(8))
 
+// A handle stored in a runtime block: the word holds the handle's address. This
+// pair is the boundary between "a block of words" and "a reference"; a reader
+// below it speaks addresses, everything above speaks handles.
+fn handleWordOf(handle: string) -> int:
+    value: mut = 0
+    unsafe:
+        value = @ptr_of(handle)
+    return value
+
+fn handleFromWord(word: int) -> string:
+    // A zero word is "no handle", not address zero: reconstructing a string from
+    // it would read from the null page.
+    if word == 0:
+        return ""
+    restored: mut = ""
+    unsafe:
+        restored = @str_of(word)
+    return restored

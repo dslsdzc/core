@@ -246,7 +246,7 @@
 nice -n 19 python3 build_selfhost_native.py                    # rc=0
 nice -n 19 ./build/corec selftest-types | tail -1              # 333/333
 nice -n 19 python3 tests/selfhost/test_impl_iface.py | tail -1 # 20/20
-COREC_BIN=/tmp/p3b2_pre_mut_corec nice -n 19 python3 tests/selfhost/test_impl_iface.py | tail -1  # 14/20（台账「旧」）
+COREC_BIN=/tmp/p3b2_pre_mut_corec nice -n 19 python3 tests/selfhost/test_impl_iface.py | tail -1  # 14/20（台账“旧”）
 # ELF canary + .ccr（先 clean-cache、cwd = 仓库根）
 nice -n 19 ./build/corec clean-cache && nice -n 19 ./build/corec build tests/suite/ptr_arith.cr -o /tmp/x --static && sha256sum /tmp/x
 # 语料 + 影子（复用 P3a/T0 运行器）

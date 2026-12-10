@@ -15,7 +15,7 @@ Execution-mapping status at the same date (details in the batch sections):
 
 | Area | State |
 |---|---|
-| Placement (task-23/24) | Function/Region `@[executionDomain]` family → `MappingPlanNode`; CSR1 mapping_preservation/encoding_correctness PROV + PLACE-* DIAG; non-final placement stays UNKNOWN/NON-EXECUTABLE. Not a codegen input; non-cpu execution/migration still absent. |
+| Placement (task-23/24) | Function/Region `@[executionDomain]` family maps to `MappingPlanNode`; CSR1 mapping_preservation/encoding_correctness PROV + PLACE-* DIAG; non-final placement stays UNKNOWN/NON-EXECUTABLE. Not a codegen input; non-cpu execution/migration still absent. |
 | Core.toml execution (task-26/27) | `[execution] default` + `[execution.domain.<id>] backend/device/alias/available`; ED04/ED05/ED06; config hash in the IR cache key. |
 | apx (task-25) | `@[apx]`/`@[!apx]`/`@[-apx]`/`@[!-apx]` feed Approximation eligibility/forbid/required blockers and `apx_authorization`; no error bound or certificate. |
 | CPU↔CPU fake heterogeneity (task-28) | Two backend=cpu logical domains; REQUIRING the remote one is PLACED with no device code; ELF/`.ccr` byte-identical; CSR placement text records domain/device/backend. |
@@ -36,7 +36,7 @@ sections appended to the M1 classification channel:
 - `[mapping-plan]` — one S25 plan node per SG region: selected class, evidence
   state, blocking reason, subtree aggregate;
 - `[special-semantics]` — the S27 capability registry and forbidden shortcuts;
-- `[special-binding]` / `[special-obligation]` — region→semantics bindings and
+- `[special-binding]` / `[special-obligation]` — region-to-semantics bindings and
   instantiated certificate obligations (empty by default);
 - `[m4-selftest]` — fixed-case checks of the pure rules and the APIs.
 
@@ -47,16 +47,16 @@ State of this batch (do not over-read the green result):
 | SolutionSpace object (S24 fields, region identity, graph fingerprint) | skeleton, all properties UNKNOWN |
 | Seven mapping classes as objects | present, with S25 component table |
 | Candidate generation (Exact/Causalization/Approximation/Degradation/Delegation) | rule layer present |
-| Actual selection | clean causal region → Exact with an **open** semantics-preservation obligation; partial classification → UNKNOWN |
+| Actual selection | clean causal region becomes Exact with an **open** semantics-preservation obligation; partial classification stays UNKNOWN |
 | Tree composition (UNKNOWN priority, Non-executable propagation) | implemented and self-tested |
 | Evidence discharged / Verified | never (no verification-kernel hand-off) |
 | Non-executable producer | absent (needs an impossibility proof) |
 | Authorizations / capability registration | APIs + region-scoped tables; real pipeline registers nothing |
 | Special semantics region binding + obligation instantiation | APIs present; no automatic detection yet |
 | Constraint predicate nodes / C(x) | still absent from the M1 graph facts |
-| FIXPT / MUTUAL classification | still never emitted → no real Causalization/Approximation/Degradation/Delegation input |
+| FIXPT / MUTUAL classification | still never emitted, so there is no real Causalization/Approximation/Degradation/Delegation input |
 
-The honest summary: candidate generation, selection gates, tree composition,
+Summary: candidate generation, selection gates, tree composition,
 region bindings and obligation instantiation exist and are tested; every selected
 mapping still owes an unchecked certificate, no mapping is Verified, and the
 non-causal evidence needed for the weaker classes is not produced by the M1
@@ -100,11 +100,11 @@ checking. Queries are read-only; they never mutate the AST, graph or Entry.
 
 | Query | Known facts in this batch | Unknown/NA facts |
 |---|---|---|
-| `@typeInfo(TypeOrExpr)` | schema, kind (base/struct/enum/interface), name/name_len, field/method/variant counts, size, align | type not resolvable → Unknown(reason 1) |
-| `@fields(TypeOrExpr)` | per-field FieldInfo records: name, has, offset, width, index | non-struct → NotApplicable(reason 2) |
-| `@field(TypeOrExpr, "name")` | has/offset/width/index for an existing field; `has=0` is a known negative | non-struct → NotApplicable(2) |
-| `@hasField(TypeOrExpr, "name")` | Known bool value | non-struct → NotApplicable(2) |
-| `@decls(scope)` | current module (fileid identifier) declaration list, or a declaration reference | forbidden/executable scope → CT04 |
+| `@typeInfo(TypeOrExpr)` | schema, kind (base/struct/enum/interface), name/name_len, field/method/variant counts, size, align | type not resolvable leads to Unknown(reason 1) |
+| `@fields(TypeOrExpr)` | per-field FieldInfo records: name, has, offset, width, index | non-struct leads to NotApplicable(reason 2) |
+| `@field(TypeOrExpr, "name")` | has/offset/width/index for an existing field; `has=0` is a known negative | non-struct leads to NotApplicable(2) |
+| `@hasField(TypeOrExpr, "name")` | Known bool value | non-struct leads to NotApplicable(2) |
+| `@decls(scope)` | current module (fileid identifier) declaration list, or a declaration reference | forbidden/executable scope gives CT04 |
 | `@graphInfo(expr)` | — | Unknown(reason 4), partial=1 (HDFG not built during checking) |
 | `@existenceInfo(value)` | — | seven fields each Unknown(reason 5), partial=1 |
 | `@annotationsOf(expr)` | — | Unknown(reason 6), partial=1 |
@@ -176,9 +176,9 @@ Supported subset (explicitly not a full macro system):
 
 ### Function-level execution domains (§16.7)
 
-- `@[executionDomain(x)]` → PREFER, `@[-executionDomain(x)]` → AVOID (advisory;
+- `@[executionDomain(x)]` means PREFER, `@[-executionDomain(x)]` means AVOID (advisory;
   a missing target falls back and is not a diagnostic).
-- `@[!executionDomain(x)]` → REQUIRE; `@[!-executionDomain(x)]` → FORBID.
+- `@[!executionDomain(x)]` means REQUIRE; `@[!-executionDomain(x)]` means FORBID.
 - Registry: `cpu` is always available; `CORE_EXECUTION_DOMAINS=a,b` adds
   deployment-provided logical domains (comma separated).
 - Diagnostics:
@@ -260,7 +260,7 @@ The rows are read after `spec_check_all`, so constant status is populated.
 
 ### `@graphInfo(expr)` — phase split
 
-- Check face: the HDFG does not exist yet → `state=Unknown`, reason 4,
+- Check face: the HDFG does not exist yet, so `state=Unknown`, reason 4,
   partial=1; nodes/edges/classification are nested Unknown. No fabrication.
 - Build face: after `df_state_finalize()`/DCE, top-level `@comptime:` blocks that
   query `@graphInfo` are executed again (the check face keeps its Unknown
@@ -296,7 +296,7 @@ its M1 classification facts (`dep/loop/rel/know`). Mapping rows assume nothing
 (no kind-1/2 DEPS edges), which keeps their assumption digest consistent with
 the CSR1 identity formula.
 
-Still missing: source→HDFG VCs (so the `source_to_hdfg` edge kind cannot be
+Still missing: source-to-HDFG VCs (so the `source_to_hdfg` edge kind cannot be
 emitted yet), automatic special-semantics detection (bindings are API-only), and
 any McTT encoding/proof of a mapping obligation.
 
@@ -486,14 +486,14 @@ fn work() -> int:
   by matching the recorded token start (`g_region_labels` rows: node, labels,
   owning function). Other statement annotations are still consumed as before.
 - Checker `ed_validate_region_labels` reuses the deployment registry:
-  REQUIRE missing target → ED01; conflicting REQUIRE / REQUIRE+FORBID → ED02;
-  FORBID covering every available domain → ED03. Advisory PREFER/AVOID never
+  REQUIRE missing target gives ED01; conflicting REQUIRE or REQUIRE+FORBID gives ED02;
+  FORBID covering every available domain gives ED03. Advisory PREFER/AVOID never
   fail.
 - Parent/child composition: a region REQUIRE that differs from the owning
   function's REQUIRE, or that hits the function's FORBID set, is ED02; a region
   FORBID that hits the function's REQUIRE is ED02.
 - The annotations produce no IR; validation is check-face only.
-- Not in this batch: nested region-to-region parent tracking (only function →
+- Not in this batch: nested region-to-region parent tracking (only function-to-
   region is composed), physical placement/materialization, and checks that a
   PREFER parent/child mismatch is advisory-only beyond not failing.
 
@@ -510,9 +510,9 @@ fn work() -> int:
   silent claim of support).
 - Single-statement region forms are covered: an annotation before
   `if cond: expr` / `while cond: expr` attaches to that region and is validated
-  (e.g. missing REQUIRE → ED01, forbid-all → ED03). Inline `return`/`break`
+  (e.g. missing REQUIRE gives ED01, forbid-all gives ED03). Inline `return`/`break`
   bodies are not part of the single-line form supported by the build parser.
-- Corpus: 84 cases + 5 properties = 89 checks (85 → 89).
+- Corpus: 84 cases + 5 properties = 89 checks (up from 85 to 89).
 
 ## M4 batch 14: syntax(...) cross-import visibility (task-21, resolved)
 
@@ -562,7 +562,7 @@ FORBID is inherited and unioned with the function-level set. Labels on
 non-region statements (e.g. before `return`) are outside placement scope and do
 not change any region result.
 
-Because the `.cir` snapshot does not carry the SG→AST association, sources with
+Because the `.cir` snapshot does not carry the SG-to-AST association, sources with
 region labels skip the incremental cache (`cir_cache.cr`); cold and warm trace
 the same placement. Function labels do not need the association and stay
 cacheable.

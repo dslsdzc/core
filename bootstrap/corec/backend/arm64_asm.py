@@ -169,15 +169,6 @@ class Arm64AsmGen:
                 self.emit("    mov x1, x2")
                 self.emit("    mov x2, x3")
                 self.emit("    svc #0")
-            elif instr.func == '__builtin_load8':
-                # load8(ptr, idx) → w0 = byte at x0 + x1
-                self.emit("    add x9, x0, x1")
-                self.emit("    ldrb w0, [x9]")
-            elif instr.func == '__builtin_store8':
-                # store8(ptr, idx, val): x0=ptr, x1=idx, x2=val
-                self.emit("    add x9, x0, x1")
-                self.emit("    strb w2, [x9]")
-                self.emit("    mov w0, wzr")
             else:
                 self.emit(f"    bl {instr.func}")
             if instr.dest:
