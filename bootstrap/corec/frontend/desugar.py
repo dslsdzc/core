@@ -14,15 +14,11 @@ class MatchDesugarer:
         self.temp_counter += 1
         return f"__match_tmp_{self.temp_counter}"
 
-    def _enum_variants(self):
+    def _enum_variants(self, ast):
         variants = {}
-        for symbol in self.symtab.root_scope.symbols.values():
-            declaration = getattr(symbol, 'decl_node', None)
-            if not getattr(declaration, '_enum_variant', False):
-                continue
-            enum_type = symbol.type
-            if isinstance(enum_type, PathType) and enum_type.path:
-                variants.setdefault(enum_type.path[-1], set()).add(symbol.name)
+        for declaration in ast.declarations:
+            if isinstance(declaration, EnumDecl):
+                variants[declaration.name] = {name for name, _types in declaration.variants}
         return variants
 
     def _pattern_enum(self, pattern, variants):
@@ -40,9 +36,19 @@ class MatchDesugarer:
                     return owner, pattern.path[-1]
         return None
 
+    def _expression_enum_owner(self, expr, variants):
+        if isinstance(expr, Ident):
+            symbol = self.symtab.lookup(expr.name)
+            if symbol is not None and isinstance(symbol.type, PathType):
+                owner = symbol.type.path[-1]
+                if owner in variants:
+                    return owner
+        return None
+
     def _validate_match(self, match, variants):
         if getattr(match, 'partial', False):
             return
+        scrutinee_owner = self._expression_enum_owner(match.expr, variants)
         covered = {}
         for arm in match.arms:
             pattern = arm.pattern
@@ -61,8 +67,14 @@ class MatchDesugarer:
                 owner, variant = found
                 covered.setdefault(owner, set()).add(variant)
         if len(covered) != 1:
+            if len(covered) > 1:
+                raise SyntaxError(
+                    f'match patterns span multiple enums: {sorted(covered)}')
             return
         owner, seen = next(iter(covered.items()))
+        if scrutinee_owner is not None and owner != scrutinee_owner:
+            raise SyntaxError(
+                f'match on {scrutinee_owner} cannot test patterns of {owner}')
         missing = variants.get(owner, set()) - seen
         if missing:
             raise SyntaxError(
@@ -82,7 +94,7 @@ class MatchDesugarer:
                 self._validate_matches(item, variants)
 
     def desugar(self, ast: CompilationUnit):
-        self._validate_matches(ast, self._enum_variants())
+        self._validate_matches(ast, self._enum_variants(ast))
         for decl in ast.declarations:
             if isinstance(decl, FunctionDecl):
                 decl.body = self._desugar_expr(decl.body)
