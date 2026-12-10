@@ -9,14 +9,17 @@ from corec.frontend.name_resolver import NameResolver
 from corec.frontend.desugar import MatchDesugarer
 from corec.frontend.type_checker import TypeChecker
 from corec.frontend.ir_gen import IRGen
+from corec.frontend.v6_lower import lower_compilation_unit
 from corec.backend.interpreter import Interpreter
 
 
-def run_test(name, src, expected):
+def run_test(name, src, expected, v6=False):
     """Compile Core source through the full bootstrap pipeline and compare interpreter result."""
     try:
-        lex = Lexer(src)
-        ast = Parser(lex.tokenize()).parse_compilation_unit()
+        lex = Lexer(src, v6=v6)
+        ast = Parser(lex.tokenize(), v6=v6).parse_compilation_unit()
+        if v6:
+            ast = lower_compilation_unit(ast)
         resolver = NameResolver()
         resolver.resolve(ast)
         desugarer = MatchDesugarer(resolver.symtab)
@@ -73,6 +76,13 @@ failed = 0
 def test(name, src, expected):
     global passed, failed
     if run_test(name, src, expected):
+        passed += 1
+    else:
+        failed += 1
+
+def test_v6(name, src, expected):
+    global passed, failed
+    if run_test(name, src, expected, v6=True):
         passed += 1
     else:
         failed += 1
@@ -153,8 +163,8 @@ fn main() -> int:
 # ── Loop & Break ──
 test('Loop & Break', '''
 fn sum(n: int) -> int:
-    i : ., mut = 0
-    s : ., mut = 0
+    i: mut = 0
+    s: mut = 0
     loop:
         if i >= n:
             break
@@ -269,7 +279,7 @@ fn main() -> int:
 
 test('Array Mutate', '''
 fn main() -> int:
-    arr : ., mut = [10, 20, 30]
+    arr: mut = [10, 20, 30]
     arr[1] = 50
     return arr[0] + arr[1] + arr[2]
 ''', 90)
@@ -277,7 +287,7 @@ fn main() -> int:
 # ── For Loop ──
 test('For Range Sum', '''
 fn main() -> int:
-    sum : ., mut = 0
+    sum: mut = 0
     for i in 0..10:
         sum = sum + i
     return sum
@@ -286,7 +296,7 @@ fn main() -> int:
 test('For Array Iter', '''
 fn main() -> int:
     arr := [10, 20, 30]
-    s : ., mut = 0
+    s: mut = 0
     for val in arr:
         s = s + val
     return s
@@ -302,7 +312,7 @@ fn main() -> int:
 
 test('Mut Ref Write', '''
 fn main() -> int:
-    x : ., mut = 10
+    x: mut = 10
     r := &mut x
     *r = 20
     return *r
@@ -413,6 +423,47 @@ if not check_integer_literals():
     failed += 1
 else:
     passed += 1
+
+test_v6("Optional Some(0) is not none", """
+fn main() -> int:
+    v: int? = 0
+    return match v:
+        | none => 1
+        | x => x
+""", 0)
+
+test_v6("Optional none coalesces", """
+fn main() -> int:
+    v: int? = none
+    return v ?? 7
+""", 7)
+
+test_v6("Optional Some(0) coalesces", """
+fn main() -> int:
+    v: int? = 0
+    return v ?? 7
+""", 0)
+
+test_v6("Optional bool false is not none", """
+fn main() -> int:
+    v: bool? = false
+    return match v:
+        | none => 1
+        | x => 0
+""", 0)
+
+test_v6("Safe index negative is none", """
+fn main() -> int:
+    a := [11, 22]
+    r := a?[-1]
+    return r ?? 0
+""", 0)
+
+test_v6("Destructuring let", """
+fn main() -> int:
+    (x, y) := (1, 2)
+    return x + y
+""", 3)
 
 # ── Summary ──
 print(f"\n{passed}/{passed + failed} passed", end="")
