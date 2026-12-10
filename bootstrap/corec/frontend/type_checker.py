@@ -23,11 +23,13 @@ class TypeChecker:
     # Borrow checking helpers
     # --------------------------------------------------------------
     def _borrow_var_name(self, expr) -> str:
-        """Extract the base variable name from a borrow expression (&x or &p.x)."""
+        """Borrow target: a variable or a field path (`p.x`), so borrowing one
+        field does not mark the whole record as borrowed."""
         if isinstance(expr, Ident):
             return expr.name
         if isinstance(expr, FieldAccess):
-            return self._borrow_var_name(expr.object)
+            base = self._borrow_var_name(expr.object)
+            return f'{base}.{expr.field}' if base else None
         return None
 
     def _check_borrow_expr(self, expr, is_mut: bool, temporary: bool = False):
