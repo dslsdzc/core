@@ -22,17 +22,26 @@ class Symbol:
 class Scope:
     parent: Optional['Scope'] = None
     symbols: Dict[str, Symbol] = field(default_factory=dict)
+    types: Dict[str, Symbol] = field(default_factory=dict)
 
     def define(self, sym: Symbol):
-        if sym.name in self.symbols:
+        table = self.types if sym.kind == SymbolKind.TYPE else self.symbols
+        if sym.name in table:
             raise NameError(f"Duplicate definition: {sym.name}")
-        self.symbols[sym.name] = sym
+        table[sym.name] = sym
 
     def lookup(self, name: str, recursive: bool = True) -> Optional[Symbol]:
         if name in self.symbols:
             return self.symbols[name]
         if recursive and self.parent:
             return self.parent.lookup(name)
+        return None
+
+    def lookup_type(self, name: str, recursive: bool = True) -> Optional[Symbol]:
+        if name in self.types:
+            return self.types[name]
+        if recursive and self.parent:
+            return self.parent.lookup_type(name)
         return None
 
 class SymbolTable:
@@ -55,3 +64,6 @@ class SymbolTable:
 
     def lookup(self, name: str, recursive: bool = True) -> Optional[Symbol]:
         return self.current_scope.lookup(name, recursive)
+
+    def lookup_type(self, name: str, recursive: bool = True) -> Optional[Symbol]:
+        return self.current_scope.lookup_type(name, recursive)

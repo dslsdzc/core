@@ -38,6 +38,8 @@ class MatchDesugarer:
 
     def _expression_enum_owner(self, expr, variants):
         if isinstance(expr, Ident):
+            if expr.name in getattr(self, '_local_enum_owners', {}):
+                return self._local_enum_owners[expr.name]
             symbol = self.symtab.lookup(expr.name)
             if symbol is not None and isinstance(symbol.type, PathType):
                 owner = symbol.type.path[-1]
@@ -97,10 +99,14 @@ class MatchDesugarer:
                 covered.setdefault(owner, set()).add(variant)
         if len(covered) != 1:
             if len(covered) > 1:
+                if scrutinee_owner is None:
+                    return
                 raise SyntaxError(
                     f'match patterns span multiple enums: {sorted(covered)}')
             if saw_non_enum:
                 if bool_literals == {True, False}:
+                    return
+                if saw_binding:
                     return
                 if saw_none and saw_binding:
                     return
@@ -119,6 +125,23 @@ class MatchDesugarer:
             raise SyntaxError(
                 f'non-exhaustive match on {owner}: missing {sorted(missing)}')
 
+    def _collect_local_enum_owners(self, node, owners):
+        if isinstance(node, LetStmt):
+            for index, name in enumerate(node.names):
+                if index < len(node.values) and isinstance(node.values[index], EnumConstructor):
+                    value = node.values[index]
+                    if len(value.path) >= 2:
+                        owners[name] = value.path[-2]
+        if is_dataclass(node):
+            for field in fields(node):
+                self._collect_local_enum_owners(getattr(node, field.name), owners)
+        elif isinstance(node, list):
+            for item in node:
+                self._collect_local_enum_owners(item, owners)
+        elif isinstance(node, tuple):
+            for item in node:
+                self._collect_local_enum_owners(item, owners)
+
     def _validate_matches(self, node, variants):
         if isinstance(node, Match):
             self._validate_match(node, variants)
@@ -133,6 +156,8 @@ class MatchDesugarer:
                 self._validate_matches(item, variants)
 
     def desugar(self, ast: CompilationUnit):
+        self._local_enum_owners = {}
+        self._collect_local_enum_owners(ast, self._local_enum_owners)
         self._validate_matches(ast, self._enum_variants(ast))
         for decl in ast.declarations:
             if isinstance(decl, FunctionDecl):

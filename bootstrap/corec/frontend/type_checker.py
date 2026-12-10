@@ -171,7 +171,7 @@ class TypeChecker:
 
     def _declare_builtins(self):
         """Register built-in generic types Option[T] and Result[T, E]."""
-        if not self.symtab.lookup('Option'):
+        if not self.symtab.lookup_type('Option'):
             opt = EnumDecl(True, 'Option', ['T'],
                            [('Some', [PathType(['T'])]), ('None', [])])
             self._declare_enum(opt)
@@ -186,7 +186,7 @@ class TypeChecker:
             # ⇒ **不需要**另在内建表补一个 `none` 值名：`Ident('none')` 没有 `__variant`
             #   字段，走那条路反而会打断 match 的 desugar 面。
             # 语料影响 = 0：`src/**` 无代码面裸 `none`/`None`（全在注释/字符串里）。
-        if not self.symtab.lookup('Result'):
+        if not self.symtab.lookup_type('Result'):
             res = EnumDecl(True, 'Result', ['T', 'E'],
                            [('Ok', [PathType(['T'])]), ('Err', [PathType(['E'])])])
             self._declare_enum(res)
@@ -213,14 +213,14 @@ class TypeChecker:
         return len(self.errors) == 0
 
     def _declare_struct(self, decl: StructDecl):
-        if not self.symtab.lookup(decl.name, recursive=False):
+        if not self.symtab.lookup_type(decl.name, recursive=False):
             self.symtab.define(decl.name, SymbolKind.TYPE, decl=decl)
         self.struct_fields[decl.name] = decl.fields
         if decl.generics:
             self.generic_decls[decl.name] = decl.generics
 
     def _declare_enum(self, decl: EnumDecl):
-        if not self.symtab.lookup(decl.name, recursive=False):
+        if not self.symtab.lookup_type(decl.name, recursive=False):
             self.symtab.define(decl.name, SymbolKind.TYPE, decl=decl)
         self.enum_variants[decl.name] = decl.variants
         if decl.generics:
