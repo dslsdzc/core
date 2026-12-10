@@ -28,7 +28,7 @@ from corec.syntax.ast import (
     Literal, Loop, EnumDecl, NamedRelationLit, NamedRelationPattern, NamedRelationType,
     Param, PathType, RefType, RestPattern, StringHole, StructDecl, StructLit, StructPattern,
     TypeAliasDecl, Spread, UnaryOp, While, Wildcard, PathExpr, ReturnExpr, ReturnStmt,
-    BaseType, TupleType, OptionalType, TupleLit, SliceType, RelativeEnumConstructor,
+    ArrayType, BaseType, TupleType, OptionalType, TupleLit, SliceType, RelativeEnumConstructor,
     TuplePattern, ListPattern, AliasPattern, EnumPattern, SliceFrom, For, FunctionType,
 )
 
