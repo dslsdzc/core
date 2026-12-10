@@ -528,6 +528,31 @@ fn main() -> int:
     return x
 """, 1)
 
+test_v6("Error enum identity", """
+enum E1:
+    | A
+enum E2:
+    | A
+fn f() -> int:
+    return Err E1::A
+fn main() -> int:
+    a := f()
+    catch:
+        | E2::A => return 11
+        | E1::A => return 22
+    return a
+""", 22)
+
+test_v6("User enum Err is not error completion", """
+enum E:
+    | Err(<code: int>)
+fn main() -> int:
+    e := E::Err(<code: 3>)
+    match e:
+        | E::Err(<code: c>) => return c
+    return 0
+""", 3)
+
 expect_reject("Non-exhaustive enum match", """
 enum E:
     | A
