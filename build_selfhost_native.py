@@ -37,24 +37,25 @@ RUNTIME_OBJ = f'build/runtime.{os.getpid()}.o'
 
 # 与轴无关的公共面：runtime + stdlib + 前端共享数据结构。
 common_files = [
-    'src/runtime/rt.cr',
-    'src/kernel/bytes.cr',
     'src/stdlib/io.cr',
+    'src/stdlib/byteOps.cr',
+    'src/os/linux/runtime/rt.cr',
+    'src/kernel/bytes.cr',
     'src/stdlib/fmt.cr',
     'src/stdlib/cli.cr',
-    'src/stdlib/toml.cr',
+    'src/stdlib/seq.cr',
     'src/compiler/ast.cr',
     'src/compiler/ccr_schema.cr',
     'src/compiler/globals.cr',
     'src/compiler/dyn_arr.cr',
+    'src/compiler/backendView.cr',
 ]
 
-# HIT 表引擎段：引擎留 src/arch/hit/（未来实例可复用的框架），
-# 表数据 core-x86.toml 归架构轴 src/arch/x86_64/（波 1 Task 1 迁移裁决）。
-hit_engine_files = [
-    'src/arch/hit/hit.cr',
-    'src/arch/hit/lower_to_core.cr',
-]
+# HIT 通用内核段：src/arch/hit/ 只放与平台无关的表模型（表/事件/投影/步、
+# 加载和校验）。x86 实例的适配、发射、类型化降低和表数据都在架构轴。
+# The HIT table is linked as typed data (coreX86Table.cr); the runtime TOML
+# loader kernel is no longer part of the backend.
+hit_engine_files = []
 
 # 语义内核段（lattice——范式无关，corec/corearch 双 concat 共享）。
 kernel_files = [
@@ -66,28 +67,35 @@ kernel_files = [
 # ① 架构轴 x86_64：寄存器分配 CAG + 指令编码 + 字节尺寸单源（sizes.cr）
 # + tagged BigInt 立即数/装箱辅助（int_rep.cr）与运行时 blob。
 arch_x86_64_files = [
+    # 后端显式状态记录（一个发射过程一份）。
+    'src/arch/x86_64/backendContext.cr',
+    # HIT x86 实例：适配（字段/角色/REX/ModRM/glue/runtime）、发射计划、
+    # 类型化事件流与降低/合成。通用内核在 hit_engine_files。
+    'src/arch/x86_64/hit_x86.cr',
+    # 内嵌的 HIT 表数据（由 core-x86.toml 生成，类型化记录，不是字符串）。
+    'src/arch/x86_64/coreX86Table.cr',
+    'src/arch/x86_64/hit_emit.cr',
+    'src/arch/x86_64/hit_lower.cr',
     # Target layout helpers. corearch reconstructs NOD access widths and array
     # strides from these instead of reading target facts back from .ccr. They
     # depend only on common_files (ast/dyn_arr type rows), not on the frontend.
     'src/compiler/mapping.cr',
     'src/arch/x86_64/x86_mapping.cr',
     'src/arch/x86_64/backend_schema.cr',
-    'src/arch/x86_64/backend_globals.cr',
     'src/arch/x86_64/backend_arrays.cr',
     'src/arch/x86_64/regalloc.cr',
+    'src/arch/x86_64/backendDevHooksStub.cr',
     'src/arch/x86_64/sizes.cr',
     'src/arch/x86_64/int_rep.cr',
-    'src/runtime/bigint_blob.cr',
-    'src/runtime/alloc_blob.cr',
+    'src/os/linux/runtime/bigint_blob.cr',
+    'src/os/linux/runtime/alloc_blob.cr',
     'src/arch/x86_64/instr.cr',
     'src/arch/x86_64/frame.cr',
 ]
 
 # ② 格式轴 ELF：重定位 + 容器/段/phdr + 链接机制。
 format_elf_files = [
-    'src/format/elf/resolve.cr',
     'src/format/elf/elf.cr',
-    'src/format/elf/ld.cr',
 ]
 
 # ③ OS 轴 Linux：syscall/callseq/entry（波 1 Task 2/5/6 已全部落位——波 2 参数化待启）。
@@ -102,9 +110,18 @@ format_elf_files = [
 # 编码原语（e2_mov/e2_w8/e2_store_ret）。
 os_linux_files = [
     'src/os/linux/file_mode.cr',
-    'src/os/linux/entry.cr',
-    'src/os/linux/callseq.cr',
-    'src/os/linux/syscall.cr',
+]
+
+# 融合层：x86 机器指令 × Linux ABI。机器绑定与系统调用约定的结合点只在
+# target 目录；架构轴、格式轴和 OS 轴都不得各自内联这份知识。
+x86_linux_fusion_files = [
+    'src/targets/x86_64/linux/elf/machineImage.cr',
+    'src/targets/x86_64/linux/elf/scheduleRebuild.cr',
+    'src/targets/x86_64/linux/elf/ld.cr',
+    'src/targets/x86_64/linux/elf/entry.cr',
+    'src/targets/x86_64/linux/elf/callseq.cr',
+    'src/targets/x86_64/linux/elf/syscall.cr',
+    'src/targets/x86_64/linux/elf/backendEntry.cr',
 ]
 
 # 后端收尾段：ccr 载入 + 运行时 stdlib 桥 + corearch 入口。
@@ -116,6 +133,7 @@ os_linux_files = [
 # ELF canary 逐字节 + 全套回归独立验证（本次迁出的唯一产物面影响 = corearch 二进制不再含
 # 这段死码）。
 backend_support_files = [
+    'src/compiler/backendEntryView.cr',
     # R2 P4 Task 2（TYPE 段读回）：ccr_io.cr 的 load 侧要重算项哈希（tt_hash5）、
     # 重建索引（grow_tt_index→tt_reindex）、复位项层（tt_layer_reset），--dump-types
     # 通道还要跑项层原语（tt_norm/tt_is_dnf）⇒ type_terms.cr **必须先于 ccr_io.cr**
@@ -137,7 +155,6 @@ backend_support_files = [
     'src/os/linux/runtime/chan.cr',
     'src/os/linux/runtime/sched.cr',
     'src/arch/x86_64/backend_flags.cr',
-    'src/arch/x86_64/corearch.cr',
 ]
 
 # 组合根（x86_64/linux/elf target triple）：project-mode 入口链——`corec build
@@ -149,12 +166,27 @@ x86_linux_elf_target_files = [
     'src/targets/x86_64/linux/elf/main.cr',
     'src/targets/x86_64/linux/elf/_import.cr',
     'src/targets/x86_64/linux/elf/Core.toml',
+    'src/targets/x86_64/linux/elf/machineImage.cr',
+    'src/targets/x86_64/linux/elf/scheduleRebuild.cr',
+    'src/targets/x86_64/linux/elf/ld.cr',
+    'src/targets/x86_64/linux/elf/entry.cr',
+    'src/targets/x86_64/linux/elf/callseq.cr',
+    'src/targets/x86_64/linux/elf/syscall.cr',
+    'src/targets/x86_64/linux/elf/backendEntry.cr',
 ]
 
 
-def concat(files, wrapper_fn=None):
-    """Concatenate .cr files, optionally appending a main wrapper."""
+def concat(files, wrapper_fn=None, with_ranges=False):
+    """Concatenate .cr files, optionally appending a main wrapper.
+
+    with_ranges=True also returns {path: (start_line, end_line)} in the flat
+    unit. The line map carries module identity for qualified calls: the flat
+    unit has no `import` statements, so the loader tags declarations from a
+    known module file (stdlib `fmt`) with their module alias.
+    """
     parts = []
+    ranges = {}
+    cursor = 1
     for f in files:
         path = os.path.join(BASE, f)
         if os.path.exists(path):
@@ -168,12 +200,18 @@ def concat(files, wrapper_fn=None):
                         line for line in content.splitlines()
                         if not line.strip().startswith('import ')
                     )
-                    parts.append(f"// === {f} ===\n{content}")
+                    block = f"// === {f} ===\n{content}"
+                    parts.append(block)
+                    nlines = block.count('\n') + 1
+                    ranges[f] = (cursor, cursor + nlines - 1)
+                    cursor += nlines + 2  # parts are joined with '\n\n'
     src = '\n\n'.join(parts)
     if wrapper_fn:
         # v4（T3）：wrapper 必须用目标语法形——`: ` + layout region，不用花括号。
         # 这行是承重面：不改它，T1/T2 翻到 v4 后整个自举链在第一步就断。
         src += f'\n\nfn main() -> int:\n    return {wrapper_fn}()\n'
+    if with_ranges:
+        return src, ranges
     return src
 
 
@@ -269,7 +307,7 @@ def emit(asm, out_name):
     print()
 
 
-def compile_and_assemble(src, label, out_name):
+def compile_and_assemble(src, label, out_name, module_aliases=None):
     """Run full pipeline on src, produce binary at build/{out_name}."""
     from corec.frontend.lexer import Lexer
     from corec.frontend.parser import Parser
@@ -280,6 +318,7 @@ def compile_and_assemble(src, label, out_name):
     from corec.frontend.v6_lower import lower_compilation_unit
     from corec.backend.x86_64_stack_asm import X86_64StackAsmGen
     from corec.utils.module_loader import resolve_imports
+    from corec.syntax.ast import FunctionDecl
 
     print(f"--- {label} ---")
 
@@ -291,7 +330,18 @@ def compile_and_assemble(src, label, out_name):
         tokens = lex.tokenize()
         print(f"  Tokens: {len(tokens)}")
         ast = Parser(tokens, v6=True).parse_compilation_unit()
+        from corec.frontend.lambda_lift import lift_and_inline
+        ast = lift_and_inline(ast)
         ast = lower_compilation_unit(ast)
+        if module_aliases:
+            # Flat-unit equivalent of `import <file> : <alias>` tagging in
+            # module_loader.resolve_imports: attribute declarations back to the
+            # module file they were concatenated from.
+            for alias, (start, end) in module_aliases.items():
+                for decl in ast.declarations:
+                    if (isinstance(decl, FunctionDecl)
+                            and start <= decl.line <= end):
+                        decl._module_alias = alias
         resolve_imports(ast)
         resolver = NameResolver()
         resolver.resolve(ast)
@@ -303,8 +353,10 @@ def compile_and_assemble(src, label, out_name):
             print("  Errors:", resolver.errors)
             sys.exit(1)
         if checker.errors:
-            print("  Checker warnings (non-fatal):", checker.errors)
-        print("  Type check passed")
+            print(f"  Type check completed with {len(checker.errors)} diagnostic(s):",
+                  checker.errors)
+        else:
+            print("  Type check passed")
 
         ir_gen = IRGen(resolver.symtab)
         mod = ir_gen.gen_module(ast)
@@ -323,7 +375,7 @@ def compile_and_assemble(src, label, out_name):
 def build_runtime():
     """Build the shared runtime .o once."""
     print("--- Runtime (rt.s) ---")
-    result = subprocess.run(['as', '-o', RUNTIME_OBJ, 'src/runtime/rt.s'],
+    result = subprocess.run(['as', '-o', RUNTIME_OBJ, 'src/os/linux/runtime/rt.s'],
                             capture_output=True, text=True)
     if result.returncode != 0:
         print(f"  Assembly failed: {result.stderr}")
@@ -339,32 +391,60 @@ def main():
     print("=== Building Core native binaries ===\n")
 
     os.makedirs('build', exist_ok=True)
+
+    # The HIT table has one authored source: core-x86.toml. The checked-in
+    # generated Core file must match it before anything is compiled.
+    freshness = subprocess.run(
+        [sys.executable, 'tools/gen_core_x86_table.py', '--check'],
+        capture_output=True, text=True)
+    if freshness.returncode != 0:
+        print(freshness.stdout.strip())
+        print(freshness.stderr.strip())
+        sys.exit(1)
+
     build_runtime()
 
     # corec — frontend: .cr → .ccr/.cir
     corec_files = COREC_FILES
     guard_manifest(corec_files, 'corec')
-    corec_src = concat(corec_files, wrapper_fn='compiler_main')
+    corec_src, corec_ranges = concat(corec_files, wrapper_fn='compiler_main',
+                                     with_ranges=True)
+    module_aliases = {'fmt': corec_ranges['src/stdlib/fmt.cr']}
     # Persist the exact input for the Core self-host chain (corec -> corec2 ->
     # corec3). Regenerating it here prevents a stale build/corec_self.cr from
     # silently compiling old sources during bootstrap.
     with open(os.path.join(BASE, 'build', 'corec_self.cr'), 'w', encoding='utf-8') as fh:
         fh.write(corec_src)
-    compile_and_assemble(corec_src, label='corec', out_name='corec')
+    compile_and_assemble(corec_src, label='corec', out_name='corec',
+                         module_aliases=module_aliases)
 
     # corearch — backend: .ccr → binary/asm
     # 段顺序 = 行为定义面：common → hit → kernel → 架构轴 → 格式轴 → OS 轴
     # → 后端收尾（与拆分前清单逐一对应）。组合根 x86_linux_elf_target_files 不入
     # concat（见段注释）——单独纳入存在性守卫。
     corearch_files = (common_files + hit_engine_files + kernel_files +
-                      arch_x86_64_files + format_elf_files + os_linux_files +
-                      backend_support_files)
+                      arch_x86_64_files + format_elf_files + x86_linux_fusion_files +
+                      os_linux_files + backend_support_files)
     guard_manifest(corearch_files, 'corearch')
     guard_manifest(x86_linux_elf_target_files, 'x86_64/linux/elf target')
     compile_and_assemble(
-        concat(corearch_files, wrapper_fn='corearch_main'),
+        concat(corearch_files, wrapper_fn='corearchMain'),
         label='corearch',
         out_name='corearch',
+    )
+
+    # corearch-test — the same backend plus the test-only injection hooks. Only
+    # this binary links the real hooks; production corearch keeps the stub.
+    corearch_test_files = [
+        'src/arch/x86_64/backendDevHooks.cr'
+        if path.endswith('backendDevHooksStub.cr') else path
+        for path in corearch_files
+    ]
+    guard_manifest(corearch_test_files, 'corearch-test')
+    compile_and_assemble(
+        concat(corearch_test_files, wrapper_fn='corearchMain'),
+        label='corearch-test',
+        out_name='corearch-test',
     )
 
     # corelsp — LSP server: frontend modules + src/lsp
@@ -374,10 +454,19 @@ def main():
     # 注意：不含 src/compiler/main.cr 与 entry.cr——corec_main 未被 lsp 使用，
     # 且 entry.cr 的 fn main() 与 concat 追加的 wrapper 冲突。
     corelsp_files = [
-            'src/runtime/rt.cr',
+            'src/os/linux/runtime/rt.cr',
         'src/stdlib/io.cr',
         'src/stdlib/fmt.cr',
-        'src/stdlib/toml.cr',
+    'src/stdlib/toml/toml_value.cr',
+    'src/stdlib/toml/toml_error.cr',
+    'src/stdlib/toml/toml_scan.cr',
+    'src/stdlib/toml/toml_string.cr',
+    'src/stdlib/toml/toml_number.cr',
+    'src/stdlib/toml/toml_datetime.cr',
+    'src/stdlib/toml/toml_parse_value.cr',
+    'src/stdlib/toml/toml_document.cr',
+    'src/stdlib/toml/toml_parse.cr',
+    'src/stdlib/toml/toml_report.cr',
         'src/stdlib/os.cr',
         'src/stdlib/hotpatch.cr',
         'src/stdlib/panic.cr',
@@ -405,8 +494,8 @@ def main():
         'src/arch/x86_64/x86_mapping.cr',
         'src/compiler/prelude.cr',
         'src/arch/x86_64/x86_frontend_abi.cr',
-        'src/os/linux/linux_frontend_abi.cr',
-        'src/runtime/runtime_frontend_abi.cr',
+        'src/targets/x86_64/linux/elf/linuxFrontendAbi.cr',
+        'src/os/linux/runtime/runtime_frontend_abi.cr',
         'src/targets/x86_64/linux/elf/target_abi.cr',
         'src/targets/x86_64/linux/elf/frontend_target.cr',
         # R2 P1：checker 的判定入口引用桥接层（sh_term_of_ti；影子挂点已随 P5 T5 下线）→
