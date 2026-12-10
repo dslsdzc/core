@@ -75,6 +75,7 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 ## 成果
 
 - 证明文件：`coq/fmt_int.v`（编译命令：`coqc coq/fmt_int.v`）
+- 有符号字节模型：`signed_decimal_roundtrip` 证明数学整数（`Z`）的十进制字节往返；不覆盖机器整数溢出或内存实现。
 - 主定理：`roundtrip : forall n : nat, parse_fwd 0 (digits n) = n`，即 `str_int(int_str(n)) == n`（非负情形）
 - 引理：
   - `parse_rev_digits_rev`：核心引理，逆序 digits 解析回来等于原数（良基归纳 + div_mod）
@@ -91,7 +92,6 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 
 ## 下一步候选
 
-- `int_str` 负数分支（neg 处理，用 Z）
 - 溢出语义（64 位机器整数，用 bitvector 或 mod 2^64）
 - `concat` 正确性（`str_len(concat a b) = str_len a + str_len b`）
 - `str_eq` 等价关系
@@ -104,14 +104,14 @@ str_int(s) = 从左往右读 digits，每读一位 res = res*10 + d
 
 ## CoreGraphRice：图计算表达完备性（独立工程）
 
-`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应、表达完备性与 Rice 不可判定性。
+`coq/CoreGraphRice/` 是独立 Rocq 工程，形式化有限标号图上的图重写、图灵机编码、单步/多步双向模拟、停机对应与表达完备性。Rice 的显式机器路线单独跟踪。
 
 构建：`cd coq/CoreGraphRice && ./external.sh && ./build.sh <rocq-9.2-coqc>`。`external.sh` 固定外部库 commit `c7257b736763d7b2bc3bd25ac47d5fb7ce749c9c`；`audit.sh <coqc>` 编译 `Audit.v` 并检查依赖公理是否在允许清单内。
 
 状态入口以 `coq/CoreGraphRice/README.md` 为准。要点：
 
 - T1–T3 完成，无自定义公理；T2 已强化为任意结构路径图的合法性保持。
-- T4 的 Rice 与停机不可判定是**条件完成**：`RiceExternal.v` 的 `H10C_SAT_undec` 是本地显式强假设，不是外部导入定理；外部库只证明弱形式（可判定性推出 `SBTM_HALT` 补集可枚举），强形式桥接未完成。
+- T4：旧强假设已移出全局环境；图停机已有合成不可判定性。路线三在 `TMDecider.v` 证明显式机器的停机对角定理。原生图输入编码的可计算归约与完整图 Rice 仍待证明。
 - 构造路线阶段 1、2、2b、3a、3b、3c-a 与输出层已完成；固定通用图解释器仍未构造，k 轮归纳是其中一个子问题。
 - T5 Core HDFG 精化：接口完成、义务未完成；marking 不变量还需要加强。
 - Coq 构建尚未接入 CI。本文件不再维护独立的进度描述，避免与 `coq/CoreGraphRice/README.md` 冲突。

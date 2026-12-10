@@ -1,5 +1,12 @@
 # CoreGraphRice
 
+## 当前可信范围：G2 路线三
+
+- `TMDecider.v` 只把能执行到停机且返回正确答案的有限图灵机当作判定器。`tm_self_halting_undecidable` 证明自输入停机对角结果；`tm_halting_undecidable` 对包含显式自输入查询的停机接口给出结论。两条都由 `audit.sh` 单独要求无公理。
+- 全局公理 `RiceExternal.H10C_SAT_undec` 和依赖它的旧图 Rice/图停机结论已撤下。原前提仅作为命题 `StrongH10C` 留存，供条件归约和独立反驳使用。`graph_halting_synthetic_undec` 仍是已证明的合成结果，不等同于路线三。
+- 尚未验证：把路线三连接到原生图程序/输入编码所需的可计算归约、显式机器版图 Rice、固定通用图解释器的端到端构造、实际 Core HDFG 的完整双向精化。下面的旧路线记录保留作历史背景，不能当作当前通过项。
+
+
 Core 图计算表达完备性与 Rice 不可判定性的 Rocq/Coq 形式化。
 
 本目录是独立 Coq 工程。T1–T3、示例与阶段 1（SBTM → `tm`）只依赖
