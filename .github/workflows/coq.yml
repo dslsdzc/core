@@ -3,12 +3,12 @@ name: Coq / Rocq proofs
 on:
   pull_request:
     paths:
-      - "coq/CoreGraphRice/**"
+      - "coq/**"
       - ".github/workflows/coq.yml"
   push:
     branches: [develop]
     paths:
-      - "coq/CoreGraphRice/**"
+      - "coq/**"
       - ".github/workflows/coq.yml"
   workflow_dispatch:
 
@@ -26,23 +26,33 @@ jobs:
     timeout-minutes: 180
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev
+          sudo apt-get install -y build-essential git make m4 pkg-config libgmp-dev opam
 
-      - name: OCaml / opam
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: 5.4.1
-          dune-cache: false
+      - name: pinned OCaml 5.4.1
+        env:
+          OPAMYES: "true"
+        run: |
+          # The GitHub-hosted runner is ephemeral; Ubuntu may deny opam's user namespace.
+          opam init --bare --disable-sandboxing --no-setup
+          opam switch create core-coq ocaml-base-compiler.5.4.1
+          opam exec -- ocamlc -version
 
       - name: pinned Rocq 9.2
         run: |
           opam install -y coq.9.2.0
           opam exec -- coqc --version
+
+      - name: standalone signed-decimal proof
+        run: |
+          output=$(opam exec -- coqc coq/fmt_int.v)
+          printf '%s\n' "$output"
+          test "$(grep -Fxc 'Closed under the global context' <<< "$output")" -eq 2
+          ! grep -q '^Axioms:' <<< "$output"
 
       - name: external library (pinned commit)
         run: |
@@ -58,3 +68,10 @@ jobs:
         run: |
           cd coq/CoreGraphRice
           opam exec -- ./audit.sh "$(opam exec -- which coqc)"
+
+      - name: independent G2 blocking analysis
+        run: |
+          cd coq/CoreGraphRice
+          opam exec -- coqc -R . CoreGraphRice \
+            -R external/coq-library-undecidability/theories Undecidability \
+            ../analysis/StrongUndecBlocked.v

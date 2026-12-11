@@ -3316,6 +3316,50 @@ def test_case_model_is_semantic_before_lower():
         assert warm_ccr.read_bytes() == ccr.read_bytes(), "cold/warm .ccr differ"
 
 
+def test_semantic_case_rows_relocate_to_exact_wire_targets():
+    """Check the CASE proof's model against real pre/post-lowering artifacts."""
+    fixtures = (
+        (MATCH_TWO_FUNCS_SOURCE, "case_two", ("pick_a", "pick_b")),
+        (MATCH_NESTED_CASE_SOURCE, "case_nested", ("pick", "main")),
+    )
+    for source, basename, functions in fixtures:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ccr = _build_ccr(tmp, source, basename, cwd=tmp)
+            wire_rows = _parse_case(segment(ccr, CASE_TAG))
+            nodes = _nod_records(ccr)
+            function_ranges = {name: (start, end) for name, start, end in _function_ranges(ccr)}
+            seen_ranges = []
+            for fn in functions:
+                snapshot_bytes = _cache_entry(tmp, fn).read_bytes()
+                snapshot = _cir_snapshot(snapshot_bytes)
+                start, end = function_ranges[fn]
+                assert end - start == snapshot["node_count"], fn
+                local_labels = {}
+                for relative in range(snapshot["node_count"]):
+                    opcode, _, operand = struct.unpack_from(
+                        "<qqq", snapshot_bytes, snapshot["node_p"] + relative * 64
+                    )
+                    absolute = start + relative
+                    assert nodes[absolute][0] == opcode, fn
+                    if opcode == IR_LABEL:
+                        assert nodes[absolute][2] == operand, fn
+                        local_labels.setdefault(operand, absolute)
+                matches = [nodes[i] for i in range(start, end) if nodes[i][0] == IR_MATCH]
+                assert len(matches) == snapshot["match_count"] > 0, fn
+                for instruction, semantic in zip(matches, snapshot["matches"]):
+                    base, count = instruction[3], instruction[4]
+                    assert count == semantic["count"] > 0, fn
+                    assert 0 <= base < base + count <= len(wire_rows), fn
+                    seen_ranges.append((base, base + count))
+                    for row, lowered in zip(semantic["rows"], wire_rows[base : base + count]):
+                        fields = ("value", "kind", "str_index", "flags")
+                        assert tuple(row[f] for f in fields) == tuple(lowered[f] for f in fields), fn
+                        assert lowered["target_nod"] == local_labels[row["target_label"]], fn
+            ranges = sorted(seen_ranges)
+            assert all(end <= next_start for (_, end), (next_start, _) in zip(ranges, ranges[1:]))
+
+
 def test_cir_cache_restores_match_cases_cold_warm():
     """MATCH functions are saved, hit on the warm path, and rebuild byte-identically."""
     with tempfile.TemporaryDirectory() as td:

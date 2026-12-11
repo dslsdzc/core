@@ -34,3 +34,11 @@ a.out
 .serena/
 
 external/
+
+# Rocq compiler outputs
+.lia.cache
+*.aux
+*.glob
+*.vo
+*.vok
+*.vos

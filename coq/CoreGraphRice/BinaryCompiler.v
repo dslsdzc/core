@@ -129,3 +129,49 @@ Proof.
     as Heq.
   exact (encode_binary_output_nonempty [0%nat] (eq_sym Heq)).
 Qed.
+
+(* The semantic observation is the decoded frame, not an arbitrary prefix of
+   the allocated tape. Reflection is over all halts on encoded queries:
+   even a halt with a malformed output must not be silently discarded. *)
+Definition binary_decoded_universal (u : graph_program) : Prop :=
+  (forall p x y, graph_computes p x y ->
+    exists raw, graph_computes u (encode_binary_input p x) raw /\
+                decode_binary_output raw = Some y) /\
+  (forall p x raw, graph_computes u (encode_binary_input p x) raw ->
+    exists y, decode_binary_output raw = Some y /\ graph_computes p x y).
+
+Theorem binary_decoded_universal_correct : forall u,
+  binary_decoded_universal u ->
+  forall p x y, graph_computes p x y <->
+    exists raw, graph_computes u (encode_binary_input p x) raw /\
+                decode_binary_output raw = Some y.
+Proof.
+  intros u [Complete Reflect] p x y. split; [apply Complete|].
+  intros [raw [Run Decode]].
+  destruct (Reflect p x raw Run) as [observed [E Sem]].
+  rewrite Decode in E. now injection E as <-.
+Qed.
+
+Definition binary_decoded_reflects (u : graph_program) : Prop :=
+  forall p x raw, graph_computes u (encode_binary_input p x) raw ->
+  exists y fuel, decode_binary_output raw = Some y /\
+    binary_univ_program (encode_binary_input p x) fuel =
+      Some (encode_binary_output y).
+
+Theorem binary_decoded_universal_of_implementation : forall u,
+  binary_program_implements u ->
+  binary_decoded_reflects u ->
+  binary_decoded_universal u.
+Proof.
+  intros u Implements Reflects. split.
+  - intros p x y Computes.
+    destruct (proj1 (binary_univ_program_correct p x y) Computes) as [fuel Run].
+    destruct (Implements _ _ _ Run) as [pad Graph].
+    exists (encode_binary_output y ++ pad).
+    split; [exact Graph|apply decode_binary_output_encode].
+  - intros p x raw Run.
+    destruct (Reflects p x raw Run) as [y [fuel [Decode Reflected]]].
+    exists y. split; [exact Decode|].
+    apply (proj2 (binary_univ_program_correct p x y)).
+    now exists fuel.
+Qed.

@@ -229,3 +229,67 @@ Proof.
   { rewrite Hout'. reflexivity. }
   lia.
 Qed.
+
+(* The singleton observation at empty input has a finite decision procedure:
+   inspect the initial rule. A real first step must allocate a second cell,
+   and later steps cannot shrink the allocated window. *)
+Lemma empty_graph_step_allocates : forall p g,
+  graph_step p (graph_initial p []) = Some g -> cell_count g = 2.
+Proof.
+  intros p g H.
+  unfold graph_initial in H.
+  rewrite graph_step_encode_rule_cases in H by reflexivity.
+  simpl in H.
+  destruct (find_rule (graph_rules p) (graph_start p) 0)
+    as [[q a q' b [|]]|]; inversion H; reflexivity.
+Qed.
+
+Definition empty_singleton_output_test (p : graph_program) : bool :=
+  match graph_step p (graph_initial p []) with None => true | Some _ => false end.
+
+Lemma empty_singleton_single_lookup : forall p,
+  empty_singleton_output_test p =
+  match find_rule (graph_rules p) (graph_start p) 0 with
+  | None => true
+  | Some _ => false
+  end.
+Proof.
+  intro p. unfold empty_singleton_output_test, graph_initial.
+  rewrite graph_step_encode_rule_cases by reflexivity.
+  simpl. destruct (find_rule (graph_rules p) (graph_start p) 0); reflexivity.
+Qed.
+
+Theorem empty_singleton_output_reflect : forall p,
+  empty_singleton_output_test p = true <->
+  exists y, graph_computes p [] y /\ length y = 1.
+Proof.
+  intro p. unfold empty_singleton_output_test.
+  destruct (graph_step p (graph_initial p [])) as [g1 |] eqn:S.
+  - split; [discriminate|].
+    intros [y [[g [Steps [Stop Out]]] Len]].
+    exfalso. inversion Steps as [g0 | g0 next g2 First Rest]; subst.
+    + congruence.
+    + rewrite S in First. injection First as <-.
+      pose proof (empty_graph_step_allocates _ _ S) as Alloc.
+      pose proof (graph_steps_cell_count_ge _ _ _ Rest) as Monotone.
+      unfold decode_output in Out.
+      destruct (decode_config g) as [s|] eqn:E; [|discriminate].
+      injection Out as <-.
+      pose proof (decode_config_length _ _ E) as Count.
+      lia.
+  - split; [|reflexivity]. intros _. exists [0].
+    split; [|reflexivity]. exists (graph_initial p []).
+    split; [constructor|]. split; [exact S|reflexivity].
+Qed.
+
+Example empty_singleton_accepts_immediate_stop :
+  empty_singleton_output_test p_short = true.
+Proof. reflexivity. Qed.
+
+Example empty_singleton_rejects_left_extension :
+  empty_singleton_output_test (GraphProgram 0 [GraphRule 0 0 1 3 GoLeft]) = false.
+Proof. reflexivity. Qed.
+
+Example empty_singleton_rejects_right_extension :
+  empty_singleton_output_test (GraphProgram 0 [GraphRule 0 0 1 3 GoRight]) = false.
+Proof. reflexivity. Qed.
