@@ -251,6 +251,45 @@ Proof.
   intros H. injection H as <-. split; [reflexivity | assumption].
 Qed.
 
+Lemma projected_cells_roundtrip : forall cells,
+  map projected_cell (map cell_to_node cells) = cells.
+Proof.
+  induction cells as [|[id a] rest IH]; simpl; [reflexivity|now rewrite IH].
+Qed.
+
+Lemma projected_path_witness_complete : forall g,
+  valid_graph g ->
+  exists witness, projected_path_witness g = left witness.
+Proof.
+  intros [nodes edges] [ctrl [cells [head [Nodes [Edges [Ctrl [Head [Unique Disjoint]]]]]]]].
+  destruct ctrl as [id [q|a]]; [|contradiction].
+  simpl in Nodes, Edges, Disjoint. subst nodes edges.
+  assert (Find : find_head_list (chain_edges cells ++ [Edge id HeadAtEdge head]) =
+    Some (Edge id HeadAtEdge head)).
+  { apply find_head_chain_append. reflexivity. }
+  unfold projected_path_witness. rewrite Find. simpl.
+  rewrite projected_cells_roundtrip.
+  destruct (list_eq_dec projection_node_eq_dec
+    (map cell_to_node cells) (map cell_to_node cells)); [|contradiction].
+  destruct (list_eq_dec projection_edge_eq_dec
+    (chain_edges cells ++ [Edge id HeadAtEdge head])
+    (chain_edges cells ++ [Edge id HeadAtEdge head])); [|contradiction].
+  destruct (in_dec Z.eq_dec head (map fst cells)); [|contradiction].
+  destruct (projection_nodup_dec (map fst cells)); [|contradiction].
+  destruct (in_dec Z.eq_dec id (map fst cells)); [contradiction|].
+  eexists. reflexivity.
+Qed.
+
+Theorem checked_core_to_formal_graph_iff : forall c m proj,
+  checked_core_to_formal_graph c m = Some proj <->
+  core_to_formal_graph c m = Some proj /\ valid_graph (fp_graph proj).
+Proof.
+  intros c m proj. split; [apply checked_core_to_formal_graph_sound|].
+  intros [Raw Valid]. unfold checked_core_to_formal_graph. rewrite Raw.
+  destruct (projected_path_witness_complete _ Valid) as [w E].
+  now rewrite E.
+Qed.
+
 (* 原始 Data/State/Error 边始终完整保留，不并入 Next/Head。 *)
 Definition core_annotations (c : core_hdfg) : list core_edge := ch_edges c.
 
