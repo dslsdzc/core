@@ -6,7 +6,7 @@ From CoreGraphRice Require Import Base RiceExternal SBTMExternal FiniteAlphabet 
                                         CoreHDFGRefinement TMDecider GraphDecider
                                         CoreCCRCase CoreCCRTrace FixedGraphHalting FixedGraphHostEncoding RawGraphRiceBoundary
                                         StrictBinaryOutput StrictBinaryInput NativeBinaryIO NativeLengthParser
-                                        NativeResultFraming NativeResultLink NativeUnaryCompare TaggedRuleDispatch NativeRuleScan NativeTaggedCopy NativeRowArrange NativeRuleFeed NativeRuleLoop NativeSnapshotAction NativeSnapshotKey NativeSnapshotCompact NativeSnapshotCycle NativeSnapshotRetain NativeSnapshotResume NativeLookupBridge NativeStagedLookup NativeLookupReturn NativeUniversalAcceptance NativeMacroRefinement NativeRoundAssembler NativeRoundReentry NativeRoundBand NativeRoundTerminal NativeRoundWindows NativeRoundProbe NativeRoundDriver NativeRoundFirst NativeRoundProbeLink NativeRoundFast NativeRoundPlans NativeRoundCleanup NativeRoundSkip NativeRoundFields NativeRoundClosure NativeRoundMacro NativeRoundEquivalence NativePublicBootProof NativePublicFirstRound NativeBootTransfers NativeBootHalt NativeBootPacking NativeBootLink NativeOutputTransport NativePublicOutput NativePublicOutputProof StandardRawGraphRiceBoundary NativeClosedSpecialization ClosedObservationRice NativeHaltHandoff NativeObservationSeal NativeFoldIsolation NativeFoldSimulation NativeWitnessWindow NativeWitnessEntry NativeWitnessLink NativeWindowPublish NativeOutputEnvelope NativePublicWait NativeLiteralPrefix NativeProgramRowEmitter NativeProgramRowStream NativeProgramLength NativeCodeSuffix NativeCompilerStageLink NativeCodeAssembly NativeCountedCode NativeCodeInputCount NativeSealedDecider NativeRuntimeTrigger NativeRuntimeWait NativeRuntimeEnvelope NativeRuntimePublication NativeSelfFramePass NativeSelfQueryEncoder NativeSelfQueryLink.
+                                        NativeResultFraming NativeResultLink NativeUnaryCompare TaggedRuleDispatch NativeRuleScan NativeTaggedCopy NativeRowArrange NativeRuleFeed NativeRuleLoop NativeSnapshotAction NativeSnapshotKey NativeSnapshotCompact NativeSnapshotCycle NativeSnapshotRetain NativeSnapshotResume NativeLookupBridge NativeStagedLookup NativeLookupReturn NativeUniversalAcceptance NativeMacroRefinement NativeRoundAssembler NativeRoundReentry NativeRoundBand NativeRoundTerminal NativeRoundWindows NativeRoundProbe NativeRoundDriver NativeRoundFirst NativeRoundProbeLink NativeRoundFast NativeRoundPlans NativeRoundCleanup NativeRoundSkip NativeRoundFields NativeRoundClosure NativeRoundMacro NativeRoundEquivalence NativePublicBootProof NativePublicFirstRound NativeBootTransfers NativeBootHalt NativeBootPacking NativeBootLink NativeOutputTransport NativePublicOutput NativePublicOutputProof StandardRawGraphRiceBoundary NativeClosedSpecialization ClosedObservationRice NativeHaltHandoff NativeObservationSeal NativeFoldIsolation NativeFoldSimulation NativeWitnessWindow NativeWitnessEntry NativeWitnessLink NativeWindowPublish NativeOutputEnvelope NativePublicWait NativeLiteralPrefix NativeProgramRowEmitter NativeProgramRowStream NativeProgramLength NativeCodeSuffix NativeCompilerStageLink NativeCodeAssembly NativeCountedCode NativeCodeInputCount NativeSealedDecider NativeRuntimeTrigger NativeRuntimeWait NativeRuntimeEnvelope NativeRuntimePublication NativeSelfFramePass NativeSelfQueryEncoder NativeSelfQueryLink CoreTraceRefinement CoreTraceRefinementExamples.
 Set Printing Width 120.
 
 Check compile_sbtm.
@@ -1689,3 +1689,73 @@ Check strict_framed_native_graph_rice.
 Goal True. idtac "BEGIN strict_framed_native_graph_rice". exact I. Qed.
 Print Assumptions strict_framed_native_graph_rice.
 Goal True. idtac "END strict_framed_native_graph_rice". exact I. Qed.
+
+Check simulation_matches_execution.
+Goal True. idtac "BEGIN simulation_matches_execution". exact I. Qed.
+Print Assumptions simulation_matches_execution.
+Goal True. idtac "END simulation_matches_execution". exact I. Qed.
+
+Check simulation_preserves_finite_prefix.
+Goal True. idtac "BEGIN simulation_preserves_finite_prefix". exact I. Qed.
+Print Assumptions simulation_preserves_finite_prefix.
+Goal True. idtac "END simulation_preserves_finite_prefix". exact I. Qed.
+
+Check simulation_preserves_completed_behavior.
+Goal True. idtac "BEGIN simulation_preserves_completed_behavior". exact I. Qed.
+Print Assumptions simulation_preserves_completed_behavior.
+Goal True. idtac "END simulation_preserves_completed_behavior". exact I. Qed.
+
+Check simulation_preserves_infinite_execution.
+Goal True. idtac "BEGIN simulation_preserves_infinite_execution". exact I. Qed.
+Print Assumptions simulation_preserves_infinite_execution.
+Goal True. idtac "END simulation_preserves_infinite_execution". exact I. Qed.
+
+Check bisimulation_observation_agreement.
+Goal True. idtac "BEGIN bisimulation_observation_agreement". exact I. Qed.
+Print Assumptions bisimulation_observation_agreement.
+Goal True. idtac "END bisimulation_observation_agreement". exact I. Qed.
+
+Check simulation_preserves_divergence_after.
+Goal True. idtac "BEGIN simulation_preserves_divergence_after". exact I. Qed.
+Print Assumptions simulation_preserves_divergence_after.
+Goal True. idtac "END simulation_preserves_divergence_after". exact I. Qed.
+
+Check simulation_preserves_observation_stream.
+Goal True. idtac "BEGIN simulation_preserves_observation_stream". exact I. Qed.
+Print Assumptions simulation_preserves_observation_stream.
+Goal True. idtac "END simulation_preserves_observation_stream". exact I. Qed.
+
+Check simulation_yields_behavior_inclusion.
+Goal True. idtac "BEGIN simulation_yields_behavior_inclusion". exact I. Qed.
+Print Assumptions simulation_yields_behavior_inclusion.
+Goal True. idtac "END simulation_yields_behavior_inclusion". exact I. Qed.
+
+Check behavior_inclusion_composes.
+Goal True. idtac "BEGIN behavior_inclusion_composes". exact I. Qed.
+Print Assumptions behavior_inclusion_composes.
+Goal True. idtac "END behavior_inclusion_composes". exact I. Qed.
+
+Check simulation_preserves_silent_divergence.
+Goal True. idtac "BEGIN simulation_preserves_silent_divergence". exact I. Qed.
+Print Assumptions simulation_preserves_silent_divergence.
+Goal True. idtac "END simulation_preserves_silent_divergence". exact I. Qed.
+
+Check erased_boot_keeps_checked_behaviors.
+Goal True. idtac "BEGIN erased_boot_keeps_checked_behaviors". exact I. Qed.
+Print Assumptions erased_boot_keeps_checked_behaviors.
+Goal True. idtac "END erased_boot_keeps_checked_behaviors". exact I. Qed.
+
+Check erased_boot_preserves_tick_then_result.
+Goal True. idtac "BEGIN erased_boot_preserves_tick_then_result". exact I. Qed.
+Print Assumptions erased_boot_preserves_tick_then_result.
+Goal True. idtac "END erased_boot_preserves_tick_then_result". exact I. Qed.
+
+Check zero_matches_alone_allow_a_false_refinement.
+Goal True. idtac "BEGIN zero_matches_alone_allow_a_false_refinement". exact I. Qed.
+Print Assumptions zero_matches_alone_allow_a_false_refinement.
+Goal True. idtac "END zero_matches_alone_allow_a_false_refinement". exact I. Qed.
+
+Check no_ranked_certificate_for_loop_into_dead_machine.
+Goal True. idtac "BEGIN no_ranked_certificate_for_loop_into_dead_machine". exact I. Qed.
+Print Assumptions no_ranked_certificate_for_loop_into_dead_machine.
+Goal True. idtac "END no_ranked_certificate_for_loop_into_dead_machine". exact I. Qed.
