@@ -179,12 +179,14 @@ fn main() -> int:
     h := f >| g
     return 0
 """, "composition type mismatch"))
-    ok.append(check_rejected("capture_rejected", """\
+    # M2: immutable captures are by-value snapshots, so this is now a valid
+    # closure that returns 11 (was a rejection before the function-value work).
+    ok.append(build_run("capture_by_value", """\
 fn main() -> int:
     base := 10
     f := fn(x: int) => x + base
     return f(1)
-""", "cannot capture"))
+""", 11))
     ok.append(check_rejected("undefined_function", """\
 fn main() -> int:
     h := fn.nope >| fn.nope
@@ -201,13 +203,15 @@ fn main() -> int:
     f := fn(x) => x * 2
     return 0
 """, "Cannot infer lambda parameter type"))
+    # M2: function-typed parameters are supported; passing an int where the
+    # signature is required is a normal TF07 argument mismatch.
     ok.append(check_rejected("callable_parameter", """\
 fn apply(f: fn(int) -> int, x: int) -> int:
     return 0
 
 fn main() -> int:
     return apply(1, 2)
-""", "Callable parameters are not supported"))
+""", "type mismatch"))
     ok.append(check_rejected("fnref_is_not_int", """\
 fn square(x: int) -> int:
     return x * x

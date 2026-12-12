@@ -62,7 +62,7 @@ fn big_lit_decimal(s: string) -> string:
         c := cell_load_byte(s, i)
         if c == 95:
             i = i + 1
-            continue
+            next
         d : ., mut = 0
         if c >= 48 && c <= 57:
             d = c - 48

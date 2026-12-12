@@ -45,6 +45,9 @@ fn main() -> int:
 
 `build` 会自动调用后端生成 ELF，也可以手工分步执行：`./build/corec ccr file.cr` 生成中间 IR，`./build/corearch file.ccr --elf --static -o out` 生成二进制，调试后端时有用。
 
+规约 VC 的 SMT theory 普查（只读）：`./build/corec vc-stats FILE.cr`，输出格式与分类边界见 [vc-stats.md](vc-stats.md)。
+可忠实表达子集的 SMT-LIB 2.7 导出（不调用 solver）：默认目录输出 `./build/corec vc-smt FILE.cr -o OUTDIR`（每 VC 一个自包含文件 + `manifest.tsv`），聚合模式 `--single OUT.smt2`，见 [vc-smt.md](vc-smt.md)。
+
 ## 目录导览
 
 | 路径 | 内容 |

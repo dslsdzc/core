@@ -46,7 +46,7 @@ fn try_inject_home_conflict(func_i: int) -> int:
         v1 := ent_var(e1)
         if v1 < 0:
             e1i = e1i + 1
-            continue
+            next
         e2i : ., mut = e1i + 1
         loop:
             if e2i >= ec:
@@ -292,7 +292,7 @@ fn try_inject_reg_conflict(func_i: int) -> int:
         v1 := ent_var(e1)
         if v1 < 0:
             e1i = e1i + 1
-            continue
+            next
         e2i : ., mut = e1i + 1
         loop:
             if e2i >= ec:
@@ -488,7 +488,7 @@ fn alloc_registers():
         pc := cell_load(g_ir_func_param_count, fi * 8)
         if vc <= 0 || ic <= 0:
             fi = fi + 1
-            continue
+            next
 
         // ── 阶段 1：检查控扫描（并行 hazard 标志）──
         haz_const : string, mut = alloc(vc * 8)   // IR_CONST dest（e2_li 写路径）
@@ -696,7 +696,7 @@ fn alloc_registers():
                         loop:
                             if mj >= mc:
                                 break
-                            mtgt := cell_load_i32(g_ccr_case, (ms + mj) * CCR_V11_CASE_DISK + CCR_CASE_TARGET)
+                            mtgt := cell_load_i32(g_ccr_case, (ms + mj) * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
                             mlab : ., mut = -1
                             if mtgt >= 0 && mtgt < g_ir_instr_count:
                                 if iri_op(mtgt) == IR_LABEL:
@@ -759,15 +759,15 @@ fn alloc_registers():
             l := live_last(fi, gv)
             if f < 0 || l <= f:
                 lv = lv + 1
-                continue
+                next
             // 未用 / 单指令引用
             ty := irv_type(gv)
             if ty == TI_DEX || ty == TI_DEX_S || ty == TI_DYN || ty == TI_UNIT:
                 lv = lv + 1
-                continue
+                next
             if cell_load(haz_const, lv * 8) != 0 || cell_load(haz_ref, lv * 8) != 0 || cell_load(haz_i2f, lv * 8) != 0 || cell_load(haz_dyn, lv * 8) != 0 || cell_load(haz_dex, lv * 8) != 0:
                 lv = lv + 1
-                continue
+                next
             st : ., mut = f
             en : ., mut = l
             if lv < pc:

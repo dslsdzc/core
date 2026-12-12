@@ -4,19 +4,22 @@
 
 // Length in bytes excluding the null terminator. The allocator stores the total
 // allocation size (including the terminator) in the 8-byte header at s - 8.
-fn str_len(s: string) -> int, pub:
+@[!pub]
+fn str_len(s: string) -> int:
     hdr := load64(s, -8)  // total bytes allocated (includes null)
     if hdr <= 0:
         return 0
     return hdr - 1        // exclude null terminator
 
-fn chr(c: int) -> string, pub:
+@[!pub]
+fn chr(c: int) -> string:
     res := alloc(2)
     store8(res, 0, c)
     store8(res, 1, 0)
     return res
 
-fn get_char(s: string, idx: int) -> string, pub:
+@[!pub]
+fn get_char(s: string, idx: int) -> string:
     sl := str_len(s)
     if idx < 0 || idx >= sl:
         return ""
@@ -28,7 +31,8 @@ fn get_char(s: string, idx: int) -> string, pub:
 
 // Substring of at most len bytes starting at start. The length is clamped to the
 // end of s; an out-of-range start or non-positive effective length returns "".
-fn str_sub(s: string, start: int, len: int) -> string, pub:
+@[!pub]
+fn str_sub(s: string, start: int, len: int) -> string:
     slen := str_len(s)
     if start < 0 || start >= slen:
         return ""
@@ -48,7 +52,8 @@ fn str_sub(s: string, start: int, len: int) -> string, pub:
     store8(res, actual_len, 0)
     return res
 
-fn str_eq(a: string, b: string) -> int, pub:
+@[!pub]
+fn str_eq(a: string, b: string) -> int:
     la := str_len(a)
     lb := str_len(b)
     if la != lb:
@@ -64,7 +69,8 @@ fn str_eq(a: string, b: string) -> int, pub:
 
 // Lexicographic comparison of null-terminated bytes: -1, 0, or 1. Bytes are
 // compared unsigned, and a shorter string that is a prefix sorts first.
-fn str_cmp(a: string, b: string) -> int, pub:
+@[!pub]
+fn str_cmp(a: string, b: string) -> int:
     i : ., mut = 0
     loop:
         ca := load8(a, i)
@@ -82,7 +88,8 @@ fn str_cmp(a: string, b: string) -> int, pub:
         i = i + 1
     return 0
 
-fn concat(a: string, b: string) -> string, pub:
+@[!pub]
+fn concat(a: string, b: string) -> string:
     aa := a
     bb := b
     lena := str_len(aa)
@@ -107,7 +114,8 @@ fn concat(a: string, b: string) -> string, pub:
 
 // Decimal text for a signed int. Digits are produced least-significant first and
 // written back to front; a negative sign shifts the digit buffer right by one.
-fn int_str(n: int) -> string, pub:
+@[!pub]
+fn int_str(n: int) -> string:
     if n == 0:
         return "0"
     val : ., mut = n
@@ -148,7 +156,8 @@ fn int_str(n: int) -> string, pub:
 
 // Parse an optional leading '-' followed by decimal digits. Parsing stops at the
 // first non-digit; an empty or sign-only string yields 0.
-fn str_int(s: string) -> int, pub:
+@[!pub]
+fn str_int(s: string) -> int:
     slen := str_len(s)
     if slen == 0:
         return 0
@@ -171,14 +180,16 @@ fn str_int(s: string) -> int, pub:
         return -res
     return res
 
-fn to_str(n: int) -> string, pub:
+@[!pub]
+fn to_str(n: int) -> string:
     return int_str(n)
 // Convert a bool to text for interpolation. It returns "true" or "false" without
 // converting through int, following the rule that bool is not implicitly an int.
 // A helper function is required because an inline if expression inside a string
 // concatenation crashes the bootstrap compiler. All programs importing fmt carry
 // this function.
-fn bool_str(b: bool) -> string, pub:
+@[!pub]
+fn bool_str(b: bool) -> string:
     if b:
         return "true"
     return "false"
@@ -186,7 +197,8 @@ fn bool_str(b: bool) -> string, pub:
 
 // Replace {0} in a format string with a0. The one-argument form supports one
 // placeholder.
-fn format(fmt_str: string, a0: string) -> string, pub:
+@[!pub]
+fn format(fmt_str: string, a0: string) -> string:
     fl := str_len(fmt_str)
     a0l := str_len(a0)
     // Fast path: no interpolation needed
@@ -216,11 +228,13 @@ fn format(fmt_str: string, a0: string) -> string, pub:
 
 // Two-argument form: a1 is unused because the implementation delegates to
 // format, which substitutes only {0}.
-fn format2(fmt_str: string, a0: string, a1: string) -> string, pub:
+@[!pub]
+fn format2(fmt_str: string, a0: string, a1: string) -> string:
     return format(fmt_str, a0)  // the one-argument form handles only {0}
 
 // Format an integer through int_str.
-fn format_int(fmt_str: string, val: int) -> string, pub:
+@[!pub]
+fn format_int(fmt_str: string, val: int) -> string:
     return format(fmt_str, int_str(val))
 
 // Float printing: IEEE 754 double to decimal text with at most six fractional
@@ -240,7 +254,8 @@ fn fpow2i(k: int) -> int:
 
 // Format IEEE 754 double bits as decimal text with at most six fractional
 // digits. The seventh fractional digit is computed only to round the sixth.
-fn float_str_bits(bits: int) -> string, pub:
+@[!pub]
+fn float_str_bits(bits: int) -> string:
     // Sign bit.
     neg : int, mut = 0
     u : int, mut = bits

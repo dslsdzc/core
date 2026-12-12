@@ -14,11 +14,14 @@ from corec.frontend.ir_gen import IRGen
 from corec.frontend.lexer import Lexer
 from corec.frontend.name_resolver import NameResolver
 from corec.frontend.parser import Parser
+from corec.frontend.lambda_lift import lift_and_inline
+from corec.frontend.v6_lower import lower_compilation_unit
 from corec.frontend.type_checker import TypeChecker
 from corec.ir.coreir import Module
 
 BASE = Path(__file__).resolve().parents[2]
-RUNTIME = BASE / "src" / "runtime" / "bigint.cr"
+RUNTIME = BASE / "src" / "os" / "linux" / "runtime" / "bigint.cr"
+BYTES = BASE / "src" / "kernel" / "bytes.cr"
 
 SRC = """fn main() -> int:
     x := 9223372036854775808
@@ -30,7 +33,9 @@ SRC = """fn main() -> int:
 
 
 def compile_module(src: str, bigint_mode: bool = False) -> Module:
-    ast = Parser(Lexer(src).tokenize()).parse_compilation_unit()
+    ast = Parser(Lexer(src, v6=True).tokenize(), v6=True).parse_compilation_unit()
+    ast = lift_and_inline(ast)
+    ast = lower_compilation_unit(ast)
     resolver = NameResolver()
     resolver.resolve(ast)
     ast = MatchDesugarer(resolver.symtab).desugar(ast)
@@ -51,7 +56,9 @@ def build_object(module: Module, path: Path, **kwargs) -> None:
 
 
 def main() -> int:
-    raw_mod = compile_module(RUNTIME.read_text(encoding="utf-8"))
+    runtime_source = (BYTES.read_text(encoding="utf-8") + "\n" +
+                      RUNTIME.read_text(encoding="utf-8"))
+    raw_mod = compile_module(runtime_source)
     user_mod = compile_module(SRC, bigint_mode=True)
     with tempfile.TemporaryDirectory(prefix="core-bigint-pipeline-") as td:
         d = Path(td)

@@ -57,6 +57,10 @@ def run_one(command: str, timeout: int) -> tuple[int, str, float]:
     env = os.environ.copy()
     env.setdefault("TMPDIR", "/tmp")
     env.setdefault("CORE_SAFE", "1")
+    # M0 strict: test areas run the historical v4 corpus behind the explicit
+    # migration opt-in. check/full-bootstrap stay strict; strict-owned tests
+    # (test_m0_strict) explicitly remove this variable.
+    env.setdefault("CORE_LEGACY", "1")
     started = time.monotonic()
     try:
         proc = subprocess.run(

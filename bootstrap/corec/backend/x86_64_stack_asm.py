@@ -13,7 +13,7 @@ import struct
 
 from corec.ir.coreir import *
 from corec.ir.base import IRVar, VarKind
-from corec.syntax.ast import ArrayType, BaseType, PathType
+from corec.syntax.ast import ArrayType, BaseType, OptionalType, PathType, RefType, SliceType
 
 
 class X86_64StackAsmGen:
@@ -272,7 +272,32 @@ class X86_64StackAsmGen:
         if op in ('==', '!=', '<', '>', '<=', '>='):
             self.emit("    call bi_cmp")
             self._clobber_regs()
-            self.emit("    sar rax, 1")
+            # `bi_cmp` returns an Ordering enum value: [tag][payload].
+            # Decode its tag into the tagged -1/0/1 representation.
+            self._bigcmp_seq = getattr(self, '_bigcmp_seq', 0) + 1
+            seq = self._bigcmp_seq
+            less_label = f".Lbi_less_{seq}"
+            equal_label = f".Lbi_equal_{seq}"
+            greater_label = f".Lbi_greater_{seq}"
+            done_label = f".Lbi_cmp_done_{seq}"
+            self.emit("    mov r11, rax")
+            self.emit("    mov r10, [r11]")
+            for variant, target in (("Less", less_label), ("Equal", equal_label),
+                                    ("Greater", greater_label)):
+                lid = self.track_str(variant)
+                self.emit(f"    lea r11, .LC{lid}[rip]")
+                self.emit("    cmp r10, r11")
+                self.emit(f"    je {target}")
+            self.emit(f"    jmp {equal_label}")
+            self.emit(f"{less_label}:")
+            self.emit("    mov rax, -2")
+            self.emit(f"    jmp {done_label}")
+            self.emit(f"{equal_label}:")
+            self.emit("    xor rax, rax")
+            self.emit(f"    jmp {done_label}")
+            self.emit(f"{greater_label}:")
+            self.emit("    mov rax, 2")
+            self.emit(f"{done_label}:")
             self.emit("    cmp rax, 0")
             cmp_op = {
                 '==': 'sete', '!=': 'setne', '<': 'setl', '>': 'setg',
@@ -289,6 +314,18 @@ class X86_64StackAsmGen:
         self.emit(f"{done}:")
 
     def gen_binary(self, instr: BinaryInstr):
+        if instr.op in ('raw_eq', 'raw_ne'):
+            # Raw 64-bit word comparison. Used for enum variant tags (interned
+            # string pointer identity) where a user-level string call must not
+            # run — catch dispatch tests tags while the error channel is set.
+            self.load_to_r10(instr.left)
+            self.load_to_r11(instr.right)
+            self.emit("    cmp r10, r11")
+            self._alu_clobber("    sete al\n    movzx r10, al"
+                              if instr.op == 'raw_eq'
+                              else "    setne al\n    movzx r10, al")
+            self.store_from_r10(instr.dest)
+            return
         if self.bigint_mode and instr.op in ('raw_add', 'raw_sub', 'raw_and', 'tag_word', 'untag_word'):
             self.load_to_r10(instr.left)
             if instr.op in ('raw_add', 'raw_sub', 'raw_and'):
@@ -316,7 +353,7 @@ class X86_64StackAsmGen:
         if op in ('==', '!=', '<', '>', '<=', '>=') and (self._is_string_var(instr.left) or self._is_string_var(instr.right)):
             if op in ('==', '!='):
                 self.emit(f"    mov rdi, r10"); self.emit(f"    mov rsi, r11")
-                self.emit("    call str_eq"); self._clobber_regs()
+                self.emit("    call streq"); self._clobber_regs()
                 if self.bigint_mode:
                     self.emit("    sar rax, 1")
                 if op == '==': self.emit(f"    mov {self._ref(instr.dest)}, rax")
@@ -326,7 +363,7 @@ class X86_64StackAsmGen:
                     self.store_from_r10(instr.dest)
             else:
                 self.emit(f"    mov rdi, r10"); self.emit(f"    mov rsi, r11")
-                self.emit("    call str_cmp"); self._clobber_regs()
+                self.emit("    call strcmp"); self._clobber_regs()
                 if self.bigint_mode:
                     self.emit("    sar rax, 1")
                 self.emit("    cmp rax, 0")
@@ -421,7 +458,7 @@ class X86_64StackAsmGen:
             if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
             if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
             return
-        if instr.func == 'str_len':
+        if instr.func == 'strlen':
             self.emit("    mov rax, [rdi - 8]")
             self.emit("    sub rax, 1")
             if self.bigint_mode:
@@ -594,6 +631,21 @@ class X86_64StackAsmGen:
             if stack_args > 0: self.emit(f"    add rsp, {stack_args * 8}")
             if instr.dest: self.emit(f"    mov {self._ref(instr.dest)}, rax")
 
+    def gen_call_ind(self, instr: CallIndInstr):
+        arg_regs = ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9']
+        stack_args = max(0, len(instr.args) - 6)
+        for i in reversed(range(6, len(instr.args))):
+            self.emit(f"    push {self._ref(instr.args[i])}")
+        for i, arg in enumerate(instr.args[:6]):
+            self.emit(f"    mov {arg_regs[i]}, {self._ref(arg)}")
+        self.emit(f"    mov r11, {self._ref(instr.callee)}")
+        self.emit("    call r11")
+        self._clobber_regs()
+        if stack_args:
+            self.emit(f"    add rsp, {stack_args * 8}")
+        if instr.dest:
+            self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
     def gen_return(self, instr: ReturnInstr):
         if instr.value:
             self.emit(f"    mov rax, {self._ref(instr.value)}")
@@ -601,8 +653,10 @@ class X86_64StackAsmGen:
     def gen_alloc(self, instr: AllocInstr):
         if not self.is_global(instr.dest):
             self._get_stack_off(instr.dest)
-        # Heap-allocate if it's an array type (local variable like `let x: [int; N]`)
-        if isinstance(instr.type, ArrayType) and instr.type.size > 0:
+        # Heap-allocate if it's an array type (local variable like `let x: [int; N]`).
+        # Size 0 still allocates: the allocator header (ptr-8) is what
+        # sequenceCount reads, so an empty slice must not be a null pointer.
+        if isinstance(instr.type, ArrayType):
             size = instr.type.size * 8
             self.emit(f"    mov edi, {size}")
             self.emit("    call alloc")
@@ -619,10 +673,11 @@ class X86_64StackAsmGen:
     def gen_alloc_array(self, instr: AllocArrayInstr):
         if not self.is_global(instr.dest):
             self._get_stack_off(instr.dest)
-        if instr.size > 0:
-            self.emit(f"    mov edi, {instr.size * 8}")
-            self.emit("    call alloc")
-            self.emit(f"    mov {self._ref(instr.dest)}, rax")
+        # Always allocate, even for an empty sequence: sequenceCount reads the
+        # allocation header at ptr-8, so a null sequence would crash.
+        self.emit(f"    mov edi, {instr.size * 8}")
+        self.emit("    call alloc")
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
 
     def gen_load(self, instr: LoadInstr):
         self.load_to_r10(instr.addr)
@@ -703,11 +758,46 @@ class X86_64StackAsmGen:
         self.emit(f"{instr.label}:")
 
     def gen_make_enum(self, instr: MakeEnumInstr):
-        if not self.is_global(instr.dest):
-            self._get_stack_off(instr.dest)
+        """Materialize an enum value: [tag][payload0][payload1]...
+
+        Tag is the variant name interned as a normal string constant, so both
+        `__variant` equality (streq or pointer identity) and pattern dispatch
+        use the same representation as the interpreter's `{'__variant': name}`.
+        Payload slot i lives at byte offset 8*(i+1); slot 0 is the tag.
+        """
+        slot = self._ref(instr.dest)
+        size = (len(instr.args) + 1) * 8
+        self.emit(f"    mov edi, {size}")
+        self.emit("    call alloc")
+        self._clobber_regs()
+        self.emit(f"    mov {slot}, rax")
+        lid = self.track_str(instr.variant)
+        self.emit(f"    lea r10, .LC{lid}[rip]")
+        self.emit(f"    mov r11, {slot}")
+        self.emit("    mov [r11], r10")
+        for i, arg in enumerate(instr.args):
+            self.emit(f"    mov r10, {self._ref(arg)}")
+            self.emit(f"    mov r11, {slot}")
+            self.emit(f"    mov [r11 + {(i + 1) * 8}], r10")
 
     def gen_ref(self, instr: RefInstr):
-        pass  # NOP for now
+        # Record/array/reference variables already hold the address of the
+        # object (the allocator returns a pointer stored in the slot), so the
+        # reference is that value. A scalar variable lives inline in its slot;
+        # its reference is the slot address.
+        t = instr.variable.type
+        if isinstance(t, OptionalType) and isinstance(t.inner, (PathType, ArrayType, RefType, SliceType)):
+            t = t.inner
+        if isinstance(t, (PathType, ArrayType, RefType, SliceType)):
+            self.load_to_r10(instr.variable)
+            self.store_from_r10(instr.dest)
+        else:
+            self.emit(f"    lea rax, {self._ref(instr.variable)}")
+            self.emit(f"    mov {self._ref(instr.dest)}, rax")
+
+    def gen_func_addr(self, instr: FuncAddrInstr):
+        self.emit(f"    lea rax, [rip + {instr.func_name}]")
+        self.emit(f"    mov {self._ref(instr.dest)}, rax")
 
     def gen_phi(self, instr: PhiInstr):
         pass  # NOP for now
@@ -846,6 +936,7 @@ class X86_64StackAsmGen:
         elif isinstance(instr, BinaryInstr): self.gen_binary(instr)
         elif isinstance(instr, UnaryInstr): self.gen_unary(instr)
         elif isinstance(instr, CallInstr): self.gen_call(instr)
+        elif isinstance(instr, CallIndInstr): self.gen_call_ind(instr)
         elif isinstance(instr, ReturnInstr): self.gen_return(instr)
         elif isinstance(instr, AllocInstr): self.gen_alloc(instr)
         elif isinstance(instr, AllocStructInstr): self.gen_alloc_struct(instr)
@@ -862,6 +953,7 @@ class X86_64StackAsmGen:
         elif isinstance(instr, JumpInstr): self.gen_jump(instr)
         elif isinstance(instr, LabelInstr): self.gen_label(instr)
         elif isinstance(instr, MakeEnumInstr): self.gen_make_enum(instr)
+        elif isinstance(instr, FuncAddrInstr): self.gen_func_addr(instr)
         elif isinstance(instr, RefInstr): self.gen_ref(instr)
         elif isinstance(instr, PhiInstr): self.gen_phi(instr)
         elif isinstance(instr, ApproxInstr):
@@ -889,10 +981,17 @@ class X86_64StackAsmGen:
         for func in self.module.functions:
             self.gen_function(func)
 
+        # Global string constants need their literal labels before .rodata is
+        # written (the global-data section below references them).
+        for g in self.module.globals:
+            cv = getattr(g, 'constant_value', None)
+            if cv is not None and isinstance(g.type, BaseType) and g.type.name == 'string':
+                self.track_str(str(cv))
+
         # String constants
         # Each string has an 8-byte length header before it.
         # Layout: .quad (len+1), label → .asciz "data"
-        # str_len(label) reads label[-8], subtracts 1 for null terminator.
+        # strlen(label) reads label[-8], subtracts 1 for null terminator.
         if self.str_labels:
             self.emit(".section .rodata")
             self.emit(".balign 8")
@@ -903,7 +1002,7 @@ class X86_64StackAsmGen:
                            .replace('\n', '\\n')
                            .replace('\t', '\\t')
                            .replace('\0', '\\0'))
-                # 长度头 = 存储字节数 + 1（运行时 str_len 按 label[-8] 读，减 1 去 '\0'）。
+                # 长度头 = 存储字节数 + 1（运行时 strlen 按 label[-8] 读，减 1 去 '\0'）。
                 # 存储字节数必须是「原始字符串的 UTF-8 字节数」：GAS 的 .asciz 会把
                 # \" \\n 等转义反转义回单字节（转义形式计数偏长 → toml 引号比较恒失败，
                 # test_directory_build 回归）；中文按 Python 字符数计会偏短（interp
@@ -946,7 +1045,10 @@ class X86_64StackAsmGen:
                 # globals through the backend's mangled symbol names.
                 self.emit(f".globl {lbl}")
                 cv = getattr(g, 'constant_value', None)
-                if cv is not None:
+                if isinstance(cv, list):
+                    # Materialized by _init_globals (allocation + element stores).
+                    self.emit(f"{lbl}: .quad 0")
+                elif cv is not None:
                     if (self.bigint_mode and isinstance(g.type, BaseType)
                             and g.type.name == 'int'):
                         iv = int(cv)
@@ -954,7 +1056,10 @@ class X86_64StackAsmGen:
                         imm_max = 2**62 - 1
                         if iv >= imm_min and iv <= imm_max:
                             cv = iv * 2
-                    self.emit(f"{lbl}: .quad {cv}")
+                    if isinstance(g.type, BaseType) and g.type.name == 'string':
+                        self.emit(f"{lbl}: .quad .LC{self.str_map[str(cv)]}")
+                    else:
+                        self.emit(f"{lbl}: .quad {cv}")
                 else:
                     self.emit(f"{lbl}: .quad 0")
 
@@ -964,7 +1069,9 @@ class X86_64StackAsmGen:
         if self.runtime_only:
             return "\n".join(self.lines)
         global_arrays = [g for g in self.module.globals
-                         if g.kind == VarKind.GLOBAL and isinstance(g.type, ArrayType) and g.type.size]
+                         if g.kind == VarKind.GLOBAL
+                         and ((isinstance(g.type, ArrayType) and g.type.size)
+                              or isinstance(getattr(g, 'constant_value', None), list))]
         self.emit()
         self.emit(".text")
         self.emit(".globl _init_globals")
@@ -972,11 +1079,19 @@ class X86_64StackAsmGen:
         self.emit("    push rbp")
         self.emit("    mov rbp, rsp")
         for g in global_arrays:
-            elem_size = self._elem_size(g.type.inner)
-            size = g.type.size * elem_size
+            values = getattr(g, 'constant_value', None)
+            if isinstance(values, list):
+                size = len(values) * 8
+            else:
+                elem_size = self._elem_size(g.type.inner)
+                size = g.type.size * elem_size
             self.emit(f"    mov edi, {size}")
             self.emit("    call alloc")
             self.emit(f"    mov [rip+{self._global_label(g.name)}], rax")
+            if isinstance(values, list):
+                for index, value in enumerate(values):
+                    self.emit(f"    mov r10, [rip+{self._global_label(g.name)}]")
+                    self.emit(f"    mov qword ptr [r10 + {index * 8}], {int(value)}")
         self.emit("    pop rbp")
         self.emit("    ret")
         self.emit()

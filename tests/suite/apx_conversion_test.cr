@@ -12,11 +12,12 @@
 // `d : dex, apx = …`（类型位写 `.` 会让 apx 槽压根不建立 ⇒ 假绿）。
 import dex
 
-struct S3:
+type S3 = <
     f: dex
+>
 
 impl S3:
-    fn m(self, x: dex) -> int:
+    fn m(this, x: dex) -> int:
         return @raw_int(x) / 1000000
 
 fn scaled7() -> dex:
@@ -27,7 +28,7 @@ g_exact : dex, mut = scaled7()
 fn main() -> int:
     // 1. 方法调用实参（TODO #2026-09-16-17 原形）
     d : dex, apx = 7.0
-    s : ., mut = S3 { f = 0.0 }
+    s : ., mut = <f: 0.0>
     if s.m(d) != 7:
         return 1
 
@@ -43,7 +44,7 @@ fn main() -> int:
         return 3
 
     // 3. 结构体字面量字段 + 字段赋值
-    f1 : ., mut = S3 { f = d }
+    f1 : ., mut = <f: d>
     if @raw_int(f1.f) / 1000000 != 7:
         return 4
     f1.f = d
@@ -66,7 +67,7 @@ fn main() -> int:
 
     // 6. 指针写
     px : dex, mut = 1.0
-    p := &px
+    p := &mut px
     *p = d
     if @raw_int(px) / 1000000 != 7:
         return 9
@@ -83,7 +84,7 @@ fn main() -> int:
 
     // 9. 比较点声明面查表（L10）：聚合读 vs 精确值
     e : dex = 7.0
-    s9 : ., mut = S3 { f = 7.0 }
+    s9 : ., mut = <f: 7.0>
     if s9.f != e:
         return 13
 
@@ -105,7 +106,7 @@ enum E1:
 fn payload7(d: dex) -> int:
     e := V(d)
     return match e:
-        V(x) =>:
+        | V(x):
             return @raw_int(x) / 1000000
 
 fn direct7(x: dex) -> int:

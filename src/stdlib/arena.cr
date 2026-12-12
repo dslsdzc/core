@@ -69,7 +69,8 @@ g_segment_base : string, mut        // string[] — 1MB pool segments
 g_segment_count : int, mut = 0
 g_arena_pool_limit : int, mut = 1073741824
 
-fn arena_pool_limit() -> int, pub:
+@[!pub]
+fn arena_pool_limit() -> int:
     return g_arena_pool_limit
 g_segment_cap : int, mut = 0
 g_slot_next_cap : int, mut = 0
@@ -141,7 +142,8 @@ fn arena_set_current(val: int):
     if g_arena_scalars_ready != 0:
         arena_scalar_set(0, val)
 
-fn arena_set_zero_on_reset(v: int), pub:
+@[!pub]
+fn arena_set_zero_on_reset(v: int):
     g_arena_zero_on_reset = v
 
 // Zero the used prefix of each slot in ai's chain when zero-on-reset is
@@ -175,10 +177,12 @@ fn _arena_zero_reset_slots(ai: int):
 // Compiler builtins: intercepted at the call site and lowered to raw cell
 // load/store + g_current_arena. Calling these indirectly is not supported; the
 // fallback bodies exist so the type checker resolves the names.
-fn arena_current_unchecked() -> int, pub:
+@[!pub]
+fn arena_current_unchecked() -> int:
     return arena_scalar_get(0)
 
-fn arena_set_current_unchecked(v: int), pub:
+@[!pub]
+fn arena_set_current_unchecked(v: int):
     arena_set_current(v)
 
 // Grow every per-arena metadata array to at least needed entries, preserving
@@ -332,7 +336,8 @@ fn _grow_arena_meta(needed: int):
 // Initialize the per-M metadata partitions and the size-class tables. m_count
 // is clamped to at least 1; pool_size is a minimum for the whole pool;
 // arena_size is accepted but slots are fixed at 1 MiB.
-fn arena_init_m(pool_size: int, arena_size: int, m_count: int), pub:
+@[!pub]
+fn arena_init_m(pool_size: int, arena_size: int, m_count: int):
     if m_count < 1:
         m_count = 1
     g_arena_suspend = 1
@@ -468,10 +473,12 @@ fn arena_init_m(pool_size: int, arena_size: int, m_count: int), pub:
     g_arena_suspend = 0
     arena_set_current(prev)
 
-fn arena_init(pool_size: int, arena_size: int), pub:
+@[!pub]
+fn arena_init(pool_size: int, arena_size: int):
     arena_init_m(pool_size, arena_size, 1)
 
-fn arena_ensure_init(), pub:
+@[!pub]
+fn arena_ensure_init():
     if g_arena_scalars_ready == 0:
         arena_init(0, 1048576)
 
@@ -485,7 +492,8 @@ fn arena_shared_m() -> int:
 
 // Create the shared metadata arena in the reserved partition if it does not
 // exist yet, then restore the caller's partition and current arena.
-fn arena_shared_init(), pub:
+@[!pub]
+fn arena_shared_init():
     if g_arena_shared_arena >= 0:
         return
     saved_m := rt_m_idx()
@@ -501,7 +509,8 @@ fn arena_shared_init(), pub:
 // Caller must serialize concurrent calls (the conc lock does). The temporary
 // m_idx switch makes the allocator use the reserved partition's slot pools
 // instead of the calling worker's.
-fn arena_shared_alloc(size: int) -> string, pub:
+@[!pub]
+fn arena_shared_alloc(size: int) -> string:
     saved_m := rt_m_idx()
     saved := rt_current_arena()
     if g_arena_shared_arena < 0:
@@ -529,7 +538,8 @@ fn _arena_copy_cells(src: string, nbytes: int, dst: string):
 // Append one 64 MiB segment to partition m's pool, respecting the pool limit.
 // Returns early when the partition already owns all of its segments or the
 // mapping fails.
-fn arena_grow_pool_m(m: int), pub:
+@[!pub]
+fn arena_grow_pool_m(m: int):
     if m < 0:
         m = 0
     seg := cell_load(g_segment_count_m, m * 8)
@@ -556,14 +566,16 @@ fn arena_grow_pool_m(m: int), pub:
     cell_store(g_segment_count_m, m * 8, seg + 1)
     arena_set_current(saved)
 
-fn arena_grow_pool(), pub:
+@[!pub]
+fn arena_grow_pool():
     arena_grow_pool_m(rt_m_idx())
 
 // Allocate an arena id from partition m's free list or bump its local count.
 // peak > 0 selects a static peak; otherwise the default chunk size applies.
 // The new arena becomes current. Returns -1 when the partition or slot pool is
 // exhausted.
-fn arena_new_sized(peak: int) -> int, pub:
+@[!pub]
+fn arena_new_sized(peak: int) -> int:
     if peak > arena_scalar_get(8):
         peak = 0
     m : ., mut = rt_m_idx()
@@ -615,13 +627,15 @@ fn arena_new_sized(peak: int) -> int, pub:
     arena_set_current(ai)
     return ai
 
-fn arena_new() -> int, pub:
+@[!pub]
+fn arena_new() -> int:
     return arena_new_sized(0)
 
 // Return ai to its home partition's free lists: unmap large extents, release
 // its slot chain, clear size-class metadata, and restore the parent arena as
 // current. When zero-on-reset is enabled, used slot ranges are zeroed first.
-fn arena_reset(ai: int), pub:
+@[!pub]
+fn arena_reset(ai: int):
     if ai < 0 || ai >= g_arena_cap:
         return
     if cell_load(g_arena_live, ai * 8) == 0:
@@ -683,7 +697,8 @@ fn arena_reset(ai: int), pub:
 // dedicated large extents, but keep the arena id live and current. Older slots
 // in the chain stay attached until the final arena_reset; the current slot is
 // the hot path and is reused immediately.
-fn arena_clear(ai: int), pub:
+@[!pub]
+fn arena_clear(ai: int):
     if ai < 0 || ai >= g_arena_cap:
         return
     if cell_load(g_arena_live, ai * 8) == 0:
@@ -802,8 +817,7 @@ fn _arena_alloc_extent(size: int, aligned: int, ai: int) -> string:
     cell_store(base, 8, total)
     cell_store(base, 16, size)
     store_str_ptr(g_arena_large_head, ai * 8, base)
-    cell_store(g_arena_large_count, ai * 8,
-               cell_load(g_arena_large_count, ai * 8) + 1)
+    cell_store(g_arena_large_count, ai * 8, cell_load(g_arena_large_count, ai * 8) + 1)
     return _arena_ptr(_arena_word(base) + 24)
 
 // Interpreter allocation entry. Returns a pointer with an 8-byte size header,
@@ -865,8 +879,7 @@ fn arena_alloc(size: int) -> string:
                 else:
                     base = _arena_word(slot_base) + slot_cur
                     cell_store(g_class_base, idx * 8, base)
-                    cell_store(g_class_limit, idx * 8,
-                               _arena_word(slot_base) + max_size)
+                    cell_store(g_class_limit, idx * 8, _arena_word(slot_base) + max_size)
                     cell_store(g_class_cursor, idx * 8, 0)
                     cell_store(g_arena_slot_cursor, ai * 8, max_size)
             else:
@@ -881,8 +894,7 @@ fn arena_alloc(size: int) -> string:
                     base = _arena_word(slot_base) + slot_cur
                     cell_store(g_arena_slot_cursor, ai * 8, newcur)
                     cell_store(g_class_base, idx * 8, base)
-                    cell_store(g_class_limit, idx * 8,
-                               _arena_word(slot_base) + newcur)
+                    cell_store(g_class_limit, idx * 8, _arena_word(slot_base) + newcur)
                     cell_store(g_class_cursor, idx * 8, 0)
         base = cell_load(g_class_base, idx * 8)
         cur := cell_load(g_class_cursor, idx * 8)
@@ -901,7 +913,8 @@ fn arena_alloc(size: int) -> string:
 // Return default_chunk_size minus the slot cursor for ai; an invalid arena id
 // yields 0. This is slot-level headroom, not a guarantee that an allocation of
 // that size succeeds.
-fn arena_avail(ai: int) -> int, pub:
+@[!pub]
+fn arena_avail(ai: int) -> int:
     if ai < 0 || ai >= g_arena_cap:
         return 0
     used := cell_load(g_arena_slot_cursor, ai * 8)

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""v11 `.ccr` wire format oracle tests (Task 1: header/segment table/segment bodies).
+"""`.ccr` v12 wire format oracle tests (file name keeps the historical v11 name).
 
 Wire contract (docs/superpowers/specs/2026-10-23-lattice-ccr-v10-design.md §3):
 
     Header 16B
       magic      4B = 0x31524343 ("CCR1", little-endian)
-      version    4B = 0x000B0000
+      version    4B = 0x000C0000
       seg_count  4B = 8
       flags      4B (bit 3+ reserved, must be zero)
     Segment table 8 x 12B
@@ -95,7 +95,7 @@ def test_header_and_canonical_segment_order():
 
     assert data[:4] == b"CCR1"
     assert magic(data) == MAGIC == 0x31524343
-    assert version(data) == VERSION == 0x000B0000
+    assert version(data) == VERSION == 0x000C0000
     assert seg_count(data) == SEG_COUNT == 8
     assert flags(data) == DEFAULT_FLAGS == FLAG_PORTABLE
 
@@ -282,26 +282,41 @@ SCHEMA_PATH = (
 )
 
 # Values are the wire contract from spec §3; they must match ccr_v11_model.py.
-EXPECTED_V11_CONSTANTS = {
-    "CCR_V11_VERSION": 720896,  # 0x000B0000
-    "CCR_V11_SEG_COUNT": 8,
-    "CCR_V11_SEG_STR": 1,
-    "CCR_V11_SEG_TYPE": 2,
-    "CCR_V11_SEG_IFACE": 3,
-    "CCR_V11_SEG_SYM": 4,
-    "CCR_V11_SEG_NOD": 5,
-    "CCR_V11_SEG_ENT": 6,
-    "CCR_V11_SEG_EDG": 7,
-    "CCR_V11_SEG_CASE": 8,
-    "CCR_V11_NOD_DISK": 40,
-    "CCR_V11_ENT_DISK": 24,
-    "CCR_V11_EDG_DISK": 8,
-    "CCR_V11_CASE_DISK": 24,
+EXPECTED_V12_CONSTANTS = {
+    "CCR_V12_VERSION": 786432,  # 0x000C0000
+    "CCR_V12_SEG_COUNT": 8,
+    "CCR_V12_SEG_STR": 1,
+    "CCR_V12_SEG_TYPE": 2,
+    "CCR_V12_SEG_IFACE": 3,
+    "CCR_V12_SEG_SYM": 4,
+    "CCR_V12_SEG_NOD": 5,
+    "CCR_V12_SEG_ENT": 6,
+    "CCR_V12_SEG_EDG": 7,
+    "CCR_V12_SEG_CASE": 8,
+    "CCR_V12_NOD_DISK": 40,
+    "CCR_V12_ENT_DISK": 56,
+    "CCR_V12_EDG_DISK": 8,
+    "CCR_V12_CASE_DISK": 24,
+    "CCR_ENT_VAR": 0,
+    "CCR_ENT_VERSION": 4,
+    "CCR_ENT_DEF": 8,
+    "CCR_ENT_LIVE_START": 12,
+    "CCR_ENT_LIVE_END": 16,
+    "CCR_ENT_FLAGS": 20,
+    "CCR_ENT_IDENTITY_KIND": 24,
+    "CCR_ENT_IDENTITY_ID": 28,
+    "CCR_ENT_RECIPE": 32,
+    "CCR_ENT_AUTHORITY": 36,
+    "CCR_ENT_LOCATION_KIND": 40,
+    "CCR_ENT_LOCATION_REF": 44,
+    "CCR_ENT_PERSISTENCE": 48,
+    "CCR_ENT_REPLICABILITY": 52,
 }
 
 # `Name : int = <decimal>` — the Core constant form used in the schema file.
 _SCHEMA_CONST_RE = re.compile(
-    r"^\s*(CCR_V11_[A-Z0-9_]+)\s*:\s*int\s*=\s*(\d+)\s*(?://.*)?$", re.MULTILINE
+    r"^\s*(CCR_(?:V12|ENT)_[A-Z0-9_]+)\s*:\s*int\s*=\s*(\d+)\s*(?://.*)?$",
+    re.MULTILINE,
 )
 
 SEGMENT_NAMES = ("STR", "TYPE", "IFACE", "SYM", "NOD", "ENT", "EDG", "CASE")
@@ -320,33 +335,36 @@ def _schema_constants(text):
     return found
 
 
-def test_schema_v11_constants_exact():
+def test_schema_v12_constants_exact():
     found = _schema_constants(_schema_text())
 
-    missing = sorted(set(EXPECTED_V11_CONSTANTS) - set(found))
-    assert not missing, f"missing v11 constants: {missing}"
+    missing = sorted(set(EXPECTED_V12_CONSTANTS) - set(found))
+    assert not missing, f"missing v12 constants: {missing}"
 
-    for name, expected in EXPECTED_V11_CONSTANTS.items():
+    for name, expected in EXPECTED_V12_CONSTANTS.items():
         assert found[name] == expected, f"{name} = {found[name]}, expected {expected}"
 
-    extra = sorted(set(found) - set(EXPECTED_V11_CONSTANTS))
-    assert not extra, f"unexpected v11 constants: {extra}"
+    extra = sorted(set(found) - set(EXPECTED_V12_CONSTANTS))
+    assert not extra, f"unexpected v12 constants: {extra}"
 
 
-def test_schema_v11_matches_python_oracle():
+def test_schema_v12_matches_python_oracle():
     found = _schema_constants(_schema_text())
 
-    assert found["CCR_V11_VERSION"] == VERSION
-    assert found["CCR_V11_SEG_COUNT"] == SEG_COUNT == len(SEG_TAGS)
+    assert found["CCR_V12_VERSION"] == VERSION
+    assert found["CCR_V12_SEG_COUNT"] == SEG_COUNT == len(SEG_TAGS)
 
-    tags = [found[f"CCR_V11_SEG_{name}"] for name in SEGMENT_NAMES]
+    tags = [found[f"CCR_V12_SEG_{name}"] for name in SEGMENT_NAMES]
     assert tuple(tags) == tuple(SEG_TAGS) == tuple(range(1, 9))
 
 
 def test_schema_has_no_target_layout_words():
     text = _schema_text()
 
-    for word in ("mp_", "ABI", "align", "stride", "offset"):
+    # REPLICABILITY contains the letters "ABI" without being a target-ABI
+    # mention, so the ABI ban is word-anchored; the other bans stay textual.
+    assert not re.search(r"\bABI\b", text), "ccr_schema.cr must not mention 'ABI'"
+    for word in ("mp_", "align", "stride", "offset"):
         assert word not in text, f"ccr_schema.cr must not mention {word!r}"
 
 
@@ -624,12 +642,12 @@ def _nod_records(data):
 
 
 def test_v11_end_to_end():
-    """corec emits the v10 lattice container with canonical segment order."""
+    """corec emits the v12 lattice container with canonical segment order."""
     with tempfile.TemporaryDirectory() as td:
         data = _build_v10(Path(td))
 
     assert magic(data) == MAGIC
-    assert version(data) == VERSION == 0x000B0000
+    assert version(data) == VERSION == 0x000C0000
     assert seg_count(data) == SEG_COUNT == 8
     assert flags(data) & ~0x7 == 0
     assert validate(data) is None
@@ -649,18 +667,43 @@ def test_v11_end_to_end():
     (case_count,) = struct.unpack_from("<I", case, 0)
     assert len(case) == 4 + case_count * 24, (len(case), case_count)
 
-    # ENT is 24B per record and carries no home field.
+    # ENT is 56B per record and carries no home field. The last eight slots are
+    # the existence-structure fields (S26/E2).
     ent = segment(data, 6)
     (ent_count,) = struct.unpack_from("<I", ent, 0)
-    assert len(ent) == 4 + ent_count * 24, f"ENT body {len(ent)} != 4 + n*24"
+    assert len(ent) == 4 + ent_count * 56, f"ENT body {len(ent)} != 4 + n*56"
     for i in range(ent_count):
-        var_id, ver, def_nod, live_start, live_end, ent_flags = struct.unpack_from(
-            "<iIiIII", ent, 4 + i * 24
-        )
+        rec = struct.unpack_from("<iIiIIIIiIIIiII", ent, 4 + i * 56)
+        (var_id, ver, def_nod, live_start, live_end, ent_flags,
+         identity_kind, identity_id, recipe, authority,
+         location_kind, location_ref, persistence, replicability) = rec
         assert ver >= 1
         assert live_start < live_end
         assert def_nod < 0 or def_nod == live_start
         assert ent_flags <= 0x7
+        # Identity is the variable (or the producing node for an anonymous row).
+        assert identity_kind in (0, 1, 2)
+        if identity_kind == 0:
+            assert identity_id == var_id
+        else:
+            assert var_id < 0 and identity_id == def_nod
+        # Producer domains: a row without a defining node has no method; rows
+        # with a def may still be external boundaries (extern call / platform
+        # read / free-pointer read).
+        if def_nod < 0:
+            assert recipe == 1
+        assert recipe in (0, 1)
+        assert authority in (0, 1, 2)
+        # Logical location class + logical descriptor (never a physical address).
+        assert 1 <= location_kind <= 5 and location_ref >= 0
+        assert persistence in (0, 1, 2)
+        assert replicability in (0, 1, 2)
+        if recipe == 1:
+            assert persistence != 0
+        if replicability == 2:
+            assert authority == 0
+        # The retired bit0 stays clear in v12.
+        assert ent_flags & 1 == 0
 
     # NOD is 40B: op/dest/src1/src2/src3/type_id/flags/first_edge/edge_count.
     recs = _nod_records(data)
@@ -782,7 +825,7 @@ def test_provenance_unknown_type_span_fails_closed():
         assert "s3 != 0" in block, f"{guard} does not emit a bounds check for s3 != 0"
 
 
-def test_corearch_accepts_v11_and_rejects_v10():
+def test_corearch_accepts_v12_and_rejects_older():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         data = _build_v10(tmp)
@@ -790,8 +833,16 @@ def test_corearch_accepts_v11_and_rejects_v10():
         good.write_bytes(data)
         out = tmp / "good.elf"
         r = _run([COREARCH, good, "--elf", "--static", "-o", out])
-        assert r.returncode == 0, f"corearch rejected v11: {r.stdout}\n{r.stderr}"
+        assert r.returncode == 0, f"corearch rejected v12: {r.stdout}\n{r.stderr}"
         assert out.exists()
+
+        # A v11 image is rejected outright: there is no implicit backfill and no
+        # conversion path. A stale cache is rebuilt from source instead.
+        v11 = tmp / "v11.ccr"
+        v11.write_bytes(patch_u32(data, 4, 0x000B0000))
+        r = _run([COREARCH, v11, "--elf", "--static", "-o", tmp / "v11.elf"])
+        assert r.returncode != 0, "corearch accepted a v11 file"
+        assert "invalid" in (r.stdout + r.stderr)
 
         # HISTORICAL v9 fixture: 589825 (v9.1) must stay rejected; it is not a
         # supported conversion input.
@@ -811,7 +862,7 @@ def test_corearch_accepts_v11_and_rejects_v10():
         assert r.returncode != 0, "corearch accepted a v9 file"
         assert "invalid" in (r.stdout + r.stderr)
 
-        # A v11 image with the old nine-segment count is rejected too.
+        # A v12 image with a nine-segment count is rejected too.
         bad = tmp / "nine.ccr"
         bad.write_bytes(patch_u32(data, 8, 9))
         r = _run([COREARCH, bad, "--elf", "--static", "-o", tmp / "nine.elf"])

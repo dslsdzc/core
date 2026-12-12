@@ -293,7 +293,7 @@ fn lazy_defer_store(src: int, target: int) -> int:
             // call for an ordinary assignment like `v = hd`.
             if cell_load(g_lazy_def_kind, di * 8) != 0:
                 di = di + 1
-                continue
+                next
             if cell_load(g_lazy_def_done, di * 8) != 0:
                 return -1
             cell_store(g_lazy_def_done, di * 8, 1)
@@ -382,11 +382,7 @@ fn lazy_memo_guard(mi: int, target: int) -> int:
     done := new_label()
     emit_cond_match(cond, done, body)
     emit(IR_LABEL, -1, body, 0, 0, 0)
-    emit(IR_CALL, memo,
-         cell_load(g_lazy_memo_arg0, mi * 8),
-         cell_load(g_lazy_memo_argc, mi * 8),
-         cell_load(g_lazy_memo_func, mi * 8),
-         cell_load(g_lazy_memo_ti, mi * 8))
+    emit(IR_CALL, memo, cell_load(g_lazy_memo_arg0, mi * 8), cell_load(g_lazy_memo_argc, mi * 8), cell_load(g_lazy_memo_func, mi * 8), cell_load(g_lazy_memo_ti, mi * 8))
     one := new_ir_var("_memo_one", TI_INT)
     emit(IR_CONST, one, 1, 0, 0, TI_INT)
     emit(IR_STORE, -1, flag, one, 0, 0)
@@ -424,11 +420,7 @@ fn lazy_def_emit(var: int) -> int:
                 return 1
             if cell_load(g_lazy_def_done, di * 8) == 0:
                 cell_store(g_lazy_def_done, di * 8, 1)
-                emit(IR_CALL, var,
-                     cell_load(g_lazy_def_args, di * 8),
-                     cell_load(g_lazy_def_argc, di * 8),
-                     cell_load(g_lazy_def_func, di * 8),
-                     cell_load(g_lazy_def_ti, di * 8))
+                emit(IR_CALL, var, cell_load(g_lazy_def_args, di * 8), cell_load(g_lazy_def_argc, di * 8), cell_load(g_lazy_def_func, di * 8), cell_load(g_lazy_def_ti, di * 8))
                 return 1
             return 0
         di = di + 1
@@ -587,8 +579,7 @@ fn region_plan_grow_merge(n: int):
     g_plan_merge_str2 = ns2
     g_plan_merge_cap = nc
 
-fn region_plan_mark_merge(sg: int, kind: int, elem_count: int, name: int,
-                          str1: int, str2: int):
+fn region_plan_mark_merge(sg: int, kind: int, elem_count: int, name: int, str1: int, str2: int):
     if sg < 0 || elem_count < 0 || kind < 0:
         return
     region_plan_grow_merge(sg + 1)
@@ -826,7 +817,7 @@ fn region_plan_cow_owner_of_base(base: int) -> int:
             if cell_load(g_sg_cow_base, s * 8) == base:
                 if g_cur_sg >= 0 && rc_sg_is_ancestor(s, g_cur_sg) != 0:
                     s = s + 1
-                    continue
+                    next
                 return s
         s = s + 1
     return -1
@@ -1113,8 +1104,7 @@ fn rp_if_has_exit_or_effect(sg_start: int, sg_count: int) -> int:
                 return 1
         ni = ni + 1
 
-fn rp_alloc_escapes(alloc_id: int, sg: int, nstart: int, ncount: int,
-                    sg_start: int, sg_count: int) -> int:
+fn rp_alloc_escapes(alloc_id: int, sg: int, nstart: int, ncount: int, sg_start: int, sg_count: int) -> int:
     an := cell_load(g_pa_alloc_nodes, alloc_id * 8)
     ni : ., mut = nstart
     loop:
@@ -1172,8 +1162,7 @@ fn rp_alloc_has_nested_release(an: int, sg: int) -> int:
 
 // Returns 1 when the IF has at least one direct allocation and every allocation
 // that lands in its arena stays inside.
-fn rp_if_eligible(sg: int, sg_start: int, sg_count: int,
-                  nstart: int, ncount: int) -> int:
+fn rp_if_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int) -> int:
     found : ., mut = 0
     ai : ., mut = 0
     loop:
@@ -1525,7 +1514,7 @@ fn rp_clear_suffix_safe(qn: int, sg_end: int) -> int:
                 if k >= cnt:
                     break
                 if base >= 0 && base + k < g_lat_case_count:
-                    lbl := cell_load_i32(g_lat_case, (base + k) * CCR_V11_CASE_DISK + CCR_CASE_TARGET)
+                    lbl := cell_load_i32(g_lat_case, (base + k) * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
                     t := rc_ctl_label_node(lbl)
                     if t >= 0 && t <= qn:
                         return 0
@@ -1755,8 +1744,7 @@ fn rp_tuple_pod(an: int, cnt: int, sg_start: int, sg_count: int) -> int:
 // at the branch exit by switching to the parent arena and calling str_sub, so
 // the result lives in the parent slot even when the source string was built in
 // the child arena. Plan name carries the outer destination variable.
-fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int,
-                               nstart: int, ncount: int) -> int:
+fn rp_if_string_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int) -> int:
     ai : ., mut = 0
     loop:
         if ai >= g_pa_alloc_count:
@@ -1940,8 +1928,7 @@ fn rp_string_calls_ok(sg_start: int, sg_count: int) -> int:
 // each assigning branch exit, and the outer slot is rebound there. Element
 // reads/writes may reach a child through aliases inside the IF; outside the IF
 // they must go through the outer slot.
-fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int,
-                        nstart: int, ncount: int, allow_calls: int) -> int:
+fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int, allow_calls: int) -> int:
     // Flow-insensitive points-to cannot order uses across a loop backedge, so a
     // merge IF inside a loop stays v1. Unsafe blocks are also identity-observable.
     g_rp_merge_len = -1
@@ -2192,7 +2179,7 @@ fn rp_if_merge_eligible(sg: int, sg_start: int, sg_count: int,
                     if s2 == ad1 || (alloc_count == 2 && s2 == ad2):
                         // A bind of a child array into the outer slot.
                         ni = ni + 1
-                        continue
+                        next
                 // Literal-only opcodes: their source fields are values, label
                 // ids, or type tags, not variable slots.
                 literal_only : ., mut = 0
@@ -2363,7 +2350,7 @@ fn rp_share_bad_prepare():
     if cap < 1:
         return
     from := alloc(cap * 8)
-    next := alloc(cap * 8)
+    next_slot := alloc(cap * 8)
     ec : ., mut = 0
     fi = 0
     loop:
@@ -2383,7 +2370,7 @@ fn rp_share_bad_prepare():
                     if cfi >= 0 && cfi < g_ir_func_count:
                         if ec < cap:
                             cell_store(from, ec * 8, fi)
-                            cell_store(next, ec * 8, cell_load(head, cfi * 8))
+                            cell_store(next_slot, ec * 8, cell_load(head, cfi * 8))
                             cell_store(head, cfi * 8, ec)
                             ec = ec + 1
                 ni = ni + 1
@@ -2423,7 +2410,7 @@ fn rp_share_bad_prepare():
                 cell_store(g_share_bad, caller * 8, nb)
                 cell_store(q, qt * 8, caller)
                 qt = qt + 1
-            e = cell_load(next, e * 8)
+            e = cell_load(next_slot, e * 8)
 
 fn rp_share_event_for_label(q: int, p: int) -> int:
     g_rp_share_mode = -1
@@ -2642,8 +2629,7 @@ fn rp_share_window_ok(s_end: int, rn: int, mode: int, ai_sel: int, nstart: int, 
 // earliest label that post-dominates the IF merge, has no intervening call/
 // allocation/arena switch, and is a valid current-S point (a function/plain-IF
 // label or a loop/for/split-IF exit). No copy is made.
-fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int,
-                        nstart: int, ncount: int) -> int:
+fn rp_if_share_eligible(sg: int, sg_start: int, sg_count: int, nstart: int, ncount: int) -> int:
     g_rp_share_consumer = -1
     g_rp_share_exit = -1
     g_rp_share_mode = -1
@@ -2912,8 +2898,7 @@ fn rp_emit_string_switch_copy(dest: int, src: int, parent: int, child: int) -> i
 
 // Literal string copies were materialized in the parent arena at the IF entry.
 // Each assigning branch only rebinds the outer slot to its precomputed copy.
-fn rp_emit_string_merge(sg: int, copy1: int, copy2: int, parent_var: int,
-                        range_start: int, range_end: int) -> int:
+fn rp_emit_string_merge(sg: int, copy1: int, copy2: int, parent_var: int, range_start: int, range_end: int) -> int:
     dest := region_plan_merge_name_of(sg)
     if dest < 0:
         return 0
@@ -2950,9 +2935,7 @@ fn rp_emit_string_merge(sg: int, copy1: int, copy2: int, parent_var: int,
     emit(IR_STORE, -1, dest, cp, 0, 0)
     return 1
 
-fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int,
-                          str1_var: int, str2_var: int, parent_var: int,
-                          range_start: int, range_end: int) -> int:
+fn region_plan_emit_merge(sg: int, copy_var: int, copy_instr: int, str1_var: int, str2_var: int, parent_var: int, range_start: int, range_end: int) -> int:
     kind := region_plan_merge_kind_of(sg)
     if kind < 0:
         return 0
@@ -3569,12 +3552,12 @@ fn lazy_memo_analyze():
             return
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
-            continue
+            next
         ni : ., mut = nstart
         loop:
             if ni >= nstart + ncount:
@@ -3582,11 +3565,11 @@ fn lazy_memo_analyze():
             op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
             if op != IR_CALL:
                 ni = ni + 1
-                continue
+                next
             lsg := lazy_loop_ancestor(ni)
             if lsg < 0:
                 ni = ni + 1
-                continue
+                next
             ls := cell_load(g_sgs, lsg * ESZ_SG + OFF_SG_NSTART)
             le := cell_load(g_sgs, lsg * ESZ_SG + OFF_SG_EXIT)
             ac := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
@@ -3595,15 +3578,15 @@ fn lazy_memo_analyze():
             dest := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
             if dest < 0 || rp_scalar_elem(irv_type(dest)) == 0:
                 ni = ni + 1
-                continue
+                next
             ast := lazy_ast_get(ni)
             if ast < 0:
                 ni = ni + 1
-                continue
+                next
             cfi := rc_func_by_name(s3)
             if cfi < 0 || lazy_callee_safe(cfi) == 0:
                 ni = ni + 1
-                continue
+                next
             args_ok : ., mut = 1
             has_ptr_arg : ., mut = 0
             ai : ., mut = 0
@@ -3622,10 +3605,10 @@ fn lazy_memo_analyze():
                 ai = ai + 1
             if args_ok == 0:
                 ni = ni + 1
-                continue
+                next
             if has_ptr_arg != 0 && lazy_loop_pointee_stable(ls, le, ni) == 0:
                 ni = ni + 1
-                continue
+                next
             // Follow thunk/force; every use must stay inside the loop.
             res : ., mut = dest
             tj : ., mut = nstart
@@ -3648,7 +3631,7 @@ fn lazy_memo_analyze():
                 tj = tj + 1
             if forces <= 0:
                 ni = ni + 1
-                continue
+                next
             // Validate each force's uses (or its local store target) stay in loop.
             ok : ., mut = 1
             tj = nstart
@@ -3681,7 +3664,7 @@ fn lazy_memo_analyze():
                 tj = tj + 1
             if ok == 0:
                 ni = ni + 1
-                continue
+                next
             lazy_memo_add(ast, lsg, s3, irv_type(dest), s1, ac, 0)
             ni = ni + 1
         fi = fi + 1
@@ -3693,12 +3676,12 @@ fn lazy_plan_analyze():
             return
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
-            continue
+            next
         ni : ., mut = nstart
         loop:
             if ni >= nstart + ncount:
@@ -3706,26 +3689,26 @@ fn lazy_plan_analyze():
             op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
             if op != IR_CALL:
                 ni = ni + 1
-                continue
+                next
             ac := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
             s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
             s3 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S3)
             dest := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
             if dest < 0:
                 ni = ni + 1
-                continue
+                next
             ti := irv_type(dest)
             if rp_scalar_elem(ti) == 0:
                 ni = ni + 1
-                continue
+                next
             ast := lazy_ast_get(ni)
             if ast < 0:
                 ni = ni + 1
-                continue
+                next
             cfi := rc_func_by_name(s3)
             if cfi < 0 || lazy_callee_safe(cfi) == 0:
                 ni = ni + 1
-                continue
+                next
             // Follow the eager lazy-thunk wrapper emitted in Phase A.
             res : ., mut = dest
             tj : ., mut = nstart
@@ -3752,7 +3735,7 @@ fn lazy_plan_analyze():
                 tj = tj + 1
             if fcount != 1 || fd < 0:
                 ni = ni + 1
-                continue
+                next
             // A forced value assigned to a local slot: defer the call to the
             // slot's unique use, so `v := pure()` is not evaluated at the LET.
             store_node : ., mut = -1
@@ -3801,13 +3784,13 @@ fn lazy_plan_analyze():
                 tj = tj + 1
             if uc < 1 || use < 0:
                 ni = ni + 1
-                continue
+                next
             // Any later write to the bound slot would either clobber the
             // deferred result or make an earlier def win for a later
             // assignment. Keep that shape eager.
             if writes != 0:
                 ni = ni + 1
-                continue
+                next
             // Reads in one basic block reuse the call emitted at the first
             // force. Reads split across blocks use a runtime memo flag instead:
             // every read guards, the first one evaluates, later ones reuse.
@@ -3815,11 +3798,11 @@ fn lazy_plan_analyze():
             if same_block == 0:
                 if writes != 0 || reads < 2:
                     ni = ni + 1
-                    continue
+                    next
                 if lazy_memo_index_of_ast(ast) >= 0:
                     // The loop hoist memo already covers this call.
                     ni = ni + 1
-                    continue
+                    next
                 csg0 := subgraph_containing(ni)
                 la0 := lazy_loop_ancestor(ni)
                 ok_uses : ., mut = 1
@@ -3838,7 +3821,7 @@ fn lazy_plan_analyze():
                     tj = tj + 1
                 if ok_uses == 0:
                     ni = ni + 1
-                    continue
+                    next
                 memo_use = 1
             // Argument expressions are still evaluated at the original site;
             // Phase B captures scalar values into stable temporaries, so a
@@ -3863,17 +3846,17 @@ fn lazy_plan_analyze():
                 ai = ai + 1
             if args_ok == 0:
                 ni = ni + 1
-                continue
+                next
             // The call is materialized at the first read, not at the local
             // store that merely binds the forced value. Scan through the last
             // read so a pointee mutation on any path to a force is caught.
             if has_ptr_arg != 0 && lazy_range_pointee_stable(ni + 1, last_use + 1, ni) == 0:
                 ni = ni + 1
-                continue
+                next
             if memo_use != 0:
                 lazy_memo_add(ast, -1, s3, irv_type(dest), -1, ac, 1)
                 ni = ni + 1
-                continue
+                next
             target : ., mut = -1
             tj = nstart
             loop:
@@ -3884,7 +3867,7 @@ fn lazy_plan_analyze():
                 tj = tj + 1
             if target <= ni:
                 ni = ni + 1
-                continue
+                next
             has_match : ., mut = 0
             tj = ni
             loop:
@@ -3896,15 +3879,15 @@ fn lazy_plan_analyze():
                 tj = tj + 1
             if has_match == 0:
                 ni = ni + 1
-                continue
+                next
             if lazy_loop_ancestor(ni) != lazy_loop_ancestor(use):
                 ni = ni + 1
-                continue
+                next
             csg := subgraph_containing(ni)
             usg := subgraph_containing(use)
             if csg != usg && rc_sg_is_ancestor(csg, usg) == 0:
                 ni = ni + 1
-                continue
+                next
             lazy_plan_add(ast)
             ni = ni + 1
         fi = fi + 1
@@ -3940,12 +3923,12 @@ fn region_plan_analyze():
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
-            continue
+            next
         rc_ctl_prepare(nstart, ncount)
         sg : ., mut = 0
         loop:
@@ -3986,12 +3969,12 @@ fn region_plan_analyze():
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
-            continue
+            next
         rc_ctl_prepare(nstart, ncount)
         // Descending SG so a later (inner) share is marked before an earlier
         // candidate tests its window; later share allocations are then active
@@ -4028,12 +4011,12 @@ fn region_plan_analyze():
             break
         if ir_func_reachable(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         if nstart < 0 || ncount <= 0:
             fi = fi + 1
-            continue
+            next
         rc_ctl_prepare(nstart, ncount)
         rp_pdom_prepare(nstart, ncount)
         sg : ., mut = 0

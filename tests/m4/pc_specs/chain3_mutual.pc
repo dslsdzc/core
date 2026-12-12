@@ -1,0 +1,20 @@
+pc-spec 1
+graph chain3-mutual-full
+region 21
+kind MUTUAL
+carrier 0 1 2
+leq 0 0
+leq 0 1
+leq 0 2
+leq 1 1
+leq 1 2
+leq 2 2
+joint 0 0
+joint 0 1
+joint 0 2
+joint 1 0
+joint 1 1
+joint 1 2
+joint 2 0
+joint 2 1
+joint 2 2

@@ -1,0 +1,9 @@
+name = "exec_unavailable"
+
+[execution]
+default = "cpu"
+
+[execution.domain.gpu]
+backend = "cuda"
+device = "0"
+available = false

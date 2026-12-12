@@ -24,9 +24,12 @@ src = b.concat(
         'src/stdlib/panic.cr',
         'src/stdlib/arena.cr',       # rt.s 引用 g_free
         'src/stdlib/conc.cr',        # CP-4 conc runtime
-        'src/stdlib/conc_sched.cr',  # CP-4 scheduler
-        'src/stdlib/sched.cr',       # rt.s worker_entry 引用 sched_worker_run
-        'src/stdlib/chan.cr',        # rt.s 引用 chan_send
+        # Runtime-side scheduler/chan moved to the OS axis (see
+        # compiler_manifest.py COREC_FILES); keep this list in sync or the link
+        # fails on sched_worker_run/chan_send.
+        'src/os/linux/runtime/conc_cpu.cr',
+        'src/os/linux/runtime/sched.cr',  # rt.s worker_entry 引用 sched_worker_run
+        'src/os/linux/runtime/chan.cr',   # rt.s 引用 chan_send
         'src/kernel/bytes.cr',       # 字节辅助（w64/r64/_dyncpy，自包含——信任根不依赖编译器全局）
         'src/kernel/term_io.cr',
         'src/kernel/mctt.cr',
@@ -40,3 +43,15 @@ src = b.concat(
 )
 
 b.compile_and_assemble(src, label='kernel', out_name='kernel')
+
+# Exact kernel build identity for CSR1 CERT.kernel_build_id. Hashing the binary
+# in Core (pure-arithmetic SHA-256) is too slow for every -s build, so the build
+# writes the raw 32-byte SHA-256 next to the kernel; the verifier recomputes it
+# from the binary and requires a match.
+import hashlib, os
+_kernel = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build', 'kernel')
+with open(_kernel, 'rb') as _fh:
+    _digest = hashlib.sha256(_fh.read()).digest()
+with open(_kernel + '.buildid', 'wb') as _fh:
+    _fh.write(_digest)
+print(f'  build id: {_digest.hex()} -> build/kernel.buildid')

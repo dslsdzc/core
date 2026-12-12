@@ -261,10 +261,10 @@ def ccr_walk(path: str):
     b = body(7)
     (edg_cnt,) = struct.unpack_from('<I', b, 0)
     assert 4 + edg_cnt * 8 == len(b), "EDG walk mismatch"
-    # ENT (tag 6): entries, 24B each (v10: no home)
+    # ENT (tag 6): entries, 56B each (v12: six v11 slots + eight existence slots)
     b = body(6)
     (ent_cnt,) = struct.unpack_from('<I', b, 0)
-    assert 4 + ent_cnt * 24 == len(b), "ENT walk mismatch"
+    assert 4 + ent_cnt * 56 == len(b), "ENT walk mismatch"
     # SYM (tag 4): parse function headers and their v11 NOD ranges.
     b = body(4)
     pos = 0
@@ -302,7 +302,7 @@ def test_ccr_v11_sym_function_ranges():
     os.unlink(path)
     assert r.returncode == 0, f"ccr failed: {r.stderr}"
     ver, func_count, nod_count, fsize, end = ccr_walk(ccr_path)
-    assert ver == 0x000B0000, f"expected .ccr version 11, got {ver:#x}"
+    assert ver == 0x000C0000, f"expected .ccr version 12, got {ver:#x}"
     assert func_count >= 1 and nod_count > 0, (func_count, nod_count)
     assert end == fsize, f"format walk ended at {end} of {fsize} bytes"
 

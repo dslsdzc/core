@@ -40,10 +40,13 @@ fn mk_fn(a : int, m : int) -> int:
     return n
 
 fn mk_app(m : int, n : int) -> int:
-    n := kern_new(K_APP)
-    kern_set(n , 1 , m)
-    kern_set(n , 2 , n)
-    return n
+    // Do not shadow the second parameter: `n := kern_new(...)` made the node
+    // its own second child, a self-cycle that crashed readback/printing of any
+    // neutral application.
+    node := kern_new(K_APP)
+    kern_set(node , 1 , m)
+    kern_set(node , 2 , n)
+    return node
 
 fn mk_var(x : int) -> int:
     n := kern_new(K_VAR)

@@ -34,7 +34,8 @@ LSP = os.path.join(BASE, "src", "lsp", "analysis.cr")
 
 # 已分类的注解解析器（L1 的真源）：@ 面进 `@` 表；# 面显式排除（附理由）
 AT_FACE_PARSERS = {"parse_ffi_annotation"}        # @ffi("lang")
-HASH_FACE_PARSERS = {"parse_spec_annotations"}    # #check / #ensure（`#` 语法，不进 `@` 表）
+HASH_FACE_PARSERS = {"parse_spec_annotations",     # #check / #ensure（`#` 语法，不进 `@` 表）
+                      "parse_loop_annotation"}      # #invariant / #variant（循环头 `#` 语法）
 KNOWN_PARSERS = AT_FACE_PARSERS | HASH_FACE_PARSERS
 
 EXPR_AT_OPEN = "ast_kind(node) == EXPR_AT"

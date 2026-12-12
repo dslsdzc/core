@@ -11,56 +11,56 @@
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-CONC_BODY_TASK : int, pub = 1
-CONC_BODY_DATA_PARALLEL : int, pub = 2
-CONC_BODY_PIPELINE : int, pub = 3
+CONC_BODY_TASK : int = 1
+CONC_BODY_DATA_PARALLEL : int = 2
+CONC_BODY_PIPELINE : int = 3
 
-CONC_EDGE_SPAWN : int, pub = 1
-CONC_EDGE_SEND : int, pub = 2
-CONC_EDGE_JOIN : int, pub = 3
-CONC_EDGE_RECV : int, pub = 4
+CONC_EDGE_SPAWN : int = 1
+CONC_EDGE_SEND : int = 2
+CONC_EDGE_JOIN : int = 3
+CONC_EDGE_RECV : int = 4
 
 // Channel ordering. The host runtime supports both; MPMC is validated in the
 // plan and executed by the conc scheduler's multi-waiter queues.
-CONC_PC_SPSC : int, pub = 1
-CONC_PC_MPMC : int, pub = 2
+CONC_PC_SPSC : int = 1
+CONC_PC_MPMC : int = 2
 
-CONC_SLOT_THREAD : int, pub = 1
-CONC_SLOT_FIBER : int, pub = 2
+CONC_SLOT_THREAD : int = 1
+CONC_SLOT_FIBER : int = 2
 
-CONC_TRANSFER_MOVE : int, pub = 1
-CONC_TRANSFER_LOAN : int, pub = 2
-CONC_TRANSFER_SPLIT : int, pub = 3
-CONC_TRANSFER_FILL : int, pub = 4
-CONC_TRANSFER_COPY : int, pub = 5
+CONC_TRANSFER_MOVE : int = 1
+CONC_TRANSFER_LOAN : int = 2
+CONC_TRANSFER_SPLIT : int = 3
+CONC_TRANSFER_FILL : int = 4
+CONC_TRANSFER_COPY : int = 5
 
-CONC_STAGE_BLOCKING : int, pub = 0
-CONC_STAGE_BOUNDED : int, pub = 1
+CONC_STAGE_BLOCKING : int = 0
+CONC_STAGE_BOUNDED : int = 1
 
-CONC_BUDGET_PROGRESSIVE : int, pub = 1
-CONC_BUDGET_COUNT : int, pub = 2
-CONC_BUDGET_WAIT : int, pub = 3
+CONC_BUDGET_PROGRESSIVE : int = 1
+CONC_BUDGET_COUNT : int = 2
+CONC_BUDGET_WAIT : int = 3
 
 // Certificate kinds used by conc_plan_cert_prove. Unknown kinds are accepted
 // as opaque certificates, but the known kinds are re-derived from the plan.
-CONC_CERT_ACYCLIC : int, pub = 1
-CONC_CERT_DETERMINISTIC : int, pub = 2
-CONC_CERT_BUDGET : int, pub = 3
-CONC_CERT_TRANSFER : int, pub = 4
-CONC_CERT_SHARED_MAPPING : int, pub = 5
-CONC_CERT_EQUIVALENCE : int, pub = 6
+CONC_CERT_ACYCLIC : int = 1
+CONC_CERT_DETERMINISTIC : int = 2
+CONC_CERT_BUDGET : int = 3
+CONC_CERT_TRANSFER : int = 4
+CONC_CERT_SHARED_MAPPING : int = 5
+CONC_CERT_EQUIVALENCE : int = 6
 
-CONC_STATUS_PROVED : int, pub = 1
-CONC_STATUS_UNKNOWN : int, pub = 2
-CONC_STATUS_VIOLATED : int, pub = 3
-CONC_STATUS_MEASURED : int, pub = 4
+CONC_STATUS_PROVED : int = 1
+CONC_STATUS_UNKNOWN : int = 2
+CONC_STATUS_VIOLATED : int = 3
+CONC_STATUS_MEASURED : int = 4
 
 // Status codes for conc_send/conc_recv and conc_last_error.
-CONC_OK : int, pub = 0
-CONC_ERR_INVALID : int, pub = -1
-CONC_ERR_FULL : int, pub = 1
-CONC_ERR_EMPTY : int, pub = 2
-CONC_ERR_NOMEM : int, pub = 3
+CONC_OK : int = 0
+CONC_ERR_INVALID : int = -1
+CONC_ERR_FULL : int = 1
+CONC_ERR_EMPTY : int = 2
+CONC_ERR_NOMEM : int = 3
 
 // The same 1 TiB ceiling the arena allocator uses; keeps size arithmetic well
 // inside the raw 64-bit range.
@@ -86,9 +86,9 @@ CONC_REF_NONCE : int = 48
 CONC_MAX_LAYOUTS : int = 64
 CONC_MAX_LAYOUT_FIELDS : int = 16
 
-CONC_SPACE_HOST : int, pub = 0
-CONC_SPACE_DEVICE : int, pub = 1
-CONC_SPACE_REMOTE : int, pub = 2
+CONC_SPACE_HOST : int = 0
+CONC_SPACE_DEVICE : int = 1
+CONC_SPACE_REMOTE : int = 2
 CONC_MAX_SPACES : int = 16
 CONC_MAX_LOANS : int = 64
 
@@ -166,13 +166,15 @@ g_conc_plan_parse_pos : int, mut = 0
 
 // ── Raw pointer helpers ───────────────────────────────────────────────────
 
-fn _conc_addr(s: string) -> int, pub:
+@[!pub]
+fn _conc_addr(s: string) -> int:
     v : ., mut = 0
     unsafe:
         v = @ptr_of(s)
     return v
 
-fn _conc_ptr(v: int) -> string, pub:
+@[!pub]
+fn _conc_ptr(v: int) -> string:
     p : ., mut = ""
     if v == 0:
         return p
@@ -183,7 +185,8 @@ fn _conc_ptr(v: int) -> string, pub:
 // In a static ELF, @ptr_of("") is not zero; the empty string is a real rodata
 // object. Allocation failure therefore has to be detected by its zero length,
 // not only by a null pointer.
-fn _conc_is_null(p: string) -> int, pub:
+@[!pub]
+fn _conc_is_null(p: string) -> int:
     if _conc_addr(p) == 0:
         return 1
     if str_len(p) <= 0:
@@ -278,7 +281,8 @@ fn _conc_region_valid(region: int) -> int:
 // Create a process-lifetime owner region. The block is oversized by 16 bytes
 // so the payload base can be rounded up to 16-byte alignment; the bump cursor
 // starts at zero and the epoch at 1.
-fn conc_region_new(size: int) -> int, pub:
+@[!pub]
+fn conc_region_new(size: int) -> int:
     // A region smaller than one message header is not useful and makes
     // capacity tests confusing.
     if size < 64:
@@ -310,7 +314,8 @@ fn conc_region_new(size: int) -> int, pub:
 // The bump cursor only moves forward until conc_region_reset; messages are not
 // reclaimed individually. A full or invalid region returns a null payload
 // instead of wrapping or overwriting earlier allocations.
-fn conc_alloc(region: int, size: int) -> string, pub:
+@[!pub]
+fn conc_alloc(region: int, size: int) -> string:
     if _conc_region_valid(region) == 0:
         return _conc_ptr(0)
     if size <= 0:
@@ -345,7 +350,8 @@ fn conc_alloc(region: int, size: int) -> string, pub:
 // Reset the bump cursor and advance the region epoch. Every payload allocated
 // before the reset fails the epoch check afterwards, so stale pointers are
 // rejected rather than reading reused bytes.
-fn conc_region_reset(region: int) -> int, pub:
+@[!pub]
+fn conc_region_reset(region: int) -> int:
     if _conc_region_valid(region) == 0:
         return -1
     cell_store(g_conc_region_cursor, region * 8, 0)
@@ -353,7 +359,8 @@ fn conc_region_reset(region: int) -> int, pub:
     cell_store(g_conc_region_epoch, region * 8, e + 1)
     return 0
 
-fn conc_region_owner(region: int) -> int, pub:
+@[!pub]
+fn conc_region_owner(region: int) -> int:
     if _conc_region_valid(region) == 0:
         return -1
     return 0
@@ -407,10 +414,12 @@ fn _conc_header_ok(p: string) -> int:
         return 0
     return 1
 
-fn conc_is_ok(p: string) -> int, pub:
+@[!pub]
+fn conc_is_ok(p: string) -> int:
     return _conc_header_ok(p)
 
-fn conc_is_aligned(p: string, align: int) -> int, pub:
+@[!pub]
+fn conc_is_aligned(p: string, align: int) -> int:
     if align <= 0:
         return 0
     if _conc_is_null(p) != 0:
@@ -419,16 +428,19 @@ fn conc_is_aligned(p: string, align: int) -> int, pub:
         return 1
     return 0
 
-fn conc_set_alloc_fail_after(n: int) -> int, pub:
+@[!pub]
+fn conc_set_alloc_fail_after(n: int) -> int:
     if n < 0:
         n = -1
     g_conc_alloc_fail_after = n
     return 0
 
-fn conc_alloc_failures() -> int, pub:
+@[!pub]
+fn conc_alloc_failures() -> int:
     return g_conc_alloc_failures
 
-fn conc_last_error() -> int, pub:
+@[!pub]
+fn conc_last_error() -> int:
     return g_conc_last_error
 
 // ── Memory spaces, transfers, and loans ──────────────────────────────────
@@ -465,7 +477,8 @@ fn _conc_space_ensure() -> int:
 // A space owns exactly one region. Capacity is reserved up front; `used` is
 // the cumulative bytes handed out by conc_ref_alloc_space, while `bytes` and
 // `in`/`out` track physical transfer traffic.
-fn conc_space_create(kind: int, capacity: int) -> int, pub:
+@[!pub]
+fn conc_space_create(kind: int, capacity: int) -> int:
     if kind != CONC_SPACE_HOST && kind != CONC_SPACE_DEVICE && kind != CONC_SPACE_REMOTE:
         return -1
     if capacity <= 0:
@@ -488,39 +501,46 @@ fn conc_space_create(kind: int, capacity: int) -> int, pub:
     g_conc_space_count = id + 1
     return id
 
-fn conc_space_ok(space: int) -> int, pub:
+@[!pub]
+fn conc_space_ok(space: int) -> int:
     if space < 0 || space >= g_conc_space_count:
         return 0
     if _conc_is_null(g_conc_space_kind) != 0:
         return 0
     return 1
 
-fn conc_space_kind(space: int) -> int, pub:
+@[!pub]
+fn conc_space_kind(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_kind, space * 8)
 
-fn conc_space_capacity(space: int) -> int, pub:
+@[!pub]
+fn conc_space_capacity(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_capacity, space * 8)
 
-fn conc_space_used(space: int) -> int, pub:
+@[!pub]
+fn conc_space_used(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_used, space * 8)
 
-fn conc_space_bytes(space: int) -> int, pub:
+@[!pub]
+fn conc_space_bytes(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_bytes, space * 8)
 
-fn conc_space_region(space: int) -> int, pub:
+@[!pub]
+fn conc_space_region(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_region, space * 8)
 
-fn conc_space_of_region(region: int) -> int, pub:
+@[!pub]
+fn conc_space_of_region(region: int) -> int:
     if _conc_is_null(g_conc_space_region) != 0:
         return -1
     i : ., mut = 0
@@ -532,36 +552,46 @@ fn conc_space_of_region(region: int) -> int, pub:
         i = i + 1
     return -1
 
-fn conc_transfer_bytes() -> int, pub:
+@[!pub]
+fn conc_transfer_bytes() -> int:
     return g_conc_transfer_bytes
 
-fn conc_transfer_count() -> int, pub:
+@[!pub]
+fn conc_transfer_count() -> int:
     return g_conc_transfer_count
 
-fn conc_transfer_failures() -> int, pub:
+@[!pub]
+fn conc_transfer_failures() -> int:
     return g_conc_transfer_failures
 
-fn conc_loan_count() -> int, pub:
+@[!pub]
+fn conc_loan_count() -> int:
     return g_conc_loan_count
 
-fn conc_xfer_move_bytes() -> int, pub:
+@[!pub]
+fn conc_xfer_move_bytes() -> int:
     return g_conc_xfer_move_bytes
 
-fn conc_xfer_copy_bytes() -> int, pub:
+@[!pub]
+fn conc_xfer_copy_bytes() -> int:
     return g_conc_xfer_copy_bytes
 
-fn conc_xfer_loan_bytes() -> int, pub:
+@[!pub]
+fn conc_xfer_loan_bytes() -> int:
     return g_conc_xfer_loan_bytes
 
-fn conc_xfer_split_bytes() -> int, pub:
+@[!pub]
+fn conc_xfer_split_bytes() -> int:
     return g_conc_xfer_split_bytes
 
-fn conc_space_in(space: int) -> int, pub:
+@[!pub]
+fn conc_space_in(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_in, space * 8)
 
-fn conc_space_out(space: int) -> int, pub:
+@[!pub]
+fn conc_space_out(space: int) -> int:
     if conc_space_ok(space) == 0:
         return -1
     return cell_load(g_conc_space_out, space * 8)
@@ -632,12 +662,9 @@ fn _conc_loan_take(src: string, loan: string) -> int:
                 if cell_load(g_conc_loans_nonce, i * 8) == nonce:
                     last := g_conc_loan_count - 1
                     if i != last:
-                        cell_store(g_conc_loans_src, i * 8,
-                                   cell_load(g_conc_loans_src, last * 8))
-                        cell_store(g_conc_loans_ref, i * 8,
-                                   cell_load(g_conc_loans_ref, last * 8))
-                        cell_store(g_conc_loans_nonce, i * 8,
-                                   cell_load(g_conc_loans_nonce, last * 8))
+                        cell_store(g_conc_loans_src, i * 8, cell_load(g_conc_loans_src, last * 8))
+                        cell_store(g_conc_loans_ref, i * 8, cell_load(g_conc_loans_ref, last * 8))
+                        cell_store(g_conc_loans_nonce, i * 8, cell_load(g_conc_loans_nonce, last * 8))
                     g_conc_loan_count = last
                     cell_store(src, CONC_REF_NONCE, 0)
                     cell_store(loan, CONC_REF_NONCE, 0)
@@ -647,7 +674,8 @@ fn _conc_loan_take(src: string, loan: string) -> int:
 
 // Resolve a descriptor's space. A shared-map descriptor carries its target
 // space in the descriptor; a normal ref derives it from the owning region.
-fn conc_ref_space(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_space(ref: string) -> int:
     if conc_ref_ok(ref) == 0:
         return -1
     if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
@@ -656,17 +684,18 @@ fn conc_ref_space(ref: string) -> int, pub:
 
 // Allocate the payload and its descriptor in the space's region, then account
 // the requested size as used. Accounting happens only on success.
-fn conc_ref_alloc_space(space: int, size: int, layout: int) -> string, pub:
+@[!pub]
+fn conc_ref_alloc_space(space: int, size: int, layout: int) -> string:
     if conc_space_ok(space) == 0:
         return _conc_ptr(0)
     region := cell_load(g_conc_space_region, space * 8)
     ref := conc_ref_alloc(region, size, layout)
     if _conc_is_null(ref) == 0:
-        cell_store(g_conc_space_used, space * 8,
-                   cell_load(g_conc_space_used, space * 8) + size)
+        cell_store(g_conc_space_used, space * 8, cell_load(g_conc_space_used, space * 8) + size)
     return ref
 
-fn conc_shared_map(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_shared_map(ref: string, dst_space: int) -> string:
     // Host shared-mapping model: a descriptor that aliases the source payload
     // in the destination space. No bytes are copied; writes through either
     // descriptor are visible through the other.
@@ -687,14 +716,14 @@ fn conc_shared_map(ref: string, dst_space: int) -> string, pub:
     g_conc_shared_maps = g_conc_shared_maps + 1
     return p
 
-fn conc_shared_map_count() -> int, pub:
+@[!pub]
+fn conc_shared_map_count() -> int:
     return g_conc_shared_maps
 
 // Account one physical transfer. Global totals and per-kind byte counters are
 // cumulative, so copying the same payload N times counts N times. An invalid
 // space id still counts globally but has no per-space row to update.
-fn _conc_space_note_xfer(src_space: int, dst_space: int, size: int,
-                         kind: int):
+fn _conc_space_note_xfer(src_space: int, dst_space: int, size: int, kind: int):
     g_conc_transfer_bytes = g_conc_transfer_bytes + size
     g_conc_transfer_count = g_conc_transfer_count + 1
     if kind == CONC_TRANSFER_MOVE:
@@ -709,15 +738,11 @@ fn _conc_space_note_xfer(src_space: int, dst_space: int, size: int,
                 if kind == CONC_TRANSFER_SPLIT:
                     g_conc_xfer_split_bytes = g_conc_xfer_split_bytes + size
     if conc_space_ok(dst_space) != 0:
-        cell_store(g_conc_space_bytes, dst_space * 8,
-                   cell_load(g_conc_space_bytes, dst_space * 8) + size)
-        cell_store(g_conc_space_in, dst_space * 8,
-                   cell_load(g_conc_space_in, dst_space * 8) + size)
+        cell_store(g_conc_space_bytes, dst_space * 8, cell_load(g_conc_space_bytes, dst_space * 8) + size)
+        cell_store(g_conc_space_in, dst_space * 8, cell_load(g_conc_space_in, dst_space * 8) + size)
     if conc_space_ok(src_space) != 0:
-        cell_store(g_conc_space_bytes, src_space * 8,
-                   cell_load(g_conc_space_bytes, src_space * 8) + size)
-        cell_store(g_conc_space_out, src_space * 8,
-                   cell_load(g_conc_space_out, src_space * 8) + size)
+        cell_store(g_conc_space_bytes, src_space * 8, cell_load(g_conc_space_bytes, src_space * 8) + size)
+        cell_store(g_conc_space_out, src_space * 8, cell_load(g_conc_space_out, src_space * 8) + size)
 
 // Shared move/copy/loan path: allocate in the destination space and copy the
 // full payload, then invalidate the source for MOVE/LOAN only after the copy
@@ -744,15 +769,18 @@ fn _conc_ref_space_xfer(ref: string, dst_space: int, mode: int) -> string:
     _conc_space_note_xfer(src_space, dst_space, size, mode)
     return dst
 
-fn conc_space_move(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_space_move(ref: string, dst_space: int) -> string:
     return _conc_ref_space_xfer(ref, dst_space, CONC_TRANSFER_MOVE)
 
-fn conc_space_copy(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_space_copy(ref: string, dst_space: int) -> string:
     return _conc_ref_space_xfer(ref, dst_space, CONC_TRANSFER_COPY)
 
 // A loan is a transfer that records a return obligation. The source is
 // invalidated as LOAN; only a matching return restores it.
-fn conc_space_loan(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_space_loan(ref: string, dst_space: int) -> string:
     if _conc_loan_can() == 0:
         return _conc_xfer_fail()
     out := _conc_ref_space_xfer(ref, dst_space, CONC_TRANSFER_LOAN)
@@ -764,7 +792,8 @@ fn conc_space_loan(ref: string, dst_space: int) -> string, pub:
         g_conc_transfer_failures = g_conc_transfer_failures + 1
     return out
 
-fn conc_space_return(src_ref: string, loan: string) -> int, pub:
+@[!pub]
+fn conc_space_return(src_ref: string, loan: string) -> int:
     // Return a loan from its device/remote space to the source space.
     if _conc_is_null(src_ref) != 0:
         return _conc_xfer_fail_i()
@@ -791,10 +820,12 @@ fn conc_space_return(src_ref: string, loan: string) -> int, pub:
     _conc_space_note_xfer(loan_space, src_space, size, CONC_TRANSFER_LOAN)
     return 0
 
-fn conc_space_fill(space: int, size: int, layout: int) -> string, pub:
+@[!pub]
+fn conc_space_fill(space: int, size: int, layout: int) -> string:
     return conc_ref_alloc_space(space, size, layout)
 
-fn conc_space_copy_set(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_space_copy_set(ref: string, dst_space: int) -> string:
     // Cross-space CopySet: allocate the destination in the target space, zero
     // fields outside the declared layout, then copy only declared fields.
     if conc_ref_ok(ref) == 0:
@@ -830,8 +861,7 @@ fn conc_space_copy_set(ref: string, dst_space: int) -> string, pub:
         off := conc_layout_field_offset(layout, i)
         fsz := conc_layout_field_size(layout, i)
         if off >= 0 && fsz > 0:
-            _conc_copy(_conc_ptr(_conc_addr(dp) + off),
-                       _conc_ptr(_conc_addr(sp) + off), fsz)
+            _conc_copy(_conc_ptr(_conc_addr(dp) + off), _conc_ptr(_conc_addr(sp) + off), fsz)
             copied = copied + fsz
         i = i + 1
     _conc_space_note_xfer(src_space, dst_space, copied, CONC_TRANSFER_COPY)
@@ -840,7 +870,8 @@ fn conc_space_copy_set(ref: string, dst_space: int) -> string, pub:
 // MoveSet copies declared fields into zeroed destination bytes, then
 // invalidates the source. Accounting uses the number of fields actually
 // copied, not the descriptor size.
-fn conc_space_move_set(ref: string, dst_space: int) -> string, pub:
+@[!pub]
+fn conc_space_move_set(ref: string, dst_space: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_xfer_fail()
     if conc_space_ok(dst_space) == 0:
@@ -874,8 +905,7 @@ fn conc_space_move_set(ref: string, dst_space: int) -> string, pub:
             off := conc_layout_field_offset(layout, i)
             fsz := conc_layout_field_size(layout, i)
             if off >= 0 && fsz > 0:
-                _conc_copy(_conc_ptr(_conc_addr(dp) + off),
-                           _conc_ptr(_conc_addr(sp) + off), fsz)
+                _conc_copy(_conc_ptr(_conc_addr(dp) + off), _conc_ptr(_conc_addr(sp) + off), fsz)
                 copied = copied + fsz
             i = i + 1
     _conc_ref_invalidate(ref, CONC_REF_MOVED_MAGIC)
@@ -885,8 +915,8 @@ fn conc_space_move_set(ref: string, dst_space: int) -> string, pub:
 // Split copies one contiguous slice into the destination space. Only the last
 // slice invalidates the source, so requesting it first makes the remaining
 // slices unavailable.
-fn conc_space_split_part(ref: string, dst_space: int, index: int,
-                         count: int) -> string, pub:
+@[!pub]
+fn conc_space_split_part(ref: string, dst_space: int, index: int, count: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_xfer_fail()
     if conc_space_ok(dst_space) == 0:
@@ -913,7 +943,8 @@ fn conc_space_split_part(ref: string, dst_space: int, index: int,
 // Allocate a payload in `region` plus a fixed-size descriptor outside it. The
 // descriptor stores the region id, payload offset, size, layout, and region
 // epoch; the offset is relative to the region base, not the message header.
-fn conc_ref_alloc(region: int, size: int, layout: int) -> string, pub:
+@[!pub]
+fn conc_ref_alloc(region: int, size: int, layout: int) -> string:
     if _conc_region_valid(region) == 0:
         return _conc_ptr(0)
     p := conc_alloc(region, size)
@@ -935,7 +966,8 @@ fn conc_ref_alloc(region: int, size: int, layout: int) -> string, pub:
 // A normal descriptor is valid only while its region is live and its captured
 // epoch matches; a shared-map descriptor instead validates the aliased payload
 // and reported size. Both paths must pass before any payload access.
-fn conc_ref_ok(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_ok(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return 0
     magic := cell_load(ref, 0)
@@ -977,7 +1009,8 @@ fn conc_ref_ok(ref: string) -> int, pub:
 
 // Resolve a validated descriptor to its payload without allocating. The result
 // points into the owning region; for a shared map, that is the source payload.
-fn conc_ref_payload(ref: string) -> string, pub:
+@[!pub]
+fn conc_ref_payload(ref: string) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_ptr(0)
     if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
@@ -987,26 +1020,30 @@ fn conc_ref_payload(ref: string) -> string, pub:
     base := load_str_ptr(g_conc_region_block, rid * 8)
     return _conc_ptr(_conc_addr(base) + off)
 
-fn conc_ref_region(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_region(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
     if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
         return -1
     return cell_load(ref, 8)
 
-fn conc_ref_offset(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_offset(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
     if cell_load(ref, 0) == CONC_REF_SHARED_MAGIC:
         return -1
     return cell_load(ref, 16)
 
-fn conc_ref_size(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_size(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
     return cell_load(ref, 24)
 
-fn conc_ref_layout(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_layout(ref: string) -> int:
     if _conc_is_null(ref) != 0:
         return -1
     return cell_load(ref, 32)
@@ -1015,7 +1052,8 @@ fn conc_ref_layout(ref: string) -> int, pub:
 
 // Declare or overwrite one layout id. The table is fixed at CONC_MAX_LAYOUTS
 // entries; fields are appended separately by conc_layout_add_field.
-fn conc_layout_declare(layout: int, size: int, hash: int) -> int, pub:
+@[!pub]
+fn conc_layout_declare(layout: int, size: int, hash: int) -> int:
     if layout < 0 || layout >= CONC_MAX_LAYOUTS:
         return -1
     if size <= 0:
@@ -1039,7 +1077,8 @@ fn conc_layout_declare(layout: int, size: int, hash: int) -> int, pub:
         g_conc_layout_count = layout + 1
     return layout
 
-fn conc_layout_ok(layout: int) -> int, pub:
+@[!pub]
+fn conc_layout_ok(layout: int) -> int:
     if layout < 0 || layout >= CONC_MAX_LAYOUTS:
         return 0
     if _conc_is_null(g_conc_layout_size) != 0:
@@ -1048,23 +1087,28 @@ fn conc_layout_ok(layout: int) -> int, pub:
         return 0
     return 1
 
-fn conc_layout_size(layout: int) -> int, pub:
+@[!pub]
+fn conc_layout_size(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     return cell_load(g_conc_layout_size, layout * 8)
 
-fn conc_layout_hash(layout: int) -> int, pub:
+@[!pub]
+fn conc_layout_hash(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     return cell_load(g_conc_layout_hash, layout * 8)
 
-fn conc_layout_count() -> int, pub:
+@[!pub]
+fn conc_layout_count() -> int:
     return g_conc_layout_count
 
-fn conc_layout_table_version() -> int, pub:
+@[!pub]
+fn conc_layout_table_version() -> int:
     return g_conc_layout_version
 
-fn conc_layout_set_version(v: int) -> int, pub:
+@[!pub]
+fn conc_layout_set_version(v: int) -> int:
     if v < g_conc_layout_version:
         return -1
     g_conc_layout_version = v
@@ -1073,7 +1117,8 @@ fn conc_layout_set_version(v: int) -> int, pub:
 // Append a field to the layout's fixed-size field array. Offsets and sizes are
 // user supplied; the only structural check is that the field fits inside the
 // declared layout size.
-fn conc_layout_add_field(layout: int, offset: int, size: int) -> int, pub:
+@[!pub]
+fn conc_layout_add_field(layout: int, offset: int, size: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     if offset < 0 || size <= 0:
@@ -1089,12 +1134,14 @@ fn conc_layout_add_field(layout: int, offset: int, size: int) -> int, pub:
     cell_store(g_conc_layout_field_count, layout * 8, n + 1)
     return n
 
-fn conc_layout_field_count(layout: int) -> int, pub:
+@[!pub]
+fn conc_layout_field_count(layout: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     return cell_load(g_conc_layout_field_count, layout * 8)
 
-fn conc_layout_field_offset(layout: int, i: int) -> int, pub:
+@[!pub]
+fn conc_layout_field_offset(layout: int, i: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     n := cell_load(g_conc_layout_field_count, layout * 8)
@@ -1102,7 +1149,8 @@ fn conc_layout_field_offset(layout: int, i: int) -> int, pub:
         return -1
     return cell_load(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16)
 
-fn conc_layout_field_size(layout: int, i: int) -> int, pub:
+@[!pub]
+fn conc_layout_field_size(layout: int, i: int) -> int:
     if conc_layout_ok(layout) == 0:
         return -1
     n := cell_load(g_conc_layout_field_count, layout * 8)
@@ -1110,7 +1158,8 @@ fn conc_layout_field_size(layout: int, i: int) -> int, pub:
         return -1
     return cell_load(g_conc_layout_fields, (layout * CONC_MAX_LAYOUT_FIELDS + i) * 16 + 8)
 
-fn conc_ref_copy_set(ref: string, dst_region: int) -> string, pub:
+@[!pub]
+fn conc_ref_copy_set(ref: string, dst_region: int) -> string:
     // Copy only the declared CopySet fields. A layout with no fields falls back
     // to a full payload copy (the conservative behavior).
     if conc_ref_ok(ref) == 0:
@@ -1145,21 +1194,22 @@ fn conc_ref_copy_set(ref: string, dst_region: int) -> string, pub:
         off := conc_layout_field_offset(layout, i)
         fsz := conc_layout_field_size(layout, i)
         if off >= 0 && fsz > 0:
-            _conc_copy(_conc_ptr(_conc_addr(dp) + off),
-                       _conc_ptr(_conc_addr(src) + off), fsz)
+            _conc_copy(_conc_ptr(_conc_addr(dp) + off), _conc_ptr(_conc_addr(src) + off), fsz)
         i = i + 1
     return dst
 
 // Move = CopySet followed by source invalidation. If the copy fails, the
 // source stays valid and the null destination is returned.
-fn conc_ref_move_set(ref: string, dst_region: int) -> string, pub:
+@[!pub]
+fn conc_ref_move_set(ref: string, dst_region: int) -> string:
     dst := conc_ref_copy_set(ref, dst_region)
     if _conc_is_null(dst) != 0:
         return _conc_ptr(0)
     _conc_ref_invalidate(ref, CONC_REF_MOVED_MAGIC)
     return dst
 
-fn conc_ref_layout_check(ref: string) -> int, pub:
+@[!pub]
+fn conc_ref_layout_check(ref: string) -> int:
     if conc_ref_ok(ref) == 0:
         return 0
     layout := cell_load(ref, 32)
@@ -1177,7 +1227,8 @@ fn _conc_ref_invalidate(ref: string, magic: int):
 
 // Full-payload move: copy first, invalidate second. A failed destination
 // allocation leaves the source valid.
-fn conc_ref_move(ref: string, dst_region: int) -> string, pub:
+@[!pub]
+fn conc_ref_move(ref: string, dst_region: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
@@ -1194,7 +1245,8 @@ fn conc_ref_move(ref: string, dst_region: int) -> string, pub:
 
 // Full-payload copy into another region. The destination gets its own
 // descriptor and captures the destination region's epoch.
-fn conc_ref_copy(ref: string, dst_region: int) -> string, pub:
+@[!pub]
+fn conc_ref_copy(ref: string, dst_region: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_ptr(0)
     if _conc_region_valid(dst_region) == 0:
@@ -1211,7 +1263,8 @@ fn conc_ref_copy(ref: string, dst_region: int) -> string, pub:
 // Loan a full payload into another region: copy, invalidate the source as
 // LOAN, and register the return pair. A failed bookkeeping add is counted but
 // the copied destination is still returned.
-fn conc_ref_loan(ref: string, dst_region: int) -> string, pub:
+@[!pub]
+fn conc_ref_loan(ref: string, dst_region: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_xfer_fail()
     if _conc_region_valid(dst_region) == 0:
@@ -1233,7 +1286,8 @@ fn conc_ref_loan(ref: string, dst_region: int) -> string, pub:
 // Return a loan by copying the payload back into the source region and
 // restoring the source magic. Both descriptors must carry the same nonce and
 // the source epoch must still match; otherwise the return fails.
-fn conc_ref_return(src_ref: string, loan: string) -> int, pub:
+@[!pub]
+fn conc_ref_return(src_ref: string, loan: string) -> int:
     if _conc_is_null(src_ref) != 0:
         return _conc_xfer_fail_i()
     if cell_load(src_ref, 0) != CONC_REF_LOAN_MAGIC:
@@ -1258,8 +1312,8 @@ fn conc_ref_return(src_ref: string, loan: string) -> int, pub:
 
 // Split one payload slice into another region. The last slice invalidates the
 // source; earlier slices leave it valid.
-fn conc_ref_split_part(ref: string, dst_region: int, index: int,
-                       count: int) -> string, pub:
+@[!pub]
+fn conc_ref_split_part(ref: string, dst_region: int, index: int, count: int) -> string:
     if conc_ref_ok(ref) == 0:
         return _conc_ptr(0)
     if index < 0 || count <= 0 || index >= count:
@@ -1281,14 +1335,16 @@ fn conc_ref_split_part(ref: string, dst_region: int, index: int,
         _conc_ref_invalidate(ref, CONC_REF_MOVED_MAGIC)
     return dst
 
-fn conc_ref_fill(dst_region: int, size: int, layout: int) -> string, pub:
+@[!pub]
+fn conc_ref_fill(dst_region: int, size: int, layout: int) -> string:
     // Reserve the target; the producer constructs the payload through
     // conc_ref_payload(ref).
     return conc_ref_alloc(dst_region, size, layout)
 
 // Compare raw payload addresses only. Equal addresses mean the same object;
 // region and epoch are not consulted.
-fn conc_same(a: string, b: string) -> int, pub:
+@[!pub]
+fn conc_same(a: string, b: string) -> int:
     if _conc_addr(a) == _conc_addr(b):
         return 1
     return 0
@@ -1370,7 +1426,8 @@ fn _conc_ref_channel_valid(ch: string) -> int:
 // Allocate the header and ring buffer as one region payload. The buffer is the
 // payload tail at +64 and never moves; capacity is fixed at creation, so a
 // later send can fail with FULL but never reallocates.
-fn conc_channel_new(region: int, elem_size: int, cap: int) -> string, pub:
+@[!pub]
+fn conc_channel_new(region: int, elem_size: int, cap: int) -> string:
     if _conc_region_valid(region) == 0:
         return _conc_ptr(0)
     if elem_size <= 0:
@@ -1400,33 +1457,38 @@ fn conc_channel_new(region: int, elem_size: int, cap: int) -> string, pub:
     cell_store(ch, 56, cell_load(g_conc_region_epoch, region * 8))
     return ch
 
-fn conc_channel_len(ch: string) -> int, pub:
+@[!pub]
+fn conc_channel_len(ch: string) -> int:
     if _conc_channel_valid(ch) == 0:
         return -1
     return cell_load(ch, 24)
 
-fn conc_channel_elemsize(ch: string) -> int, pub:
+@[!pub]
+fn conc_channel_elemsize(ch: string) -> int:
     if _conc_channel_valid(ch) == 0:
         return -1
     return cell_load(ch, 40)
 
 // A ref channel stores fixed-size 64-byte descriptors instead of arbitrary
 // elements; only the magic differs from a normal channel.
-fn conc_channel_new_ref(region: int, cap: int) -> string, pub:
+@[!pub]
+fn conc_channel_new_ref(region: int, cap: int) -> string:
     ch := conc_channel_new(region, CONC_REF_SIZE, cap)
     if _conc_is_null(ch) != 0:
         return _conc_ptr(0)
     cell_store(ch, 0, CONC_CHANNEL_REF_MAGIC)
     return ch
 
-fn conc_channel_is_ref(ch: string) -> int, pub:
+@[!pub]
+fn conc_channel_is_ref(ch: string) -> int:
     if _conc_ref_channel_valid(ch) != 0:
         return 1
     return 0
 
 // Enqueue a descriptor by value. The slot is (head + len) % cap, so len is the
 // occupancy counter and head is the oldest element.
-fn conc_send_ref(ch: string, ref: string) -> int, pub:
+@[!pub]
+fn conc_send_ref(ch: string, ref: string) -> int:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_ref_channel_valid(ch) == 0:
         return CONC_ERR_INVALID
@@ -1451,7 +1513,8 @@ fn conc_send_ref(ch: string, ref: string) -> int, pub:
 // Dequeue into a fresh descriptor allocated outside the channel region. The
 // copied descriptor is revalidated before it is returned, so a ref that went
 // stale while queued is reported as invalid instead of being handed out.
-fn conc_recv_ref(ch: string) -> string, pub:
+@[!pub]
+fn conc_recv_ref(ch: string) -> string:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_ref_channel_valid(ch) == 0:
         return _conc_ptr(0)
@@ -1480,7 +1543,8 @@ fn conc_recv_ref(ch: string) -> string, pub:
 
 // Enqueue one fixed-size element. Channel, message, and element size are all
 // validated before the ring is touched; on FULL the queue is unchanged.
-fn conc_send(ch: string, msg: string) -> int, pub:
+@[!pub]
+fn conc_send(ch: string, msg: string) -> int:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_channel_valid(ch) == 0:
         return CONC_ERR_INVALID
@@ -1508,7 +1572,8 @@ fn conc_send(ch: string, msg: string) -> int, pub:
 // Dequeue one element by allocating a new message in the channel's owning
 // region, then advancing head/len. Allocation failure reports NOMEM and leaves
 // the queue unchanged.
-fn conc_recv(ch: string) -> string, pub:
+@[!pub]
+fn conc_recv(ch: string) -> string:
     g_conc_last_error = CONC_ERR_INVALID
     if _conc_channel_valid(ch) == 0:
         return _conc_ptr(0)
@@ -1641,7 +1706,8 @@ fn _conc_plan_grow_edges(p: string, cap: int) -> int:
 // the plan for process lifetime; v2 records follow the 80-byte v1 header at
 // fixed offsets. Failure to allocate any sidecar returns -1 before the plan is
 // published in the plan table.
-fn conc_plan_new() -> int, pub:
+@[!pub]
+fn conc_plan_new() -> int:
     if _conc_plan_ensure(g_conc_plan_count + 1) != 0:
         return -1
     // v2 record: the v1 fields stay at 0..72, new sidecar fields follow.
@@ -1725,7 +1791,8 @@ fn conc_plan_new() -> int, pub:
 
 // Append a body record. TASK and PIPELINE are limited to one parameter;
 // DATA_PARALLEL may carry many. Body ids are assigned in append order.
-fn conc_plan_add_body(plan: int, kind: int, entry: int, params: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_body(plan: int, kind: int, entry: int, params: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind != CONC_BODY_TASK && kind != CONC_BODY_DATA_PARALLEL && kind != CONC_BODY_PIPELINE:
@@ -1757,7 +1824,8 @@ fn conc_plan_add_body(plan: int, kind: int, entry: int, params: int) -> int, pub
 
 // Append a channel descriptor. SPSC requires a positive capacity; MPMC may be
 // unbuffered (cap 0). No buffer is allocated here; the plan is structural only.
-fn conc_plan_add_channel(plan: int, elem_size: int, cap: int, pc: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_channel(plan: int, elem_size: int, cap: int, pc: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if elem_size <= 0:
@@ -1815,13 +1883,16 @@ fn _conc_plan_add_edge_ch(plan: int, from_body: int, to_body: int, kind: int, ch
     cell_store(p, 16, n + 1)
     return n
 
-fn conc_plan_add_edge(plan: int, from_body: int, to_body: int, kind: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_edge(plan: int, from_body: int, to_body: int, kind: int) -> int:
     return _conc_plan_add_edge_ch(plan, from_body, to_body, kind, -1)
 
-fn conc_plan_add_edge_ch(plan: int, from_body: int, to_body: int, kind: int, channel: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_edge_ch(plan: int, from_body: int, to_body: int, kind: int, channel: int) -> int:
     return _conc_plan_add_edge_ch(plan, from_body, to_body, kind, channel)
 
-fn conc_plan_edge_channel(plan: int, edge: int) -> int, pub:
+@[!pub]
+fn conc_plan_edge_channel(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -1830,7 +1901,8 @@ fn conc_plan_edge_channel(plan: int, edge: int) -> int, pub:
     base := load_str_ptr(p, 64)
     return cell_load(base, edge * 32 + 24)
 
-fn conc_plan_edge_from(plan: int, edge: int) -> int, pub:
+@[!pub]
+fn conc_plan_edge_from(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -1838,7 +1910,8 @@ fn conc_plan_edge_from(plan: int, edge: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 64), edge * 32)
 
-fn conc_plan_edge_to(plan: int, edge: int) -> int, pub:
+@[!pub]
+fn conc_plan_edge_to(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -1846,7 +1919,8 @@ fn conc_plan_edge_to(plan: int, edge: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 64), edge * 32 + 8)
 
-fn conc_plan_acyclic(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_acyclic(plan: int) -> int:
     // Kahn over SPAWN edges. A cycle means the mapping has no legal schedule.
     if _conc_plan_valid(plan) == 0:
         return 0
@@ -1911,7 +1985,8 @@ fn conc_plan_acyclic(plan: int) -> int, pub:
 // Full structural validation. Every referenced index, count, kind, and status
 // is range-checked, then SPAWN cycles are rejected by conc_plan_acyclic. A
 // return of 0 means the plan must not be executed at all.
-fn conc_plan_validate(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_validate(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     p := _conc_plan_at(plan)
@@ -2101,7 +2176,8 @@ fn conc_plan_validate(plan: int) -> int, pub:
         return 0
     return 1
 
-fn _conc_num_str(n: int) -> string, pub:
+@[!pub]
+fn _conc_num_str(n: int) -> string:
     if n == 0:
         return "0"
     buf := alloc(24)
@@ -2123,7 +2199,8 @@ fn _conc_num_str(n: int) -> string, pub:
         store8(buf, pos, 45)
     return str_sub(buf, pos, 23 - pos)
 
-fn conc_plan_explain(plan: int) -> string, pub:
+@[!pub]
+fn conc_plan_explain(plan: int) -> string:
     if _conc_plan_valid(plan) == 0:
         return "invalid plan"
     p := _conc_plan_at(plan)
@@ -2146,22 +2223,26 @@ fn conc_plan_explain(plan: int) -> string, pub:
     out = out + " deterministic " + _conc_num_str(conc_plan_deterministic(plan))
     return out
 
-fn conc_plan_body_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_body_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 0)
 
-fn conc_plan_channel_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_channel_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 8)
 
-fn conc_plan_edge_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_edge_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 16)
 
-fn conc_plan_bind_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_bind_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     binds := load_str_ptr(_conc_plan_at(plan), 72)
@@ -2172,7 +2253,8 @@ fn conc_plan_bind_count(plan: int) -> int, pub:
 // Bind one body parameter to a channel. A (body, param) pair may be bound only
 // once; a duplicate is rejected rather than overwritten. The bind table has a
 // fixed capacity set at plan creation.
-fn conc_plan_bind_param(plan: int, body: int, param: int, channel: int) -> int, pub:
+@[!pub]
+fn conc_plan_bind_param(plan: int, body: int, param: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2206,7 +2288,8 @@ fn conc_plan_bind_param(plan: int, body: int, param: int, channel: int) -> int, 
     cell_store(binds, 0, n + 1)
     return n
 
-fn conc_plan_param_channel(plan: int, body: int, param: int) -> int, pub:
+@[!pub]
+fn conc_plan_param_channel(plan: int, body: int, param: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     binds := load_str_ptr(_conc_plan_at(plan), 72)
@@ -2235,12 +2318,14 @@ fn _conc_global_str(s: string) -> string:
     store8(p, n, 0)
     return p
 
-fn conc_plan_version(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_version(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 80)
 
-fn conc_plan_set_version(plan: int, ver: int) -> int, pub:
+@[!pub]
+fn conc_plan_set_version(plan: int, ver: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if ver != 1 && ver != 2:
@@ -2250,7 +2335,8 @@ fn conc_plan_set_version(plan: int, ver: int) -> int, pub:
 
 // Copy the target name into owner memory and store the slot/memory request.
 // Retargeting drops the previous name (owner regions are never reclaimed).
-fn conc_plan_set_target(plan: int, name: string, slots: int, memory: int) -> int, pub:
+@[!pub]
+fn conc_plan_set_target(plan: int, name: string, slots: int, memory: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2262,17 +2348,20 @@ fn conc_plan_set_target(plan: int, name: string, slots: int, memory: int) -> int
     cell_store(p, 184, memory)
     return 0
 
-fn conc_plan_target_name(plan: int) -> string, pub:
+@[!pub]
+fn conc_plan_target_name(plan: int) -> string:
     if _conc_plan_valid(plan) == 0:
         return _conc_ptr(0)
     return load_str_ptr(_conc_plan_at(plan), 88)
 
-fn conc_plan_target_slots(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_target_slots(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 176)
 
-fn conc_plan_target_memory(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_target_memory(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 184)
@@ -2325,7 +2414,8 @@ fn _conc_profile_at(id: int) -> string:
 // transfer rows). Parsing uses the shared cursor, so only one text may be
 // loaded at a time. On a malformed token the partially built profile is not
 // published; its owner-region allocations remain until process exit.
-fn conc_target_profile_load(text: string) -> int, pub:
+@[!pub]
+fn conc_target_profile_load(text: string) -> int:
     if g_conc_profile_count >= 8:
         return -1
     if _conc_is_null(g_conc_profiles) != 0:
@@ -2420,20 +2510,24 @@ fn conc_target_profile_load(text: string) -> int, pub:
     g_conc_profile_count = id + 1
     return id
 
-fn conc_target_profile_count() -> int, pub:
+@[!pub]
+fn conc_target_profile_count() -> int:
     return g_conc_profile_count
 
-fn conc_target_profile_version(id: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_version(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     return cell_load(_conc_profile_at(id), 0)
 
-fn conc_target_profile_slot_count(id: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_slot_count(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     return cell_load(_conc_profile_at(id), 8)
 
-fn conc_target_profile_slot_kind(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_slot_kind(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2441,7 +2535,8 @@ fn conc_target_profile_slot_kind(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 16), i * 32)
 
-fn conc_target_profile_slot_min(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_slot_min(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2449,7 +2544,8 @@ fn conc_target_profile_slot_min(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 16), i * 32 + 8)
 
-fn conc_target_profile_slot_max(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_slot_max(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2457,7 +2553,8 @@ fn conc_target_profile_slot_max(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 16), i * 32 + 16)
 
-fn conc_target_profile_slot_preemptive(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_slot_preemptive(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2465,12 +2562,14 @@ fn conc_target_profile_slot_preemptive(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 16), i * 32 + 24)
 
-fn conc_target_profile_space_count(id: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_space_count(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     return cell_load(_conc_profile_at(id), 24)
 
-fn conc_target_profile_space_kind(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_space_kind(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2478,7 +2577,8 @@ fn conc_target_profile_space_kind(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 32), i * 24)
 
-fn conc_target_profile_space_capacity(id: int, i: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_space_capacity(id: int, i: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2486,7 +2586,8 @@ fn conc_target_profile_space_capacity(id: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 32), i * 24 + 8)
 
-fn conc_target_profile_xfer_supported(id: int, src_kind: int, dst_kind: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_xfer_supported(id: int, src_kind: int, dst_kind: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     p := _conc_profile_at(id)
@@ -2500,7 +2601,8 @@ fn conc_target_profile_xfer_supported(id: int, src_kind: int, dst_kind: int) -> 
             return cell_load(base, i * 24 + 16)
         i = i + 1
 
-fn conc_target_profile_scheduling(id: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_scheduling(id: int) -> int:
     if _conc_profile_valid(id) == 0:
         return -1
     return cell_load(_conc_profile_at(id), 56)
@@ -2521,7 +2623,8 @@ fn _conc_profile_space_name(kind: int) -> string:
         return "REMOTE"
     return "UNKNOWN"
 
-fn conc_target_profile_export(id: int) -> string, pub:
+@[!pub]
+fn conc_target_profile_export(id: int) -> string:
     // Text round-trip of a profile, suitable for a deployment file.
     if _conc_profile_valid(id) == 0:
         return ""
@@ -2588,7 +2691,8 @@ fn _conc_profile_space_cap_for(profile: int, kind: int) -> int:
 // exists and fits its max, every space kind exists and fits capacity, every
 // concrete transfer pair is supported, and the target thread/memory request
 // fits the profile. Any mismatch returns 0.
-fn conc_target_profile_compatible(profile: int, plan: int) -> int, pub:
+@[!pub]
+fn conc_target_profile_compatible(profile: int, plan: int) -> int:
     if _conc_profile_valid(profile) == 0:
         return 0
     if conc_plan_validate(plan) == 0:
@@ -2647,7 +2751,8 @@ fn conc_target_profile_compatible(profile: int, plan: int) -> int, pub:
 
 // Bind a validated profile to a plan id. The plan stays target-neutral; the
 // binding lives in the parallel profile table.
-fn conc_plan_bind_profile(plan: int, profile: int) -> int, pub:
+@[!pub]
+fn conc_plan_bind_profile(plan: int, profile: int) -> int:
     if conc_target_profile_compatible(profile, plan) == 0:
         return -1
     if _conc_is_null(g_conc_plan_profile) != 0:
@@ -2655,7 +2760,8 @@ fn conc_plan_bind_profile(plan: int, profile: int) -> int, pub:
     cell_store(g_conc_plan_profile, plan * 8, profile)
     return 0
 
-fn conc_plan_profile(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_profile(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if _conc_is_null(g_conc_plan_profile) != 0:
@@ -2674,7 +2780,8 @@ fn _conc_mapping_valid(id: int) -> int:
 
 // Create a MappingPlan only for a compatible plan/profile pair. The record
 // stores the pair and an applied flag; the plan binding is a side effect.
-fn conc_mapping_plan_new(plan: int, profile: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_new(plan: int, profile: int) -> int:
     if conc_target_profile_compatible(profile, plan) == 0:
         return -1
     if g_conc_mapping_count >= 8:
@@ -2695,44 +2802,52 @@ fn conc_mapping_plan_new(plan: int, profile: int) -> int, pub:
     conc_plan_bind_profile(plan, profile)
     return id
 
-fn conc_mapping_plan_count() -> int, pub:
+@[!pub]
+fn conc_mapping_plan_count() -> int:
     return g_conc_mapping_count
 
-fn conc_mapping_plan_plan(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_plan(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
     return cell_load(load_str_ptr(g_conc_mappings, id * 8), 0)
 
-fn conc_mapping_plan_profile(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_profile(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
     return cell_load(load_str_ptr(g_conc_mappings, id * 8), 8)
 
-fn conc_mapping_plan_validate(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_validate(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
     p := load_str_ptr(g_conc_mappings, id * 8)
     return conc_target_profile_compatible(cell_load(p, 8), cell_load(p, 0))
 
-fn conc_mapping_plan_budget_ok(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_budget_ok(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
     p := load_str_ptr(g_conc_mappings, id * 8)
     return conc_plan_budget_ok(cell_load(p, 0))
 
-fn conc_mapping_plan_cert_ok(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_cert_ok(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
     p := load_str_ptr(g_conc_mappings, id * 8)
     return conc_plan_cert_ok(cell_load(p, 0))
 
-fn conc_mapping_plan_cert_prove(id: int, kind: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_cert_prove(id: int, kind: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
     p := load_str_ptr(g_conc_mappings, id * 8)
     return conc_plan_cert_prove(cell_load(p, 0), kind)
 
-fn conc_mapping_plan_explain(id: int) -> string, pub:
+@[!pub]
+fn conc_mapping_plan_explain(id: int) -> string:
     if _conc_mapping_valid(id) == 0:
         return ""
     p := load_str_ptr(g_conc_mappings, id * 8)
@@ -2746,7 +2861,8 @@ fn conc_mapping_plan_explain(id: int) -> string, pub:
     out = out + " applied=" + _conc_num_str(conc_mapping_plan_applied(id))
     return out
 
-fn conc_mapping_plan_choose_slot(id: int, body: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_choose_slot(id: int, body: int) -> int:
     // Concrete mapping decision: TASK/PIPE prefer a THREAD slot; PAR prefers a
     // FIBER slot. Missing kinds make the mapping illegal instead of silently
     // falling back to another execution model.
@@ -2769,7 +2885,8 @@ fn conc_mapping_plan_choose_slot(id: int, body: int) -> int, pub:
         return second
     return -1
 
-fn conc_mapping_plan_choose_space(id: int, space_i: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_choose_space(id: int, space_i: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return -1
     p := load_str_ptr(g_conc_mappings, id * 8)
@@ -2782,7 +2899,8 @@ fn conc_mapping_plan_choose_space(id: int, space_i: int) -> int, pub:
         return kind
     return -1
 
-fn conc_mapping_plan_apply(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_apply(id: int) -> int:
     // Materialize the mapping decisions and reject any body/space that the
     // target profile cannot host.
     if _conc_mapping_valid(id) == 0:
@@ -2808,12 +2926,14 @@ fn conc_mapping_plan_apply(id: int) -> int, pub:
     cell_store(p, 16, 1)
     return 1
 
-fn conc_mapping_plan_applied(id: int) -> int, pub:
+@[!pub]
+fn conc_mapping_plan_applied(id: int) -> int:
     if _conc_mapping_valid(id) == 0:
         return 0
     return cell_load(load_str_ptr(g_conc_mappings, id * 8), 16)
 
-fn conc_mapping_plan_export(id: int) -> string, pub:
+@[!pub]
+fn conc_mapping_plan_export(id: int) -> string:
     if _conc_mapping_valid(id) == 0:
         return ""
     p := load_str_ptr(g_conc_mappings, id * 8)
@@ -2828,7 +2948,8 @@ fn conc_mapping_plan_export(id: int) -> string, pub:
 // Range rows bind a DATA_PARALLEL body to an index interval
 // [start, start+count). The executor runs exactly that interval, not the
 // body's full param count.
-fn conc_plan_add_range(plan: int, body: int, start: int, count: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_range(plan: int, body: int, start: int, count: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2847,12 +2968,14 @@ fn conc_plan_add_range(plan: int, body: int, start: int, count: int) -> int, pub
     cell_store(p, 104, n + 1)
     return n
 
-fn conc_plan_range_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_range_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 104)
 
-fn conc_plan_range_body(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_range_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2860,7 +2983,8 @@ fn conc_plan_range_body(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 136), i * 32)
 
-fn conc_plan_range_start(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_range_start(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2868,7 +2992,8 @@ fn conc_plan_range_start(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 136), i * 32 + 8)
 
-fn conc_plan_range_len(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_range_len(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2878,7 +3003,8 @@ fn conc_plan_range_len(plan: int, i: int) -> int, pub:
 
 // Slot rows describe the logical execution hierarchy. A parent must refer to an
 // earlier row, so the array is a forest in creation order.
-fn conc_plan_add_slot(plan: int, kind: int, parent: int, count: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_slot(plan: int, kind: int, parent: int, count: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind != CONC_SLOT_THREAD && kind != CONC_SLOT_FIBER:
@@ -2899,12 +3025,14 @@ fn conc_plan_add_slot(plan: int, kind: int, parent: int, count: int) -> int, pub
     cell_store(p, 96, n + 1)
     return n
 
-fn conc_plan_slot_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_slot_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 96)
 
-fn conc_plan_slot_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_slot_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2912,7 +3040,8 @@ fn conc_plan_slot_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 144), i * 32)
 
-fn conc_plan_slot_parent(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_slot_parent(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2920,7 +3049,8 @@ fn conc_plan_slot_parent(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 144), i * 32 + 8)
 
-fn conc_plan_slot_len(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_slot_len(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2931,7 +3061,8 @@ fn conc_plan_slot_len(plan: int, i: int) -> int, pub:
 // Logical transfer rows move a body's result from src to dst. Physical space
 // ids are added separately by conc_plan_add_xfer; this row stays
 // target-neutral.
-fn conc_plan_add_transfer(plan: int, kind: int, src: int, dst: int, size: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_transfer(plan: int, kind: int, src: int, dst: int, size: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
@@ -2956,12 +3087,14 @@ fn conc_plan_add_transfer(plan: int, kind: int, src: int, dst: int, size: int) -
     cell_store(p, 112, n + 1)
     return n
 
-fn conc_plan_transfer_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_transfer_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 112)
 
-fn conc_plan_transfer_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_transfer_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2969,7 +3102,8 @@ fn conc_plan_transfer_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 152), i * 40)
 
-fn conc_plan_transfer_src(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_transfer_src(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2977,7 +3111,8 @@ fn conc_plan_transfer_src(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 152), i * 40 + 8)
 
-fn conc_plan_transfer_dst(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_transfer_dst(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2985,7 +3120,8 @@ fn conc_plan_transfer_dst(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 152), i * 40 + 16)
 
-fn conc_plan_transfer_size(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_transfer_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -2993,14 +3129,14 @@ fn conc_plan_transfer_size(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 152), i * 40 + 24)
 
-fn conc_plan_add_budget(plan: int, kind: int, bound: int, status: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_budget(plan: int, kind: int, bound: int, status: int) -> int:
     return _conc_plan_add_budget_body(plan, kind, bound, status, -1)
 
 // Scoped budget row: body >= 0 makes the budget an execution obligation for
 // that body; body == -1 keeps it global/advisory. The bound must be
 // non-negative.
-fn _conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int,
-                              body: int) -> int:
+fn _conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind < CONC_BUDGET_PROGRESSIVE || kind > CONC_BUDGET_WAIT:
@@ -3025,11 +3161,12 @@ fn _conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int,
     cell_store(p, 120, n + 1)
     return n
 
-fn conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int,
-                             body: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_budget_body(plan: int, kind: int, bound: int, status: int, body: int) -> int:
     return _conc_plan_add_budget_body(plan, kind, bound, status, body)
 
-fn conc_plan_budget_body(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3037,12 +3174,14 @@ fn conc_plan_budget_body(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 160), i * 40 + 32)
 
-fn conc_plan_budget_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 120)
 
-fn conc_plan_budget_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3050,7 +3189,8 @@ fn conc_plan_budget_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 160), i * 40)
 
-fn conc_plan_budget_bound(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_bound(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3058,7 +3198,8 @@ fn conc_plan_budget_bound(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 160), i * 40 + 8)
 
-fn conc_plan_budget_status(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_status(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3068,7 +3209,8 @@ fn conc_plan_budget_status(plan: int, i: int) -> int, pub:
 
 // Record an observed value and switch the row to MEASURED. This is evidence
 // produced by an executor, not a proof.
-fn conc_plan_budget_measure(plan: int, i: int, value: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_measure(plan: int, i: int, value: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3081,7 +3223,8 @@ fn conc_plan_budget_measure(plan: int, i: int, value: int) -> int, pub:
     cell_store(base, i * 40 + 16, CONC_STATUS_MEASURED)
     return 0
 
-fn conc_plan_budget_value(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_value(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3092,7 +3235,8 @@ fn conc_plan_budget_value(plan: int, i: int) -> int, pub:
 // Certificate rows are appended with the caller-supplied status.
 // conc_plan_cert_prove later re-derives known kinds and updates the matching
 // row in place.
-fn conc_plan_add_cert(plan: int, kind: int, status: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_cert(plan: int, kind: int, status: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind < 0:
@@ -3112,12 +3256,14 @@ fn conc_plan_add_cert(plan: int, kind: int, status: int) -> int, pub:
     cell_store(p, 128, n + 1)
     return n
 
-fn conc_plan_cert_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_cert_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 128)
 
-fn conc_plan_cert_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_cert_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3125,7 +3271,8 @@ fn conc_plan_cert_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 168), i * 32)
 
-fn conc_plan_cert_status(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_cert_status(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3144,12 +3291,14 @@ fn _conc_plan_cert_find(plan: int, kind: int) -> int:
         i = i + 1
     return -1
 
-fn conc_plan_shared_mapping_supported() -> int, pub:
+@[!pub]
+fn conc_plan_shared_mapping_supported() -> int:
     // Host shared mapping is implemented through conc_shared_map: descriptors
     // alias the source payload across spaces without copying.
     return 1
 
-fn conc_plan_cert_prove(plan: int, kind: int) -> int, pub:
+@[!pub]
+fn conc_plan_cert_prove(plan: int, kind: int) -> int:
     // Re-derive a known certificate from the plan. Unknown/unimplemented
     // certificate kinds stay UNKNOWN; they are never silently accepted.
     if _conc_plan_valid(plan) == 0:
@@ -3199,7 +3348,8 @@ fn conc_plan_cert_prove(plan: int, kind: int) -> int, pub:
         return i
     return conc_plan_add_cert(plan, kind, st)
 
-fn conc_plan_obligations_ok(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_obligations_ok(plan: int) -> int:
     // Scoped budgets are execution obligations. Global budgets remain
     // advisory metadata. A scoped obligation passes only when its status is
     // PROVED or MEASURED and its structural bound is satisfied.
@@ -3226,7 +3376,8 @@ fn conc_plan_obligations_ok(plan: int) -> int, pub:
         i = i + 1
     return 1
 
-fn conc_plan_explain_full(plan: int) -> string, pub:
+@[!pub]
+fn conc_plan_explain_full(plan: int) -> string:
     out : ., mut = conc_plan_explain(plan)
     out = out + " budget_ok " + _conc_num_str(conc_plan_budget_ok(plan))
     out = out + " cert_ok " + _conc_num_str(conc_plan_cert_ok(plan))
@@ -3268,7 +3419,8 @@ fn conc_plan_explain_full(plan: int) -> string, pub:
 
 // Declare one logical memory space. Capacity is a planning constraint; no
 // runtime region is created until conc_plan_apply_spaces runs.
-fn conc_plan_add_space(plan: int, kind: int, capacity: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_space(plan: int, kind: int, capacity: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind != CONC_SPACE_HOST && kind != CONC_SPACE_DEVICE && kind != CONC_SPACE_REMOTE:
@@ -3288,12 +3440,14 @@ fn conc_plan_add_space(plan: int, kind: int, capacity: int) -> int, pub:
     cell_store(p, 224, n + 1)
     return n
 
-fn conc_plan_space_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_space_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 224)
 
-fn conc_plan_space_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_space_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3301,7 +3455,8 @@ fn conc_plan_space_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 232), i * 32)
 
-fn conc_plan_space_capacity(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_space_capacity(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3312,8 +3467,8 @@ fn conc_plan_space_capacity(plan: int, i: int) -> int, pub:
 // Physical transfer row: kind, src/dst bodies, byte count, and optional source
 // and destination space ids. A space id of -1 means the transfer is not bound
 // to a concrete space yet.
-fn conc_plan_add_xfer(plan: int, kind: int, src: int, dst: int, size: int,
-                      src_space: int, dst_space: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_xfer(plan: int, kind: int, src: int, dst: int, size: int, src_space: int, dst_space: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if kind < CONC_TRANSFER_MOVE || kind > CONC_TRANSFER_COPY:
@@ -3345,12 +3500,14 @@ fn conc_plan_add_xfer(plan: int, kind: int, src: int, dst: int, size: int,
     cell_store(p, 240, n + 1)
     return n
 
-fn conc_plan_xfer_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 240)
 
-fn conc_plan_xfer_kind(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_kind(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3358,7 +3515,8 @@ fn conc_plan_xfer_kind(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 248), i * 56)
 
-fn conc_plan_xfer_size(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3366,7 +3524,8 @@ fn conc_plan_xfer_size(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 248), i * 56 + 24)
 
-fn conc_plan_xfer_src_space(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_src_space(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3374,7 +3533,8 @@ fn conc_plan_xfer_src_space(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 248), i * 56 + 32)
 
-fn conc_plan_xfer_dst_space(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_dst_space(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3384,7 +3544,8 @@ fn conc_plan_xfer_dst_space(plan: int, i: int) -> int, pub:
 
 // Sum the declared transfer sizes. This is the planner's byte-cost estimate,
 // not a measurement of actual physical movement.
-fn conc_plan_xfer_bytes(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_xfer_bytes(plan: int) -> int:
     n := conc_plan_xfer_count(plan)
     total : ., mut = 0
     i : ., mut = 0
@@ -3398,7 +3559,8 @@ fn conc_plan_xfer_bytes(plan: int) -> int, pub:
 // Materialize the plan's spaces in declaration order. Runtime space ids must
 // match plan ids exactly; a mismatch aborts, leaving any earlier spaces
 // created.
-fn conc_plan_apply_spaces(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_apply_spaces(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := conc_plan_space_count(plan)
@@ -3418,8 +3580,8 @@ fn conc_plan_apply_spaces(plan: int) -> int, pub:
 
 // A stage binds a PIPE body to optional input/output channels and a blocking
 // policy. The body must already exist and take exactly one parameter.
-fn conc_plan_add_stage(plan: int, body: int, in_ch: int, out_ch: int,
-                        policy: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_stage(plan: int, body: int, in_ch: int, out_ch: int, policy: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3448,12 +3610,14 @@ fn conc_plan_add_stage(plan: int, body: int, in_ch: int, out_ch: int,
     cell_store(p, 192, n + 1)
     return n
 
-fn conc_plan_stage_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_stage_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 192)
 
-fn conc_plan_stage_body(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_stage_body(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3461,7 +3625,8 @@ fn conc_plan_stage_body(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 200), i * 32)
 
-fn conc_plan_stage_in(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_stage_in(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3469,7 +3634,8 @@ fn conc_plan_stage_in(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 200), i * 32 + 8)
 
-fn conc_plan_stage_out(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_stage_out(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3477,7 +3643,8 @@ fn conc_plan_stage_out(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 200), i * 32 + 16)
 
-fn conc_plan_stage_policy(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_stage_policy(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3487,7 +3654,8 @@ fn conc_plan_stage_policy(plan: int, i: int) -> int, pub:
 
 // Layout rows must be appended with id == current count, so the plan's layout
 // ids form a dense 0..n-1 sequence that conc_plan_apply_layouts can install.
-fn conc_plan_add_layout(plan: int, layout: int, size: int, hash: int) -> int, pub:
+@[!pub]
+fn conc_plan_add_layout(plan: int, layout: int, size: int, hash: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if layout < 0 || layout >= CONC_MAX_LAYOUTS || size <= 0:
@@ -3507,12 +3675,14 @@ fn conc_plan_add_layout(plan: int, layout: int, size: int, hash: int) -> int, pu
     cell_store(p, 208, n + 1)
     return n
 
-fn conc_plan_layout_count(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_layout_count(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     return cell_load(_conc_plan_at(plan), 208)
 
-fn conc_plan_layout_id(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_layout_id(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3520,7 +3690,8 @@ fn conc_plan_layout_id(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 216), i * 32)
 
-fn conc_plan_layout_size(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_layout_size(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3528,7 +3699,8 @@ fn conc_plan_layout_size(plan: int, i: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 216), i * 32 + 8)
 
-fn conc_plan_layout_hash(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_layout_hash(plan: int, i: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3538,7 +3710,8 @@ fn conc_plan_layout_hash(plan: int, i: int) -> int, pub:
 
 // Install the plan's layouts into the runtime layout table. Declaration order
 // and ids must match; a mismatch aborts before the plan executes.
-fn conc_plan_apply_layouts(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_apply_layouts(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := conc_plan_layout_count(plan)
@@ -3554,7 +3727,8 @@ fn conc_plan_apply_layouts(plan: int) -> int, pub:
         i = i + 1
     return n
 
-fn conc_plan_body_kind(plan: int, body: int) -> int, pub:
+@[!pub]
+fn conc_plan_body_kind(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3562,7 +3736,8 @@ fn conc_plan_body_kind(plan: int, body: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 48), body * 32)
 
-fn conc_plan_body_entry(plan: int, body: int) -> int, pub:
+@[!pub]
+fn conc_plan_body_entry(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3570,7 +3745,8 @@ fn conc_plan_body_entry(plan: int, body: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 48), body * 32 + 8)
 
-fn conc_plan_body_params(plan: int, body: int) -> int, pub:
+@[!pub]
+fn conc_plan_body_params(plan: int, body: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3578,7 +3754,8 @@ fn conc_plan_body_params(plan: int, body: int) -> int, pub:
         return -1
     return cell_load(load_str_ptr(p, 48), body * 32 + 16)
 
-fn conc_plan_channel_elemsize(plan: int, channel: int) -> int, pub:
+@[!pub]
+fn conc_plan_channel_elemsize(plan: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3587,7 +3764,8 @@ fn conc_plan_channel_elemsize(plan: int, channel: int) -> int, pub:
     base := load_str_ptr(p, 56)
     return cell_load(base, channel * 32)
 
-fn conc_plan_channel_cap(plan: int, channel: int) -> int, pub:
+@[!pub]
+fn conc_plan_channel_cap(plan: int, channel: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3596,7 +3774,8 @@ fn conc_plan_channel_cap(plan: int, channel: int) -> int, pub:
     base := load_str_ptr(p, 56)
     return cell_load(base, channel * 32 + 8)
 
-fn conc_plan_edge_kind(plan: int, edge: int) -> int, pub:
+@[!pub]
+fn conc_plan_edge_kind(plan: int, edge: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     p := _conc_plan_at(plan)
@@ -3679,7 +3858,8 @@ fn _conc_call_int(entry: int, arg: int) -> int:
 // Serial host executor. Bodies run in plan order; TASK/PIPELINE take zero or
 // one string argument, and DATA_PARALLEL fans the same entry out over
 // 0..params-1. The first non-zero body result aborts the run.
-fn conc_run_host(plan: int, arg: string) -> int, pub:
+@[!pub]
+fn conc_run_host(plan: int, arg: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := cell_load(_conc_plan_at(plan), 0)
@@ -3720,7 +3900,8 @@ fn conc_run_host(plan: int, arg: string) -> int, pub:
 
 // Execute exactly one body. The body kind selects the argument convention;
 // unsupported parameter counts and kinds return -1.
-fn conc_run_body(plan: int, body: int, arg: string) -> int, pub:
+@[!pub]
+fn conc_run_body(plan: int, body: int, arg: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := cell_load(_conc_plan_at(plan), 0)
@@ -3750,7 +3931,8 @@ fn conc_run_body(plan: int, body: int, arg: string) -> int, pub:
 
 // Like conc_run_body, but a one-parameter TASK/PIPELINE body receives the
 // channel handle bound to param 0. An unbound or missing handle is an error.
-fn conc_run_body_bound(plan: int, body: int, channels: string) -> int, pub:
+@[!pub]
+fn conc_run_body_bound(plan: int, body: int, channels: string) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     n := cell_load(_conc_plan_at(plan), 0)
@@ -3789,7 +3971,8 @@ fn conc_run_body_bound(plan: int, body: int, channels: string) -> int, pub:
 // Index-domain lane executor: every body must be DATA_PARALLEL, and the same
 // [start, end) interval is run on each body's entry. This is a mapping, not a
 // second semantics; bodies still execute serially here.
-fn conc_run_lanes(plan: int, start: int, end: int) -> int, pub:
+@[!pub]
+fn conc_run_lanes(plan: int, start: int, end: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return -1
     if start < 0:
@@ -3820,7 +4003,8 @@ fn conc_run_lanes(plan: int, start: int, end: int) -> int, pub:
         i = i + 1
     return 0
 
-fn conc_plan_budget_ok(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_budget_ok(plan: int) -> int:
     // A budget is a pass only when every entry is proved or measured.
     // UNKNOWN/VIOLATED are visible failures, never silently accepted.
     if _conc_plan_valid(plan) == 0:
@@ -3836,7 +4020,8 @@ fn conc_plan_budget_ok(plan: int) -> int, pub:
         i = i + 1
     return 1
 
-fn conc_plan_cert_ok(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_cert_ok(plan: int) -> int:
     if _conc_plan_valid(plan) == 0:
         return 0
     n := conc_plan_cert_count(plan)
@@ -3850,7 +4035,8 @@ fn conc_plan_cert_ok(plan: int) -> int, pub:
         i = i + 1
     return 1
 
-fn conc_plan_deterministic(plan: int) -> int, pub:
+@[!pub]
+fn conc_plan_deterministic(plan: int) -> int:
     // SPSC with one producer and one consumer is deterministic. MPMC has no
     // global order, and a second SEND/RECV edge on one channel would make the
     // observable order mapping-dependent, so both are rejected.
@@ -3889,8 +4075,8 @@ fn conc_plan_deterministic(plan: int) -> int, pub:
         c = c + 1
     return 1
 
-fn conc_run_range(plan: int, body: int, start: int, end: int,
-                  out: string) -> int, pub:
+@[!pub]
+fn conc_run_range(plan: int, body: int, start: int, end: int, out: string) -> int:
     // Execute one PAR body over [start, end) and write entry(i) into out.
     // This is the host executor used by the v2 range record.
     if _conc_plan_valid(plan) == 0:
@@ -4225,7 +4411,8 @@ fn _conc_plan_v2_token(p: int, text: string, tok: string) -> int:
 // The loader is single-plan-at-a-time because the tokenizer cursor is global.
 // Any malformed token returns -1; a partially built plan remains in the plan
 // table and must not be executed.
-fn conc_plan_load(text: string, entries: string) -> int, pub:
+@[!pub]
+fn conc_plan_load(text: string, entries: string) -> int:
     g_conc_plan_parse_pos = 0
     if _conc_plan_next(text) != "v":
         return -1
@@ -4353,10 +4540,170 @@ fn conc_plan_load(text: string, entries: string) -> int, pub:
 
 // Measure the plan's total declared transfer bytes into one budget row. The
 // value is the same structural estimate as conc_plan_xfer_bytes.
-fn conc_plan_measure_xfers(plan: int, i: int) -> int, pub:
+@[!pub]
+fn conc_plan_measure_xfers(plan: int, i: int) -> int:
     bytes := conc_plan_xfer_bytes(plan)
     if bytes < 0:
         return -1
     if conc_plan_budget_measure(plan, i, bytes) != 0:
         return -1
     return bytes
+
+// M0 strict: conc constants are private; public accessors below keep the
+// cross-module API while the values stay single-sourced.
+
+@[!pub]
+fn concBodyTask() -> int:
+    return CONC_BODY_TASK
+
+@[!pub]
+fn concBodyDataParallel() -> int:
+    return CONC_BODY_DATA_PARALLEL
+
+@[!pub]
+fn concBodyPipeline() -> int:
+    return CONC_BODY_PIPELINE
+
+@[!pub]
+fn concEdgeSpawn() -> int:
+    return CONC_EDGE_SPAWN
+
+@[!pub]
+fn concEdgeSend() -> int:
+    return CONC_EDGE_SEND
+
+@[!pub]
+fn concEdgeJoin() -> int:
+    return CONC_EDGE_JOIN
+
+@[!pub]
+fn concEdgeRecv() -> int:
+    return CONC_EDGE_RECV
+
+@[!pub]
+fn concPcSpsc() -> int:
+    return CONC_PC_SPSC
+
+@[!pub]
+fn concPcMpmc() -> int:
+    return CONC_PC_MPMC
+
+@[!pub]
+fn concSlotThread() -> int:
+    return CONC_SLOT_THREAD
+
+@[!pub]
+fn concSlotFiber() -> int:
+    return CONC_SLOT_FIBER
+
+@[!pub]
+fn concTransferMove() -> int:
+    return CONC_TRANSFER_MOVE
+
+@[!pub]
+fn concTransferLoan() -> int:
+    return CONC_TRANSFER_LOAN
+
+@[!pub]
+fn concTransferSplit() -> int:
+    return CONC_TRANSFER_SPLIT
+
+@[!pub]
+fn concTransferFill() -> int:
+    return CONC_TRANSFER_FILL
+
+@[!pub]
+fn concTransferCopy() -> int:
+    return CONC_TRANSFER_COPY
+
+@[!pub]
+fn concStageBlocking() -> int:
+    return CONC_STAGE_BLOCKING
+
+@[!pub]
+fn concStageBounded() -> int:
+    return CONC_STAGE_BOUNDED
+
+@[!pub]
+fn concBudgetProgressive() -> int:
+    return CONC_BUDGET_PROGRESSIVE
+
+@[!pub]
+fn concBudgetCount() -> int:
+    return CONC_BUDGET_COUNT
+
+@[!pub]
+fn concBudgetWait() -> int:
+    return CONC_BUDGET_WAIT
+
+@[!pub]
+fn concCertAcyclic() -> int:
+    return CONC_CERT_ACYCLIC
+
+@[!pub]
+fn concCertDeterministic() -> int:
+    return CONC_CERT_DETERMINISTIC
+
+@[!pub]
+fn concCertBudget() -> int:
+    return CONC_CERT_BUDGET
+
+@[!pub]
+fn concCertTransfer() -> int:
+    return CONC_CERT_TRANSFER
+
+@[!pub]
+fn concCertSharedMapping() -> int:
+    return CONC_CERT_SHARED_MAPPING
+
+@[!pub]
+fn concCertEquivalence() -> int:
+    return CONC_CERT_EQUIVALENCE
+
+@[!pub]
+fn concStatusProved() -> int:
+    return CONC_STATUS_PROVED
+
+@[!pub]
+fn concStatusUnknown() -> int:
+    return CONC_STATUS_UNKNOWN
+
+@[!pub]
+fn concStatusViolated() -> int:
+    return CONC_STATUS_VIOLATED
+
+@[!pub]
+fn concStatusMeasured() -> int:
+    return CONC_STATUS_MEASURED
+
+@[!pub]
+fn concOk() -> int:
+    return CONC_OK
+
+@[!pub]
+fn concErrInvalid() -> int:
+    return CONC_ERR_INVALID
+
+@[!pub]
+fn concErrFull() -> int:
+    return CONC_ERR_FULL
+
+@[!pub]
+fn concErrEmpty() -> int:
+    return CONC_ERR_EMPTY
+
+@[!pub]
+fn concErrNomem() -> int:
+    return CONC_ERR_NOMEM
+
+@[!pub]
+fn concSpaceHost() -> int:
+    return CONC_SPACE_HOST
+
+@[!pub]
+fn concSpaceDevice() -> int:
+    return CONC_SPACE_DEVICE
+
+@[!pub]
+fn concSpaceRemote() -> int:
+    return CONC_SPACE_REMOTE

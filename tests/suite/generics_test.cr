@@ -3,11 +3,13 @@
 import io
 import fmt
 
-struct Box:
+type Box = <
     val: int
+>
 
-struct SBox:
+type SBox = <
     val: string
+>
 
 fn id_int(x: int) -> int:
     return x
@@ -41,11 +43,13 @@ fn main() -> int:
         println(int_str(r2))
         return 2
 
-    b1 := Box { val = 100 }
+    b1 : Box = <val: 100>
     if box_int(b1) != 100:
         return 3
 
-    b2 := SBox { val = "world" }
+    // M1-B1 closed: the binding annotation selects SBox even though Box shares
+    // the `val` field-name set.
+    b2 : SBox = <val: "world">
     if box_len(b2) != 5:
         return 4
 

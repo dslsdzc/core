@@ -91,7 +91,7 @@ def test_out_of_bounds_load_is_rejected():
 
 def test_out_of_bounds_store_is_rejected():
     assert_rejected(
-        "fn main() -> int:\n    arr := [1]\n    p := &arr[0] + 1\n    *p = 2\n    return 0\n",
+        "fn main() -> int:\n    arr := [1]\n    p := &mut arr[0] + 1\n    *p = 2\n    return 0\n",
         "TK01",
     )
 
@@ -118,7 +118,7 @@ def test_external_pointer_requires_unsafe_for_load():
 
 def test_external_pointer_requires_unsafe_for_store():
     assert_rejected(
-        "fn main() -> int:\n    p := 4096 cast *int\n    *p = 1\n    return 0\n",
+        "fn main() -> int:\n    p := 4096 cast *mut int\n    *p = 1\n    return 0\n",
         "external pointer dereference requires unsafe",
     )
 
@@ -168,7 +168,7 @@ def test_dynamic_in_bounds_load_runs():
 
 def test_dynamic_in_bounds_store_runs():
     result = build_and_run(
-        "fn main() -> int:\n    arr := [10, 20]\n    i := 1\n    p := &arr[i]\n    *p = 21\n    return *p - 21\n"
+        "fn main() -> int:\n    arr := [10, 20]\n    i := 1\n    p := &mut arr[i]\n    *p = 21\n    return *p - 21\n"
     )
     assert result.returncode == 0, (
         f"in-bounds pointer access trapped: {result.returncode} "
@@ -185,7 +185,7 @@ def test_dynamic_out_of_bounds_load_traps():
 
 def test_dynamic_out_of_bounds_store_traps():
     result = build_and_run(
-        "fn main() -> int:\n    arr := [10, 20]\n    i := 2\n    p := &arr[i]\n    *p = 30\n    return 0\n"
+        "fn main() -> int:\n    arr := [10, 20]\n    i := 2\n    p := &mut arr[i]\n    *p = 30\n    return 0\n"
     )
     assert result.returncode != 0, "out-of-bounds store executed successfully"
 
