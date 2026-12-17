@@ -31,8 +31,7 @@ fn indexTableEntriesWithHash(table: &IndexTable, hash: int) -> [int]:
     if slots == 0:
         return found
     slot: int, mut = hash % slots
-    steps: int, mut = 0
-    while steps < slots:
+    for steps in 0..slots:
         entry := table.slots[slot]
         if entry == 0:
             return found
@@ -40,7 +39,6 @@ fn indexTableEntriesWithHash(table: &IndexTable, hash: int) -> [int]:
         if table.entries[index] == hash:
             found = [...found, index]
         slot = (slot + 1) % slots
-        steps += 1
     return found
 
 // Append one entry with this hash and return its number.
@@ -62,13 +60,11 @@ fn indexTableGrow(table: &mut IndexTable):
     if grown < 64:
         grown = 64
     table.slots = zeroSlots(grown)
-    position: int, mut = 0
-    while position < sequenceCount(table.entries):
+    for position in 0..sequenceCount(table.entries):
         slot: int, mut = table.entries[position] % grown
         while table.slots[slot] != 0:
             slot = (slot + 1) % grown
         table.slots = replaceItem(table.slots, slot, position + 1)
-        position += 1
 
 // A sequence of zeros, for a slot array.
 @[!pub]

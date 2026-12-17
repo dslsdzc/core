@@ -20,8 +20,8 @@ HDFG_EDGES_PER_LINE : int = 16
 // region; operands are connected by the caller through `addDataflowEdge`.
 @[!pub]
 fn addDataflowNode(state: &mut CompilerState, operation: IROp, destination: int?, first: int?, second: int?, third: int?, typeTerm: int?, auxiliary: int?, region: int?) -> int:
-    index := sequenceCount(state.hdfg.nodes)
-    state.hdfg.nodes = [...state.hdfg.nodes, <
+    index := sequenceCount(state.pendingHdfgNodes)
+    node: DFNode = <
         operation: operation
         destinationVariable: destination
         operand1: first
@@ -32,12 +32,23 @@ fn addDataflowNode(state: &mut CompilerState, operation: IROp, destination: int?
         typeTerm: typeTerm
         auxiliary: auxiliary
         edges: []
+    >
+    state.pendingHdfgNodes = [...state.pendingHdfgNodes, <
+        node: node
+        region: region
+        source: state.lowering.currentSpan
+        arguments: []
     >]
-    state.hdfg.nodeRegions = [...state.hdfg.nodeRegions, region]
-    // Provenance is one slot per node in creation order; the lowering frame's current expression supplies it.
-    state.hdfg.nodeSources = [...state.hdfg.nodeSources, state.lowering.currentSpan]
-    state.hdfg.nodeArguments = [...state.hdfg.nodeArguments, []]
+    if operation == IROp::Store:
+        match first:
+            | none => next
+            | found => mutableIntMapPut(&mut state.pendingStoredVariables, found, 1)
     return index
+
+fn dataflowNodeCount(state: &mut CompilerState) -> int:
+    if sequenceCount(state.pendingHdfgNodes) > 0:
+        return sequenceCount(state.pendingHdfgNodes)
+    return sequenceCount(state.hdfg.nodes)
 
 // Add an edge from one node to another. The edge belongs to its source node, so it is appended there; there is no second
 // table to keep in step with it.
@@ -45,11 +56,164 @@ fn addDataflowNode(state: &mut CompilerState, operation: IROp, destination: int?
 fn addDataflowEdge(state: &mut CompilerState, fromNode: int, toNode: int, kind: DFEdgeKind):
     if fromNode < 0 || toNode < 0:
         return
-    source := state.hdfg.nodes[fromNode]
-    updated := source... {
-        edges: [...source.edges, <toNode: toNode, kind: kind>]
-    }
-    state.hdfg.nodes = replaceItem(state.hdfg.nodes, fromNode, updated)
+    state.pendingHdfgEdges = [...state.pendingHdfgEdges, <fromNode: fromNode, toNode: toNode, kind: kind>]
+
+fn dataflowNodeAt(state: &mut CompilerState, index: int) -> DFNode:
+    return match mutableIntMapGet(&state.pendingNodePatchMap, index):
+        | none =>
+            match index < sequenceCount(state.pendingHdfgNodes):
+                | true => state.pendingHdfgNodes[index].node
+                | false => state.hdfg.nodes[index]
+        | found => state.pendingHdfgNodePatches[found]
+
+fn setDataflowNode(state: &mut CompilerState, index: int, node: DFNode):
+    patchIndex := sequenceCount(state.pendingHdfgNodePatches)
+    state.pendingHdfgNodePatches = [...state.pendingHdfgNodePatches, node]
+    mutableIntMapPut(&mut state.pendingNodePatchMap, index, patchIndex)
+
+fn setDataflowNodeArguments(state: &mut CompilerState, node: int, values: [int]):
+    if node < 0 || node >= dataflowNodeCount(state):
+        return
+    patchIndex := sequenceCount(state.pendingHdfgNodeArgumentPatches)
+    state.pendingHdfgNodeArgumentPatches = [...state.pendingHdfgNodeArgumentPatches, values]
+    mutableIntMapPut(&mut state.pendingNodeArgumentMap, node, patchIndex)
+
+fn setVariableType(state: &mut CompilerState, variable: int, typeRow: int?):
+    if variable < 0 || variable >= state.hdfg.variableCount:
+        return
+    patchIndex := sequenceCount(state.pendingHdfgVariableTypes)
+    state.pendingHdfgVariableTypes = [...state.pendingHdfgVariableTypes, typeRow]
+    mutableIntMapPut(&mut state.pendingVariableTypeMap, variable, patchIndex)
+
+fn variableMutableAt(state: &mut CompilerState, variable: int) -> int:
+    return match mutableIntMapGet(&state.pendingVariableMutableMap, variable):
+        | none => state.hdfg.variableMutable[variable]
+        | found => state.pendingHdfgVariableMutable[found]
+
+fn setVariableMutable(state: &mut CompilerState, variable: int, mutable: int):
+    if variable < 0 || variable >= state.hdfg.variableCount:
+        return
+    patchIndex := sequenceCount(state.pendingHdfgVariableMutable)
+    state.pendingHdfgVariableMutable = [...state.pendingHdfgVariableMutable, mutable]
+    mutableIntMapPut(&mut state.pendingVariableMutableMap, variable, patchIndex)
+
+fn variableBindingCountAt(state: &mut CompilerState, variable: int) -> int:
+    return match mutableIntMapGet(&state.pendingVariableBindingCountMap, variable):
+        | none => state.hdfgDerived.variableBindingCount[variable]
+        | found => state.pendingHdfgVariableBindingCounts[found]
+
+fn setVariableBindingCount(state: &mut CompilerState, variable: int, count: int):
+    if variable < 0 || variable >= state.hdfg.variableCount:
+        return
+    patchIndex := sequenceCount(state.pendingHdfgVariableBindingCounts)
+    state.pendingHdfgVariableBindingCounts = [...state.pendingHdfgVariableBindingCounts, count]
+    mutableIntMapPut(&mut state.pendingVariableBindingCountMap, variable, patchIndex)
+
+fn materializeVariableTables(state: &mut CompilerState):
+    if sequenceCount(state.pendingHdfgVariableTypes) == 0 && sequenceCount(state.pendingHdfgVariableMutable) == 0 && sequenceCount(state.pendingHdfgVariableBindingCounts) == 0 && mutableIntMapSize(&state.pendingVarProducers) == 0:
+        return
+    types: [int?], mut = []
+    mutableFlags: [int], mut = []
+    bindingCounts: [int], mut = []
+    for variableIndex in 0..state.hdfg.variableCount:
+        valueType := match variableIndex < sequenceCount(state.hdfg.variableTypes):
+            | true => state.hdfg.variableTypes[variableIndex]
+            | false => none
+        valueType = match mutableIntMapGet(&state.pendingVariableTypeMap, variableIndex):
+            | none => valueType
+            | found => state.pendingHdfgVariableTypes[found]
+        types = [...types, valueType]
+        valueMutable := match variableIndex < sequenceCount(state.hdfg.variableMutable):
+            | true => state.hdfg.variableMutable[variableIndex]
+            | false => 0
+        valueMutable = match mutableIntMapGet(&state.pendingVariableMutableMap, variableIndex):
+            | none => valueMutable
+            | found => state.pendingHdfgVariableMutable[found]
+        mutableFlags = [...mutableFlags, valueMutable]
+        valueBinding := match variableIndex < sequenceCount(state.hdfgDerived.variableBindingCount):
+            | true => state.hdfgDerived.variableBindingCount[variableIndex]
+            | false => 0
+        valueBinding = match mutableIntMapGet(&state.pendingVariableBindingCountMap, variableIndex):
+            | none => valueBinding
+            | found => state.pendingHdfgVariableBindingCounts[found]
+        bindingCounts = [...bindingCounts, valueBinding]
+    state.hdfg.variableTypes = types
+    state.hdfg.variableMutable = mutableFlags
+    state.hdfgDerived.variableBindingCount = bindingCounts
+    if mutableIntMapSize(&state.pendingVarProducers) > 0:
+        producers: IntTable, mut = <values: [], count: 0>
+        for producerVariable in 0..state.hdfg.variableCount:
+            producerNode := match mutableIntMapGet(&state.pendingVarProducers, producerVariable):
+                | none => none
+                | found => found
+            producers.values = [...producers.values, producerNode]
+            producers.count = producerVariable + 1
+        state.hdfgDerived.varProducers = producers
+        state.pendingVarProducers = mutableIntMap()
+    state.pendingHdfgVariableTypes = []
+    state.pendingVariableTypeMap = mutableIntMap()
+    state.pendingHdfgVariableMutable = []
+    state.pendingVariableMutableMap = mutableIntMap()
+    state.pendingHdfgVariableBindingCounts = []
+    state.pendingVariableBindingCountMap = mutableIntMap()
+
+fn materializeDataflowGraph(state: &mut CompilerState):
+    if sequenceCount(state.pendingHdfgNodes) == 0 && sequenceCount(state.pendingHdfgEdges) == 0 && sequenceCount(state.pendingHdfgNodePatches) == 0 && sequenceCount(state.pendingHdfgNodeArgumentPatches) == 0:
+        return
+    nodeCount := sequenceCount(state.pendingHdfgNodes)
+    heads: MutableIntMap, mut = mutableIntMap()
+    tails: MutableIntMap, mut = mutableIntMap()
+    nextByEdge: MutableIntMap, mut = mutableIntMap()
+    edgeIndex: int, mut = 0
+    for pending in state.pendingHdfgEdges:
+        if pending.fromNode >= 0 && pending.fromNode < nodeCount:
+            previousTail := match mutableIntMapGet(&tails, pending.fromNode):
+                | none => -1
+                | found => found
+            if previousTail >= 0:
+                mutableIntMapPut(&mut nextByEdge, previousTail, edgeIndex)
+            else:
+                mutableIntMapPut(&mut heads, pending.fromNode, edgeIndex)
+            mutableIntMapPut(&mut tails, pending.fromNode, edgeIndex)
+        edgeIndex += 1
+    nodes: [DFNode], mut = []
+    regions: [int?], mut = []
+    sources: [Span?], mut = []
+    arguments: [[int]], mut = []
+    for index in 0..nodeCount:
+        pendingNode := state.pendingHdfgNodes[index]
+        node := pendingNode.node
+        node = match mutableIntMapGet(&state.pendingNodePatchMap, index):
+            | none => node
+            | found => state.pendingHdfgNodePatches[found]
+        edges: [DFEdge], mut = []
+        cursor := match mutableIntMapGet(&heads, index):
+            | none => -1
+            | found => found
+        while cursor >= 0:
+            pending := state.pendingHdfgEdges[cursor]
+            edges = [...edges, <toNode: pending.toNode, kind: pending.kind>]
+            cursor = match mutableIntMapGet(&nextByEdge, cursor):
+                | none => -1
+                | found => found
+        nodes = [...nodes, node... {edges: edges}]
+        regions = [...regions, pendingNode.region]
+        sources = [...sources, pendingNode.source]
+        argument := match mutableIntMapGet(&state.pendingNodeArgumentMap, index):
+            | none => pendingNode.arguments
+            | found => state.pendingHdfgNodeArgumentPatches[found]
+        arguments = [...arguments, argument]
+    state.hdfg.nodes = nodes
+    state.hdfg.nodeRegions = regions
+    state.hdfg.nodeArguments = arguments
+    state.hdfgDerived.nodeSources = sources
+    state.pendingHdfgNodes = []
+    state.pendingHdfgEdges = []
+    state.pendingHdfgNodePatches = []
+    state.pendingNodePatchMap = mutableIntMap()
+    state.pendingHdfgNodeArgumentPatches = []
+    state.pendingNodeArgumentMap = mutableIntMap()
+    state.pendingStoredVariables = mutableIntMap()
 
 @[!pub]
 fn addDataEdge(state: &mut CompilerState, fromNode: int, toNode: int):
@@ -58,56 +222,6 @@ fn addDataEdge(state: &mut CompilerState, fromNode: int, toNode: int):
 @[!pub]
 fn addStateEdge(state: &mut CompilerState, fromNode: int, toNode: int):
     addDataflowEdge(state, fromNode, toNode, DFEdgeKind::State)
-
-// ── Serialization ──
-
-// DOT graph. Region clusters list their node ids; nodes carry one label; edges carry one style
-// attribute only when they are state edges. Nothing else is repeated, because every other fact is
-// already in the node's own text or in the edges.
-@[!pub]
-fn hdfgDot(state: &CompilerState) -> string:
-    pieces: [string], mut = ["digraph G{rankdir=TB;"]
-    pieces = [...pieces, hdfgDotRegions(state)]
-    nodeCount := sequenceCount(state.hdfg.nodes)
-    index: int, mut = 0
-    while index < nodeCount:
-        pieces = [...pieces, hdfgDotNode(state, index)]
-        index += 1
-        if index % HDFG_NODES_PER_LINE == 0:
-            pieces = [...pieces, "\n"]
-    pieces = [...pieces, "\n"]
-    written: int, mut = 0
-    nodeIndex: int, mut = 0
-    while nodeIndex < sequenceCount(state.hdfg.nodes):
-        for edge in state.hdfg.nodes[nodeIndex].edges:
-            pieces = [...pieces, hdfgDotEdge(nodeIndex, edge)]
-            written += 1
-            if written % HDFG_EDGES_PER_LINE == 0:
-                pieces = [...pieces, "\n"]
-        nodeIndex += 1
-    pieces = [...pieces, "}"]
-    return joinPieces(pieces)
-
-fn hdfgDotRegions(state: &CompilerState) -> string:
-    pieces: [string], mut = []
-    regionIndex: int, mut = 0
-    for region in state.hdfg.subgraphs:
-        pieces = [...pieces, "subgraph cluster_"]
-        pieces = [...pieces, intStr(regionIndex)]
-        pieces = [...pieces, "{label=\""]
-        pieces = [...pieces, subgraphKindName(region.kind)]
-        pieces = [...pieces, "\";"]
-        stop := match region.exit:
-            | none => sequenceCount(state.hdfg.nodes)
-            | found => found
-        position: int, mut = region.enter
-        while position < stop:
-            pieces = [...pieces, "n"]
-            pieces = [...pieces, intStr(position)]
-            position += 1
-        pieces = [...pieces, "}"]
-        regionIndex += 1
-    return joinPieces(pieces)
 
 fn hdfgDotNode(state: &CompilerState, index: int) -> string:
     return "n" + intStr(index) + "[label=\"" + hdfgNodeLabel(state.hdfg.nodes[index]) + "\"]"
@@ -150,14 +264,13 @@ fn operandText(operand: int?) -> string:
 fn hdfgText(state: &CompilerState, graph: &GraphFacts, property: &PropertyFacts) -> string:
     pieces: [string], mut = []
     covered: int, mut = 0
-    functionIndex: int, mut = 0
-    while functionIndex < sequenceCount(state.hdfg.dataflowFunctionStarts):
+    for functionIndex in 0..sequenceCount(state.hdfg.dataflowFunctionStarts):
         start := state.hdfg.dataflowFunctionStarts[functionIndex]
         count := state.hdfg.dataflowFunctionCounts[functionIndex]
         pieces = [...pieces, hdfgTextFunctionHeader(state, functionIndex, start, count)]
-        pieces = [...pieces, ...hdfgTextNodes(state, start, start + count)]
+        for position in start..start + count:
+            pieces = [...pieces, hdfgTextNodeLine(state, position)]
         covered = start + count
-        functionIndex += 1
     // Effects and purity, then call structure, after the node dump.
     pieces = [...pieces, ...hdfgTextEffects(state, property)]
     pieces = [...pieces, ...hdfgTextCalls(state, graph)]
@@ -166,7 +279,8 @@ fn hdfgText(state: &CompilerState, graph: &GraphFacts, property: &PropertyFacts)
     nodes := sequenceCount(state.hdfg.nodes)
     if covered < nodes:
         pieces = [...pieces, "fun (outside functions)\n"]
-        pieces = [...pieces, ...hdfgTextNodes(state, covered, nodes)]
+        for position in covered..nodes:
+            pieces = [...pieces, hdfgTextNodeLine(state, position)]
     return joinPieces(pieces)
 
 fn hdfgTextFunctionHeader(state: &CompilerState, functionIndex: int, start: int, count: int) -> string:
@@ -178,13 +292,13 @@ fn hdfgTextFunctionHeader(state: &CompilerState, functionIndex: int, start: int,
         name = internedString(state, state.types.preGraph.functions[functionIndex].name)
     return "fun " + name + " " + intStr(start) + "+" + intStr(count) + "\n"
 
+fn hdfgTextNodeLine(state: &CompilerState, position: int) -> string:
+    return "n" + intStr(position) + " " + hdfgNodeLabel(state.hdfg.nodes[position]) + hdfgTextEdges(state, position) + hdfgSourceSuffix(state, position) + "\n"
+
 fn hdfgTextNodes(state: &CompilerState, start: int, stop: int) -> [string]:
     lines: [string], mut = []
-    position: int, mut = start
-    while position < stop:
-        line := "n" + intStr(position) + " " + hdfgNodeLabel(state.hdfg.nodes[position]) + hdfgTextEdges(state, position) + hdfgSourceSuffix(state, position) + "\n"
-        lines = [...lines, line]
-        position += 1
+    for position in start..stop:
+        lines = [...lines, hdfgTextNodeLine(state, position)]
     return lines
 
 fn hdfgTextEdges(state: &CompilerState, index: int) -> string:
@@ -296,11 +410,27 @@ fn iroOpName(operation: IROp) -> string:
         | IROp::Move => "move"
         | IROp::Resolved => "resolved"
 
+// A positional projection of a tagged aggregate (an enum/optional/outcome
+// payload). Its position is semantic data, not a backend word offset: the
+// operation carries it in `auxiliary` as a zero-based payload slot and has no
+// index operand. Encoding resolves this projection to the target's layout.
+fn nodeIsPayloadAccess(node: DFNode) -> bool:
+    if node.operation != IROp::LoadIndex:
+        return false
+    return match node.auxiliary:
+        | none => false
+        | found => true
+
+fn joinPieceRange(pieces: [string], start: int, end: int) -> string:
+    if start >= end:
+        return ""
+    if end - start == 1:
+        return pieces[start]
+    middle := (start + end) / 2
+    return joinPieceRange(pieces, start, middle) + joinPieceRange(pieces, middle, end)
+
 fn joinPieces(pieces: [string]) -> string:
-    joined: string, mut = ""
-    for piece in pieces:
-        joined = joined + piece
-    return joined
+    return joinPieceRange(pieces, 0, sequenceCount(pieces))
 
 fn trimTrailingSpaces(text: string) -> string:
     kept: string, mut = ""
@@ -319,16 +449,13 @@ fn trimTrailingSpaces(text: string) -> string:
 // definition is a parameter or a global, which has no producing node inside this function; it is
 // not an error here, because the graph of one function does not own its parameters.
 @[!pub]
-fn dataflowProducer(state: &CompilerState, variable: int) -> int?:
-    return intTableGet(&state.hdfg.varProducers, variable)
-
 // Record that a node defines a variable. Definitions overwrite the producer: the graph is in
 // program order, so a later definition supersedes an earlier one for subsequent reads.
 @[!pub]
 fn recordDefinition(state: &mut CompilerState, variable: int, node: int):
     if variable < 0:
         return
-    intTableSet(&mut state.hdfg.varProducers, variable, node)
+    mutableIntMapPut(&mut state.pendingVarProducers, variable, node)
 
 // Connect a use of `variable` to the node that produced it. This is the def-use edge, and it is
 // also why the producer table has to be filled in program order.
@@ -338,9 +465,12 @@ fn useDataflowOperand(state: &mut CompilerState, consumer: int, operand: int?):
         | none =>
             return
         | variable =>
-            match dataflowProducer(state, variable):
+            producer := match mutableIntMapGet(&state.pendingVarProducers, variable):
+                | none => intTableGet(&state.hdfgDerived.varProducers, variable)
+                | found => found
+            match producer:
                 | none => return
-                | producer => addDataEdge(state, producer, consumer)
+                | node => addDataEdge(state, node, consumer)
 
 // Which operands of an operation are variable reads, and therefore create def-use edges.
 //
@@ -422,10 +552,8 @@ fn connectCallArguments(state: &mut CompilerState, node: int, start: int?, count
     total := match count:
         | none => 0
         | found => found
-    position: int, mut = 0
-    while position < total:
+    for position in 0..total:
         useDataflowOperand(state, node, firstVariable + position)
-        position += 1
 
 // ── Regions ──
 
@@ -433,7 +561,7 @@ fn connectCallArguments(state: &mut CompilerState, node: int, start: int?, count
 // level. The stack holds region indices in open order, so this is a stack read instead of a
 // backward scan through every region ever created.
 @[!pub]
-fn currentSubgraph(state: &CompilerState) -> int?:
+fn currentSubgraph(state: &mut CompilerState) -> int?:
     count := sequenceCount(state.lowering.subgraphStack)
     if count == 0:
         return none
@@ -447,7 +575,7 @@ fn openSubgraph(state: &mut CompilerState, kind: SubgraphKind) -> int:
     index := sequenceCount(state.hdfg.subgraphs)
     state.hdfg.subgraphs = [...state.hdfg.subgraphs, <
         kind: kind
-        enter: sequenceCount(state.hdfg.nodes)
+        enter: dataflowNodeCount(state)
         exit: none
         parent: parent
     >]
@@ -464,11 +592,9 @@ fn closeSubgraph(state: &mut CompilerState, exitNode: int?):
             return
         | index =>
             exitIndex := match exitNode:
-                | none => sequenceCount(state.hdfg.nodes)
+                | none => dataflowNodeCount(state)
                 | found => found
-            region := state.hdfg.subgraphs[index]
-            closed := region... { exit: exitIndex }
-            state.hdfg.subgraphs = replaceItem(state.hdfg.subgraphs, index, closed)
+            mutableIntMapPut(&mut state.pendingSubgraphExits, index, exitIndex)
             state.lowering.subgraphStack = dropLastItem(state.lowering.subgraphStack)
 
 // ── Function boundaries ──
@@ -478,11 +604,10 @@ fn closeSubgraph(state: &mut CompilerState, exitNode: int?):
 // without scanning the whole graph.
 @[!pub]
 fn beginFunctionDataflow(state: &mut CompilerState, functionIndex: int) -> int:
-    while sequenceCount(state.hdfg.dataflowFunctionStarts) <= functionIndex:
-        state.hdfg.dataflowFunctionStarts = [...state.hdfg.dataflowFunctionStarts, 0]
-        state.hdfg.dataflowFunctionCounts = [...state.hdfg.dataflowFunctionCounts, 0]
-    start := sequenceCount(state.hdfg.nodes)
-    state.hdfg.dataflowFunctionStarts = replaceItem(state.hdfg.dataflowFunctionStarts, functionIndex, start)
+    start := dataflowNodeCount(state)
+    mutableIntMapPut(&mut state.pendingDataflowFunctionStarts, functionIndex, start)
+    if functionIndex + 1 > state.pendingDataflowFunctionLimit:
+        state.pendingDataflowFunctionLimit = functionIndex + 1
     openSubgraph(state, SubgraphKind::Func)
     return start
 
@@ -490,9 +615,11 @@ fn beginFunctionDataflow(state: &mut CompilerState, functionIndex: int) -> int:
 // the function region closes with it.
 @[!pub]
 fn endFunctionDataflow(state: &mut CompilerState, functionIndex: int):
-    start := state.hdfg.dataflowFunctionStarts[functionIndex]
-    count := sequenceCount(state.hdfg.nodes) - start
-    state.hdfg.dataflowFunctionCounts = replaceItem(state.hdfg.dataflowFunctionCounts, functionIndex, count)
+    start := match mutableIntMapGet(&state.pendingDataflowFunctionStarts, functionIndex):
+        | none => 0
+        | found => found
+    count := dataflowNodeCount(state) - start
+    mutableIntMapPut(&mut state.pendingDataflowFunctionCounts, functionIndex, count)
     closeSubgraph(state, none)
 
 // ── Instructions to nodes ──
@@ -537,28 +664,60 @@ fn instructionDefinesDestination(operation: IROp) -> bool:
 // instructions were appended later is still handled in program order.
 @[!pub]
 fn buildFunctionDataflow(state: &mut CompilerState, functionIndex: int) -> int:
-    beginFunctionDataflow(state, functionIndex)
+    graphStart := beginFunctionDataflow(state, functionIndex)
     start := state.irFunctionStarts[functionIndex]
     count := state.irFunctionCounts[functionIndex]
-    position: int, mut = start
-    while position < start + count:
+    for position in start..start + count:
         instruction := state.irInstructions[position]
         addInstructionNode(state, instruction)
-        position += 1
     endFunctionDataflow(state, functionIndex)
-    return state.hdfg.dataflowFunctionCounts[functionIndex]
+    return dataflowNodeCount(state) - graphStart
 
 // Build the graph of every function, in index order. Instruction ranges are per function, so this
 // does not depend on functions being contiguous in the instruction array; it only depends on each
 // function's range being filled in.
+// Materialize the function node ranges collected by begin/endFunctionDataflow.
+// Gaps between recorded function indices stay zero-length, matching the old
+// append-until-index behavior.
+@[!pub]
+fn materializeDataflowFunctionRanges(state: &mut CompilerState):
+    starts: [int], mut = []
+    counts: [int], mut = []
+    for functionIndex in 0..state.pendingDataflowFunctionLimit:
+        start := match mutableIntMapGet(&state.pendingDataflowFunctionStarts, functionIndex):
+            | none => 0
+            | found => found
+        count := match mutableIntMapGet(&state.pendingDataflowFunctionCounts, functionIndex):
+            | none => 0
+            | found => found
+        starts = [...starts, start]
+        counts = [...counts, count]
+    state.hdfg.dataflowFunctionStarts = starts
+    state.hdfg.dataflowFunctionCounts = counts
+
+// Materialize the region exits recorded while the graph was built.
+@[!pub]
+fn materializeSubgraphExits(state: &mut CompilerState):
+    if mutableIntMapSize(&state.pendingSubgraphExits) == 0:
+        return
+    rebuilt: [Subgraph], mut = []
+    index: int, mut = 0
+    for region in state.hdfg.subgraphs:
+        match mutableIntMapGet(&state.pendingSubgraphExits, index):
+            | none => rebuilt = [...rebuilt, region]
+            | found => rebuilt = [...rebuilt, region... { exit: found }]
+        index += 1
+    state.hdfg.subgraphs = rebuilt
+
 @[!pub]
 fn buildDataflow(state: &mut CompilerState) -> int:
     built: int, mut = 0
-    functionIndex: int, mut = 0
-    while functionIndex < sequenceCount(state.irFunctionStarts):
+    for functionIndex in 0..sequenceCount(state.irFunctionStarts):
         buildFunctionDataflow(state, functionIndex)
         built += 1
-        functionIndex += 1
+    materializeDataflowFunctionRanges(state)
+    materializeSubgraphExits(state)
+    materializeCaseUpdates(state)
     return built
 
 // ── State chain ──
@@ -588,20 +747,43 @@ fn iroOpEffect(operation: IROp) -> bool:
 // chain head resets per function, so a replay is deterministic and independent of creation timing.
 @[!pub]
 fn replayStateChain(state: &mut CompilerState):
-    functionIndex: int, mut = 0
-    while functionIndex < sequenceCount(state.hdfg.dataflowFunctionStarts):
-        replayFunctionStateChain(state, functionIndex)
-        functionIndex += 1
+    // Position the loop/for regions by their exit once. A function's state replay
+    // otherwise asks every node position whether a region closes there, which
+    // would make the replay O(nodes * subgraphs) even though only a small number
+    // of regions close at any position.
+    headByExit: MutableIntMap, mut = mutableIntMap()
+    tailByExit: MutableIntMap, mut = mutableIntMap()
+    nextByRegion: [int], mut = []
+    for index in 0..sequenceCount(state.hdfg.subgraphs):
+        nextByRegion = [...nextByRegion, -1]
+    for regionIndex in 0..sequenceCount(state.hdfg.subgraphs):
+        region := state.hdfg.subgraphs[regionIndex]
+        if chainRegion(region.kind) == false:
+            next
+        exitIndex := match region.exit:
+            | none => -1
+            | found => found
+        if exitIndex < 0:
+            next
+        previousTail := match mutableIntMapGet(&tailByExit, exitIndex):
+            | none => -1
+            | found => found
+        if previousTail >= 0:
+            nextByRegion[previousTail] = regionIndex
+        else:
+            mutableIntMapPut(&mut headByExit, exitIndex, regionIndex)
+        mutableIntMapPut(&mut tailByExit, exitIndex, regionIndex)
+    for functionIndex in 0..sequenceCount(state.hdfg.dataflowFunctionStarts):
+        replayFunctionStateChain(state, functionIndex, &headByExit, nextByRegion)
 
-fn replayFunctionStateChain(state: &mut CompilerState, functionIndex: int):
+fn replayFunctionStateChain(state: &mut CompilerState, functionIndex: int, headByExit: &MutableIntMap, nextByRegion: [int]):
     start := state.hdfg.dataflowFunctionStarts[functionIndex]
     count := state.hdfg.dataflowFunctionCounts[functionIndex]
     head: int?, mut = none
-    position: int, mut = start
-    while position < start + count:
+    for position in start..start + count:
         // A region that closed at this position belongs before the node at it: effects after a loop
         // must be ordered after the loop terminated, not after its body started.
-        head = linkRegionTermination(state, start, position, head)
+        head = linkRegionTermination(state, start, position, head, headByExit, nextByRegion)
         node := state.hdfg.nodes[position]
         if nodeHasEffect(state, node):
             match head:
@@ -610,7 +792,6 @@ fn replayFunctionStateChain(state: &mut CompilerState, functionIndex: int):
                 | previous =>
                     addStateEdge(state, previous, position)
                     head = position
-        position += 1
 
 // Region termination ordering for the state chain.
 //
@@ -626,24 +807,23 @@ fn replayFunctionStateChain(state: &mut CompilerState, functionIndex: int):
 // `position` is the node index where the region closed, so its last node is `position - 1`, and a
 // region is a candidate only when the close position matches.
 @[!pub]
-fn linkRegionTermination(state: &mut CompilerState, functionStart: int, position: int, head: int?) -> int?:
+fn linkRegionTermination(state: &mut CompilerState, functionStart: int, position: int, head: int?, headByExit: &MutableIntMap, nextByRegion: [int]) -> int?:
     lastNode := position - 1
     updated: int?, mut = head
-    for region in state.hdfg.subgraphs:
-        if chainRegion(region.kind) == false || region.enter < functionStart:
-            next
-        exitIndex := match region.exit:
-            | none => -1
-            | found => found
-        if exitIndex != position || lastNode < region.enter:
-            next
-        match updated:
-            | none =>
-                updated = lastNode
-            | previous =>
-                if previous >= region.enter && previous != lastNode:
-                    addStateEdge(state, previous, lastNode)
-                updated = lastNode
+    regionIndex := match mutableIntMapGet(headByExit, position):
+        | none => -1
+        | found => found
+    while regionIndex >= 0:
+        region := state.hdfg.subgraphs[regionIndex]
+        if region.enter >= functionStart && lastNode >= region.enter:
+            match updated:
+                | none =>
+                    updated = lastNode
+                | previous =>
+                    if previous >= region.enter && previous != lastNode:
+                        addStateEdge(state, previous, lastNode)
+                    updated = lastNode
+        regionIndex = nextByRegion[regionIndex]
     return updated
 
 fn chainRegion(kind: SubgraphKind) -> bool:
@@ -665,15 +845,13 @@ fn chainRegion(kind: SubgraphKind) -> bool:
 fn checkEdgeEndpoints(state: &CompilerState) -> [GraphFinding]:
     findings: [GraphFinding], mut = []
     nodeCount := sequenceCount(state.hdfg.nodes)
-    nodeIndex: int, mut = 0
-    while nodeIndex < nodeCount:
+    for nodeIndex in 0..nodeCount:
         for edge in state.hdfg.nodes[nodeIndex].edges:
             if edge.toNode < 0 || edge.toNode >= nodeCount:
                 findings = [...findings, <
                     kind: GraphFindingKind::EdgeOutOfRange
                     detail: "edge " + intStr(nodeIndex) + " -> " + intStr(edge.toNode)
                 >]
-        nodeIndex += 1
     return findings
 
 // Each node's outgoing edges must point at a node after it. The file records edges as one forward range per node, so an edge
@@ -681,15 +859,13 @@ fn checkEdgeEndpoints(state: &CompilerState) -> [GraphFinding]:
 @[!pub]
 fn checkEdgeCounts(state: &CompilerState) -> [GraphFinding]:
     findings: [GraphFinding], mut = []
-    nodeIndex: int, mut = 0
-    while nodeIndex < sequenceCount(state.hdfg.nodes):
+    for nodeIndex in 0..sequenceCount(state.hdfg.nodes):
         for edge in state.hdfg.nodes[nodeIndex].edges:
             if edge.toNode <= nodeIndex:
                 findings = [...findings, <
                     kind: GraphFindingKind::EdgeCountMismatch
                     detail: "node " + intStr(nodeIndex) + ": edge points back to " + intStr(edge.toNode)
                 >]
-        nodeIndex += 1
     return findings
 
 // Regions must describe a real range: `enter` inside the node array, `exit` not before `enter`. The
@@ -751,8 +927,7 @@ fn checkFunctionRanges(state: &CompilerState) -> [GraphFinding]:
     findings: [GraphFinding], mut = []
     nodeCount := sequenceCount(state.hdfg.nodes)
     previousEnd: int, mut = 0
-    functionIndex: int, mut = 0
-    while functionIndex < sequenceCount(state.hdfg.dataflowFunctionStarts):
+    for functionIndex in 0..sequenceCount(state.hdfg.dataflowFunctionStarts):
         start := state.hdfg.dataflowFunctionStarts[functionIndex]
         count := state.hdfg.dataflowFunctionCounts[functionIndex]
         if start < previousEnd || start + count > nodeCount:
@@ -761,7 +936,6 @@ fn checkFunctionRanges(state: &CompilerState) -> [GraphFinding]:
                 detail: "function " + intStr(functionIndex) + ": " + intStr(start) + "+" + intStr(count)
             >]
         previousEnd = start + count
-        functionIndex += 1
     return findings
 
 // All checks, in one list. Ordering is stable, so a caller can compare two runs.
@@ -870,6 +1044,7 @@ fn existenceIdentityOf(state: &CompilerState, variable: int?, definitionNode: in
                 | node =>
                     match definitionProducingOperation(state, node):
                         | IROp::Const => ExistenceIdentity::ConstantNode(<node: node>)
+                        | IROp::ConstString => ExistenceIdentity::ConstantNode(<node: node>)
                         | _ => ExistenceIdentity::ExpressionNode(<node: node>)
         | found => ExistenceIdentity::Variable(<variable: found>)
 
@@ -945,7 +1120,7 @@ fn callCalleeFunctionIndex(state: &CompilerState, node: DFNode) -> int?:
     variable := match node.operand1:
         | none => return none
         | found => found
-    producer := match intTableGet(&state.hdfg.varProducers, variable):
+    producer := match intTableGet(&state.hdfgDerived.varProducers, variable):
         | none => return none
         | found => found
     if producer < 0 || producer >= sequenceCount(state.hdfg.nodes):
@@ -967,7 +1142,7 @@ fn nodeHasEffect(state: &CompilerState, node: DFNode) -> bool:
 fn hdfgSourceSuffix(state: &CompilerState, index: int) -> string:
     if index >= sequenceCount(state.hdfg.nodes):
         return ""
-    return match state.hdfg.nodeSources[index]:
+    return match state.hdfgDerived.nodeSources[index]:
         | none => ""
         | found => " @" + intStr(found.start.line) + ":" + intStr(found.start.column)
 

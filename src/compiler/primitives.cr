@@ -24,9 +24,8 @@ enum PrimitiveKind:
     | AnnotationsOf
     | ObligationsOf
     | Comptime
-    | Addr
 
-// §16.1 metadata and semantic queries, §16.2 compile-time evaluation, §16.3 address.
+// §16.1 metadata and semantic queries, §16.2 compile-time evaluation.
 @[!pub]
 fn primitiveKind(name: string) -> PrimitiveKind?:
     return match name:
@@ -42,7 +41,6 @@ fn primitiveKind(name: string) -> PrimitiveKind?:
         | "annotationsOf" => PrimitiveKind::AnnotationsOf
         | "obligationsOf" => PrimitiveKind::ObligationsOf
         | "comptime" => PrimitiveKind::Comptime
-        | "addr" => PrimitiveKind::Addr
         | _ => none
 
 // The spelling of a primitive, for diagnostics that must name it.
@@ -61,7 +59,6 @@ fn primitiveName(kind: PrimitiveKind) -> string:
         | PrimitiveKind::AnnotationsOf => "annotationsOf"
         | PrimitiveKind::ObligationsOf => "obligationsOf"
         | PrimitiveKind::Comptime => "comptime"
-        | PrimitiveKind::Addr => "addr"
 
 // ── Representation intrinsics ──
 //

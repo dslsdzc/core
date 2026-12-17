@@ -285,6 +285,11 @@ class IRGen:
         # Second pass: generate IR for functions
         for decl in ast.declarations:
             if isinstance(decl, FunctionDecl):
+                # A bodyless declaration names a runtime/linker symbol. It is
+                # not an empty function: the call site must resolve to the
+                # implementation supplied by the target or an external object.
+                if decl.body is None:
+                    continue
                 if not self.symtab.lookup(decl.name):
                     self.symtab.define(decl.name, SymbolKind.FUNCTION, decl.return_type, decl)
                 self.gen_function(decl)
@@ -456,67 +461,34 @@ class IRGen:
             # 视图内建的「允许区」判定依据在 type_checker 侧（本面与自托管面同款）。
             return self.gen_block(expr.block)
         if isinstance(expr, Builtin):
-            # 2(a) 视图内建 = **直通**（零代码生成）：`@ptr_of(s)` / `@str_of(p)` 不改变那个 64 位字，
-            # 只改变它在本语言里的看法 ⇒ 直接返回内层表达式的值本身（不发射指令、不建临时变量）。
-            # 未知名到此不该出现（type_checker 已 fail-closed；此面兜底为 0 以免静默崩溃）。
-            if expr.name == 'addr':
-                arg = expr.args[0]
+            # Runtime representation boundaries are ordinary external functions,
+            # not `@` builtins. Their raw/tagged mapping stays in the backend.
+            if expr.name in ('runtimeStringWord', 'runtimeWordString') and expr.args:
+                v = self.gen_expr(expr.args[0])
                 dest = self.new_temp()
-                dest.type = BaseType('int')
-                if isinstance(arg, Ident):
-                    target = self.local_vars.get(arg.name)
-                    if target is None:
-                        symbol = self.symtab.lookup(arg.name)
-                        target = getattr(symbol, 'ir_var', None) if symbol is not None else None
-                    if target is not None:
-                        self.add_instr(RefInstr(target, dest))
-                    else:
-                        symbol = self.symtab.lookup(arg.name)
-                        if symbol is not None and symbol.kind == SymbolKind.FUNCTION:
-                            self.add_instr(FuncAddrInstr(arg.name, dest))
-                        else:
-                            zero = self.new_temp()
-                            self.add_instr(ConstInstr(0, 'int', zero))
-                            self.add_instr(StoreInstr(dest, zero))
+                dest.type = BaseType('int') if expr.name == 'runtimeStringWord' else BaseType('string')
+                if self.bigint_mode:
+                    op = 'tag_word' if expr.name == 'runtimeStringWord' else 'untag_word'
+                    self.add_instr(BinaryInstr(op, v, v, dest))
                 else:
-                    value = self.gen_expr(arg)
-                    slot_type = value.type if isinstance(getattr(value, 'type', None), BaseType) else BaseType('int')
-                    slot = self.new_temp_var(VarKind.LOCAL, slot_type)
-                    self.add_instr(AllocInstr(slot_type, slot))
-                    self.add_instr(StoreInstr(slot, value))
-                    self.add_instr(RefInstr(slot, dest))
+                    self.add_instr(StoreInstr(dest, v))
                 return dest
-            if expr.name == 'raw_int' and expr.args:
+            if expr.name == 'runtimeRawInt' and expr.args:
                 value = self.gen_expr(expr.args[0])
                 dest = self.new_temp()
                 dest.type = BaseType('int')
                 self.add_instr(StoreInstr(dest, value))
                 return dest
-            if expr.name in ('raw_add', 'raw_sub', 'raw_and'):
-                args = []
-                for arg in expr.args:
-                    if isinstance(arg, Literal) and arg.kind == 'int':
-                        v = self.new_temp()
-                        self.add_instr(ConstInstr(int(arg.value), 'raw_int', v))
-                        args.append(v)
-                    else:
-                        args.append(self.gen_expr(arg))
+            if expr.name == '$fnaddr' and expr.args:
+                argument = expr.args[0]
                 dest = self.new_temp()
-                self.add_instr(BinaryInstr(expr.name, args[0], args[1], dest))
-                return dest
-            if expr.name in ('ptr_of', 'str_of') and expr.args:
-                v = self.gen_expr(expr.args[0])
-                if self.bigint_mode:
-                    dest = self.new_temp()
-                    dest.type = BaseType('int') if expr.name == 'ptr_of' else BaseType('string')
-                    op = 'tag_word' if expr.name == 'ptr_of' else 'untag_word'
-                    self.add_instr(BinaryInstr(op, v, v, dest))
-                    return dest
-                # Same word, different view; keep the view type explicit so
-                # arithmetic/concatenation picks the right operation.
-                dest = self.new_temp()
-                dest.type = BaseType('int') if expr.name == 'ptr_of' else BaseType('string')
-                self.add_instr(StoreInstr(dest, v))
+                dest.type = BaseType('int')
+                if isinstance(argument, Ident):
+                    symbol = self.symtab.lookup(argument.name)
+                    if symbol is not None and symbol.kind == SymbolKind.FUNCTION:
+                        self.add_instr(FuncAddrInstr(argument.name, dest))
+                        return dest
+                self.add_instr(ConstInstr(0, 'int', dest))
                 return dest
             v = self.new_temp()
             self.add_instr(ConstInstr(0, 'int', v))
@@ -997,6 +969,10 @@ class IRGen:
         if isinstance(call.func, Ident) and call.func.name == "sequenceCount" and len(call.args) == 1:
             arr = self.gen_expr(call.args[0])
             return self._emit_sequence_size(arr)
+        if (isinstance(call.func, Ident)
+                and call.func.name in ('runtimeStringWord', 'runtimeWordString', 'runtimeRawInt')
+                and len(call.args) == 1):
+            return self.gen_runtime_word_call(call.func.name, call.args[0])
         if not isinstance(call.func, (Ident, PathType, FieldAccess)):
             callee = self.gen_expr(call.func)
             args = [self.gen_expr(a) for a in call.args]
@@ -1119,6 +1095,21 @@ class IRGen:
             self.add_instr(CallInstr(func_name, args, dest))
             self._emit_err_propagation()
             return dest
+
+    def gen_runtime_word_call(self, name, argument):
+        value = self.gen_expr(argument)
+        dest = self.new_temp()
+        if name == 'runtimeRawInt':
+            dest.type = BaseType('int')
+            self.add_instr(StoreInstr(dest, value))
+            return dest
+        dest.type = BaseType('int') if name == 'runtimeStringWord' else BaseType('string')
+        if self.bigint_mode:
+            op = 'tag_word' if name == 'runtimeStringWord' else 'untag_word'
+            self.add_instr(BinaryInstr(op, value, value, dest))
+        else:
+            self.add_instr(StoreInstr(dest, value))
+        return dest
 
     def _enum_owner_of_expr(self, expr):
         if isinstance(expr, EnumConstructor):
@@ -1628,7 +1619,13 @@ class IRGen:
             self.current_func.blocks.append(else_block)
             self.current_block = else_block
             else_val = self.gen_expr(ifexpr.else_branch)
-            if result is not None and else_val is not None:
+            if ifexpr.else_branch is not None and else_val is not None:
+                # 一支显式 return 时它不产生值；另一支的值仍是这个 if 表达式
+                # 在未终止路径上的结果，必须在 merge 后返回给调用者。
+                if result is None:
+                    result = self.new_temp("if_val")
+                    if isinstance(else_val.type, BaseType):
+                        result.type = else_val.type
                 self.add_instr(StoreInstr(result, else_val))
             if not self.current_block.terminated(): self.add_instr(JumpInstr(merge.name))
         self.current_func.blocks.append(merge)
@@ -1689,6 +1686,46 @@ class IRGen:
                 return source_type.inner
         return None
 
+    def _gen_string_for(self, for_expr, arr_var):
+        # Strings iterate by character (a one-character string per step): length via strlen,
+        # byte via textByteAt, character value via chr.
+        size_val = self.new_temp_var(VarKind.TEMP, BaseType('int'))
+        self.add_instr(CallInstr('strlen', [arr_var], size_val))
+        idx_var = IRVar(f'__{for_expr.var}_idx', VarKind.LOCAL, BaseType('int'))
+        self.local_vars[f'__{for_expr.var}_idx'] = idx_var
+        self.add_instr(AllocInstr(BaseType('int'), idx_var))
+        zero = self.new_temp(); self.add_instr(ConstInstr(0, 'int', zero)); self.add_instr(StoreInstr(idx_var, zero))
+        val_var = IRVar(for_expr.var, VarKind.LOCAL, BaseType('string'))
+        self.local_vars[for_expr.var] = val_var
+        self.add_instr(AllocInstr(BaseType('string'), val_var))
+        header = self.new_block("forHeader"); body = self.new_block("forBody"); exit_block = self.new_block("forExit")
+        self.add_instr(JumpInstr(header.name)); self.current_func.blocks.append(header); self.current_block = header
+        idx_val = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx_val))
+        cmp = self.new_temp(); self.add_instr(BinaryInstr('>=', idx_val, size_val, cmp))
+        self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
+        self.current_func.blocks.append(body); self.current_block = body
+        step_block = self.new_block("forStep")
+        self.current_func.blocks.append(step_block)
+        self.loop_stack.append((header, exit_block))
+        self.continue_stack.append(step_block.name)
+        idx2 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx2))
+        byte = self.new_temp_var(VarKind.TEMP, BaseType('int')); self.add_instr(CallInstr('textByteAt', [arr_var, idx2], byte))
+        char = self.new_temp_var(VarKind.TEMP, BaseType('string')); self.add_instr(CallInstr('chr', [byte], char))
+        self.add_instr(StoreInstr(val_var, char))
+        self.gen_expr(for_expr.block)
+        self.continue_stack.pop()
+        self.loop_stack.pop()
+        if not self.current_block.terminated():
+            self.add_instr(JumpInstr(step_block.name))
+        self.current_block = step_block
+        idx3 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx3))
+        one = self.new_temp(); self.add_instr(ConstInstr(1, 'int', one))
+        inc = self.new_temp(); self.add_instr(BinaryInstr('+', idx3, one, inc))
+        self.add_instr(StoreInstr(idx_var, inc))
+        self.add_instr(JumpInstr(header.name))
+        self.current_func.blocks.append(exit_block); self.current_block = exit_block
+        return None
+
     def gen_for(self, for_expr):
         if isinstance(for_expr.iter, Literal) and for_expr.iter.kind == 'string':
             # Normalize a string literal to a local so the shared string-iteration
@@ -1743,6 +1780,8 @@ class IRGen:
             return None
         elif isinstance(for_expr.iter, (FieldAccess, Index, Call, ArrayLit)):
             arr_var = self.gen_expr(for_expr.iter)
+            if isinstance(arr_var.type, BaseType) and arr_var.type.name == 'string':
+                return self._gen_string_for(for_expr, arr_var)
             size_val = self._emit_sequence_size(arr_var)
             idx_var = IRVar(f'__{for_expr.var}_idx', VarKind.LOCAL, BaseType('int'))
             self.local_vars[f'__{for_expr.var}_idx'] = idx_var
@@ -1802,44 +1841,7 @@ class IRGen:
                 if sym:
                     source_type = sym.type
             if arr_type is None and isinstance(source_type, BaseType) and source_type.name == 'string':
-                # Strings iterate by character (a one-character string per step): length via strlen,
-                # byte via textByteAt, character value via chr.
-                size_val = self.new_temp_var(VarKind.TEMP, BaseType('int'))
-                self.add_instr(CallInstr('strlen', [arr_var], size_val))
-                idx_var = IRVar(f'__{for_expr.var}_idx', VarKind.LOCAL, BaseType('int'))
-                self.local_vars[f'__{for_expr.var}_idx'] = idx_var
-                self.add_instr(AllocInstr(BaseType('int'), idx_var))
-                zero = self.new_temp(); self.add_instr(ConstInstr(0, 'int', zero)); self.add_instr(StoreInstr(idx_var, zero))
-                val_var = IRVar(for_expr.var, VarKind.LOCAL, BaseType('string'))
-                self.local_vars[for_expr.var] = val_var
-                self.add_instr(AllocInstr(BaseType('string'), val_var))
-                header = self.new_block("forHeader"); body = self.new_block("forBody"); exit_block = self.new_block("forExit")
-                self.add_instr(JumpInstr(header.name)); self.current_func.blocks.append(header); self.current_block = header
-                idx_val = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx_val))
-                cmp = self.new_temp(); self.add_instr(BinaryInstr('>=', idx_val, size_val, cmp))
-                self.add_instr(BranchInstr(cmp, exit_block.name, body.name))
-                self.current_func.blocks.append(body); self.current_block = body
-                step_block = self.new_block("forStep")
-                self.current_func.blocks.append(step_block)
-                self.loop_stack.append((header, exit_block))
-                self.continue_stack.append(step_block.name)
-                idx2 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx2))
-                byte = self.new_temp_var(VarKind.TEMP, BaseType('int')); self.add_instr(CallInstr('textByteAt', [arr_var, idx2], byte))
-                char = self.new_temp_var(VarKind.TEMP, BaseType('string')); self.add_instr(CallInstr('chr', [byte], char))
-                self.add_instr(StoreInstr(val_var, char))
-                self.gen_expr(for_expr.block)
-                self.continue_stack.pop()
-                self.loop_stack.pop()
-                if not self.current_block.terminated():
-                    self.add_instr(JumpInstr(step_block.name))
-                self.current_block = step_block
-                idx3 = self.new_temp(); self.add_instr(LoadInstr(idx_var, idx3))
-                one = self.new_temp(); self.add_instr(ConstInstr(1, 'int', one))
-                inc = self.new_temp(); self.add_instr(BinaryInstr('+', idx3, one, inc))
-                self.add_instr(StoreInstr(idx_var, inc))
-                self.add_instr(JumpInstr(header.name))
-                self.current_func.blocks.append(exit_block); self.current_block = exit_block
-                return None
+                return self._gen_string_for(for_expr, arr_var)
             if arr_type is None:
                 # A dynamic sequence (a `[T]` value) has no compile-time length:
                 # ask the runtime. Its element type is carried when the source

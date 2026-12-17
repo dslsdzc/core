@@ -11,7 +11,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[2]
 GEN = BASE / "tools" / "gen_alloc_blob.py"
-BODY = BASE / "src" / "runtime" / "alloc_body.cr"
+BODY = BASE / "src" / "os" / "linux" / "runtime" / "alloc_body.cr"
 
 
 def run_generator(source: Path, out: Path, summary: Path) -> subprocess.CompletedProcess:

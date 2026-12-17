@@ -18,7 +18,7 @@ type S3 = <
 
 impl S3:
     fn m(this, x: dex) -> int:
-        return @raw_int(x) / 1000000
+        return runtimeRawInt(x) / 1000000
 
 fn scaled7() -> dex:
     return 7.0
@@ -45,37 +45,37 @@ fn main() -> int:
 
     // 3. 结构体字面量字段 + 字段赋值
     f1: mut = <f: d>
-    if @raw_int(f1.f) / 1000000 != 7:
+    if runtimeRawInt(f1.f) / 1000000 != 7:
         return 4
     f1.f = d
-    if @raw_int(f1.f) / 1000000 != 7:
+    if runtimeRawInt(f1.f) / 1000000 != 7:
         return 5
 
     // 4. 数组字面量元素 + 动态下标赋值
     a : [dex; 2] = [d, 1.0]
-    if @raw_int(a[0]) / 1000000 != 7:
+    if runtimeRawInt(a[0]) / 1000000 != 7:
         return 6
     i: mut = 1
     a[i] = d
-    if @raw_int(a[i]) / 1000000 != 7:
+    if runtimeRawInt(a[i]) / 1000000 != 7:
         return 7
 
     // 5. 元组元素（数字下标须写 `t . 0`，带空格）
     t := (d, 1.0)
-    if @raw_int(t . 0) / 1000000 != 7:
+    if runtimeRawInt(t . 0) / 1000000 != 7:
         return 8
 
     // 6. 指针写
     px : dex, mut = 1.0
     p := &mut px
     *p = d
-    if @raw_int(px) / 1000000 != 7:
+    if runtimeRawInt(px) / 1000000 != 7:
         return 9
 
     // 7. 全局运行期初值（⑦a；apx 全局须 mut）
-    if @raw_int(g_apx) / 1000000 != 7:
+    if runtimeRawInt(g_apx) / 1000000 != 7:
         return 10
-    if @raw_int(g_exact) / 1000000 != 7:
+    if runtimeRawInt(g_exact) / 1000000 != 7:
         return 11
 
     // 8. 全局作方法实参（全局 vs 局部同形对拍）
@@ -107,10 +107,10 @@ fn payload7(d: dex) -> int:
     e := V(d)
     return match e:
         | V(x):
-            return @raw_int(x) / 1000000
+            return runtimeRawInt(x) / 1000000
 
 fn direct7(x: dex) -> int:
-    return @raw_int(x) / 1000000
+    return runtimeRawInt(x) / 1000000
 
 fn generic7(t, x: dex) -> int:
-    return @raw_int(x) / 1000000
+    return runtimeRawInt(x) / 1000000

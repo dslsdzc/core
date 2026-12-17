@@ -1,45 +1,70 @@
+// === io.cr ===
+// Core standard library: I/O.
+//
+// This file is the frontend half of the I/O abstraction. The platform
+// implementation (for Linux, src/os/linux/stdlib/storage.cr and process.cr)
+// supplies the actual handles and operations; this file only composes them.
+// No syscall number, errno value, or Linux flag belongs here.
+
+import @os osError
+import @os osResult
+import @os osStorage
+import @std os
+import @std text
 import fmt
 import byteOps
-// Core standard library: I/O.
-// print/println take a string. Other values become text through string
-// interpolation (`"${value}"`), which the checker rewrites before codegen.
-// Note: depends on fmt.cr (strlen) — see stdlib/_import.cr or import fmt
 
 // ── Streams ──
-// The semantic object is a byte sequence: a program is a stream transducer, and
-// an output is the world's input. Implementations isolate the system call, so
-// the language layer only sees `write`/`read`/`close`.
+// A program is a stream transducer. The interfaces name the contract; concrete
+// file and memory streams implement it, and the standard streams are exposed by
+// the platform through the OS facade.
+
 interface OutputStream:
-    fn write(this, buf: string, len: int) -> int
-    fn close(this) -> unit
+    fn writeSome(&mut this, bytes: string) -> WriteSomeResult
+    fn writeAll(&mut this, bytes: string) -> WriteAllResult
+    fn flush(&mut this) -> FlushResult
+    fn close(&mut this) -> CloseResult
 
 interface InputStream:
-    fn read(this, buf: string, len: int) -> int
-    fn close(this) -> unit
+    fn readSome(&mut this, capacity: int) -> BlockingReadSomeResult
+    fn readExact(&mut this, length: int) -> BlockingReadExactResult
+    fn close(&mut this) -> CloseResult
 
-// A file or terminal: the descriptor is the whole state.
-type FdStream = <
-    fd: int
+// A storage handle exposed as a stream. The handle supplies object identity;
+// the stream supplies the operation contract.
+type FileOutputStream = <
+    handle: FileHandle
 >
 
-impl OutputStream for FdStream:
-    fn write(this, buf: string, len: int) -> int:
-        return syscall3(1, this.fd, buf, len)
+impl OutputStream for FileOutputStream:
+    fn writeSome(&mut this, bytes: string) -> WriteSomeResult:
+        return writeSome(&this.handle, bytes)
 
-    fn close(this):
-        syscall3(3, this.fd, 0, 0)
-        return
+    fn writeAll(&mut this, bytes: string) -> WriteAllResult:
+        return writeAll(&this.handle, bytes)
 
-impl InputStream for FdStream:
-    fn read(this, buf: string, len: int) -> int:
-        return syscall3(0, this.fd, buf, len)
+    fn flush(&mut this) -> FlushResult:
+        return flush(&this.handle)
 
-    fn close(this):
-        syscall3(3, this.fd, 0, 0)
-        return
+    fn close(&mut this) -> CloseResult:
+        return close(&this.handle)
 
-// A memory buffer as a stream. The position is the cursor; writes and reads
-// advance it. Byte access goes through the kernel's cell helpers.
+type FileInputStream = <
+    handle: FileHandle
+>
+
+impl InputStream for FileInputStream:
+    fn readSome(&mut this, capacity: int) -> BlockingReadSomeResult:
+        return readSome(&this.handle, capacity)
+
+    fn readExact(&mut this, length: int) -> BlockingReadExactResult:
+        return readExact(&this.handle, length)
+
+    fn close(&mut this) -> CloseResult:
+        return close(&this.handle)
+
+// A memory buffer as a stream. Its capacity is fixed by the buffer's logical
+// length; a write that would pass the end reports what fit.
 type BufferStream = <
     buffer: string
     position: int
@@ -47,73 +72,134 @@ type BufferStream = <
 >
 
 impl OutputStream for BufferStream:
-    fn write(this, buf: string, len: int) -> int:
+    fn writeSome(&mut this, bytes: string) -> WriteSomeResult:
+        total := strlen(bytes)
+        available := this.length - this.position
+        if available < 0:
+            available = 0
+        count := total
+        if count > available:
+            count = available
         copied: int, mut = 0
-        while copied < len && this.position + copied < this.length:
-            // A `string` is a byte sequence: indexing it reads or writes one
-            // byte, so a buffer copy needs no width-named primitive.
-            this.buffer[this.position + copied] = buf[copied]
+        while copied < count:
+            putTextByte(this.buffer, this.position + copied, textByte(bytes, copied))
             copied += 1
-        this.position = this.position + copied
-        return copied
+        this.position = this.position + count
+        return WriteSomeResult::Written(<count: count>)
 
-    fn close(this):
-        return
+    fn writeAll(&mut this, bytes: string) -> WriteAllResult:
+        total := strlen(bytes)
+        available := this.length - this.position
+        if available < 0:
+            available = 0
+        count := total
+        if count > available:
+            count = available
+        copied: int, mut = 0
+        while copied < count:
+            putTextByte(this.buffer, this.position + copied, textByte(bytes, copied))
+            copied += 1
+        this.position = this.position + count
+        if count == total:
+            return WriteAllResult::Complete
+        return WriteAllResult::Partial(<count: count>)
+
+    fn flush(&mut this) -> FlushResult:
+        return FlushResult::Flushed
+
+    fn close(&mut this) -> CloseResult:
+        return CloseResult::Closed
 
 impl InputStream for BufferStream:
-    fn read(this, buf: string, len: int) -> int:
-        copied: int, mut = 0
-        while copied < len && this.position + copied < this.length:
-            buf[copied] = this.buffer[this.position + copied]
-            copied += 1
-        this.position = this.position + copied
-        return copied
+    fn readSome(&mut this, capacity: int) -> BlockingReadSomeResult:
+        if capacity <= 0:
+            return Err OsError::OutOfRange
+        remaining := this.length - this.position
+        if remaining <= 0:
+            return BlockingReadSomeResult::EndOfStream
+        count := capacity
+        if count > remaining:
+            count = remaining
+        data := substr(this.buffer, this.position, count)
+        this.position = this.position + count
+        return BlockingReadSomeResult::Data(<bytes: data>)
 
-    fn close(this):
-        return
+    fn readExact(&mut this, length: int) -> BlockingReadExactResult:
+        if length < 0:
+            return Err OsError::OutOfRange
+        if length == 0:
+            return BlockingReadExactResult::Complete(<bytes: "">)
+        available := this.length - this.position
+        if available < 0:
+            available = 0
+        count := length
+        if count > available:
+            count = available
+        data := substr(this.buffer, this.position, count)
+        this.position = this.position + count
+        if count < length:
+            return BlockingReadExactResult::EndOfStream(<bytes: data>)
+        return BlockingReadExactResult::Complete(<bytes: data>)
 
-// Byte-at-a-time access on a memory stream. This is the write layer's byte
-// definition: the mathematical layer asks for a byte, not for a width-named
-// primitive.
+    fn close(&mut this) -> CloseResult:
+        return CloseResult::Closed
+
+// Byte-at-a-time access on a memory stream.
 fn streamGetByte(stream: &mut BufferStream) -> int:
-    value := stream.buffer[stream.position]
+    value := textByte(stream.buffer, stream.position)
     stream.position = stream.position + 1
     return value
 
 fn streamPutByte(stream: &mut BufferStream, value: int):
-    stream.buffer[stream.position] = value % 256
+    putTextByte(stream.buffer, stream.position, value % 256)
     stream.position = stream.position + 1
     return
 
-// String-sink entry. The bootstrap backend has no generic method dispatch, so
-// this entry names the concrete stream type; the method then resolves to
-// FdStream.write at lowering.
-fn streamWrite(stream: &mut FdStream, buf: string, len: int) -> int:
-    return stream.write(buf, len)
+// ── Standard streams ──
 
-// Private stream sink. Keeping it separate from the generic entry points
-// prevents print/println from recursing into themselves.
-fn writeStr(s: string):
-    stdout := FdStream(<fd: 1>)
-    streamWrite(&mut stdout, s, strlen(s))
-    return
+@[!pub]
+fn standardInputStream() -> FileInputStream:
+    return <handle: standardInput()>
 
-// Non-generic string sinks. Stdlib internals use these so their diagnostic
-// sites do not instantiate the generic print family (which would force every
-// importer into monomorphized IR and disable region planning).
+@[!pub]
+fn standardOutputStream() -> FileOutputStream:
+    return <handle: standardOutput()>
+
+@[!pub]
+fn standardErrorStream() -> FileOutputStream:
+    return <handle: standardError()>
+
+fn tryWriteAll(stream: &mut FileOutputStream, text: string) -> bool:
+    result := stream.writeAll(text)
+    catch:
+        | _ => return false
+    match result:
+        | WriteAllResult::Complete => return true
+        | WriteAllResult::Partial(<count: _>) => return false
+
+// A print-family write either completes or aborts the process. The unsupported
+// `runtime.abort` spelling from the error-model proposal is represented here by
+// the OS process abort operation, behind the generic OS facade.
+fn writeStandardText(stream: FileOutputStream, text: string):
+    mutableStream: FileOutputStream, mut = stream
+    completed := tryWriteAll(&mut mutableStream, text)
+    if completed:
+        return
+    abortProcess("standard stream write failed\n")
+
 @[!pub]
 fn printStr(s: string):
-    writeStr(s)
+    stream := FileOutputStream(<handle: standardOutput()>)
+    writeStandardText(stream, s)
     return
 
 @[!pub]
 fn printlnStr(s: string):
-    writeStr(s)
-    r2 := syscall3(1, 1, "\n", 1)  // write(1, "\n", 1)
+    stream := FileOutputStream(<handle: standardOutput()>)
+    writeStandardText(stream, s)
+    writeStandardText(stream, "\n")
     return
 
-// Strings carry their own text; other values reach a string through string
-// interpolation at the call site, so these sinks take strings only.
 @[!pub]
 fn print(s: string):
     printStr(s)
@@ -125,60 +211,114 @@ fn println(s: string):
     return
 
 @[!pub]
+fn printErrStr(s: string):
+    stream := FileOutputStream(<handle: standardError()>)
+    writeStandardText(stream, s)
+    return
+
+@[!pub]
+fn printErr(s: string):
+    printErrStr(s)
+    return
+
+// ── File helpers ──
+
+fn readFileResult(path: string) -> string:
+    handle := openExisting(path, FileAccess::ReadOnly, defaultFileOpenOptions())
+    stream: FileInputStream, mut = <handle: handle>
+    builder: ChunkedTextBuilder, mut = newChunkedTextBuilder()
+    reading: bool, mut = true
+    while reading:
+        match stream.readSome(65536):
+            | BlockingReadSomeResult::Data(<bytes: part>) =>
+                builder.appendText(part)
+            | BlockingReadSomeResult::EndOfStream =>
+                reading = false
+    closed := stream.close()
+    return builder.finish()
+
+@[!pub]
 fn readFile(path: string) -> string:
-    fd := syscall3(2, path, 0, 0)  // open(path, O_RDONLY, 0)
-    if fd < 0:
-        return ""
-    fsize := syscall3(8, fd, 0, 2)  // lseek(fd, 0, SEEK_END)
-    if fsize < 0:
-        r1 := syscall3(3, fd, 0, 0)  // close(fd)
-        return ""
-    if fsize == 0:
-        // Pseudo-files such as /proc/self/environ report 0 from lseek SEEK_END, so
-        // their length is not trustworthy. Read until EOF instead. Without this,
-        // getEnv("CORE_SAFE") always read an empty string and CORE_SAFE=0 never
-        // disabled checks. Normal files keep the lseek path.
-        // Use loop with break instead of while: the self-hosted parser has a known
-        // crash on a bare while with a two-identifier condition.
-        r1 := syscall3(8, fd, 0, 0)  // lseek(fd, 0, SEEK_SET)
-        cap: mut = 4096
-        buf: mut = alloc(cap)
-        chunk := alloc(4096)
-        blen: mut = 0
-        loop:
-            n := syscall3(0, fd, chunk, 4096)  // read(fd, chunk, 4096)
-            if n <= 0:
-                break
-            if blen + n >= cap:
-                cap2: mut = cap
-                loop:
-                    if cap2 >= blen + n:
-                        break
-                    cap2 = cap2 * 2
-                nb := alloc(cap2)
-                byteCopy(buf, 0, nb, 0, blen)
-                buf = nb
-                cap = cap2
-            byteCopy(chunk, 0, buf, blen, n)
-            blen = blen + n
-        r2 := syscall3(3, fd, 0, 0)  // close(fd)
-        if blen <= 0:
-            return ""
-        return substr(buf, 0, blen)
-    r1 := syscall3(8, fd, 0, 0)  // lseek(fd, 0, SEEK_SET)
-    buf := alloc(fsize + 1)
-    nread := syscall3(0, fd, buf, fsize)  // read(fd, buf, size)
-    r2 := syscall3(3, fd, 0, 0)  // close(fd)
-    if nread > 0:
-        byteStore(buf, nread, 0)
-    return buf
+    result := readFileResult(path)
+    catch:
+        | _ => return ""
+    return result
+
+fn writeFileResult(path: string, content: string) -> int:
+    created := createAlways(path, FileAccess::WriteOnly, defaultFileOpenOptions())
+    handle := match created:
+        | CreateAlwaysResult::Created(<handle: found>) => found
+        | CreateAlwaysResult::Truncated(<handle: found>) => found
+    stream: FileOutputStream, mut = <handle: handle>
+    contentLength := strlen(content)
+    result := stream.writeAll(content)
+    complete := match result:
+        | WriteAllResult::Complete => true
+        | WriteAllResult::Partial(<count: _>) => false
+    closed := stream.close()
+    if complete:
+        return contentLength
+    return -1
 
 @[!pub]
 fn writeFile(path: string, content: string) -> int:
-    fd := syscall3(2, path, 577, 420)  // open O_WRONLY|O_CREAT|O_TRUNC, 0644
-    if fd < 0:
-        return -1
-    clen := strlen(content)
-    nwritten := syscall3(1, fd, content, clen)  // write(fd, content, len)
-    r1 := syscall3(3, fd, 0, 0)  // close(fd)
-    return nwritten
+    result := writeFileResult(path, content)
+    catch:
+        | _ => return -1
+    return result
+
+
+// ── Buffered file output ──
+//
+// A large serialized file is written through this buffered destination. It is a
+// system/IO type: the encoding layer supplies the bytes as memory, and this
+// layer owns the file handle and the flush policy.
+
+FLUSH_THRESHOLD : int = 1048576
+
+type FileOutput = <
+    handle: FileHandle
+    pending: ByteImage
+    length: int
+>
+
+@[!pub]
+fn newFileOutput(path: string) -> FileOutput:
+    created := createAlways(path, FileAccess::WriteOnly, defaultFileOpenOptions())
+    handle := match created:
+        | CreateAlwaysResult::Created(<handle: found>) => found
+        | CreateAlwaysResult::Truncated(<handle: found>) => found
+    return <handle: handle, pending: newByteImage(), length: 0>
+
+impl FileOutput:
+    fn writeBytes(&mut this, bytes: string):
+        byteImageAppend(&mut this.pending, bytes)
+        if byteImageLength(&this.pending) >= FLUSH_THRESHOLD:
+            flushPending(&mut this)
+
+    fn writeByte(&mut this, value: int):
+        byteImageAppendByte(&mut this.pending, value)
+        if byteImageLength(&this.pending) >= FLUSH_THRESHOLD:
+            flushPending(&mut this)
+
+    fn patchBytes(&mut this, offset: int, bytes: string):
+        flushPending(&mut this)
+        seek(&this.handle, offset)
+        writeAll(&this.handle, bytes)
+        seek(&this.handle, this.length)
+
+    fn position(&this) -> int:
+        return this.length + byteImageLength(&this.pending)
+
+    fn finish(&mut this) -> string:
+        flushPending(&mut this)
+        close(&this.handle)
+        return ""
+
+fn flushPending(output: &mut FileOutput):
+    count := byteImageLength(&output.pending)
+    if count == 0:
+        return
+    writeAll(&output.handle, byteImageBytes(&output.pending))
+    output.length += count
+    output.pending = newByteImage()

@@ -144,7 +144,7 @@ struct S:
 fn main() -> int:
     d : dex, apx = 7.0
     s: mut = S { f = d }
-    if @raw_int(s.f) / 1000000 != 7:
+    if runtimeRawInt(s.f) / 1000000 != 7:
         return 1
     if s.f != 7.0:
         return 2

@@ -15,13 +15,13 @@ type MetaPair = <
     pair: int
 >
 
-fn metaRegPairOf(varIdx: int) -> MetaPair?:
-    for mi in 0..backendOptMetaCount():
-        if optMetaKey(mi) == OPT_KEY_REG_ASSIGN:
-            cnt := optMetaCount(mi)
+fn metaRegPairOf(backend: &X86Backend, varIdx: int) -> MetaPair?:
+    for mi in 0..backend.optMetaCount:
+        if optMetaKey(backend, mi) == OPT_KEY_REG_ASSIGN:
+            cnt := optMetaCount(backend, mi)
             di: mut = 0
             while di < cnt:
-                if optMetaPairVar(mi, di) == varIdx:
+                if optMetaPairVar(backend, mi, di) == varIdx:
                     return <block: mi, pair: di>
                 di = di + 1
     return none
@@ -35,7 +35,7 @@ fn regMapReset(backend: &mut X86Backend):
     backend.varRegCount = 0
 
 fn regMapBuild(backend: &mut X86Backend):
-    need: mut = backendVarCount()
+    need: mut = backendVarCount(&backend.program)
     if need < 0:
         need = 0
     if need > backend.varRegCap:
@@ -46,17 +46,17 @@ fn regMapBuild(backend: &mut X86Backend):
     backend.varRegCount = need
     for zi in 0..need:
         encodeField(backend.varReg, zi * 8, -1, littleEndianField(8))
-    for mi in 0..backendOptMetaCount():
-        if optMetaKey(mi) == OPT_KEY_REG_ASSIGN:
-            dataLen: mut = optMetaDataLength(mi)
+    for mi in 0..backend.optMetaCount:
+        if optMetaKey(backend, mi) == OPT_KEY_REG_ASSIGN:
+            dataLen: mut = optMetaDataLength(backend, mi)
             if dataLen > OPT_META_DATA_LIMIT:
                 dataLen = OPT_META_DATA_LIMIT
             pair: mut = 0
             while 4 + pair * 8 < dataLen:
-                vi := optMetaPairVar(mi, pair)
+                vi := optMetaPairVar(backend, mi, pair)
                 if vi >= 0 && vi < need:
                     if decodeField(backend.varReg, vi * 8, signedLittleEndianField(8)) < 0:
-                        encodeField(backend.varReg, vi * 8, optMetaPairReg(mi, pair), littleEndianField(8))
+                        encodeField(backend.varReg, vi * 8, optMetaPairReg(backend, mi, pair), littleEndianField(8))
                 pair = pair + 1
     backend.varRegReady = true
 
@@ -72,21 +72,21 @@ fn regMapBuild(backend: &mut X86Backend):
 // these helpers scan the whole table. Injections run only in the cir debug
 // channel on small tables; production allocation uses the phase 5 range scan.
 fn regAssignVarEntries(backend: &mut X86Backend, varIdx: int, loc: int):
-    for e in 0..g_entry_count:
-        if backendEntryVar(e) == varIdx:
-            kern_loc_assign(e, loc)
+    for e in 0..corearchEntryTotal(&backend.program):
+        if corearchEntryVariableAt(&backend.program, e) == varIdx:
+            kernelLocationAssign(backend, e, loc)
 fn regClearVarEntries(backend: &mut X86Backend, varIdx: int):
-    for e in 0..g_entry_count:
-        if backendEntryVar(e) == varIdx:
-            kern_loc_clear(e)
+    for e in 0..corearchEntryTotal(&backend.program):
+        if corearchEntryVariableAt(&backend.program, e) == varIdx:
+            kernelLocationClear(backend, e)
 // Force var -> reg. If a pair exists, rewrite it in place; otherwise append a
 // pair. Append takes effect only when no earlier pair matches.
 fn metaSetReg(backend: &mut X86Backend, varIdx: int, reg: int):
     backend.varRegReady = false
-    pair := metaRegPairOf(varIdx)
+    pair := metaRegPairOf(backend, varIdx)
     match pair:
         | none => metaAppendRegAssign(backend, varIdx, reg)
-        | found => optMetaSetPairReg(found.block, found.pair, reg)
+        | found => optMetaSetPairReg(backend, found.block, found.pair, reg)
     regAssignVarEntries(backend, varIdx, reg)   // 登记表配对（判定逻辑同步）
 
 // Remove the allocation pair for var. Pairs in the block shift left, and an empty
@@ -94,37 +94,37 @@ fn metaSetReg(backend: &mut X86Backend, varIdx: int, reg: int):
 // so it does not participate in the rule 1 sweep.
 fn metaRemoveVar(backend: &mut X86Backend, varIdx: int):
     backend.varRegReady = false
-    for mi in 0..backendOptMetaCount():
-        if optMetaKey(mi) == OPT_KEY_REG_ASSIGN:
-            cnt: mut = optMetaCount(mi)
+    for mi in 0..backend.optMetaCount:
+        if optMetaKey(backend, mi) == OPT_KEY_REG_ASSIGN:
+            cnt: mut = optMetaCount(backend, mi)
             di: mut = 0
             while di < cnt:
-                if optMetaPairVar(mi, di) == varIdx:
+                if optMetaPairVar(backend, mi, di) == varIdx:
                     // Remove pair di: later pairs shift left by one pair.
                     sh: mut = di
                     while sh + 1 < cnt:
-                        optMetaSetPairVar(mi, sh, optMetaPairVar(mi, sh + 1))
-                        optMetaSetPairReg(mi, sh, optMetaPairReg(mi, sh + 1))
+                        optMetaSetPairVar(backend, mi, sh, optMetaPairVar(backend, mi, sh + 1))
+                        optMetaSetPairReg(backend, mi, sh, optMetaPairReg(backend, mi, sh + 1))
                         sh = sh + 1
                     cnt = cnt - 1
-                    optMetaSetCount(mi, cnt)
-                    optMetaSetDataLength(mi, 4 + cnt * 8)
+                    optMetaSetCount(backend, mi, cnt)
+                    optMetaSetDataLength(backend, mi, 4 + cnt * 8)
                     if cnt == 0:
                         // Remove the empty block: later blocks shift left by one stride.
                         mj: mut = mi
-                        while mj + 1 < backendOptMetaCount():
-                            optMetaCopyBlock(mj, mj + 1)
+                        while mj + 1 < backend.optMetaCount:
+                            optMetaCopyBlock(backend, mj, mj + 1)
                             mj = mj + 1
-                        backendSetOptMetaCount(backendOptMetaCount() - 1)
+                        backend.optMetaCount = backend.optMetaCount - 1
                     regClearVarEntries(backend, varIdx)   // 登记表配对（判定逻辑同步）
                     return
                 di = di + 1
 // REG_ASSIGN 对总数（--debug check-regalloc 看检查狗行；rc>0 = 寄存器真实分配实证）
-fn metaRegAssignTotal() -> int:
+fn metaRegAssignTotal(backend: &X86Backend) -> int:
     tot: mut = 0
-    for mi in 0..backendOptMetaCount():
-        if optMetaKey(mi) == OPT_KEY_REG_ASSIGN:
-            tot = tot + optMetaCount(mi)
+    for mi in 0..backend.optMetaCount:
+        if optMetaKey(backend, mi) == OPT_KEY_REG_ASSIGN:
+            tot = tot + optMetaCount(backend, mi)
     return tot
 
 // Append one OPT_KEY_REG_ASSIGN record using the same layout as
@@ -133,14 +133,14 @@ fn metaRegAssignTotal() -> int:
 // same rule.
 fn metaAppendRegAssign(backend: &mut X86Backend, varIdx: int, reg: int):
     backend.varRegReady = false
-    grow_opt_meta(backendOptMetaCount() + 1)
-    block := backendOptMetaCount()
-    encodeField(g_opt_meta, optMetaBlockOffset(block), OPT_KEY_REG_ASSIGN, littleEndianField(4))
-    optMetaSetDataLength(block, 4 + 8)
-    optMetaSetCount(block, 1)
-    optMetaSetPairVar(block, 0, varIdx)
-    optMetaSetPairReg(block, 0, reg)
-    backendSetOptMetaCount(backendOptMetaCount() + 1)
+    growOptMeta(backend, backend.optMetaCount + 1)
+    block := backend.optMetaCount
+    encodeField(backend.optMeta, optMetaBlockOffset(block), OPT_KEY_REG_ASSIGN, littleEndianField(4))
+    optMetaSetDataLength(backend, block, 4 + 8)
+    optMetaSetCount(backend, block, 1)
+    optMetaSetPairVar(backend, block, 0, varIdx)
+    optMetaSetPairReg(backend, block, 0, reg)
+    backend.optMetaCount = backend.optMetaCount + 1
 
 // ------------------------------------------------------------------
 // Register allocation: CAG (context-aware greedy)
@@ -217,10 +217,9 @@ fn labelPosOf(id: int, labId: string, labPs: string, n: int) -> int?:
 // frame slots.
 fn allocRegisters(backend: &mut X86Backend):
     regMapReset(backend, )
-    if g_opt_level < 1:
+    if backend.optLevel < 1:
         return
     // 先计算存在区间表，尾部重建版本条目表，判定消费同源数据。
-    compute_live_ranges()
     MAX_REGS : int = 5
     // callee-saved 物理寄存器（rbx, r12-r15；x86 枚举号，e2_mov/e2_ld REX 编码）
     regPhys : string, mut = alloc(5 * 8)
@@ -230,12 +229,12 @@ fn allocRegisters(backend: &mut X86Backend):
     encodeField(regPhys, 24, 14, littleEndianField(8))
     encodeField(regPhys, 32, 15, littleEndianField(8))
     fi: mut = 0
-    while fi < backendFunctionCount():
-        ic := backendFunctionInstrCount(fi)
-        ist := backendFunctionInstrStart(fi)
-        vc := backendFunctionVarCount(fi)
-        vs := backendFunctionVarStart(fi)
-        pc := backendFunctionParamCount(fi)
+    while fi < backendFunctionCount(&backend.program):
+        ic := backendFunctionInstrCount(&backend.program, fi)
+        ist := backendFunctionInstrStart(&backend.program, fi)
+        vc := backendFunctionVarCount(&backend.program, fi)
+        vs := backendFunctionVarStart(&backend.program, fi)
+        pc := backendFunctionParamCount(&backend.program, fi)
         if vc <= 0 || ic <= 0:
             fi = fi + 1
             next
@@ -259,10 +258,10 @@ fn allocRegisters(backend: &mut X86Backend):
         ii: mut = 0
         while ii < ic:
             inst := ist + ii
-            op := backendInstructionAt(inst).op
-            d := backendInstructionAt(inst).destination
-            s1 := backendInstructionAt(inst).first
-            s2 := backendInstructionAt(inst).second
+            op := backendInstructionAt(&backend.program, inst).op
+            d := backendInstructionAt(&backend.program, inst).destination
+            s1 := backendInstructionAt(&backend.program, inst).first
+            s2 := backendInstructionAt(&backend.program, inst).second
             dIsVar: mut = 1
             if op == BackendOpKind::StoreIndex || op == BackendOpKind::StoreField:
                 dIsVar = 0
@@ -286,7 +285,7 @@ fn allocRegisters(backend: &mut X86Backend):
                     encodeField(hazDyn, (s1 - vs) * 8, 1, littleEndianField(8))
                 if s2 >= vs && s2 < vs + vc:
                     encodeField(hazDyn, (s2 - vs) * 8, 1, littleEndianField(8))
-            tk: mut = backendInstructionAt(inst).typeKind
+            tk: mut = backendInstructionAt(&backend.program, inst).typeKind
             if backendTypeKind(tk) == BackendTypeKind::Dex || backendTypeKind(tk) == BackendTypeKind::DexS:
                 if d >= vs && d < vs + vc:
                     encodeField(hazDex, (d - vs) * 8, 1, littleEndianField(8))
@@ -299,8 +298,8 @@ fn allocRegisters(backend: &mut X86Backend):
         ln: mut = 0
         ii = 0
         while ii < ic:
-            if backendInstructionAt(ist + ii).op == BackendOpKind::Label:
-                if backendInstructionAt(ist + ii).first >= 0:
+            if backendInstructionAt(&backend.program, ist + ii).op == BackendOpKind::Label:
+                if backendInstructionAt(&backend.program, ist + ii).first >= 0:
                     ln = ln + 1
             ii = ii + 1
         labId : string, mut = alloc(ln * 8)
@@ -308,8 +307,8 @@ fn allocRegisters(backend: &mut X86Backend):
         li: mut = 0
         ii = 0
         while ii < ic:
-            if backendInstructionAt(ist + ii).op == BackendOpKind::Label && backendInstructionAt(ist + ii).first >= 0:
-                encodeField(labId, li * 8, backendInstructionAt(ist + ii).first, littleEndianField(8))
+            if backendInstructionAt(&backend.program, ist + ii).op == BackendOpKind::Label && backendInstructionAt(&backend.program, ist + ii).first >= 0:
+                encodeField(labId, li * 8, backendInstructionAt(&backend.program, ist + ii).first, littleEndianField(8))
                 encodeField(labPs, li * 8, ii, littleEndianField(8))
                 li = li + 1
             ii = ii + 1
@@ -320,9 +319,9 @@ fn allocRegisters(backend: &mut X86Backend):
         ii = 0
         for ii in 0..ic:
             inst := ist + ii
-            op := backendInstructionAt(inst).op
+            op := backendInstructionAt(&backend.program, inst).op
             if op == BackendOpKind::Jump:
-                tp := labelPosOf(backendInstructionAt(inst).first, labId, labPs, ln)
+                tp := labelPosOf(backendInstructionAt(&backend.program, inst).first, labId, labPs, ln)
                 if tp != none:
                     targetPos := x86RequiredVar(tp)
                     if targetPos < ii:
@@ -355,10 +354,10 @@ fn allocRegisters(backend: &mut X86Backend):
                 pp: mut = t0
                 while pp <= b0:
                     inst := ist + pp
-                    op := backendInstructionAt(inst).op
-                    d := backendInstructionAt(inst).destination
-                    s1 := backendInstructionAt(inst).first
-                    s2 := backendInstructionAt(inst).second
+                    op := backendInstructionAt(&backend.program, inst).op
+                    d := backendInstructionAt(&backend.program, inst).destination
+                    s1 := backendInstructionAt(&backend.program, inst).first
+                    s2 := backendInstructionAt(&backend.program, inst).second
                     dIsVar2: mut = 1
                     if op == BackendOpKind::StoreIndex || op == BackendOpKind::StoreField:
                         dIsVar2 = 0
@@ -412,20 +411,20 @@ fn allocRegisters(backend: &mut X86Backend):
                     zz = zz + 1
                 pp = t0
                 while pp <= b0:
-                    if backendInstructionAt(ist + pp).op == BackendOpKind::Match:
+                    if backendInstructionAt(&backend.program, ist + pp).op == BackendOpKind::Match:
                         // Every CASE target is a conditional successor. Mark
                         // each forward arm entry as skippable, exactly like a
                         // BRANCH target. Over-marking only lowers register
                         // pressure, so duplicate targets are harmless.
-                        mc := backendInstructionAt(ist + pp).third
-                        ms := backendInstructionAt(ist + pp).second
+                        mc := backendInstructionAt(&backend.program, ist + pp).third
+                        ms := backendInstructionAt(&backend.program, ist + pp).second
                         mj: mut = 0
                         while mj < mc:
-                            mtgt := backendCaseTargetAt(ms + mj)
+                            mtgt := backendCaseTargetAt(&backend.program, ms + mj)
                             mlab: int? = none
-                            if mtgt >= 0 && mtgt < backendInstructionCount():
-                                if backendInstructionAt(mtgt).op == BackendOpKind::Label:
-                                    mlab = backendInstructionAt(mtgt).first
+                            if mtgt >= 0 && mtgt < backendInstructionCount(&backend.program):
+                                if backendInstructionAt(&backend.program, mtgt).op == BackendOpKind::Label:
+                                    mlab = backendInstructionAt(&backend.program, mtgt).first
                             if mlab != none:
                                 mtOpt := labelPosOf(x86RequiredVar(mlab), labId, labPs, ln)
                                 if mtOpt != none:
@@ -434,8 +433,8 @@ fn allocRegisters(backend: &mut X86Backend):
                                         encodeField(skp, (pp + 1 - t0) * 8, decodeField(skp, (pp + 1 - t0) * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
                                         encodeField(skp, (mt - t0) * 8, decodeField(skp, (mt - t0) * 8, signedLittleEndianField(8)) - 1, littleEndianField(8))
                             mj = mj + 1
-                    else if backendInstructionAt(ist + pp).op == BackendOpKind::Jump:
-                        t1Opt := labelPosOf(backendInstructionAt(ist + pp).first, labId, labPs, ln)
+                    else if backendInstructionAt(&backend.program, ist + pp).op == BackendOpKind::Jump:
+                        t1Opt := labelPosOf(backendInstructionAt(&backend.program, ist + pp).first, labId, labPs, ln)
                         if t1Opt != none:
                             t1 := x86RequiredVar(t1Opt)
                             if t1 > pp && t1 <= b0:
@@ -474,14 +473,14 @@ fn allocRegisters(backend: &mut X86Backend):
         lv = 0
         while lv < vc:
             gv := vs + lv
-            f := live_first(fi, gv)
-            l := live_last(fi, gv)
+            f := corearchLiveFirst(&backend.program, fi, gv)
+            l := corearchLiveLast(&backend.program, fi, gv)
             if f < 0 || l <= f:
                 lv = lv + 1
                 next
             // 未用 / 单指令引用
-            ty := backendVarTypeKind(gv)
-            if backendVarTypeKind(gv) == BackendTypeKind::Dex || backendVarTypeKind(gv) == BackendTypeKind::DexS || backendVarTypeKind(gv) == BackendTypeKind::Dyn || backendVarTypeKind(gv) == BackendTypeKind::Unit:
+            ty := backendVarTypeKind(&backend.program, gv)
+            if backendVarTypeKind(&backend.program, gv) == BackendTypeKind::Dex || backendVarTypeKind(&backend.program, gv) == BackendTypeKind::DexS || backendVarTypeKind(&backend.program, gv) == BackendTypeKind::Dyn || backendVarTypeKind(&backend.program, gv) == BackendTypeKind::Unit:
                 lv = lv + 1
                 next
             if decodeField(hazConst, lv * 8, signedLittleEndianField(8)) != 0 || decodeField(hazRef, lv * 8, signedLittleEndianField(8)) != 0 || decodeField(hazI2f, lv * 8, signedLittleEndianField(8)) != 0 || decodeField(hazDyn, lv * 8, signedLittleEndianField(8)) != 0 || decodeField(hazDex, lv * 8, signedLittleEndianField(8)) != 0:
@@ -571,16 +570,16 @@ fn allocRegisters(backend: &mut X86Backend):
                 nIn: mut = rc - pb
                 if nIn > 5:
                     nIn = 5
-                ei: mut = backendOptMetaCount()
-                grow_opt_meta(ei + 1)
-                encodeField(g_opt_meta, optMetaBlockOffset(ei), OPT_KEY_REG_ASSIGN, littleEndianField(4))
-                optMetaSetDataLength(ei, 4 + nIn * 8)
-                optMetaSetCount(ei, nIn)
+                ei: mut = backend.optMetaCount
+                growOptMeta(backend, ei + 1)
+                encodeField(backend.optMeta, optMetaBlockOffset(ei), OPT_KEY_REG_ASSIGN, littleEndianField(4))
+                optMetaSetDataLength(backend, ei, 4 + nIn * 8)
+                optMetaSetCount(backend, ei, nIn)
                 for pi in 0..nIn:
                     lvp := decodeField(asgLv, (pb + pi) * 8, signedLittleEndianField(8))
-                    optMetaSetPairVar(ei, pi, vs + lvp)
-                    optMetaSetPairReg(ei, pi, decodeField(varAsg, lvp * 8, signedLittleEndianField(8)))
-                backendSetOptMetaCount(ei + 1)
+                    optMetaSetPairVar(backend, ei, pi, vs + lvp)
+                    optMetaSetPairReg(backend, ei, pi, decodeField(varAsg, lvp * 8, signedLittleEndianField(8)))
+                backend.optMetaCount = ei + 1
                 pb = pb + nIn
             // 阶段 5 尾：写位置登记表。g_opt_meta 是发射路径私有结构，由 instr.cr
             // get_reg_for_var 消费；判定逻辑读取 kern_loc_assign 写入的登记表。每个
@@ -589,8 +588,8 @@ fn allocRegisters(backend: &mut X86Backend):
             // [entry_start(fi), entry_start + entry_count) 中 backendEntryVar(e) == vw 的条目，
             // 调用 kern_loc_assign。这与判定侧 meta_reg_for_var 的投影语义等价。
             // 分配器将来升到条目级时按条目登记，判定零改动。
-            es := entry_start(fi)
-            ec := entry_count(fi)
+            es := corearchEntryStart(&backend.program, fi)
+            ec := corearchEntryCount(&backend.program, fi)
             ai = 0
             for ai in 0..rc:
                 lvp := decodeField(asgLv, ai * 8, signedLittleEndianField(8))
@@ -599,8 +598,8 @@ fn allocRegisters(backend: &mut X86Backend):
                 ej: mut = 0
                 while ej < ec:
                     e := es + ej
-                    if backendEntryVar(e) == vw:
-                        kern_loc_assign(e, rn)
+                    if corearchEntryVariableAt(&backend.program, e) == vw:
+                        kernelLocationAssign(backend, e, rn)
                     ej = ej + 1
         fi = fi + 1
     regMapBuild(backend, )

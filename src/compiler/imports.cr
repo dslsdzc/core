@@ -13,7 +13,6 @@
 // A project *is* its graph: there is no second "library" identity to keep in step. Physical location comes from the
 // workspace that lists a project's files, so nothing here turns a module path into a file-system path.
 
-import @std byteOps
 import @std fmt
 
 // One import as the loader needs it: the module path, the project a cross-graph import names, and where it was written.
@@ -38,12 +37,10 @@ type ImportRequest = <
 // that take one.
 fn pathOf(segments: [int], start: int, count: int) -> [int]:
     path: [int], mut = []
-    index: int, mut = 0
-    while index < count:
+    for index in 0..count:
         position := start + index
         if position >= 0 && position < sequenceCount(segments):
             path = [...path, segments[position]]
-        index += 1
     return path
 
 // Collect every import of a file, in source order.
@@ -125,17 +122,21 @@ fn unitModulePath(state: &mut CompilerState, path: string, declarations: [AstNod
         | none => [internString(state, fileStem(path))]
         | declared => declared
 
+// The last path component, with its extension if it has one.
+@[!pub]
+fn lastPathComponent(path: string) -> string:
+    name: string, mut = ""
+    for character in path:
+        match character:
+            | "/" => name = ""
+            | _ => name = name + character
+    return name
+
 // A file's name without its directory and without `.cr`.
 @[!pub]
 fn fileStem(path: string) -> string:
-    lastSlash: int, mut = 0
-    position: int, mut = 0
-    while position < strlen(path):
-        if textByteAt(path, position) == 47:
-            lastSlash = position
-        position += 1
-    name := substr(path, lastSlash + 1, strlen(path) - lastSlash - 1)
-    if strlen(name) > 3 && streq(substr(name, strlen(name) - 3, 3), ".cr") != 0:
+    name := lastPathComponent(path)
+    if strlen(name) > 3 && substr(name, strlen(name) - 3, 3) == ".cr":
         return substr(name, 0, strlen(name) - 3)
     return name
 
@@ -239,11 +240,9 @@ fn moduleEntryIndex(entries: [ModuleEntry], path: [int]) -> int?:
 fn sameModulePath(left: [int], right: [int]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if left[position] != right[position]:
             return false
-        position += 1
     return true
 
 // ── Import resolution ──
@@ -345,13 +344,14 @@ fn isImportManifest(path: string) -> bool:
 
 // The directory a path lives in, with its trailing slash; the empty string at the top.
 fn directoryOf(path: string) -> string:
-    lastSlash: int, mut = 0
-    position: int, mut = 0
-    while position < strlen(path):
-        if textByteAt(path, position) == 47:
-            lastSlash = position
-        position += 1
-    return substr(path, 0, lastSlash + 1)
+    directory: string, mut = ""
+    component: string, mut = ""
+    for character in path:
+        component = component + character
+        if character == "/":
+            directory = directory + component
+            component = ""
+    return directory
 
 // Whether a manifest's directory contains a unit: a manifest at `a/_import.cr` applies to `a/b.cr` and `a/c/d.cr`.
 //
@@ -390,11 +390,9 @@ fn sortByDepth(paths: [string]) -> [string]:
     return sorted
 
 fn insertByDepth(sorted: [string], path: string) -> [string]:
-    position: int, mut = 0
-    while position < sequenceCount(sorted):
+    for position in 0..sequenceCount(sorted):
         if depthOf(path) < depthOf(sorted[position]):
             return insertAt(sorted, position, path)
-        position += 1
     return [...sorted, path]
 
 fn insertAt(values: [string], position: int, value: string) -> [string]:
@@ -412,9 +410,7 @@ fn insertAt(values: [string], position: int, value: string) -> [string]:
 // How many directory components a path contains.
 fn depthOf(path: string) -> int:
     depth: int, mut = 0
-    position: int, mut = 0
-    while position < strlen(path):
-        if textByteAt(path, position) == 47:
+    for character in path:
+        if character == "/":
             depth += 1
-        position += 1
     return depth

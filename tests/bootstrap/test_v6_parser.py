@@ -654,7 +654,7 @@ def go_await_yield_unsafe():
     body = fn_body(
         'handle := go some_work(arg1, arg2)\n'
         'result := await handle\n'
-        'value := unsafe: @str_of(buf)\n'
+        'value := unsafe: @sizeOf(buf)\n'
         'raw := unsafe:\n'
         '    a := 1\n'
         '    a + 1\n'

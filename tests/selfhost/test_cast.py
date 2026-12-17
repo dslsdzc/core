@@ -1,7 +1,10 @@
-"""`cast` operator: spelling, whitelist, and conversion semantics.
+#!/usr/bin/env python3
+"""Removed `cast` / `as` conversion syntax must be rejected.
 
-The operator replaced `as`. `cast<T>(expr)` was a V3 leftover and is gone.
-Anything outside the whitelist is `error[TA09]`, not a silent bit copy.
+Core has no cast operator (docs/developer/syntax.md): numeric and pointer
+conversions belong to explicit standard-library APIs with named source/target
+semantics. The old infix spellings and the `cast<T>(expr)` form are therefore
+negative examples on the current check and ccr surfaces.
 """
 
 import os
@@ -13,182 +16,73 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parents[2]
 COREC = os.environ.get("COREC_BIN") or str(BASE / "build" / "corec")
 
+CASES = [
+    ("old_operator_int_to_dex",
+     "fn main() -> int:\n    d : dex = 7 cast dex\n    return 0\n",
+     "error[S00003]"),
+    ("old_operator_dex_to_int",
+     "fn main() -> int:\n    return 1.5 cast int\n",
+     "error[S00003]"),
+    ("old_operator_pointer",
+     "fn main() -> int:\n    p : *int = 4096 cast *int\n    return 0\n",
+     "error[S00003]"),
+    ("old_as_operator",
+     "fn main() -> int:\n    return 1.5 as int\n",
+     "error[S00003]"),
+    ("old_angle_cast",
+     "fn main() -> int:\n    return cast<int>(1)\n",
+     "error[T00007]"),
+]
 
-def run(cmd, timeout=120):
+
+def run(args, env, timeout=60):
     try:
-        return subprocess.run(cmd, cwd=BASE, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(
+            [str(COREC), *args],
+            cwd=BASE,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
     except subprocess.TimeoutExpired:
         return None
 
 
-def build_run(name, source, want_rc):
-    with tempfile.TemporaryDirectory(prefix="core_cast_") as tmp:
-        root = Path(tmp)
-        src = root / "main.cr"
-        src.write_text(source)
-        out = root / "a.out"
-        b = run([COREC, "build", str(src), "-o", str(out), "--static"], timeout=180)
-        if b is None or b.returncode != 0:
-            print(f"[FAIL] {name}: build failed")
-            if b is not None:
-                print(b.stdout)
-                print(b.stderr)
-            return False
-        r = run([str(out)], timeout=10)
-        if r is None or r.returncode != want_rc:
-            got = "timeout" if r is None else r.returncode
-            print(f"[FAIL] {name}: run rc={got} want={want_rc}")
-            return False
-        print(f"[PASS] {name}: run rc={r.returncode}")
-        return True
-
-
-def check_rejects(name, source, code, exact=True, want_artifact=False):
-    with tempfile.TemporaryDirectory(prefix="core_cast_neg_") as tmp:
-        root = Path(tmp)
-        src = root / "main.cr"
-        src.write_text(source)
-        out = root / "a.out"
-        b = run([COREC, "build", str(src), "-o", str(out), "--static"], timeout=120)
-        text = "" if b is None else b.stdout + b.stderr
-        if b is None or b.returncode == 0:
-            print(f"[FAIL] {name}: expected rejection, got rc={'timeout' if b is None else b.returncode}")
-            print(text)
-            return False
-        hit = True
-        if code is not None:
-            hit = ("error[" + code + "]") in text if exact else ("error[" + code) in text
-        if not hit:
-            print(f"[FAIL] {name}: rc={b.returncode} but no error[{code}]")
-            print(text)
-            return False
-        if not want_artifact and out.exists():
-            print(f"[FAIL] {name}: rejected build left an artifact")
-            return False
-        print(f"[PASS] {name}: rc={b.returncode} + error[{code}]" if code else f"[PASS] {name}: rc={b.returncode}")
-        return True
-
-
-def main():
-    ok = []
-
-    ok.append(build_run(
-        "int_to_dex_is_exact",
-        """fn main() -> int:
-    d : dex = 7 cast dex
-    raw := @raw_int(d)
-    if raw != 7000000:
-        return 1
-    return 42
-""",
-        42,
-    ))
-
-    ok.append(build_run(
-        "dex_to_int_truncates",
-        """fn main() -> int:
-    return 1.5 cast int
-""",
-        1,
-    ))
-
-    ok.append(build_run(
-        "dex_to_int_truncates_negative",
-        """fn main() -> int:
-    return (0.0 - 1.5) cast int
-""",
-        255,
-    ))
-
-    ok.append(build_run(
-        "identity_cast",
-        """fn main() -> int:
-    x := 7
-    y := x cast int
-    return y
-""",
-        7,
-    ))
-
-    ok.append(build_run(
-        "char_round_trip",
-        """fn main() -> int:
-    c := 'A' cast int
-    d := c cast char
-    if d != 'A':
-        return 2
-    return 42
-""",
-        42,
-    ))
-
-    ok.append(check_rejects(
-        "pointer_to_int_not_offered",
-        """fn main() -> int:
-    unsafe:
-        p := 4096 cast *int
-        n := p cast int
-        return n % 256
-""",
-        "TA09",
-    ))
-
-    ok.append(check_rejects(
-        "string_to_int_rejected",
-        """fn main() -> int:
-    s := "a"
-    return s cast int
-""",
-        "TA09",
-    ))
-
-    ok.append(check_rejects(
-        "bool_to_int_rejected",
-        """fn main() -> int:
-    b := true
-    return b cast int
-""",
-        "TA09",
-    ))
-
-    ok.append(build_run(
-        "pointer_cast_is_not_the_safety_check",
-        """fn main() -> int:
-    p := 4096 cast *int
-    q := p cast *int
-    return 42
-""",
-        42,
-    ))
-
-    ok.append(check_rejects(
-        "external_deref_still_needs_unsafe",
-        """fn main() -> int:
-    p := 4096 cast *int
-    return *p
-""",
-        "TU03",
-    ))
-
-    ok.append(check_rejects(
-        "as_keyword_removed",
-        """fn main() -> int:
-    return 1.5 as int
-""",
-        None,
-    ))
-
-    ok.append(check_rejects(
-        "angle_bracket_cast_removed",
-        """fn main() -> int:
-    return cast<int>(1)
-""",
-        None,
-    ))
-
-    passed = sum(1 for x in ok if x)
-    print(f"{passed}/{len(ok)} passed")
-    return 0 if all(ok) else 1
+def main() -> int:
+    env = dict(os.environ)
+    env.pop("CORE_LEGACY", None)
+    passed = 0
+    for name, source, code in CASES:
+        with tempfile.TemporaryDirectory(prefix="core_cast_removed_") as tmp:
+            src = Path(tmp) / "main.cr"
+            src.write_text(source, encoding="utf-8")
+            check = run(["check", str(src)], env)
+            ccr = run(["ccr", str(src)], env)
+            check_text = "" if check is None else check.stdout + check.stderr
+            ccr_text = "" if ccr is None else ccr.stdout + ccr.stderr
+            artifact = Path(str(src) + ".ccr")
+            ok = (
+                check is not None
+                and ccr is not None
+                and check.returncode != 0
+                and ccr.returncode != 0
+                and code in check_text
+                and code in ccr_text
+                and not artifact.exists()
+            )
+            if ok:
+                passed += 1
+                print(f"[PASS] {name}: check/ccr reject with {code}")
+            else:
+                print(f"[FAIL] {name}")
+                print(f"  check rc={None if check is None else check.returncode}")
+                print(f"  ccr rc={None if ccr is None else ccr.returncode}")
+                print(f"  expected {code}")
+                print(check_text)
+                print(ccr_text)
+    print(f"{passed}/{len(CASES)} passed")
+    return 0 if passed == len(CASES) else 1
 
 
 if __name__ == "__main__":

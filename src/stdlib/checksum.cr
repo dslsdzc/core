@@ -6,10 +6,9 @@
 // the ISO-HDLC defaults once. The byte output is an external contract: the known-answer value of "123456789" is
 // 0xCBF43926, and any change to the arithmetic must keep that value.
 
-import byteOps
 import fmt
 import hex
-import word_ops
+import wordOps
 
 // Reflected polynomial and the standard initial and final values.
 CRC32_POLYNOMIAL_ISO_HDLC : int = 3988292384
@@ -36,7 +35,7 @@ fn crc32Update(state: int, data: string, polynomial: int) -> int:
     current: int, mut = state
     position: int, mut = 0
     while position < strlen(data):
-        current = crc32Step(current, byteLoad(data, position), polynomial)
+        current = crc32Step(current, textByte(data, position), polynomial)
         position += 1
     return current
 
@@ -55,5 +54,9 @@ fn crc32With(data: string, initial: int, polynomial: int) -> int:
 @[!pub]
 fn crc32Hex(data: string) -> string:
     digits := alloc(4)
-    encodeField(digits, 0, crc32(data), <digits: 4, leastSignificantFirst: false, signed: false>)
+    value := crc32(data)
+    putTextByte(digits, 0, (value / 16777216) % 256)
+    putTextByte(digits, 1, (value / 65536) % 256)
+    putTextByte(digits, 2, (value / 256) % 256)
+    putTextByte(digits, 3, value % 256)
     return hexEncode(digits)

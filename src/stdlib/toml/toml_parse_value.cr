@@ -78,7 +78,7 @@ fn tomlFloatAhead(cursor: TomlCursor, source: string) -> bool:
             next = unchanged
     length := strlen(source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         match tomlCharKind(current):
             | TomlCharKind::Dot =>
                 return true

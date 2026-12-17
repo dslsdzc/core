@@ -50,7 +50,6 @@ MEM_RC = 5  # 6+3-4（链式加减 + 内存读写，与 tests/hit/smoke_mem.cr �
 MOD_SRC = "fn main() -> int:\n    a := 7\n    b := 3\n    return a % b\n"
 
 # v ∈ `\d+` 或 `pool\d+`（池引用）。emit 侧格式见 corearch.cr `dump_ev` 分支。
-_EV_DUMP_RE = re.compile(r"ev (\S+) dst=(\S+) s1=(\S+) s2=(\S+)$")
 
 # 事件 1-4 的 M1 模板（step 全字段 / legacy 字节；判定依据与突变自证共用）
 _EV14_STEP = {
@@ -943,7 +942,7 @@ def ev14_template_problems(events) -> list:
     """
     probs = []
     inj_names = {ln.split()[1] for ln in
-                 (JUMP_EVENTS + DISP_EVENTS + BIG_EVENTS + IMM_EVENTS + POOL_EVENTS)}
+                 (IMM_EVENTS + POOL_EVENTS)}
     overlap = inj_names & {"sub", "nand"}
     if overlap:
         probs.append(f"注入语料意外覆盖 sub/nand（{sorted(overlap)}）——事件 1-4 "

@@ -17,8 +17,7 @@
 //   * every table becomes a member of one per-compilation `CompilerState`
 //     instead of a mutable global.
 //
-// Status: not yet in the build unit. It joins `src/compiler/_import.cr` when the
-// pass migration lands; wiring it earlier would declare every table twice.
+// Status: the active corec unit uses this model directly.
 
 // ── 1. Kinds ──
 
@@ -642,6 +641,9 @@ enum DiagnosticSeverity:
 fn primaryLabel(span: Span) -> DiagnosticLabel:
     return <span: span, role: LabelRole::Primary, message: "">
 
+fn emptySpan() -> Span:
+    return <start: <file: 0, line: 0, column: 0>, end: <file: 0, line: 0, column: 0>>
+
 fn diagnosticOf(severity: DiagnosticSeverity, code: ErrorCode, message: string, span: Span) -> Diagnostic:
     return <severity: severity, code: code, message: message, labels: [primaryLabel(span)], notes: []>
 
@@ -669,7 +671,7 @@ enum TypeNode:
     | Tuple(<span: Span, elements: [TypeNode]>)
     | Relation(<span: Span, fields: [TypeField]>)
     | Inferred(<span: Span>)
-    | FunctionType(<span: Span, parameters: [TypeNode], result: TypeNode>)
+    | FunctionType(<span: Span, parameters: [TypeNode], result: TypeNode, external: bool>)
     | FixedSequence(<span: Span, element: TypeNode, length: AstNode>)
 // A field of a named-relation type: `name: Type`. §3.11 defines the alias over a relation
 // shape, so the field pair is the unit the checker resolves.
@@ -704,6 +706,7 @@ enum PatternNode:
     | String(<span: Span, text: int>)
     | Variant(<span: Span, qualifier: int, name: int, payload: [PatternNode]>)
     | Tuple(<span: Span, elements: [PatternNode]>)
+    | Sequence(<span: Span, elements: [PatternNode], rest: RestBinding?>)
     // A named-relation pattern. The member names and their sub-patterns are two
     // parallel sequences: a sub-pattern is itself a pattern, and a record that
     // carried one would put an enum inside a record inside a sequence.
@@ -1102,6 +1105,10 @@ type ManagedSourceFile = <
     path: string
     text: string
     library: int
+    // Derived line-start byte offsets. Not a line table: it stores offsets into
+    // `text`, not a second copy of it. A lookup then slices only the requested
+    // line instead of scanning the whole file for every diagnostic.
+    lineStarts: [int]
 >
 
 // Surface coordinates defined by the language's layout rules (§1.6).
@@ -1300,6 +1307,19 @@ enum DFEdgeKind:
     | Data
     | State
 
+type PendingDataflowEdge = <
+    fromNode: int
+    toNode: int
+    kind: DFEdgeKind
+>
+type PendingHdfgNode = <
+    node: DFNode
+    region: int?
+    source: Span?
+    arguments: [int]
+>
+
+
 // One node of the dataflow graph.
 enum NodeOperator:
     | BinaryOperator(<operator: BinOp>)
@@ -1459,7 +1479,6 @@ type PreGraphTypeFacts = <
     typeTerms: [TypeTerm]
     typeItems: [int]
     signatureOfFunction: [Signature]
-    functionParameters: [[ParameterBinding]]
     symbolType: [int?]
     // Function declaration records (parameter/return type kinds, declaration
     // nodes, labels, generic names) belong to the type-analysis result; their
@@ -1468,41 +1487,82 @@ type PreGraphTypeFacts = <
 >
 
 // Type facts that may depend on the HDFG. Node result types are derived after
-// lowering; they are not an input to HDFGBuilder.
+// lowering; they are not an input to HDFGBuilder. The post-graph type tables are
+// private to this fact: GraphDerivation may extend the canonical type space for
+// node result types without rewriting TypeFacts[PreGraph].
+fn copyPreGraphTypeFacts(pre: PreGraphTypeFacts) -> PreGraphTypeFacts:
+    return <
+        structs: pre.structs
+        enums: pre.enums
+        typeAliases: pre.typeAliases
+        interfaces: pre.interfaces
+        implInfos: pre.implInfos
+        typeRows: pre.typeRows
+        typeTerms: pre.typeTerms
+        typeItems: pre.typeItems
+        signatureOfFunction: pre.signatureOfFunction
+        symbolType: pre.symbolType
+        functions: pre.functions
+    >
+
+fn preGraphTypeFactsWithTables(pre: PreGraphTypeFacts, typeRows: [TypeRow], typeTerms: [TypeTerm], typeItems: [int]) -> PreGraphTypeFacts:
+    return <
+        structs: pre.structs
+        enums: pre.enums
+        typeAliases: pre.typeAliases
+        interfaces: pre.interfaces
+        implInfos: pre.implInfos
+        typeRows: typeRows
+        typeTerms: typeTerms
+        typeItems: typeItems
+        signatureOfFunction: pre.signatureOfFunction
+        symbolType: pre.symbolType
+        functions: pre.functions
+    >
+
 type PostGraphTypeFacts = <
     nodeTypes: [int?]
+    typeRows: [TypeRow]
+    typeTerms: [TypeTerm]
+    typeItems: [int]
 >
 
 type TypeFacts = <
     preGraph: PreGraphTypeFacts
-    postGraph: PostGraphTypeFacts
+>
+
+// Derived indices and provenance beside the HDFG authority. Producer lookup,
+// binding multiplicity and source spans can be rebuilt from the graph and frontend
+// facts; they are not part of the semantic graph value itself.
+type HdfgDerived = <
+    nodeSources: [Span?]
+    varProducers: IntTable
+    variableBindingCount: [int]
 >
 
 // The HDFG authority: the program's semantic graph. Nodes carry their edges; the
-// parallel columns (regions, provenance, semantic argument order) and the region
-// and case tables belong to the same graph value.
+// parallel columns (regions, semantic argument order) and the region and case
+// tables belong to the same graph value.
 type Hdfg = <
     nodes: [DFNode]
     nodeRegions: [int?]
-    nodeSources: [Span?]
     nodeArguments: [[int]]
     subgraphs: [Subgraph]
     graphCallEdges: [GraphCallEdge]
     cases: [DFMatchCase]
-    // The graph's values and construction indices: variable metadata, the def-use
-    // producer index used while constructing edges, globals, and per-function node
-    // ranges. Stable indices are internal to the graph value, not cross-stage handles.
-    varProducers: IntTable
+    // The graph's values: variable count/types/mutability and per-function node ranges.
+    // Stable indices are internal to the graph value, not cross-stage handles.
     variableCount: int
     variableTypes: [int?]
     variableMutable: [int]
-    // How many named bindings map to this variable (0 = temporary, 1 = one
-    // binding name/site, 2 = shared by more than one binding). A direct
-    // reference target is stable storage only when the count is exactly one.
-    variableBindingCount: [int]
+    // Parameter bindings are graph semantics (the HDFG owns parameter order), not
+    // pre-graph type-analysis facts.
+    functionParameters: [[ParameterBinding]]
     globalVariables: IntTable
     dataflowFunctionStarts: [int]
     dataflowFunctionCounts: [int]
+    // Construction-only buffers. HDFGBuilder materializes these into the
+    // authoritative graph before HDFGComplete; the completed graph has them empty.
 >
 
 // The four property groups are separate enums, not one combined status. The
@@ -1606,6 +1666,69 @@ type PointerFact = <
     aliasState: PropertyAliasState
 >
 
+// ByteAccess is the permission evidence for one access mode. Unknown and
+// Denied are intentionally distinct: an unfinished analysis must not turn
+// into a read-write permission, and a proven denial is not an unknown.
+enum ByteAccess:
+    | Unknown
+    | Possible
+    | Proven
+    | Denied
+
+type BytePermission = <
+    read: ByteAccess
+    write: ByteAccess
+>
+
+// A half-open byte interval. `high < 0` means the interval is unbounded.
+type AnalysisInterval = <
+    low: int
+    high: int
+>
+
+type AnalysisPathAtom = <
+    matchNode: int
+    row: int
+    taken: bool
+>
+
+type AnalysisPathPredicate = <
+    atoms: [AnalysisPathAtom]
+    unknown: bool
+>
+
+type AnalysisObligation = <
+    node: int
+    subject: int
+    interval: AnalysisInterval
+    reason: string
+>
+
+type BytePermissionFact = <
+    variable: int
+    functionIndex: int?
+    interval: AnalysisInterval
+    permission: BytePermission
+>
+
+type BytePermissionSummaryEffect = <
+    parameter: int?
+    interval: AnalysisInterval
+    read: ByteAccess
+    write: ByteAccess
+    path: AnalysisPathPredicate
+>
+
+type BytePermissionSummary = <
+    functionIndex: int
+    effects: [BytePermissionSummaryEffect]
+>
+
+type BytePermissionObligation = <
+    detail: AnalysisObligation
+    access: ByteAccess
+>
+
 type PointerAliasFact = <
     left: int
     right: int
@@ -1627,6 +1750,9 @@ type PropertyFacts = <
     resources: [ResourceFact]
     pointers: [PointerFact]
     pointerAliases: [PointerAliasFact]
+    bytePermissions: [BytePermissionFact]
+    bytePermissionSummaries: [BytePermissionSummary]
+    bytePermissionObligations: [BytePermissionObligation]
 >
 
 // Completeness facts: stage/scope barriers. They are produced where the named
@@ -1852,6 +1978,11 @@ type MappingPlanNode = <
 
 type MappingPlan = <
     targetKey: string
+    // The property and existence fact identities the placement was computed
+    // against. A changed derivation invalidates the plan even when the chosen
+    // domains happen to stay the same.
+    propertyKey: string
+    existenceKey: string
     nodes: [MappingPlanNode]
 >
 
@@ -1880,6 +2011,21 @@ type VerificationFacts = <
     problems: [string]
 >
 
+enum AttestationStatus:
+    | Incomplete
+    | ComponentsVerified
+    | TranslationValidated
+    | FullyVerified
+
+// External evidence the compiler cannot manufacture itself: the target artifact,
+// the translation-validation result, and the verification-kernel identity. The
+// empty value is the honest default while those producers are absent.
+type AttestationEvidence = <
+    targetArtifact: string
+    translationValidation: string
+    verificationKernel: string
+>
+
 type ArtifactAttestation = <
     compilerIdentity: string
     sourceClosureKey: string
@@ -1889,6 +2035,13 @@ type ArtifactAttestation = <
     encodingKey: string
     ccrDigest: string
     components: [AttestationComponent]
+    // Status separates component validation from full issuance:
+    // Incomplete -> a present component failed validation;
+    // ComponentsVerified -> every present component validated, but the manifest
+    //   is not complete (target artifact / translation validation / kernel missing);
+    // TranslationValidated -> target and translation-validation evidence is present;
+    // FullyVerified -> every design component is present and validated.
+    status: AttestationStatus
     // Complete means every artifact named by the design is present. The
     // availability/components fields let a consumer distinguish an incomplete
     // manifest from a failed validation of the components that do exist.
@@ -1907,60 +2060,12 @@ fn emptyArtifactAttestation() -> ArtifactAttestation:
         encodingKey: ""
         ccrDigest: ""
         components: []
+        status: AttestationStatus::Incomplete
         complete: false
         verified: false
         problems: []
     >
 
-type CompilerState = <
-    strings: [string]
-    // The two field names a sequence record is defined by, interned once when the
-    // unit is prepared. Reading `data`/`length` must not intern: an accessor that
-    // could append to the string table is a fallible call in the middle of an
-    // expression that already borrows the state, and that is a different graph
-    // than a pure field read.
-    tokens: [Token]
-    // Frontend binding facts (names, scopes, enum variant names, globals).
-    bindings: BindingFacts
-    // The representation code of each function's declared result, parallel to
-    // `functions`. A representation is fixed where the declaration states it, so
-    // it is computed at registration and read as a word — never re-derived from
-    // the declaration node at each call site.
-    // Whether each function declares a body, parallel to `functions`. An extern
-    // has no body, and the call path needs that fact without reading the
-    // declaration node back out of a table that stores nodes.
-    // Frontend type facts (declarations, type environment, signatures).
-    types: TypeFacts
-    // The program's semantic graph (HDFG authority).
-    hdfg: Hdfg
-    // The legacy instruction list the graph converter can also consume; `IRInstr` is the scanner-era record from ast.cr.
-    irInstructions: [IRInstr]
-    // Lowering scratch workspace (current project/function/span, regions and sinks).
-    lowering: LoweringWorkspace
-    irFunctionStarts: [int]
-    irFunctionCounts: [int]
-    // ── semantic layer ──
-    // The type space is canonical: structurally equal types share one row/term, so identity is index equality.
-    // Top-level bindings lowered before any function body: name → the variable that holds the global's value.
-    diagnostics: [Diagnostic]
-    // Typed compiler tables. The carrier's byte layout is derived from these
-    // records at serialization boundaries; analysis code never sees offsets.
-    methods: MethodStore
-    files: FileStore
-    mods: ModuleStore
-    pluginTags: PluginTagStore
-    pluginRtypes: PluginRtypeStore
-    openDocs: OpenDocStore
-    purityInstances: PurityInstanceStore
-    regionLabels: RegionLabelStore
-    comptimeDepth: int
-    comptimeResults: [ComptimeResult]
-    pendingComptimeDeclarations: [ComptimeDeclaration]
-    sequenceDataName: int
-    sequenceLengthName: int
->
-
-// A function's type: parameter type ids, the result type id, and the generic parameter type ids in declaration order.
 type Signature = <
     parameterTypes: [int]
     resultType: int
@@ -1990,11 +2095,6 @@ type ParameterBinding = <
     variable: int
 >
 
-// Type-row kinds. These are the TYPE segment's own vocabulary (`TYP_*` in ast.cr); the two names that the new front end adds are
-// `TYP_RELATION` and `TYP_FUNCTION`, whose element lists live in `typeItems`.
-// (constants declared here so the new front end does not depend on a legacy file's order)
-
-// One task value and the spawn node that produced it. `await task` relates to this spawn through the value.
 type TaskOrigin = <
     taskVariable: int
     spawnNode: int
@@ -2027,6 +2127,225 @@ type LoweringWorkspace = <
     errorSinks: [ErrorSink]
 >
 
+type CompilerState = <
+    strings: [string]
+    // Hash index over `strings`: text hash -> most recent string id. Collisions
+    // chain through `stringNext`; both are part of the state so interning is
+    // O(1) expected and does not copy the whole string table per new name.
+    stringIndex: IntMap
+    stringNext: [int]
+    tokens: [Token]
+    // Frontend binding facts (names, scopes, enum variant names, globals).
+    bindings: BindingFacts
+    // Construction-time scope membership: one head per scope and a next-link
+    // per symbol. Declaring a symbol updates only its scope head instead of
+    // copying the whole scope table; Binding materializes `scopeSymbols` once.
+    scopeSymbolHeads: MutableIntMap
+    scopeSymbolNext: [int]
+    // Frontend type facts (declarations, type environment, signatures).
+    types: TypeFacts
+    // Frontend-owned cache for typeItem run reuse. It is the mutable map
+    // variant because this cache is scratch state, while IntMap keeps the value
+    // semantics frontend branch environments need.
+    typeItemCache: MutableIntMap
+    // Construction-phase patch maps for HDFG lowering. Kept at this level rather
+    // than inside the nested Hdfg record so mutable-map writes are visible to
+    // lowering reads before the graph is materialized.
+    pendingNodePatchMap: MutableIntMap
+    pendingNodeArgumentMap: MutableIntMap
+    pendingVariableTypeMap: MutableIntMap
+    pendingVariableMutableMap: MutableIntMap
+    pendingVariableBindingCountMap: MutableIntMap
+    pendingHdfgNodes: [PendingHdfgNode]
+    pendingHdfgEdges: [PendingDataflowEdge]
+    pendingHdfgNodePatches: [DFNode]
+    pendingHdfgNodeArgumentPatches: [[int]]
+    pendingHdfgVariableTypes: [int?]
+    pendingHdfgVariableMutable: [int]
+    pendingHdfgVariableBindingCounts: [int]
+    pendingVarProducers: MutableIntMap
+    pendingStoredVariables: MutableIntMap
+    // Function symbol type rows collected during registration and applied to
+    // `types.preGraph.symbolType` in one pass, instead of replacing that table
+    // once per function.
+    pendingSymbolTypes: MutableIntMap
+    // Function graph ranges, function parameter lists, and region exits are
+    // collected while lowering and materialized into the HDFG once. Updating
+    // those tables by replaceItem per function or region copies the whole table
+    // each time and is quadratic in the number of functions.
+    pendingDataflowFunctionStarts: MutableIntMap
+    pendingDataflowFunctionCounts: MutableIntMap
+    pendingDataflowFunctionLimit: int
+    pendingFunctionParameterLists: [[ParameterBinding]]
+    pendingFunctionParameterSlots: MutableIntMap
+    pendingFunctionParameterLimit: int
+    pendingSubgraphExits: MutableIntMap
+    // Match-case rows are appended as the table grows; patching a row records
+    // an update in this overlay instead of copying the whole case table.
+    pendingCaseUpdates: [DFMatchCase]
+    pendingCaseUpdateSlots: MutableIntMap
+    // Lookup indexes for the two symbol-like tables built during a compile:
+    // function records by name for lowering, and function symbols by name for
+    // type registration. First declaration wins, matching the old linear scan.
+    functionIndicesByName: MutableIntMap
+    functionSymbolsByName: MutableIntMap
+    parameterFunctionsByVariable: MutableIntMap
+    parameterPositionsByVariable: MutableIntMap
+    typeAliasesByName: MutableIntMap
+    typeAliasNext: [int]
+    typeAliasTypeRowCache: MutableIntMap
+    typeAliasTypeRowsReady: bool
+    moduleSymbolsByName: MutableIntMap
+    enumIndicesByName: MutableIntMap
+    variantFirstEnumByName: MutableIntMap
+    variantFirstOrdinalByName: MutableIntMap
+    variantFirstArityByName: MutableIntMap
+    noneVariantFacts: [EnumVariantFacts]
+    noneVariantFactsIndexed: bool
+    // Type rows are interned by a hash chain instead of scanning every row for
+    // each constant/type construction. The chain is rebuilt when rows arrive
+    // from a loaded unit rather than through addTypeRow.
+    typeRowIndexByHash: MutableIntMap
+    typeRowNext: [int]
+    typeProjectsByName: MutableIntMap
+    typeProjectsIndexed: bool
+    // Type-fill indexes over a completed graph: StoreFields by subject and
+    // predecessor variables by Phi. Built once, before the type fill passes.
+    typedGraphIndexesReady: bool
+    storeFieldHeadBySubject: MutableIntMap
+    storeFieldNextByNode: MutableIntMap
+    phiInputHeadByPhi: MutableIntMap
+    phiInputVariables: [int?]
+    phiInputNext: [int]
+    // The program's semantic graph (HDFG authority).
+    hdfg: Hdfg
+    // Rebuildable indices and provenance kept beside the graph authority.
+    hdfgDerived: HdfgDerived
+    // The legacy instruction list the graph converter can also consume.
+    irInstructions: [IRInstr]
+    // Lowering scratch workspace (current project/function/span, regions and sinks).
+    lowering: LoweringWorkspace
+    irFunctionStarts: [int]
+    irFunctionCounts: [int]
+    diagnostics: [Diagnostic]
+    methods: MethodStore
+    files: FileStore
+    mods: ModuleStore
+    pluginTags: PluginTagStore
+    pluginRtypes: PluginRtypeStore
+    openDocs: OpenDocStore
+    purityInstances: PurityInstanceStore
+    regionLabels: RegionLabelStore
+    comptimeDepth: int
+    comptimeResults: [ComptimeResult]
+    pendingComptimeDeclarations: [ComptimeDeclaration]
+    sequenceDataName: int
+    sequenceLengthName: int
+    // Reference rows with an unresolved target, materialized once before lowering.
+    // Lowering reuses these rows so the pre-graph type space stays immutable.
+    pointerReferenceRow: int
+    pointerMutableReferenceRow: int
+    // Driver-level timing diagnostics. It is explicit state, not a process global.
+    timingDiagnostics: bool
+>
+
+// A fresh top-level CompilerState record over an isolated pre-graph type fact.
+// Nested records may alias their inputs unless they are rebuilt; only `types` is
+// rebuilt here because the type workspace is the part that analysis mutates.
+fn typeWorkspaceState(state: &CompilerState, pre: PreGraphTypeFacts) -> CompilerState:
+    lowering := state.lowering
+    return <
+        strings: state.strings
+        stringIndex: state.stringIndex
+        stringNext: state.stringNext
+        tokens: state.tokens
+        bindings: state.bindings
+        scopeSymbolHeads: state.scopeSymbolHeads
+        scopeSymbolNext: state.scopeSymbolNext
+        types: <preGraph: pre>
+        typeItemCache: state.typeItemCache
+        pendingNodePatchMap: state.pendingNodePatchMap
+        pendingNodeArgumentMap: state.pendingNodeArgumentMap
+        pendingVariableTypeMap: state.pendingVariableTypeMap
+        pendingVariableMutableMap: state.pendingVariableMutableMap
+        pendingVariableBindingCountMap: state.pendingVariableBindingCountMap
+        pendingHdfgNodes: state.pendingHdfgNodes
+        pendingHdfgEdges: state.pendingHdfgEdges
+        pendingHdfgNodePatches: state.pendingHdfgNodePatches
+        pendingHdfgNodeArgumentPatches: state.pendingHdfgNodeArgumentPatches
+        pendingHdfgVariableTypes: state.pendingHdfgVariableTypes
+        pendingHdfgVariableMutable: state.pendingHdfgVariableMutable
+        pendingHdfgVariableBindingCounts: state.pendingHdfgVariableBindingCounts
+        pendingVarProducers: state.pendingVarProducers
+        pendingStoredVariables: state.pendingStoredVariables
+        pendingSymbolTypes: state.pendingSymbolTypes
+        pendingDataflowFunctionStarts: state.pendingDataflowFunctionStarts
+        pendingDataflowFunctionCounts: state.pendingDataflowFunctionCounts
+        pendingDataflowFunctionLimit: state.pendingDataflowFunctionLimit
+        pendingFunctionParameterLists: state.pendingFunctionParameterLists
+        pendingFunctionParameterSlots: state.pendingFunctionParameterSlots
+        pendingFunctionParameterLimit: state.pendingFunctionParameterLimit
+        pendingSubgraphExits: state.pendingSubgraphExits
+        pendingCaseUpdates: state.pendingCaseUpdates
+        pendingCaseUpdateSlots: state.pendingCaseUpdateSlots
+        functionIndicesByName: state.functionIndicesByName
+        functionSymbolsByName: state.functionSymbolsByName
+        parameterFunctionsByVariable: state.parameterFunctionsByVariable
+        parameterPositionsByVariable: state.parameterPositionsByVariable
+        typeAliasesByName: state.typeAliasesByName
+        typeAliasNext: state.typeAliasNext
+        typeAliasTypeRowCache: state.typeAliasTypeRowCache
+        typeAliasTypeRowsReady: state.typeAliasTypeRowsReady
+        moduleSymbolsByName: state.moduleSymbolsByName
+        enumIndicesByName: state.enumIndicesByName
+        variantFirstEnumByName: state.variantFirstEnumByName
+        variantFirstOrdinalByName: state.variantFirstOrdinalByName
+        variantFirstArityByName: state.variantFirstArityByName
+        noneVariantFacts: state.noneVariantFacts
+        noneVariantFactsIndexed: state.noneVariantFactsIndexed
+        typeRowIndexByHash: mutableIntMap()
+        typeRowNext: []
+        typeProjectsByName: state.typeProjectsByName
+        typeProjectsIndexed: state.typeProjectsIndexed
+        typedGraphIndexesReady: state.typedGraphIndexesReady
+        storeFieldHeadBySubject: state.storeFieldHeadBySubject
+        storeFieldNextByNode: state.storeFieldNextByNode
+        phiInputHeadByPhi: state.phiInputHeadByPhi
+        phiInputVariables: state.phiInputVariables
+        phiInputNext: state.phiInputNext
+        hdfg: state.hdfg
+        hdfgDerived: state.hdfgDerived
+        irInstructions: state.irInstructions
+        lowering: <
+            currentSpan: lowering.currentSpan
+            currentFunction: lowering.currentFunction
+            currentProject: lowering.currentProject
+            subgraphStack: lowering.subgraphStack
+            scopeCounter: lowering.scopeCounter
+            loopStack: lowering.loopStack
+            errorSinks: lowering.errorSinks
+        >
+        irFunctionStarts: state.irFunctionStarts
+        irFunctionCounts: state.irFunctionCounts
+        diagnostics: state.diagnostics
+        methods: state.methods
+        files: state.files
+        mods: state.mods
+        pluginTags: state.pluginTags
+        pluginRtypes: state.pluginRtypes
+        openDocs: state.openDocs
+        purityInstances: state.purityInstances
+        regionLabels: state.regionLabels
+        comptimeDepth: state.comptimeDepth
+        comptimeResults: state.comptimeResults
+        pendingComptimeDeclarations: state.pendingComptimeDeclarations
+        sequenceDataName: state.sequenceDataName
+        sequenceLengthName: state.sequenceLengthName
+        pointerReferenceRow: state.pointerReferenceRow
+        pointerMutableReferenceRow: state.pointerMutableReferenceRow
+        timingDiagnostics: state.timingDiagnostics
+    >
+
 // A fresh state for one compilation. Nothing is inherited from an earlier run.
 @[!pub]
 fn emptyCompilerState() -> CompilerState:
@@ -2034,26 +2353,79 @@ fn emptyCompilerState() -> CompilerState:
     // a layout, and its construction states the same order the type does.
     return <
         strings: []
+        stringIndex: intMap()
+        stringNext: []
         tokens: []
         bindings: <symbols: [], scopeSymbols: [], moduleScopes: [], globalInfos: [], callEdges: [], functionScopes: []>
-        types: <preGraph: <structs: [], enums: [], typeAliases: [], interfaces: [], implInfos: [], typeRows: [], typeTerms: [], typeItems: [], signatureOfFunction: [], functionParameters: [], symbolType: [], functions: []>, postGraph: <nodeTypes: []>>
+        scopeSymbolHeads: mutableIntMap()
+        scopeSymbolNext: []
+        types: <preGraph: <structs: [], enums: [], typeAliases: [], interfaces: [], implInfos: [], typeRows: [], typeTerms: [], typeItems: [], signatureOfFunction: [], symbolType: [], functions: []>>
+        typeItemCache: mutableIntMap()
+        pendingNodePatchMap: mutableIntMap()
+        pendingNodeArgumentMap: mutableIntMap()
+        pendingVariableTypeMap: mutableIntMap()
+        pendingVariableMutableMap: mutableIntMap()
+        pendingVariableBindingCountMap: mutableIntMap()
+        pendingHdfgNodes: []
+        pendingHdfgEdges: []
+        pendingHdfgNodePatches: []
+        pendingHdfgNodeArgumentPatches: []
+        pendingHdfgVariableTypes: []
+        pendingHdfgVariableMutable: []
+        pendingHdfgVariableBindingCounts: []
+        pendingVarProducers: mutableIntMap()
+        pendingStoredVariables: mutableIntMap()
+        pendingSymbolTypes: mutableIntMap()
+        pendingDataflowFunctionStarts: mutableIntMap()
+        pendingDataflowFunctionCounts: mutableIntMap()
+        pendingDataflowFunctionLimit: 0
+        pendingFunctionParameterLists: []
+        pendingFunctionParameterSlots: mutableIntMap()
+        pendingFunctionParameterLimit: 0
+        pendingSubgraphExits: mutableIntMap()
+        pendingCaseUpdates: []
+        pendingCaseUpdateSlots: mutableIntMap()
+        functionIndicesByName: mutableIntMap()
+        functionSymbolsByName: mutableIntMap()
+        parameterFunctionsByVariable: mutableIntMap()
+        parameterPositionsByVariable: mutableIntMap()
+        typeAliasesByName: mutableIntMap()
+        typeAliasNext: []
+        typeAliasTypeRowCache: mutableIntMap()
+        typeAliasTypeRowsReady: false
+        moduleSymbolsByName: mutableIntMap()
+        enumIndicesByName: mutableIntMap()
+        variantFirstEnumByName: mutableIntMap()
+        variantFirstOrdinalByName: mutableIntMap()
+        variantFirstArityByName: mutableIntMap()
+        noneVariantFacts: []
+        noneVariantFactsIndexed: false
+        typeRowIndexByHash: mutableIntMap()
+        typeRowNext: []
+        typeProjectsByName: mutableIntMap()
+        typeProjectsIndexed: false
+        typedGraphIndexesReady: false
+        storeFieldHeadBySubject: mutableIntMap()
+        storeFieldNextByNode: mutableIntMap()
+        phiInputHeadByPhi: mutableIntMap()
+        phiInputVariables: []
+        phiInputNext: []
         hdfg: <
             nodes: []
             nodeRegions: []
-            nodeSources: []
             nodeArguments: []
             subgraphs: []
             graphCallEdges: []
             cases: []
-            varProducers: newIntTable()
             variableCount: 0
             variableTypes: []
             variableMutable: []
-            variableBindingCount: []
+            functionParameters: []
             globalVariables: newIntTable()
             dataflowFunctionStarts: []
             dataflowFunctionCounts: []
         >
+        hdfgDerived: <nodeSources: [], varProducers: newIntTable(), variableBindingCount: []>
         irInstructions: []
         lowering: <currentSpan: none, currentFunction: 0, currentProject: 0, subgraphStack: [], scopeCounter: 0, loopStack: [], errorSinks: []>
         irFunctionStarts: []
@@ -2072,6 +2444,9 @@ fn emptyCompilerState() -> CompilerState:
         pendingComptimeDeclarations: []
         sequenceDataName: -1
         sequenceLengthName: -1
+        pointerReferenceRow: -1
+        pointerMutableReferenceRow: -1
+        timingDiagnostics: false
     >
 
 // Passes receive `state: &mut CompilerState` and reach every table through it.
@@ -2099,6 +2474,7 @@ TYPE_ROW_OPTIONAL : int = 12
 TYPE_ROW_NULL : int = 13
 TYPE_ROW_RELATION : int = 14
 TYPE_ROW_FUNCTION : int = 15
+TYPE_ROW_EXTERN_FUNCTION : int = 17
 // No type is known for this value yet. It is a real row, not a null row: a
 // sequence of unknown elements has a known shape and an unknown element type.
 TYPE_ROW_UNKNOWN : int = 16
@@ -2120,14 +2496,44 @@ TYPE_TERM_CONS : int = 10
 // Add a type row structurally: equal rows share an index. A linear scan is enough because a unit's type space is small; identity
 // by index is what the rest of the compiler relies on, so sharing is not an optimisation but the representation.
 @[!pub]
-fn addTypeRow(state: &mut CompilerState, kind: int, data: int, extra: int) -> int:
+fn typeRowHash(kind: int, data: int, extra: int) -> int:
+    hash := (kind * 131 + data + 7) % 1000000007
+    return (hash * 131 + extra + 11) % 1000000007
+
+fn ensureTypeRowIndex(state: &mut CompilerState):
+    rows := state.types.preGraph.typeRows
+    if sequenceCount(state.typeRowNext) == sequenceCount(rows):
+        return
+    state.typeRowIndexByHash = mutableIntMap()
+    nexts: [int], mut = []
     index: int, mut = 0
-    for row in state.types.preGraph.typeRows:
+    for row in rows:
+        hash := typeRowHash(row.kind, row.data, row.extra)
+        head := match mutableIntMapGet(&state.typeRowIndexByHash, hash):
+            | none => -1
+            | found => found
+        nexts = [...nexts, head]
+        mutableIntMapPut(&mut state.typeRowIndexByHash, hash, index)
+        index += 1
+    state.typeRowNext = nexts
+
+fn addTypeRow(state: &mut CompilerState, kind: int, data: int, extra: int) -> int:
+    ensureTypeRowIndex(state)
+    hash := typeRowHash(kind, data, extra)
+    head := match mutableIntMapGet(&state.typeRowIndexByHash, hash):
+        | none => -1
+        | found => found
+    index: int, mut = head
+    while index >= 0:
+        row := state.types.preGraph.typeRows[index]
         if row.kind == kind && row.data == data && row.extra == extra:
             return index
-        index += 1
+        index = state.typeRowNext[index]
+    rowIndex := sequenceCount(state.types.preGraph.typeRows)
     state.types.preGraph.typeRows = [...state.types.preGraph.typeRows, <kind: kind, data: data, extra: extra>]
-    return index
+    state.typeRowNext = [...state.typeRowNext, head]
+    mutableIntMapPut(&mut state.typeRowIndexByHash, hash, rowIndex)
+    return rowIndex
 
 // Add a type term structurally, the same way.
 @[!pub]
@@ -2143,10 +2549,51 @@ fn addTypeTerm(state: &mut CompilerState, tag: int, a: int, b: int, c: int, d: i
 // Append a run of element ids and return its start. `TypeRow.data` is the count and `TypeRow.extra` the start, so a tuple, relation,
 // generic application and function type all describe their members with one convention.
 @[!pub]
+fn typeItemsRunKey(items: [int]) -> int:
+    hash: int, mut = 1469598103 % 1000000007
+    for item in items:
+        hash = (hash * 131 + item + 7) % 1000000007
+    return (hash * 131 + sequenceCount(items)) % 1000000007
+
 fn addTypeItems(state: &mut CompilerState, items: [int]) -> int:
-    start := sequenceCount(state.types.preGraph.typeItems)
+    count := sequenceCount(items)
+    total := sequenceCount(state.types.preGraph.typeItems)
+    if count == 0:
+        return total
+    runKey := typeItemsRunKey(items)
+    cached := match mutableIntMapGet(&state.typeItemCache, runKey):
+        | none => -1
+        | found => found
+    if cached >= 0 && cached + count <= total:
+            cachedMatch: bool, mut = true
+            for cachedOffset in 0..count:
+                if state.types.preGraph.typeItems[cached + cachedOffset] != items[cachedOffset]:
+                    cachedMatch = false
+            if cachedMatch:
+                return cached
+    // Every item run is owned by a row; search row starts on a cache miss.
+    for row in state.types.preGraph.typeRows:
+        rowCount: int, mut = -1
+        match row.kind:
+            | TYPE_ROW_TUPLE => rowCount = row.data
+            | TYPE_ROW_RELATION => rowCount = row.data * 2
+            | TYPE_ROW_FUNCTION => rowCount = row.data + 1
+            | TYPE_ROW_EXTERN_FUNCTION => rowCount = row.data + 1
+            | TYPE_ROW_GENERIC_APPLY => rowCount = row.data
+            | _ => next
+        if rowCount != count || row.extra < 0 || row.extra + count > total:
+            next
+        matched: bool, mut = true
+        for offset in 0..count:
+            if state.types.preGraph.typeItems[row.extra + offset] != items[offset]:
+                matched = false
+        if matched:
+            mutableIntMapPut(&mut state.typeItemCache, runKey, row.extra)
+            return row.extra
+    start := total
     for item in items:
         state.types.preGraph.typeItems = [...state.types.preGraph.typeItems, item]
+    mutableIntMapPut(&mut state.typeItemCache, runKey, start)
     return start
 
 @[!pub]
@@ -2236,6 +2683,14 @@ fn functionTypeRow(state: &mut CompilerState, parameterTypes: [int], resultType:
     start := addTypeItems(state, items)
     return addTypeRow(state, TYPE_ROW_FUNCTION, sequenceCount(parameterTypes), start)
 
+fn externFunctionTypeRow(state: &mut CompilerState, parameterTypes: [int], resultType: int) -> int:
+    items: [int], mut = []
+    for parameterType in parameterTypes:
+        items = [...items, parameterType]
+    items = [...items, resultType]
+    start := addTypeItems(state, items)
+    return addTypeRow(state, TYPE_ROW_EXTERN_FUNCTION, sequenceCount(parameterTypes), start)
+
 @[!pub]
 fn genericParamTypeRow(state: &mut CompilerState, name: int) -> int:
     return addTypeRow(state, TYPE_ROW_GENERIC_PARAM, name, 0)
@@ -2275,10 +2730,22 @@ fn typeIdOfTypeNodeGuarded(state: &mut CompilerState, node: TypeNode?, project: 
             identityProject := projectOfTypeName(state, name, project)
             match base:
                 | none =>
-                    alias := typeAliasOf(state, name, identityProject)
-                    match alias:
+                    aliasIndex := typeAliasIndexNamed(state, name, identityProject)
+                    match aliasIndex:
                         | none => namedTypeRow(state, name, identityProject)
-                        | found => typeIdOfTypeNodeGuarded(state, found, identityProject, depth + 1)
+                        | found =>
+                            if state.typeAliasTypeRowsReady:
+                                key := found * 64 + depth
+                                cached := match mutableIntMapGet(&state.typeAliasTypeRowCache, key):
+                                    | none => -1
+                                    | cachedRow => cachedRow
+                                if cached >= 0:
+                                    return cached
+                            aliasValue := state.types.preGraph.typeAliases[found].value
+                            computed := typeIdOfTypeNodeGuarded(state, aliasValue, identityProject, depth + 1)
+                            if state.typeAliasTypeRowsReady:
+                                mutableIntMapPut(&mut state.typeAliasTypeRowCache, found * 64 + depth, computed)
+                            computed
                 | found => baseTypeRow(state, found)
         | TypeNode::Optional(<span: span, inner: inner>) => optionalTypeRow(state, typeIdOfTypeNodeGuarded(state, inner, project, depth + 1))
         | TypeNode::Sequence(<span: span, element: element>) => sliceTypeRow(state, typeIdOfTypeNodeGuarded(state, element, project, depth + 1))
@@ -2298,11 +2765,12 @@ fn typeIdOfTypeNodeGuarded(state: &mut CompilerState, node: TypeNode?, project: 
                 fieldNames = [...fieldNames, field.name]
                 fieldTypes = [...fieldTypes, typeIdOfTypeNodeGuarded(state, field.type, project, depth + 1)]
             relationTypeRow(state, fieldNames, fieldTypes)
-        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result>) =>
+        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result, external: external>) =>
             parameterTypes: [int], mut = []
             for parameter in parameters:
                 parameterTypes = [...parameterTypes, typeIdOfTypeNodeGuarded(state, parameter, project, depth + 1)]
-            functionTypeRow(state, parameterTypes, typeIdOfTypeNodeGuarded(state, result, project, depth + 1))
+            resultType := typeIdOfTypeNodeGuarded(state, result, project, depth + 1)
+            if external => externFunctionTypeRow(state, parameterTypes, resultType) else => functionTypeRow(state, parameterTypes, resultType)
         | _ => dynamicTypeRow(state)
 
 fn fixedLengthOf(length: AstNode) -> int:
@@ -2312,7 +2780,7 @@ fn fixedLengthOf(length: AstNode) -> int:
 
 // The base kinds are named by spelling; `int`, `dex`, `bool`, `string`, `unit`, `char`, `never` are the closed base set (§5).
 fn baseTypeKindOf(state: &mut CompilerState, name: int) -> BaseTypeKind?:
-    spelling := internedString(state, name)
+    spelling := state.strings[name]
     return match spelling:
         | "int" => BaseTypeKind::Int
         | "dex" => BaseTypeKind::Dex
@@ -2326,15 +2794,32 @@ fn baseTypeKindOf(state: &mut CompilerState, name: int) -> BaseTypeKind?:
 // The value of a type alias by name. An alias does not create a nominal identity (§5.11), so a name that names an alias is
 // replaced by the alias's own type before any row is created.
 @[!pub]
-fn typeAliasOf(state: &mut CompilerState, name: int, project: int) -> TypeNode?:
-    for alias in state.types.preGraph.typeAliases:
+fn typeAliasIndexNamed(state: &CompilerState, name: int, project: int) -> int?:
+    head := match mutableIntMapGet(&state.typeAliasesByName, name):
+        | none => -1
+        | found => found
+    index: int, mut = head
+    foundIndex: int?, mut = none
+    while index >= 0:
+        alias := state.types.preGraph.typeAliases[index]
         if alias.name == name && alias.project == project:
-            return alias.value
-    return none
+            foundIndex = index
+        index = state.typeAliasNext[index]
+    return foundIndex
+
+fn typeAliasOf(state: &mut CompilerState, name: int, project: int) -> TypeNode?:
+    index := match typeAliasIndexNamed(state, name, project):
+        | none => return none
+        | found => found
+    return state.types.preGraph.typeAliases[index].value
 
 // The project that declares a type name, when a declaration is in scope; otherwise the caller's project. A type and an enum both
 // declare a name; a name declared nowhere (a builtin spelling) keeps the fallback.
-fn projectOfTypeName(state: &CompilerState, name: int, fallback: int) -> int:
+fn projectOfTypeName(state: &mut CompilerState, name: int, fallback: int) -> int:
+    if state.typeProjectsIndexed:
+        return match mutableIntMapGet(&state.typeProjectsByName, name):
+            | none => fallback
+            | found => found
     for entry in state.bindings.symbols:
         if entry.name != name:
             next
@@ -2350,7 +2835,24 @@ fn projectOfTypeName(state: &CompilerState, name: int, fallback: int) -> int:
             | found => return found
     return fallback
 
-fn projectOfScope(state: &CompilerState, scope: int) -> int?:
+fn indexTypeNameProjects(state: &mut CompilerState):
+    state.typeProjectsByName = mutableIntMap()
+    state.typeProjectsIndexed = true
+    for entry in state.bindings.symbols:
+        declarationKind := match entry.kind:
+            | SymKind::Type => true
+            | SymKind::Enum => true
+            | SymKind::Interface => true
+            | _ => false
+        if declarationKind == false:
+            next
+        if mutableIntMapHas(&state.typeProjectsByName, entry.name):
+            next
+        match projectOfScope(state, entry.owner):
+            | none => next
+            | found => mutableIntMapPut(&mut state.typeProjectsByName, entry.name, found)
+
+fn projectOfScope(state: &mut CompilerState, scope: int) -> int?:
     for entry in state.bindings.moduleScopes:
         if entry.scope == scope:
             return entry.project

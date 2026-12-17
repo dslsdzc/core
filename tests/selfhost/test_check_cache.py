@@ -11,6 +11,7 @@ import time
 BASE = pathlib.Path(__file__).resolve().parents[2]
 COREC = BASE / "build" / "corec"
 
+
 VALID = """fn main() -> int:
     return 0
 """
@@ -35,15 +36,21 @@ def main() -> int:
         return 1
     with tempfile.TemporaryDirectory(prefix="core-check-cache-") as temporary:
         source = pathlib.Path(temporary) / "probe.cr"
-        cache = pathlib.Path(str(source) + ".check.cache")
+        cache_dir = pathlib.Path.cwd() / ".core" / "cache" / "check"
+        existing = set(cache_dir.glob("*")) if cache_dir.exists() else set()
         source.write_text(VALID)
         first = run_check(source)
         if first.returncode != 0 or first.stderr != "":
             print("[FAIL] valid check failed:", first.stdout, first.stderr)
             return 1
-        if not cache.exists():
-            print("[FAIL] check did not create its cache")
+        if pathlib.Path(str(source) + ".check.cache").exists():
+            print("[FAIL] check created a source-adjacent cache sidecar")
             return 1
+        created = list(set(cache_dir.glob("*")) - existing)
+        if len(created) != 1:
+            print("[FAIL] check did not create exactly one centralized cache")
+            return 1
+        cache = created[0]
 
         cache_mtime = cache.stat().st_mtime_ns
         time.sleep(0.02)
@@ -131,6 +138,30 @@ def main() -> int:
             return 1
         if cache.stat().st_mtime_ns != failed_mtime:
             print("[FAIL] cached failure rewrote its cache")
+            return 1
+
+    with tempfile.TemporaryDirectory(prefix="core-check-project-") as temporary:
+        project = pathlib.Path(temporary)
+        (project / "Core.toml").write_text('name = "check-project"\n', encoding="utf-8")
+        (project / "_import.cr").write_text("import lib\n", encoding="utf-8")
+        (project / "lib.cr").write_text("fn value() -> int:\n    return 7\n", encoding="utf-8")
+        (project / "main.cr").write_text("fn main() -> int:\n    return value()\n", encoding="utf-8")
+        (project / "probe.cr").write_text("fn probe() -> int:\n    return value()\n", encoding="utf-8")
+
+        directory_run = run_check(project)
+        if directory_run.returncode != 0 or directory_run.stderr != "":
+            print("[FAIL] project directory check failed:", directory_run.stdout, directory_run.stderr)
+            return 1
+        if list(project.glob("*.check.cache")):
+            print("[FAIL] project check created a source-adjacent cache sidecar")
+            return 1
+
+        file_run = run_check(project / "probe.cr")
+        if file_run.returncode != 0 or file_run.stderr != "":
+            print("[FAIL] single-file check did not inherit sibling _import.cr:", file_run.stdout, file_run.stderr)
+            return 1
+        if list(project.glob("*.check.cache")):
+            print("[FAIL] single-file check created a source-adjacent cache sidecar")
             return 1
 
     print("[PASS] check cache hit and source invalidation")

@@ -23,6 +23,8 @@ enum BackendOpKind:
     | LoadIndexVar
     | StoreIndexVar
     | MakeEnum
+    | MakeOutcome
+    | Move
     | Ref
     | Jump
     | Label
@@ -56,6 +58,7 @@ enum BackendOpKind:
     | HotpatchRoute
     | DynTag
     | Match
+    | Unreachable
     | Unknown
 
 enum BackendTypeKind:
@@ -176,84 +179,66 @@ fn backendOpKindOf(code: int) -> BackendOpKind:
         | IR_MATCH => BackendOpKind::Match
         | _ => BackendOpKind::Unknown
 
-fn backendInstructionAt(index: int) -> BackendInstruction:
-    return <op: backendOpKindOf(iri_op(index)), destination: iri_dest(index), first: iri_s1(index), second: iri_s2(index), third: iri_s3(index), typeKind: iri_tk(index)>
+fn backendInstructionAt(state: &CorearchProgram, index: int) -> BackendInstruction:
+    return corearchInstructionAt(state, index)
 
 // The single access layer for the lattice kernel's aggregate counts. Backend
 // code reads these through this view instead of touching the g_ir_* channels
 // directly, so the stage contract lives in one place.
-fn backendOptMetaCount() -> int:
-    return g_opt_meta_count
+fn backendIrGlobalCount(state: &CorearchProgram) -> int:
+    return corearchGlobalCount(state)
 
-fn backendSetOptMetaCount(count: int):
-    g_opt_meta_count = count
+fn backendIrFuncCount(state: &CorearchProgram) -> int:
+    return corearchFunctionCount(state)
 
-fn backendIrGlobalCount() -> int:
-    return g_ir_global_count
+fn backendIrInstrCount(state: &CorearchProgram) -> int:
+    return corearchInstructionCount(state)
 
-fn backendIrFuncCount() -> int:
-    return g_ir_func_count
+fn backendIrStrConstCount(state: &CorearchProgram) -> int:
+    return corearchStringConstantCount(state)
 
-fn backendIrInstrCount() -> int:
-    return g_ir_instr_count
+fn backendInstructionCount(state: &CorearchProgram) -> int:
+    return corearchInstructionCount(state)
 
-fn backendIrStrConstCount() -> int:
-    return g_ir_str_const_count
+fn backendVarCount(state: &CorearchProgram) -> int:
+    return corearchVariableCount(state)
 
-fn backendSetIrInstrCount(count: int):
-    g_ir_instr_count = count
+fn backendGlobalCount(state: &CorearchProgram) -> int:
+    return corearchGlobalCount(state)
 
-fn backendInstructionCount() -> int:
-    return irInstrCount()
+fn backendGlobalNodeAt(state: &CorearchProgram, index: int) -> int:
+    return corearchGlobalNameIndexAt(state, index)
 
-fn backendVarCount() -> int:
-    return irVarCount()
+fn backendGlobalVarAt(state: &CorearchProgram, index: int) -> int:
+    return corearchGlobalVarAt(state, index)
 
-fn backendGlobalCount() -> int:
-    return g_ir_global_count
+fn backendGlobalInitAt(state: &CorearchProgram, index: int) -> int:
+    return corearchGlobalInitAt(state, index)
 
-fn backendGlobalNodeAt(index: int) -> int:
-    return decodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_NODE, signedLittleEndianField(8))
+fn backendFunctionCount(state: &CorearchProgram) -> int:
+    return corearchFunctionCount(state)
 
-fn backendGlobalVarAt(index: int) -> int:
-    return decodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_VAR, signedLittleEndianField(8))
+// Function metadata tables are parallel rows indexed by function.
+fn backendFunctionNameAt(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionNameAt(state, index)
 
-fn backendGlobalInitAt(index: int) -> int:
-    return decodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_INIT, signedLittleEndianField(8))
+fn backendStringConstantAt(state: &CorearchProgram, index: int) -> int:
+    return corearchStringConstantAt(state, index)
 
-fn backendSetGlobalNode(index: int, node: int):
-    encodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_NODE, node, littleEndianField(8))
+fn backendFunctionInstrStart(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionInstrStart(state, index)
 
-fn backendSetGlobalVar(index: int, variable: int):
-    encodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_VAR, variable, littleEndianField(8))
+fn backendFunctionInstrCount(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionInstrCount(state, index)
 
-fn backendSetGlobalInit(index: int, value: int):
-    encodeField(g_ir_globals, index * GLOBAL_ROW_STRIDE + GLOBAL_ROW_INIT, value, littleEndianField(8))
+fn backendFunctionVarStart(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionVarStart(state, index)
 
-fn backendFunctionCount() -> int:
-    return g_ir_func_count
+fn backendFunctionVarCount(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionVarCount(state, index)
 
-// Function metadata tables are parallel 8-byte rows indexed by function.
-fn backendFunctionNameAt(index: int) -> int:
-    return decodeField(g_ir_func_name_idx, index * 8, signedLittleEndianField(8))
-
-fn backendStringConstantAt(index: int) -> int:
-    return decodeField(g_ir_str_consts, index * 8, signedLittleEndianField(8))
-
-fn backendFunctionInstrStart(index: int) -> int:
-    return decodeField(g_ir_func_instr_start, index * 8, signedLittleEndianField(8))
-
-fn backendFunctionInstrCount(index: int) -> int:
-    return decodeField(g_ir_func_instr_count, index * 8, signedLittleEndianField(8))
-
-fn backendFunctionVarStart(index: int) -> int:
-    return decodeField(g_ir_func_var_start, index * 8, signedLittleEndianField(8))
-
-fn backendFunctionVarCount(index: int) -> int:
-    return decodeField(g_ir_func_var_count, index * 8, signedLittleEndianField(8))
-
-fn backendFunctionParamCount(index: int) -> int:
-    return decodeField(g_ir_func_param_count, index * 8, signedLittleEndianField(8))
+fn backendFunctionParamCount(state: &CorearchProgram, index: int) -> int:
+    return corearchFunctionParamCount(state, index)
 
 fn backendTypeKind(code: int) -> BackendTypeKind:
     return match code:
@@ -305,14 +290,29 @@ fn backendTypeKindIsScalarValue(kind: BackendTypeKind) -> bool:
         | BackendTypeKind::Unit => false
         | BackendTypeKind::Other => false
 
-fn backendVarType(variable: int) -> int:
-    return irv_type(variable)
+fn backendVarType(state: &CorearchProgram, variable: int) -> int:
+    row := match corearchVariableTypeRow(state, variable):
+        | none => return -1
+        | found => found
+    return corearchLegacyTypeCode(state, row)
 
-fn backendVarTypeKind(variable: int) -> BackendTypeKind:
-    return backendTypeKind(irv_type(variable))
+fn backendVarTypeKind(state: &CorearchProgram, variable: int) -> BackendTypeKind:
+    return backendTypeKind(backendVarType(state, variable))
 
 fn backendIntType() -> int:
     return TI_INT
+
+fn backendTypeKindCode(kind: BackendTypeKind) -> int:
+    return match kind:
+        | BackendTypeKind::Int => TI_INT
+        | BackendTypeKind::Bool => TI_BOOL
+        | BackendTypeKind::Char => TI_CHAR
+        | BackendTypeKind::Str => TI_STR
+        | BackendTypeKind::Dex => TI_DEX
+        | BackendTypeKind::DexS => TI_DEX_S
+        | BackendTypeKind::Dyn => TI_DYN
+        | BackendTypeKind::Unit => TI_UNIT
+        | BackendTypeKind::Other => -1
 
 fn backendBinaryOp(code: int) -> BackendBinaryOp:
     return match code:
@@ -344,36 +344,33 @@ fn backendUnaryOp(code: int) -> BackendUnaryOp:
         | UOP_DEREF => BackendUnaryOp::Deref
         | _ => BackendUnaryOp::Unknown
 
-fn backendCaseBase(caseIndex: int) -> int:
-    return caseIndex * CCR_V12_CASE_DISK
-
-fn backendCaseKindAt(caseIndex: int) -> BackendCaseKind:
-    return match irCaseKind(backendCaseBase(caseIndex)):
+fn backendCaseKindAt(state: &CorearchProgram, caseIndex: int) -> BackendCaseKind:
+    return match corearchCaseKindCode(state, caseIndex):
         | CCR_CASE_KIND_VALUE => BackendCaseKind::Value
         | CCR_CASE_KIND_ENUM => BackendCaseKind::Enum
         | CCR_CASE_KIND_STRING => BackendCaseKind::String
         | CCR_CASE_KIND_DEFAULT => BackendCaseKind::Default
         | _ => BackendCaseKind::Other
 
-fn backendCaseValueAt(caseIndex: int) -> int:
-    return irCaseValue(backendCaseBase(caseIndex))
+fn backendCaseValueAt(state: &CorearchProgram, caseIndex: int) -> int:
+    return corearchCaseValueAt(state, caseIndex)
 
-fn backendCaseTargetAt(caseIndex: int) -> int:
-    return irCaseTarget(backendCaseBase(caseIndex))
+fn backendCaseTargetAt(state: &CorearchProgram, caseIndex: int) -> int:
+    return corearchCaseTargetAt(state, caseIndex)
 
-fn backendCaseFlagsAt(caseIndex: int) -> int:
-    return irCaseFlags(backendCaseBase(caseIndex))
+fn backendCaseFlagsAt(state: &CorearchProgram, caseIndex: int) -> int:
+    return corearchCaseFlagsAt(state, caseIndex)
 
 // ── Semantic graph facts ──
 
-fn backendNodeOp(n: int) -> BackendOpKind:
-    return backendOpKindOf(nod_op(n))
+fn backendNodeOp(state: &CorearchProgram, n: int) -> BackendOpKind:
+    return corearchInstructionAt(state, n).op
 
-fn backendNodeDestination(n: int) -> int:
-    return nod_dest(n)
+fn backendNodeDestination(state: &CorearchProgram, n: int) -> int:
+    return corearchInstructionAt(state, n).destination
 
-fn backendNodeSecond(n: int) -> int:
-    return nod_s2(n)
+fn backendNodeSecond(state: &CorearchProgram, n: int) -> int:
+    return corearchInstructionAt(state, n).second
 
 fn backendHasRuntimePtrBounds(flags: int) -> bool:
     return (flags / CCR_NOD_FLAG_RUNTIME_PTR_BOUNDS) % 2 == 1

@@ -16,6 +16,9 @@ from corec.ir.base import IRVar, VarKind
 from corec.syntax.ast import ArrayType, BaseType, OptionalType, PathType, RefType, SliceType
 
 
+IR_VAR_FIELDS = ('dest', 'value', 'addr', 'left', 'right', 'operand', 'cond', 'struct', 'array', 'index_var')
+
+
 class X86_64StackAsmGen:
     def __init__(self, module: Module, bigint_mode: bool = False, runtime_only: bool = False):
         self.module = module
@@ -813,8 +816,7 @@ class X86_64StackAsmGen:
                 local_vars[id(p)] = p
         for blk in func.blocks:
             for instr in blk.instrs:
-                for field_name in ['dest', 'value', 'addr', 'left', 'right', 'operand',
-                                    'cond', 'struct', 'array', 'index_var']:
+                for field_name in IR_VAR_FIELDS:
                     val = getattr(instr, field_name, None)
                     if isinstance(val, IRVar) and not self.is_global(val):
                         local_vars[id(val)] = val
@@ -1049,15 +1051,27 @@ class X86_64StackAsmGen:
             values = getattr(g, 'constant_value', None)
             if isinstance(values, list):
                 size = len(values) * 8
+                count = len(values)
             else:
                 elem_size = self._elem_size(g.type.inner)
                 size = g.type.size * elem_size
-            self.emit(f"    mov edi, {size}")
+                count = g.type.size
+            # A sequence value is a descriptor: [0] is the data pointer and
+            # [8] is the element count.  Materialize both here; writing the
+            # elements directly into the global made sequence indexing read
+            # the first element as a pointer.
+            self.emit("    mov edi, 16")
             self.emit("    call alloc")
             self.emit(f"    mov [rip+{self._global_label(g.name)}], rax")
+            self.emit(f"    mov edi, {size}")
+            self.emit("    call alloc")
+            self.emit(f"    mov r10, [rip+{self._global_label(g.name)}]")
+            self.emit("    mov [r10], rax")
+            self.emit(f"    mov qword ptr [r10 + 8], {count}")
             if isinstance(values, list):
                 for index, value in enumerate(values):
                     self.emit(f"    mov r10, [rip+{self._global_label(g.name)}]")
+                    self.emit("    mov r10, [r10]")
                     self.emit(f"    mov qword ptr [r10 + {index * 8}], {int(value)}")
         self.emit("    pop rbp")
         self.emit("    ret")

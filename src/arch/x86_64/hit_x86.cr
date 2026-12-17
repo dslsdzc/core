@@ -81,25 +81,25 @@ enum X86Error:
 // A space-separated register list as ordered register numbers. Order is part of
 // the meaning: the i-th parameter register carries the i-th argument. An unknown
 // name is an error; an empty list is an empty sequence.
+fn x86RegisterNumberAppend(numbers: [int], name: string) -> [int]:
+    code := x86RegisterCode(name)
+    match code:
+        | none => return Err X86Error::UnknownRegister(<name: name>)
+        | register => return [...numbers, register]
+
 @[!pub]
 fn x86RegisterNumbers(text: string) -> [int]:
-    length := strlen(text)
-    position: int, mut = 0
     numbers: [int], mut = []
-    while position < length:
-        while position < length && (textByteAt(text, position) == spaceByte || textByteAt(text, position) == 9):
-            position += 1
-        if position >= length:
-            break
-        end: int, mut = position
-        while end < length && textByteAt(text, end) != spaceByte && textByteAt(text, end) != 9:
-            end += 1
-        name := substr(text, position, end - position)
-        code := x86RegisterCode(name)
-        match code:
-            | none => return Err X86Error::UnknownRegister(<name: name>)
-            | register => numbers = [...numbers, register]
-        position = end
+    name: string, mut = ""
+    for character in text:
+        if character == " " || character == "\t":
+            if name != "":
+                numbers = x86RegisterNumberAppend(numbers, name)
+                name = ""
+        else:
+            name = name + character
+    if name != "":
+        numbers = x86RegisterNumberAppend(numbers, name)
     return numbers
 
 // Register number for a 64-bit general-purpose register, or `none` when the name is not one.
@@ -474,6 +474,8 @@ enum X86EventKind:
     | DexMul
     | DexDiv
     | DexCompare
+    | LoadIndirect
+    | StoreIndirect
 
 fn x86EventKindName(kind: X86EventKind) -> string:
     return match kind:
@@ -504,6 +506,8 @@ fn x86EventKindName(kind: X86EventKind) -> string:
         | X86EventKind::DexMul => "dmul"
         | X86EventKind::DexDiv => "ddiv"
         | X86EventKind::DexCompare => "dcmp"
+        | X86EventKind::LoadIndirect => "loadIndirect"
+        | X86EventKind::StoreIndirect => "storeIndirect"
 
 fn x86EventKindId(table: &X86Table, kind: X86EventKind) -> int?:
     return x86EventId(table, x86EventKindName(kind))
@@ -551,6 +555,8 @@ fn x86EventClassOf(name: string, poolLoad: bool) -> X86EventClass?:
             else:
                 X86EventClass::Memory
         | "store" => X86EventClass::Memory
+        | "loadIndirect" => X86EventClass::IndirectLoad
+        | "storeIndirect" => X86EventClass::IndirectStore
         | "jump" => X86EventClass::Jump
         | "call" => X86EventClass::Call
         | "extern" => X86EventClass::Extern

@@ -118,54 +118,16 @@ class TypeChecker:
     # Built-in types
     # --------------------------------------------------------------
     def _infer_builtin(self, expr) -> Type:
-        """`@name` / `@name(args)` 内建（2(a) 视图内建阶段）。
+        """Fail closed on unknown `@` builtins.
 
-        视图内建语义 = **同一个 64 位字的两种看法**（零转换、零拷贝、无运行期动作）：
-            `@ptr_of(s: string) -> int`   ·   `@str_of(p: int) -> string`
-        两条硬规则（与自托管面 `checker.cr` 同款，两面一致）：
-          · **安全面（裁 (ii)）**：必须出现在 `unsafe` 块内，块外 ⇒ 报错；
-          · **未知名 fail-closed**：不得静默当 0（本次硬要求③）。
+        V6 has no representation-view primitives. Runtime code reaches its
+        representation through the typed runtime ABI, so an unknown `@name`
+        must be a diagnostic rather than a silent zero.
         """
-        if expr.name == 'addr':
+        if expr.name == '$fnaddr':
             if len(expr.args) != 1:
-                self.errors.append("@addr expects exactly 1 argument")
+                self.errors.append("function value address expects one function name")
                 return BaseType('never')
-            self._infer_expr(expr.args[0])
-            return BaseType('int')
-        if expr.name in ('ptr_of', 'str_of'):
-            if self.unsafe_depth == 0:
-                self.errors.append(f"@{expr.name} must appear inside an `unsafe` block")
-                return BaseType('never')
-            if len(expr.args) != 1:
-                self.errors.append(f"@{expr.name} expects exactly 1 argument")
-                return BaseType('never')
-            want = 'string' if expr.name == 'ptr_of' else 'int'
-            result = BaseType('int') if expr.name == 'ptr_of' else BaseType('string')
-            at = self._infer_expr(expr.args[0])
-            if isinstance(at, BaseType) and at.name == 'word':
-                return result
-            if self._type_name(at) != want:
-                self.errors.append(f"@{expr.name} expects a {want} expression, got {at}")
-                return BaseType('never')
-            return result
-        if expr.name == 'raw_int':
-            if len(expr.args) != 1:
-                self.errors.append("@raw_int expects exactly 1 argument")
-                return BaseType('never')
-            self._infer_expr(expr.args[0])
-            return BaseType('int')
-        if expr.name in ('raw_add', 'raw_sub', 'raw_and'):
-            if self.unsafe_depth == 0:
-                self.errors.append(f"@{expr.name} must appear inside an `unsafe` block")
-                return BaseType('never')
-            if len(expr.args) != 2:
-                self.errors.append(f"@{expr.name} expects exactly 2 arguments")
-                return BaseType('never')
-            for arg in expr.args:
-                at = self._infer_expr(arg)
-                if self._type_name(at) != 'int':
-                    self.errors.append(f"@{expr.name} expects int arguments, got {at}")
-                    return BaseType('never')
             return BaseType('int')
         self.errors.append(f"unknown @ builtin: {expr.name}")
         return BaseType('never')
@@ -338,6 +300,11 @@ class TypeChecker:
                     symbol = self.symtab.lookup(expr.left.name)
                     if symbol is not None:
                         symbol.type = right_t
+                    # The left Ident was inferred as int before this arm. IRGen
+                    # runs after checking and uses this AST type to decide
+                    # whether to unbox an optional right-hand side, so it must
+                    # see the widened type on this same assignment.
+                    expr.left._type = right_t
                     return right_t
                 if not self._compatible(left_t, right_t):
                     # A desugared match result starts from the first arm's type.
@@ -351,6 +318,12 @@ class TypeChecker:
                         symbol = self.symtab.lookup(expr.left.name)
                         if symbol is not None:
                             symbol.type = OptionalType(left_t)
+                        # The left Ident node was already inferred as plain int
+                        # before this assignment.  IRGen runs after type checking
+                        # and consults that AST type when coercing the right side;
+                        # leaving it stale would unbox an optional `none` to zero
+                        # at exactly the assignment that widens the match result.
+                        expr.left._type = OptionalType(left_t)
                         return OptionalType(left_t)
                     self.errors.append(f"Assignment type mismatch: {left_t} = {right_t} (in {getattr(self, '_cur_fn', '?')})")
                 return left_t
@@ -975,7 +948,7 @@ class TypeChecker:
             return BaseType('never')
         # Handle runtime functions (defined in rt.s, no decl node)
         rt_funcs = {'alloc', 'get_arg', 'syscall3', 'syscall4', 'syscall6', 'fiber_init', 'fiber_switch', 'sched_call_0', 'sched_call_1', 'sched_call_2', 'sched_call_3', 'sched_call_4',
-                    'strlen', 'core_arr_concat2', 'sequenceCount',
+                    'strlen', 'core_arr_concat2', 'runtimeStringWord', 'runtimeWordString', 'runtimeRawInt', 'sequenceCount',
                     'g_set_curg', 'g_get_curg', 'm_start_workers',
                     'rt_m_idx', 'rt_set_m_idx', 'rt_sigreturn_stub', 'rt_current_arena', 'rt_set_current_arena',
                     'rt_arena_suspend', 'rt_set_arena_suspend',

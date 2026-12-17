@@ -177,8 +177,7 @@ fn tomlNumericOffset(cursor: TomlCursor, source: string) -> TomlOffsetScan:
 fn tomlFixedDigits(cursor: TomlCursor, source: string, count: int) -> <value: int, next: TomlCursor>:
     value: int, mut = 0
     next: TomlCursor, mut = cursor
-    step: int, mut = 0
-    while step < count:
+    for step in 0..count:
         digit := tomlDecimalDigit(tomlByteAt(source, next))
         match digit:
             | none =>
@@ -186,7 +185,6 @@ fn tomlFixedDigits(cursor: TomlCursor, source: string, count: int) -> <value: in
             | found =>
                 value = value * 10 + found
                 next = tomlAdvance(next, source)
-                step += 1
     return <value, next>
 
 // A required single character, reported as the given error kind when absent.
@@ -236,10 +234,8 @@ fn tomlLooksLikeDateTime(cursor: TomlCursor, source: string) -> bool:
     if tomlLooksLikeTime(cursor, source):
         return true
     next: TomlCursor, mut = cursor
-    digits: int, mut = 0
-    while digits < 4:
+    for digits in 0..4:
         if tomlIsDecimalDigit(tomlByteAt(source, next)) == false:
             return false
         next = tomlAdvance(next, source)
-        digits += 1
     return tomlKindAt(&next, source) == TomlCharKind::Minus

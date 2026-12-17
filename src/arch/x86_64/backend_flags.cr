@@ -6,13 +6,14 @@
 // value is a comma-separated channel list. The backend pipeline never reads the
 // parser; the composition root passes a BackendDiagnostics record down.
 
-fn backendFlagsRegister():
-    cli_flag_bool("static", "", "Static linking (embed runtime)")
-    cli_flag("link", "l", "Comma-sep .so files, or 'auto' for ~/.core/lib/")
-    cli_flag("output", "o", "Output path")
-    cli_flag("opt-level", "O", "Optimization level (0-3, default=0)")
-    cli_flag_bool("raw-int", "", "Force raw machine-int semantics (compiler/self-host builds)")
-    cli_flag_debug("debug", "", "Unstable backend diagnostics: comma-separated channel names")
+fn backendFlagsRegister(state: &mut CliState):
+    cliFlagBool(state, "elf", "", "emit an ELF executable (default)")
+    cliFlagBool(state, "static", "", "Static linking (embed runtime)")
+    cliFlag(state, "link", "l", "Comma-sep .so files, or 'auto' for ~/.core/lib/")
+    cliFlag(state, "output", "o", "Output path")
+    cliFlag(state, "opt-level", "O", "Optimization level (0-3, default=0)")
+    cliFlagBool(state, "raw-int", "", "Force raw machine-int semantics (compiler/self-host builds)")
+    cliFlagDebug(state, "debug", "", "Unstable backend diagnostics: comma-separated channel names")
 // The debug channels the backend understands. Names are external spellings;
 // they are not identifiers.
 fn backendDebugChannels() -> [string]:
@@ -31,6 +32,7 @@ fn backendDebugChannels() -> [string]:
         "alloc-strides",
         "types",
         "ifaces",
+        "program",
     ]
 
 fn backendDebugChannelKnown(name: string) -> bool:
@@ -47,25 +49,15 @@ type BackendDiagnostics = <
 // Read the diagnostics configuration at the driver boundary. Unknown channels are
 // rejected before loading; `valid == false` means the caller exits with a usage
 // error.
-fn backendDiagnosticsFromCli() -> BackendDiagnostics:
-    channels: [string], mut = []
-    text := cli_get("debug")
-    length := strlen(text)
-    start: mut = 0
-    position: mut = 0
-    while position <= length:
-        atEnd := position == length
-        atComma := atEnd == false && streq(get_char(text, position), ",") != 0
-        if atEnd || atComma:
-            name := substr(text, start, position - start)
-            if strlen(name) > 0:
-                if backendDebugChannelKnown(name) == false:
-                    printStr("unknown debug channel: ")
-                    printlnStr(name)
-                    return <channels: [], valid: false>
-                channels = [...channels, name]
-            start = position + 1
-        position = position + 1
+fn backendDiagnosticsFromCli(state: &CliState) -> BackendDiagnostics:
+    channels := match cliOptionValue(state, "debug"):
+        | none => []
+        | found => backendDebugChannelsFromText(found)
+    for name in channels:
+        if backendDebugChannelKnown(name) == false:
+            printStr("unknown debug channel: ")
+            printlnStr(name)
+            return <channels: [], valid: false>
     return <channels: channels, valid: true>
 
 fn backendDiagnosticsHas(diagnostics: &BackendDiagnostics, channel: string) -> bool:
@@ -77,5 +69,19 @@ fn backendDiagnosticsHas(diagnostics: &BackendDiagnostics, channel: string) -> b
 // Select the int representation. The .ccr header carries no raw-int bit (only
 // program flags); the frontend passes --raw-int explicitly for compiler and
 // self-host artifacts. Ordinary user programs use tagged mathematical ints.
-fn backendBigIntEnabled() -> bool:
-    return cli_has("raw-int") == 0
+fn backendBigIntEnabled(state: &CliState) -> bool:
+    return cliHas(state, "raw-int") == false
+
+fn backendDebugChannelsFromText(text: string) -> [string]:
+    channels: [string], mut = []
+    current: string, mut = ""
+    for character in text:
+        if character == ",":
+            if strlen(current) > 0:
+                channels = [...channels, current]
+            current = ""
+        else:
+            current = current + character
+    if strlen(current) > 0:
+        channels = [...channels, current]
+    return channels

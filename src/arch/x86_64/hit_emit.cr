@@ -33,6 +33,8 @@ enum X86EventClass:
     | DexMul
     | DexDiv
     | DexCompare
+    | IndirectLoad
+    | IndirectStore
 
 // One event ready for emission. `class` selects the projection shape; `steps` is the sequence the encoder projects.
 type X86EventPlan = <

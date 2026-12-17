@@ -20,23 +20,19 @@ import effects
 fn graphEffectRowsOf(state: &CompilerState, graph: &GraphFacts) -> [EffectRow]:
     functionCount := sequenceCount(state.types.preGraph.functions)
     rows: [EffectRow], mut = []
-    index: int, mut = 0
-    while index < functionCount:
+    for index in 0..functionCount:
         rows = [...rows, emptyEffect()]
-        index += 1
     changed: int, mut = 1
     round: int, mut = 0
     while changed == 1 && round < 64:
         changed = 0
-        functionIndex: int, mut = 0
-        while functionIndex < functionCount:
+        for functionIndex in 0..functionCount:
             row := graphFunctionErrorRow(state, graph, rows, functionIndex)
             previous := rows[functionIndex]
             combined := unionEffects(previous, row).row
             if effectRowsEqual(previous, combined) == false:
-                rows = replaceItem(rows, functionIndex, combined)
+                rows[functionIndex] = combined
                 changed = 1
-            functionIndex += 1
         round += 1
     return rows
 
@@ -46,8 +42,7 @@ fn graphFunctionErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [Effec
     start := graphFunctionStart(state, functionIndex)
     count := graphFunctionCount(state, functionIndex)
     combined: EffectRow, mut = emptyEffect()
-    position: int, mut = start
-    while position < start + count:
+    for position in start..start + count:
         if position < sequenceCount(state.hdfg.nodes):
             node := state.hdfg.nodes[position]
             if node.operation == IROp::Return:
@@ -56,7 +51,6 @@ fn graphFunctionErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [Effec
                     | found => found != 0
                 if errored:
                     combined = unionEffects(combined, graphValueErrorRow(state, graph, rows, node.operand1, 0)).row
-        position += 1
     return combined
 
 // The error row a value may carry. Constructor identity and payload domains survive through `MakeOutcome`, `MakeEnum`, `Phi` and the
@@ -67,10 +61,12 @@ fn graphValueErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRo
         | found =>
             if depth > 32:
                 return topEffect()
-            producer := match intTableGet(&state.hdfg.varProducers, found):
+            producer := match intTableGet(&state.hdfgDerived.varProducers, found):
                 | none => return topEffect()
                 | node => node
             node := state.hdfg.nodes[producer]
+            if nodeIsPayloadAccess(node):
+                return graphOutcomePayloadErrorRow(state, graph, rows, node.operand1, depth + 1)
             return match node.operation:
                 | IROp::MakeOutcome =>
                     tag := match node.operand1:
@@ -113,8 +109,16 @@ fn graphValueErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRo
 
 fn graphPhiErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRow], phiNode: int, depth: int) -> EffectRow:
     combined: EffectRow, mut = emptyEffect()
-    nodeIndex: int, mut = 0
-    while nodeIndex < sequenceCount(state.hdfg.nodes):
+    if state.typedGraphIndexesReady:
+        head := match mutableIntMapGet(&state.phiInputHeadByPhi, phiNode):
+            | none => -1
+            | found => found
+        entry: int, mut = head
+        while entry >= 0:
+            combined = unionEffects(combined, graphValueErrorRow(state, graph, rows, state.phiInputVariables[entry], depth + 1)).row
+            entry = state.phiInputNext[entry]
+        return combined
+    for nodeIndex in 0..sequenceCount(state.hdfg.nodes):
         node := state.hdfg.nodes[nodeIndex]
         for edge in node.edges:
             if edge.toNode != phiNode:
@@ -122,14 +126,13 @@ fn graphPhiErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRow]
             if edge.kind != DFEdgeKind::Data:
                 next
             combined = unionEffects(combined, graphValueErrorRow(state, graph, rows, node.destinationVariable, depth + 1)).row
-        nodeIndex += 1
     return combined
 
 fn graphOutcomePayloadErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRow], outcomeVariable: int?, depth: int) -> EffectRow:
     match outcomeVariable:
         | none => return topEffect()
         | found =>
-            producer := match intTableGet(&state.hdfg.varProducers, found):
+            producer := match intTableGet(&state.hdfgDerived.varProducers, found):
                 | none => return topEffect()
                 | node => node
             outcomeNode := state.hdfg.nodes[producer]
@@ -164,7 +167,7 @@ fn graphCalleeCandidates(state: &CompilerState, calleeVariable: int?, depth: int
         | found =>
             if depth > 32:
                 return none
-            producer := match intTableGet(&state.hdfg.varProducers, found):
+            producer := match intTableGet(&state.hdfgDerived.varProducers, found):
                 | none => return none
                 | node => node
             node := state.hdfg.nodes[producer]
@@ -185,8 +188,7 @@ fn graphCalleeCandidates(state: &CompilerState, calleeVariable: int?, depth: int
 // The variables feeding a Phi, one entry per data edge. A data edge whose source has no variable makes the result unknown (`none`).
 fn graphPhiInputVariables(state: &CompilerState, phiNode: int) -> [int?]:
     inputs: [int?], mut = []
-    nodeIndex: int, mut = 0
-    while nodeIndex < sequenceCount(state.hdfg.nodes):
+    for nodeIndex in 0..sequenceCount(state.hdfg.nodes):
         node := state.hdfg.nodes[nodeIndex]
         for edge in node.edges:
             if edge.toNode != phiNode:
@@ -194,7 +196,6 @@ fn graphPhiInputVariables(state: &CompilerState, phiNode: int) -> [int?]:
             if edge.kind != DFEdgeKind::Data:
                 next
             inputs = [...inputs, node.destinationVariable]
-        nodeIndex += 1
     if sequenceCount(inputs) == 0:
         return [none]
     return inputs
@@ -211,7 +212,7 @@ fn graphAwaitErrorRow(state: &CompilerState, graph: &GraphFacts, rows: [EffectRo
                 if origin.taskVariable == found:
                     spawn := state.hdfg.nodes[origin.spawnNode]
                     return graphCallErrorRow(state, graph, rows, spawn.operand1, depth + 1)
-            producer := match intTableGet(&state.hdfg.varProducers, found):
+            producer := match intTableGet(&state.hdfgDerived.varProducers, found):
                 | none => return topEffect()
                 | node => node
             node := state.hdfg.nodes[producer]
@@ -278,19 +279,28 @@ fn variantFingerprint(variants: [VariantDomain]) -> string:
 // The graph carries no joint constraint predicate yet, so every derived property
 // stays Unknown; this records the region identity, source fingerprint and the
 // four independent property groups without inventing a solver conclusion.
-fn solutionSpaceVariablesOf(hdfg: &Hdfg, start: int, end: int) -> [int]:
+fn solutionSpaceVariablesOf(hdfg: &Hdfg, readTables: [[int]], start: int, end: int, seen: &mut MutableIntMap, token: int) -> [int]:
     variables: [int], mut = []
-    position: int, mut = start
-    while position < end && position < sequenceCount(hdfg.nodes):
+    for position in start..end:
+        if position >= sequenceCount(hdfg.nodes):
+            break
         variable := match hdfg.nodes[position].destinationVariable:
             | none => -1
             | found => found
-        if variable >= 0 && containsInt(variables, variable) == false:
-            variables = [...variables, variable]
-        for read in classificationReadVariables(hdfg, position):
-            if containsInt(variables, read) == false:
+        if variable >= 0:
+            previous := match mutableIntMapGet(seen, variable):
+                | none => -1
+                | found => found
+            if previous != token:
+                mutableIntMapPut(seen, variable, token)
+                variables = [...variables, variable]
+        for read in readTables[position]:
+            previous := match mutableIntMapGet(seen, read):
+                | none => -1
+                | found => found
+            if previous != token:
+                mutableIntMapPut(seen, read, token)
                 variables = [...variables, read]
-        position += 1
     return variables
 
 fn solutionSpaceTypeDomainOf(state: &CompilerState, hdfg: &Hdfg, variables: [int]) -> PropertyDomainState:
@@ -303,12 +313,12 @@ fn solutionSpaceTypeDomainOf(state: &CompilerState, hdfg: &Hdfg, variables: [int
             | true => hdfg.variableTypes[variable]
             | false => none
         match variableType:
+            | none => untyped += 1
             | row =>
                 if row >= 0 && row < sequenceCount(state.types.preGraph.typeRows) && state.types.preGraph.typeRows[row].kind != TYPE_ROW_UNKNOWN:
                     typed += 1
                 else:
                     untyped += 1
-            | none => untyped += 1
     if typed == 0:
         return PropertyDomainState::Unknown
     if untyped == 0:
@@ -316,22 +326,26 @@ fn solutionSpaceTypeDomainOf(state: &CompilerState, hdfg: &Hdfg, variables: [int
     return PropertyDomainState::Partial
 
 fn solutionSpaceConstraintsOf(graph: &GraphFacts, region: int) -> int:
-    for profile in graph.regionProfiles:
-        if profile.region == region:
-            return profile.dataEdges + profile.stateEdges + profile.controlEdges
-    return 0
+    // regionProfiles are emitted in hdfg.subgraphs order and carry that same
+    // index in region; a per-region scan of the whole profile list is quadratic.
+    if region < 0 || region >= sequenceCount(graph.regionProfiles):
+        return 0
+    profile := graph.regionProfiles[region]
+    return profile.dataEdges + profile.stateEdges + profile.controlEdges
 
 fn solutionSpacesOf(state: &CompilerState, sourceFingerprint: string, graph: &GraphFacts) -> [SolutionSpaceFact]:
     spaces: [SolutionSpaceFact], mut = []
     hdfg := state.hdfg
     nodeCount := sequenceCount(hdfg.nodes)
+    readTables := classificationReadTablesOf(&hdfg)
+    seen: MutableIntMap, mut = mutableIntMap()
     regionIndex: int, mut = 0
     for subgraph in hdfg.subgraphs:
         nodeEnd := match subgraph.exit:
             | none => nodeCount
             | exit => exit
         owner := mappingRegionOwner(&hdfg, subgraph.enter)
-        variables := solutionSpaceVariablesOf(&hdfg, subgraph.enter, nodeEnd)
+        variables := solutionSpaceVariablesOf(&hdfg, readTables, subgraph.enter, nodeEnd, &mut seen, regionIndex + 1)
         spaces = [...spaces, <
             region: regionIndex
             ownerFunction: owner

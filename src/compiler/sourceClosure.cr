@@ -52,11 +52,9 @@ fn sortedTexts(values: [string]) -> [string]:
     sorted: [string], mut = []
     while sequenceCount(remaining) > 0:
         smallest: int, mut = 0
-        index: int, mut = 1
-        while index < sequenceCount(remaining):
+        for index in 1..sequenceCount(remaining):
             if strcmp(remaining[index], remaining[smallest]) < 0:
                 smallest = index
-            index += 1
         sorted = [...sorted, remaining[smallest]]
         kept: [string], mut = []
         position: int, mut = 0
@@ -84,11 +82,9 @@ fn sortedSourceClosureRelations(values: [SourceClosureRelation]) -> [SourceClosu
     sorted: [SourceClosureRelation], mut = []
     while sequenceCount(remaining) > 0:
         smallest: int, mut = 0
-        index: int, mut = 1
-        while index < sequenceCount(remaining):
+        for index in 1..sequenceCount(remaining):
             if sourceClosureRelationBefore(remaining[index], remaining[smallest]):
                 smallest = index
-            index += 1
         sorted = [...sorted, remaining[smallest]]
         kept: [SourceClosureRelation], mut = []
         position: int, mut = 0
@@ -120,24 +116,13 @@ fn sourceClosureOf(source: &SourceManager, roots: [string], modules: [string], s
         semanticOptions: sortedTexts(semanticOptions)
     >
 
-// A deterministic content digest. Two independent polynomial passes over the
-// bytes plus the byte length make accidental collisions and truncation
-// distinguishable; the digest is identity metadata, not a cryptographic
-// certificate.
-fn contentDigestPass(text: string, base: int, seed: int) -> int:
-    modulus := 2305843009213693951
-    hash: int, mut = seed % modulus
-    index: int, mut = 0
-    length := strlen(text)
-    while index < length:
-        hash = (hash * base + byteLoad(text, index)) % modulus
-        index += 1
-    return hash
-
+// A deterministic content digest. The streaming digest in factValues owns the
+// byte fold; a complete text is just one more input to that same state. This
+// keeps whole-text and streaming identities on one algorithm.
 fn contentDigest(text: string) -> string:
-    first := contentDigestPass(text, 131, 1469598103)
-    second := contentDigestPass(text, 1000003, 1099511628)
-    return intStr(first) + "-" + intStr(second) + "-" + intStr(strlen(text))
+    state := factDigestSeed()
+    state = factDigestText(state, text)
+    return factDigestKey(state)
 
 fn identityFileBefore(left: SourceClosureIdentityFile, right: SourceClosureIdentityFile) -> bool:
     if strcmp(left.path, right.path) != 0:
@@ -149,11 +134,9 @@ fn sortedIdentityFiles(files: [SourceClosureIdentityFile]) -> [SourceClosureIden
     sorted: [SourceClosureIdentityFile], mut = []
     while sequenceCount(remaining) > 0:
         smallest: int, mut = 0
-        index: int, mut = 1
-        while index < sequenceCount(remaining):
+        for index in 1..sequenceCount(remaining):
             if identityFileBefore(remaining[index], remaining[smallest]):
                 smallest = index
-            index += 1
         sorted = [...sorted, remaining[smallest]]
         kept: [SourceClosureIdentityFile], mut = []
         position: int, mut = 0
@@ -167,6 +150,10 @@ fn sortedIdentityFiles(files: [SourceClosureIdentityFile]) -> [SourceClosureIden
 fn sourceClosureIdentity(closure: SourceClosure) -> SourceClosureIdentity:
     files: [SourceClosureIdentityFile], mut = []
     for file in closure.files:
+        // Internal incremental identity uses a deterministic 128-bit stable
+        // digest (two independent 61-bit accumulators plus length), following
+        // Rust's non-cryptographic query-fingerprint model. It is not the
+        // artifact integrity boundary; `.ccr`/`.csr` digests remain SHA-256.
         files = [...files, <path: file.path, digest: contentDigest(file.text), library: file.library>]
     return <
         roots: sortedTexts(closure.roots)
@@ -190,7 +177,7 @@ fn identityTextList(out: string, values: [string]) -> string:
     return text
 
 fn sourceClosureIdentityText(identity: SourceClosureIdentity) -> string:
-    text: string, mut = "SCI2|"
+    text: string, mut = "SCI4|"
     text = identityTextList(text, identity.roots)
     text = identityTextList(text, identity.modules)
     text = text + intStr(sequenceCount(identity.relations)) + ":"
@@ -212,33 +199,27 @@ fn sourceClosureIdentityKey(identity: SourceClosureIdentity) -> string:
 fn textListsEqual(left: [string], right: [string]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    index: int, mut = 0
-    while index < sequenceCount(left):
+    for index in 0..sequenceCount(left):
         if strcmp(left[index], right[index]) != 0:
             return false
-        index += 1
     return true
 
 fn identityFilesEqual(left: [SourceClosureIdentityFile], right: [SourceClosureIdentityFile]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    index: int, mut = 0
-    while index < sequenceCount(left):
+    for index in 0..sequenceCount(left):
         leftFile := left[index]
         rightFile := right[index]
         if strcmp(leftFile.path, rightFile.path) != 0 || strcmp(leftFile.digest, rightFile.digest) != 0 || leftFile.library != rightFile.library:
             return false
-        index += 1
     return true
 
 fn relationListsEqual(left: [SourceClosureRelation], right: [SourceClosureRelation]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    index: int, mut = 0
-    while index < sequenceCount(left):
+    for index in 0..sequenceCount(left):
         if sourceClosureRelationEquals(left[index], right[index]) == false:
             return false
-        index += 1
     return true
 
 fn sourceClosureIdentityEquals(left: SourceClosureIdentity, right: SourceClosureIdentity) -> bool:
@@ -265,8 +246,8 @@ fn runSourceClosureSelftest() -> ExitStatus:
 
 fn sourceClosureSelftestFailures() -> [string]:
     failures: [string], mut = []
-    one := <path: "b.cr", text: "bbb", library: 0>
-    two := <path: "a.cr", text: "aaa", library: 0>
+    one := <path: "b.cr", text: "bbb", library: 0, lineStarts: [0]>
+    two := <path: "a.cr", text: "aaa", library: 0, lineStarts: [0]>
     first: SourceManager = <files: [one, two], main: none, prelude: none>
     second: SourceManager = <files: [two, one], main: none, prelude: none>
     relations: [SourceClosureRelation] = [

@@ -38,8 +38,6 @@ fn hp_init():
     g_hp_config = ""
     // 64 version slots, each starting at zero.
     g_hp_inflight = []
-    slot: int, mut = 0
-    while slot < 64:
+    for slot in 0..64:
         g_hp_inflight = [...g_hp_inflight, 0]
-        slot += 1
     hp_load_config()

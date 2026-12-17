@@ -183,19 +183,6 @@ MAX_GENERICS : int = 4      // max generic params per declaration (language limi
 // Block statement index storage: sequential statement indices for each block
 // EXPR_BLOCK uses a=start_idx_into_g_block_stmts, b=stmt_count
 
-// Flat AST node - representation varies by kind
-type ASTNode = <
-    kind: int
-    a: int // child/index slot 1
-    b: int // child/index slot 2
-    c: int // child/index slot 3
-    int_val: int // integer literal or string table ref
-    type_val: int // resolved type (TY_*)
-    data: int // extra data (mutable flag, etc.)
-    line: int
-    col: int
->
-
 // AST node kind constants
 EXPR_NONE : int = 0
 EXPR_INT : int = 1      // int_val = value
@@ -418,15 +405,6 @@ V6_LABEL_EXTERN : int = 2
 V6_LABEL_FORCED_EXTERN : int = 4
 V6_LABEL_FLOW : int = 8
 
-// Field representation in struct literal: two consecutive AST nodes
-// (name_idx, value_idx, line=line, col=col)
-type FieldPair = <
-    name_idx: int
-    value_idx: int
-    line: int
-    col: int
->
-
 // Binary operator codes
 OP_ADD : int = 1
 OP_SUB : int = 2
@@ -464,8 +442,7 @@ OP_PTR_DIFF : int = 19  // p - q, result is an element count
 OP_BYTE_ADD : int = 20
 OP_BYTE_SUB : int = 21
 // Raw pointer add: both operands are mathematical ints; untag both and return
-// the raw word. Backs the SYSTEM-level `@ptr_add(p, n)` builtin used by the
-// scheduler for pointer-shaped G fields.
+// the raw word. Used by the scheduler's pointer-shaped G fields.
 OP_RAW_ADD : int = 22
 
 // Unary operator codes
@@ -781,14 +758,6 @@ SPEC_ST_YELLOW : int = 0   // unproved (default; does not block compilation)
 SPEC_ST_GREEN  : int = 1   // constant-folds to true
 SPEC_ST_RED    : int = 2   // hard error (V01/V04/V05/V06/V07/V08/V09/V10/V11/V12); sticky
 
-// Diagnostic entry
-type Diag = <
-    code: int
-    msg: string
-    line: int
-    col: int
->
-
 // Symbol kinds for checker
 SYM_FN : int = 0
 SYM_TYPE : int = 1
@@ -869,13 +838,6 @@ IR_CALL_IND : int = 57   // dest=result, s1=code var, s2=first arg (env first), 
 // Resolution flag for BRANCH/JUMP (stored in type_kind field after label resolution)
 IR_RESOLVED : int = 1
 
-// IR variable
-type IRVar = <
-    name: string
-    id: int
-    type_kind: int
->
-
 // IR instruction (flat representation)
 type IRInstr = <
     opcode: int
@@ -893,59 +855,3 @@ type IRInstr = <
 
 // Usage count: how many consumers each IR variable has
 
-
-// ── typed compiler tables ──
-// These records are the semantic form of the tables the .ccr carrier also
-// serializes. Field order and byte layout belong to the carrier; analysis code
-// uses these names and types directly.
-type MethodRow = <
-    ownerType: int
-    methodName: int
-    mangledName: int
-    library: int
->
-
-type FileRow = <
-    nameId: int
-    path: string
-    sourceMap: int
->
-
-type ModuleRow = <
-    aliasName: int
-    fileId: int
-    path: string
->
-
-type PluginTagRow = <
-    namespace: int
-    name: int
-    data: int
->
-
-type PluginRtypeRow = <
-    rtypeNamespace: int
-    rtypeName: int
-    rtypeData: int
->
-
-type OpenDocRow = <
-    path: string
-    source: string
-    length: int
->
-
-type PurityInstanceRow = <
-    source: int
-    typeArgs: int
-    instance: int
->
-
-type RegionLabelRow = <
-    node: int
-    labels: int
-    function: int
-    parent: int
->
-
-// Legacy flat-AST buffers.

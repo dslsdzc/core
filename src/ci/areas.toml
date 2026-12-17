@@ -18,7 +18,6 @@ match = [
   "test_ccr_cache\\.py",
   "test_check_cache\\.py",
   "test_completeness\\.py",
-  "test_type_engine\\.py",
   "test_purity\\.py",
   "test_ccr_types\\.py",
   "test_merge_copy\\.py",
@@ -31,18 +30,7 @@ match = [
 
 [generics]
 paths = [
-  "src/compiler/checker.cr",
-  "src/compiler/parser.cr",
-  "src/compiler/monomorph.cr",
-  "src/compiler/iface_axis.cr",
-  "src/compiler/iface_registry.cr",
-  "src/compiler/type_engine.cr",
-  "src/compiler/type_terms.cr",
-  "src/compiler/ty_shadow.cr",
   "src/compiler/ast.cr",
-  "src/compiler/region_plan.cr",
-  "src/compiler/type_selftest.cr",
-  "src/compiler/prelude.cr",
   "src/stdlib/collections.cr",
 ]
 match = [
@@ -70,29 +58,20 @@ match = [
 [ccr-cir]
 paths = [
   "src/compiler/ccr_",
-  "src/compiler/cir_cache.cr",
-  "src/compiler/dataflow.cr",
-  "src/compiler/ir_gen.cr",
-  "src/compiler/dump.cr",
-  "src/compiler/region_check.cr",
-  "src/compiler/opt.cr",
   "src/format/",
   "src/arch/",
   "src/lattice/",
 ]
 match = [
   "test_ccr_v11_",
-  "test_ccr_v12_existence\\.py",
-  "test_existence_producers\\.py",
-  "test_multibranch_v11\\.py",
   "test_ccr_v7\\.py",
   "test_warm_cache_gate\\.py",
-  "test_cache_identity\\.py",
   "test_cir_",
   "tools/cir-str-domain/",
   "test_region_cfg\\.py",
   "test_live_ranges\\.py",
   "test_hit_table\\.py",
+  "test_elf_container\\.py",
 ]
 
 [runtime-alloc]
@@ -114,7 +93,6 @@ match = [
   "test_bits\\.py",
   "test_interp_",
   "test_view_builtins\\.py",
-  "test_raw_int_ptr\\.py",
   "test_byte_permission\\.py",
   "test_pointer_safety\\.py",
   "test_borrow\\.py",
@@ -178,11 +156,9 @@ exclude = [
 match = [
   "test_lib_manager\\.py",
   "test_pub_",
-  "test_lsp_visibility\\.py",
   "test_hash\\.py",
   "test_intmap\\.py",
   "test_params_limit\\.py",
-  "test_at_rename\\.py",
   "test_global_seams\\.py",
   "test_tuple_slots\\.py",
   "test_agg_",
@@ -192,8 +168,6 @@ match = [
   "test_nested_fn\\.py",
   "test_suite_hygiene\\.py",
   "test_move_keyword_removed\\.py",
-  "test_import_graph\\.py",
-  "test_string_interp\\.py",
   "test_spec_grammar\\.py",
   "test_vc_stats\\.py",
   "test_vc_smt\\.py",
@@ -210,7 +184,6 @@ paths = [
 ]
 match = [
   "canary",
-  "test_so_index_repro\\.py",
   "test_backend_bootstrap\\.py",
   "test_stub_regalloc\\.py",
   "test_raw_abi_boundary\\.py",
@@ -219,7 +192,6 @@ match = [
 [m4]
 paths = [
   "tests/m4/",
-  "src/compiler/noncausal.cr",
 ]
 match = [
   "tests/m4/",
@@ -228,8 +200,6 @@ match = [
 [v6]
 paths = [
   "tests/selfhost/test_v6_",
-  "src/compiler/parser.cr",
-  "src/compiler/checker.cr",
 ]
 match = [
   "test_v6_",

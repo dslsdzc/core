@@ -2,10 +2,10 @@
 """
 Build native x86-64 binaries of the self-hosted Core compiler.
 
-Produces three binaries:
-  build/corec      — frontend: .cr → .ccr/.cir
-  build/corearch   — backend:  .ccr → binary/asm
-  build/corelsp    — LSP server: frontend + json + rpc
+Produces the active binaries:
+  build/corec        — frontend: .cr → .ccr/.cir
+  build/corearch     — backend:  .ccr → binary/asm
+  build/corearch-test — backend with test hooks
 
 Pipeline (fast path — no interpreter bottleneck, no gcc dependency):
 1. Concatenate sources for each binary
@@ -22,7 +22,7 @@ Pipeline (fast path — no interpreter bottleneck, no gcc dependency):
   `x86_linux_elf_target_files`（target triple 命名：project-mode 入口链，不入
   concat——见段注释）。
 """
-import sys, os, subprocess, io, contextlib, time, argparse
+import sys, os, subprocess, io, contextlib, time, argparse, hashlib, json
 
 sys.path.insert(0, 'bootstrap')
 from compiler_manifest import COREC_FILES
@@ -37,11 +37,36 @@ RUNTIME_OBJ = f'build/runtime.{os.getpid()}.o'
 
 # 与轴无关的公共面：runtime + stdlib + 前端共享数据结构。
 common_files = [
+    'src/stdlib/os/osError.cr',
+    'src/stdlib/os/osResult.cr',
+    'src/stdlib/os/osStorage.cr',
+    'src/stdlib/os/osProcess.cr',
+    'src/stdlib/os/osTime.cr',
+    'src/stdlib/os/osDevice.cr',
+    'src/stdlib/os/osProtection.cr',
+    'src/stdlib/os/osCommunication.cr',
+    'src/stdlib/os/osExecution.cr',
+    'src/os/linux/arch/x86_64/linuxAbi.cr',
+    'src/os/linux/stdlib/storage.cr',
+    'src/os/linux/stdlib/process.cr',
+    'src/os/linux/stdlib/time.cr',
+    'src/os/linux/stdlib/device.cr',
+    'src/os/linux/stdlib/protection.cr',
+    'src/os/linux/stdlib/communication.cr',
+    'src/os/linux/stdlib/execution.cr',
+    'src/stdlib/os.cr',
+    'src/stdlib/execution.cr',
+    'src/stdlib/clock.cr',
+    'src/stdlib/text.cr',
     'src/stdlib/io.cr',
-    'src/stdlib/byteOps.cr',
-    'src/os/linux/runtime/rt.cr',
+    'src/arch/word/byteOps.cr',
+    'src/stdlib/wordOps.cr',
     'src/kernel/bytes.cr',
     'src/stdlib/fmt.cr',
+    'src/stdlib/hashmap.cr',
+    'src/stdlib/cli/cliTypes.cr',
+    'src/stdlib/cli/cliLookup.cr',
+    'src/stdlib/cli/cliHelp.cr',
     'src/stdlib/cli.cr',
     'src/stdlib/panic.cr',
     'src/stdlib/assert.cr',
@@ -50,9 +75,7 @@ common_files = [
     'src/compiler/model.cr',
     'src/compiler/strings.cr',
     'src/compiler/scratch.cr',
-    'src/compiler/ccr_schema.cr',
-    'src/compiler/globals.cr',
-    'src/compiler/dyn_arr.cr',
+    'src/arch/word/encoding/ccr_schema.cr',
     'src/compiler/backendView.cr',
 ]
 
@@ -60,11 +83,15 @@ common_files = [
 # 加载和校验）。x86 实例的适配、发射、类型化降低和表数据都在架构轴。
 # The HIT table is linked as typed data (coreX86Table.cr); the runtime TOML
 # loader kernel is no longer part of the backend.
-hit_engine_files = []
+hit_engine_files = [
+    # v13 typed backend program; consumed only by the backend.
+    'src/arch/hit/ccr_program.cr',
+    'src/arch/hit/corearchState.cr',
+    'src/arch/hit/corearchView.cr',
+]
 
 # 语义内核段（lattice——范式无关，corec/corearch 双 concat 共享）。
 kernel_files = [
-    'src/lattice/ent_kernel.cr',
     'src/lattice/regalloc_cag.cr',
     'src/lattice/stub_regalloc.cr',
 ]
@@ -85,7 +112,7 @@ arch_x86_64_files = [
     # strides from these instead of reading target facts back from .ccr. The
     # mp_* interface is target-owned (x86_mapping.cr) and depends only on
     # common_files; the front-end MappingPlan in compiler/mapping.cr is corec-only.
-    'src/arch/x86_64/x86_mapping.cr',
+    'src/arch/x86_64/corearchMapping.cr',
     'src/arch/x86_64/backend_schema.cr',
     'src/arch/x86_64/backend_arrays.cr',
     'src/arch/x86_64/regalloc.cr',
@@ -94,6 +121,7 @@ arch_x86_64_files = [
     'src/arch/x86_64/int_rep.cr',
     'src/os/linux/runtime/bigint_blob.cr',
     'src/os/linux/runtime/alloc_blob.cr',
+    'src/os/linux/runtime/conc_blob.cr',
     'src/arch/x86_64/instr.cr',
     'src/arch/x86_64/frame.cr',
 ]
@@ -130,35 +158,11 @@ x86_linux_fusion_files = [
 ]
 
 # 后端收尾段：ccr 载入 + 运行时 stdlib 桥 + corearch 入口。
-# R2 P3 Task 5：monomorph.cr 自本段**迁出**（→ corec_files），理由 = ① 它的类型项化改造需要
-# 类型表读取器/节点合成（get_type_kind/alloc_node——checker/parser 层，corearch 清单无此层）；
-# ② corearch 侧对它**零引用**（本次以脚本逐符号核对 corearch 链接集：monomorph.cr 的全部
-# 定义符（gen_*/grow_gen_*/g_gen_*）在链接集内只出现在 globals.cr 的**注释**里，无一是代码
-# 引用；单态化本就是前端 ir_gen 期的动作，后端消费已特化的 .ccr）。corearch 行为不变由
-# ELF canary 逐字节 + 全套回归独立验证（本次迁出的唯一产物面影响 = corearch 二进制不再含
-# 这段死码）。
 backend_support_files = [
     'src/compiler/backendEntryView.cr',
-    # R2 P4 Task 2（TYPE 段读回）：ccr_io.cr 的 load 侧要重算项哈希（tt_hash5）、
-    # 重建索引（grow_tt_index→tt_reindex）、复位项层（tt_layer_reset），--dump-types
-    # 通道还要跑项层原语（tt_norm/tt_is_dnf）⇒ type_terms.cr **必须先于 ccr_io.cr**
-    # 入 corearch 清单（清单顺序 = 常量可见性约束——ESZ_TYPE_TERM/OFF_TT_*/TT_*
-    # 在本文件；iface_registry.cr:18-23 先例）。
-    # **TF01 处理（2026-09-13）**：type_engine.cr 本条**入 corearch**——原阻塞 = 该文件
-    # 带两条诊断（lits_copy 真·类型洗白 TF01 + ty_memo_slot_no_grow 的 loop-落空误报）
-    # ⇒ 入清单即触发 project-mode `error[`=0 门（test_backend_bootstrap）。两条已修
-    # （lits_copy 返回型改 string；落空分析入 checker.cr）⇒ 判定原语（ty_sub 族）跨进程
-    # 同值面**解阻**（T2 报告的 Task 3/4/P5 处理路径 (a)；探针可另阶段接）。
-    # 位置 = type_terms 之后（tt_* 常量可见性）、ccr_io 之前（读回路径无关，仅为阅读序）。
-    'src/compiler/type_terms.cr',
-    'src/compiler/type_engine.cr',
-    'src/compiler/ccr_io.cr',
-    'src/stdlib/hotpatch.cr',
-    'src/stdlib/arena.cr',
-    'src/stdlib/conc.cr',
-    'src/os/linux/runtime/conc_cpu.cr',
-    'src/os/linux/runtime/chan.cr',
-    'src/os/linux/runtime/sched.cr',
+    'src/compiler/ccr_opcode.cr',
+    'src/arch/word/encoding/ccr_records.cr',
+    'src/arch/word/encoding/ccr_read.cr',
     'src/arch/x86_64/backend_flags.cr',
 ]
 
@@ -179,6 +183,19 @@ x86_linux_elf_target_files = [
     'src/targets/x86_64/linux/elf/syscall.cr',
     'src/targets/x86_64/linux/elf/backendEntry.cr',
 ]
+
+
+def corec_frontend_files():
+    # corec is a frontend binary. Target/architecture/format files belong to
+    # corearch and must not enter the frontend unit; otherwise corec checks
+    # backend code it never links.
+    excluded_axes = ('src/targets/', 'src/arch/', 'src/format/')
+    return [
+        f for f in COREC_FILES
+        if (not f.startswith(excluded_axes))
+        or f.startswith('src/arch/word/encoding/')
+        or f == 'src/arch/word/byteOps.cr'
+    ]
 
 
 def concat(files, wrapper_fn=None, with_ranges=False):
@@ -236,7 +253,7 @@ def guard_manifest(files, label):
 # 守卫②：**bootstrap-concat 日志**诊断计数非零 = 失败门（TODO #2026-09-10-2 建议③的
 # concat 面落地）。背景：project-mode 单元曾以 rc=0 + 产物正常 + 全套互测
 # byte-identical 通过而**静默吞掉** 34 行 error[（N06 未定义函数 / N01 未定义名）。
-# 计数面 = `error[`（self-hosted corec 诊断前缀，src/compiler/diag.cr:134）
+# 计数面 = `error[`（self-hosted corec 诊断前缀）
 # + Python bootstrap 面的等价未定义符号消息（bootstrap 诊断不带 `error[`
 # 前缀，其 checker 的未定义名消息 = 同一类静默未定义信号）。
 # **作用域限制**：本门只见本文件 concat 源经 Python bootstrap 管线的日志
@@ -266,6 +283,56 @@ def guard_build_log(log_text, label):
     print(f"[GUARD] {label}: build log clean (error[ = 0, undefined = 0)")
 
 
+CHECKER_BASELINE_PATH = os.path.join(BASE, 'tools', 'baseline', 'bootstrap_checker_warnings.json')
+
+
+def load_checker_baseline():
+    if not os.path.exists(CHECKER_BASELINE_PATH):
+        return {}
+    with open(CHECKER_BASELINE_PATH, 'r', encoding='utf-8') as stream:
+        return json.load(stream)
+
+
+def handle_checker_diagnostics(label, errors):
+    # The bootstrap TypeChecker still has a legacy baseline of known
+    # non-fatal diagnostics (V6 constructs its old type model cannot express).
+    # Keep that history explicit: any new or changed diagnostic fails the
+    # build, so a malformed type can no longer be silently compiled into a
+    # native compiler. Update the baseline deliberately when the diagnostic
+    # set changes.
+    diagnostics = sorted(str(item) for item in errors)
+    if diagnostics:
+        print(f"  Type check completed with {len(diagnostics)} diagnostic(s) (baseline-gated)")
+    else:
+        print("  Type check passed")
+    if os.environ.get('CORE_RECORD_CHECKER_BASELINE') == '1':
+        baseline = load_checker_baseline()
+        baseline[label] = diagnostics
+        os.makedirs(os.path.dirname(CHECKER_BASELINE_PATH), exist_ok=True)
+        with open(CHECKER_BASELINE_PATH, 'w', encoding='utf-8') as stream:
+            json.dump(baseline, stream, indent=2, ensure_ascii=False, sort_keys=True)
+            stream.write('\n')
+        print(f"  recorded checker baseline for {label} ({len(diagnostics)} diagnostics)")
+        return
+    baseline = load_checker_baseline()
+    if label not in baseline:
+        print(f"[CHECKER FAIL] {label}: no recorded bootstrap checker baseline")
+        sys.exit(1)
+    expected = sorted(str(item) for item in baseline[label])
+    if diagnostics == expected:
+        return
+    new_items = [item for item in diagnostics if item not in expected]
+    gone_items = [item for item in expected if item not in diagnostics]
+    print(f"[CHECKER FAIL] {label}: bootstrap type check diagnostics changed "
+          f"(new={len(new_items)}, gone={len(gone_items)})")
+    for item in new_items[:40]:
+        print(f"  new: {item}")
+    for item in gone_items[:40]:
+        print(f"  gone: {item}")
+    print("  update tools/baseline/bootstrap_checker_warnings.json deliberately")
+    sys.exit(1)
+
+
 class _LogTee:
     """stdout 分流：终端（实时可见）+ 内存缓冲（供守卫②扫描本阶段日志）。"""
 
@@ -279,6 +346,39 @@ class _LogTee:
 
     def flush(self):
         self._stream.flush()
+
+
+_BOOTSTRAP_KEY = None
+
+
+def bootstrap_compiler_key() -> str:
+    """Content identity of the Python compiler that produces the artifact."""
+    global _BOOTSTRAP_KEY
+    if _BOOTSTRAP_KEY is not None:
+        return _BOOTSTRAP_KEY
+    digest = hashlib.sha256()
+    for root, _dirs, names in os.walk('bootstrap/corec'):
+        for name in sorted(n for n in names if n.endswith('.py')):
+            path = os.path.join(root, name)
+            digest.update(path.encode())
+            with open(path, 'rb') as stream:
+                digest.update(stream.read())
+    digest.update(os.path.abspath(__file__).encode())
+    with open(__file__, 'rb') as stream:
+        digest.update(stream.read())
+    _BOOTSTRAP_KEY = digest.hexdigest()
+    return _BOOTSTRAP_KEY
+
+
+def artifact_identity(src: str, module_aliases) -> str:
+    digest = hashlib.sha256()
+    digest.update(src.encode())
+    if module_aliases:
+        digest.update(repr(sorted(module_aliases.items())).encode())
+    with open(RUNTIME_OBJ, 'rb') as stream:
+        digest.update(stream.read())
+    digest.update(bootstrap_compiler_key().encode())
+    return digest.hexdigest()
 
 
 def emit(asm, out_name):
@@ -318,6 +418,15 @@ def compile_and_assemble(src, label, out_name, module_aliases=None):
         print(f"--- {label} --- (skipped: not selected)")
         return
     started = time.time()
+    identity = ''
+    stamp_path = f'build/{out_name}.buildkey'
+    if os.environ.get('CORE_BUILD_FORCE') != '1' and os.path.exists(f'build/{out_name}') and os.path.exists(stamp_path):
+        identity = artifact_identity(src, module_aliases)
+        with open(stamp_path, 'r', encoding='utf-8') as stream:
+            if stream.read().strip() == identity:
+                print(f"--- {label} ---")
+                print(f"  build/{out_name} is up to date")
+                return
     from corec.frontend.lexer import Lexer
     from corec.frontend.parser import Parser
     from corec.frontend.name_resolver import NameResolver
@@ -331,6 +440,15 @@ def compile_and_assemble(src, label, out_name, module_aliases=None):
 
     print(f"--- {label} ---")
 
+    build_timing = os.environ.get('CORE_BUILD_TIMING') == '1'
+    phase_started = time.perf_counter()
+    def build_mark(name):
+        nonlocal phase_started
+        if build_timing:
+            now = time.perf_counter()
+            print(f"  [{name}] {now - phase_started:.2f}s", file=sys.stderr)
+            phase_started = now
+
     log = io.StringIO()
     with contextlib.redirect_stdout(_LogTee(sys.__stdout__, log)):
         # Λ0：自举源已是 V6 文本；bootstrap 默认前端切到 V6（S12/E1）。
@@ -338,10 +456,14 @@ def compile_and_assemble(src, label, out_name, module_aliases=None):
         lex = Lexer(src, v6=True)
         tokens = lex.tokenize()
         print(f"  Tokens: {len(tokens)}")
+        build_mark('lex')
         ast = Parser(tokens, v6=True).parse_compilation_unit()
+        build_mark('parse')
         from corec.frontend.lambda_lift import lift_and_inline
         ast = lift_and_inline(ast)
+        build_mark('lambda-lift')
         ast = lower_compilation_unit(ast)
+        build_mark('v6-lower')
         if module_aliases:
             # Flat-unit equivalent of `import <file> : <alias>` tagging in
             # module_loader.resolve_imports: attribute declarations back to the
@@ -352,33 +474,40 @@ def compile_and_assemble(src, label, out_name, module_aliases=None):
                             and start <= decl.line <= end):
                         decl._module_alias = alias
         resolve_imports(ast)
+        build_mark('imports')
         resolver = NameResolver()
         resolver.resolve(ast)
+        build_mark('name-resolve')
         desugarer = MatchDesugarer(resolver.symtab)
         ast = desugarer.desugar(ast)
+        build_mark('desugar')
         checker = TypeChecker(resolver.symtab)
         checker.check(ast)
+        build_mark('type-check')
         if resolver.errors:
             print("  Errors:", resolver.errors)
             sys.exit(1)
-        if checker.errors:
-            print(f"  Type check completed with {len(checker.errors)} diagnostic(s):",
-                  checker.errors)
-        else:
-            print("  Type check passed")
+        handle_checker_diagnostics(label, checker.errors)
 
         ir_gen = IRGen(resolver.symtab)
         mod = ir_gen.gen_module(ast)
         print(f"  Functions: {len(mod.functions)}")
+        build_mark('ir-gen')
 
     # 守卫②：诊断面（error[/未定义符号）在本阶段日志内必须为零。
     guard_build_log(log.getvalue(), label)
 
     asm_gen = X86_64StackAsmGen(mod)
     asm = asm_gen.generate()
+    build_mark('asm')
     print(f"  Assembly: {len(asm)} bytes")
 
     emit(asm, out_name)
+    if identity == '':
+        identity = artifact_identity(src, module_aliases)
+    with open(stamp_path, 'w', encoding='utf-8') as stream:
+        stream.write(identity)
+    build_mark('emit')
     print(f"  ({time.time() - started:.2f}s)")
 
 
@@ -401,11 +530,11 @@ def main():
     parser = argparse.ArgumentParser(description='Build Core native binaries')
     parser.add_argument(
         '--only',
-        default='corec,corearch,corearch-test,corelsp',
+        default='corec,corearch,corearch-test',
         help='comma-separated binaries to build (default: all)',
     )
     args = parser.parse_args()
-    valid = {'corec', 'corearch', 'corearch-test', 'corelsp'}
+    valid = {'corec', 'corearch', 'corearch-test'}
     selected = {name.strip() for name in args.only.split(',') if name.strip()}
     if not selected or selected - valid:
         parser.error('--only must name any of: ' + ', '.join(sorted(valid)))
@@ -432,11 +561,7 @@ def main():
     build_runtime()
 
     # corec — frontend: .cr → .ccr/.cir
-    # corec is a frontend binary. Target/architecture/format files belong to
-    # corearch and must not enter the frontend unit; otherwise corec checks
-    # backend code it never links.
-    excluded_axes = ('src/targets/', 'src/arch/', 'src/format/')
-    corec_files = [f for f in COREC_FILES if not f.startswith(excluded_axes)]
+    corec_files = corec_frontend_files()
     guard_manifest(corec_files, 'corec')
     corec_src, corec_ranges = concat(corec_files, wrapper_fn='compiler_main',
                                      with_ranges=True)
@@ -478,88 +603,6 @@ def main():
         out_name='corearch-test',
     )
 
-    # corelsp — LSP server: frontend modules + src/lsp
-    # 文件清单 = corec 段的编译器前端依赖闭包（剔除 IR 生成/后端/优化模块），
-    # 保留 lsp 需要的 lexer/parser/checker/diag/module/globals + 其依赖
-    # （ast/dyn_arr/toml/os/hotpatch——hotpatch 为 rt.s 的 SIGHUP 处理器必需）。
-    # 注意：不含 src/compiler/main.cr 与 entry.cr——corec_main 未被 lsp 使用，
-    # 且 entry.cr 的 fn main() 与 concat 追加的 wrapper 冲突。
-    corelsp_files = [
-            'src/os/linux/runtime/rt.cr',
-        'src/stdlib/io.cr',
-        'src/stdlib/fmt.cr',
-    'src/stdlib/toml/toml_value.cr',
-    'src/stdlib/toml/toml_error.cr',
-    'src/stdlib/toml/toml_scan.cr',
-    'src/stdlib/toml/toml_string.cr',
-    'src/stdlib/toml/toml_number.cr',
-    'src/stdlib/toml/toml_datetime.cr',
-    'src/stdlib/toml/toml_parse_value.cr',
-    'src/stdlib/toml/toml_document.cr',
-    'src/stdlib/toml/toml_parse.cr',
-    'src/stdlib/toml/toml_report.cr',
-        'src/stdlib/os.cr',
-        'src/stdlib/hotpatch.cr',
-        'src/stdlib/panic.cr',
-        'src/stdlib/assert.cr',
-        'src/stdlib/arena.cr',
-        'src/stdlib/conc.cr',
-        'src/os/linux/runtime/conc_cpu.cr',
-        'src/os/linux/runtime/chan.cr',
-        'src/os/linux/runtime/sched.cr',
-        'src/kernel/bytes.cr',
-        'src/compiler/ast.cr',
-        'src/compiler/model.cr',
-        'src/compiler/strings.cr',
-        'src/compiler/scratch.cr',
-        'src/compiler/ccr_schema.cr',
-        'src/compiler/globals.cr',
-        'src/compiler/dyn_arr.cr',
-        'src/compiler/source.cr',
-        'src/compiler/lib_manager.cr',
-        'src/compiler/literal.cr',
-        'src/compiler/big_lit.cr',
-        'src/compiler/lexer.cr',
-        'src/compiler/parser.cr',
-        'src/compiler/checker.cr',
-        # The shared target descriptor (targets/.../frontend_target.cr) answers
-        # @sizeOf/@alignOf/@field through the x86 target mapping. The front-end
-        # MappingPlan in compiler/mapping.cr is corec-only.
-        'src/arch/x86_64/x86_mapping.cr',
-        'src/compiler/prelude.cr',
-        'src/arch/x86_64/x86_frontend_abi.cr',
-        'src/targets/x86_64/linux/elf/linuxFrontendAbi.cr',
-        'src/os/linux/runtime/runtime_frontend_abi.cr',
-        'src/targets/x86_64/linux/elf/target_abi.cr',
-        'src/targets/x86_64/linux/elf/frontend_target.cr',
-        # R2 P1：checker 的判定入口引用桥接层（sh_term_of_ti；影子挂点已随 P5 T5 下线）→
-        # corelsp 也必须链接 引擎 + 桥接层（相对顺序与 corec 一致；corearch 无 checker 仍不含）。
-        'src/compiler/type_terms.cr',
-        'src/compiler/type_engine.cr',
-        # R2 P2b Task 1：注册表（引擎之后、影子层之前；Task 2 起影子层委托本层）
-        'src/compiler/iface_registry.cr',
-        # R2 P4 Task 0：iface 簇 + iface_kind_of（corec-only；checker.cr 经本层消费 iface_kind_of）
-        'src/compiler/iface_axis.cr',
-        'src/compiler/ty_shadow.cr',
-        'src/compiler/diag.cr',
-        'src/compiler/module.cr',
-        # Platform configuration (Core.toml [regions.<ID>]) is referenced by
-        # checker.cr's allocat resolution, so the LSP unit links the same file.
-        'src/compiler/project.cr',
-        'src/lsp/_import.cr',
-        'src/lsp/json.cr',
-        'src/lsp/rpc.cr',
-        'src/lsp/lsp.cr',
-        'src/lsp/analysis.cr',
-        'src/lsp/main.cr',
-    ]
-    guard_manifest(corelsp_files, 'corelsp')
-    compile_and_assemble(
-        concat(corelsp_files, wrapper_fn='lsp_main'),
-        label='corelsp',
-        out_name='corelsp',
-    )
-
     print("=== BUILD SUCCESS ===")
     if 'corec' in selected:
         print("  build/corec     — frontend:  .cr → .ccr/.cir")
@@ -567,8 +610,6 @@ def main():
         print("  build/corearch  — backend:   .ccr → binary")
     if 'corearch-test' in selected:
         print("  build/corearch-test — backend with test hooks")
-    if 'corelsp' in selected:
-        print("  build/corelsp   — LSP server: frontend + json")
     print(f"total: {time.time() - overall_started:.2f}s")
 
 

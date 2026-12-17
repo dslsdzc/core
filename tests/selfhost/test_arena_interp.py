@@ -50,7 +50,7 @@ fn main() -> int:
     a := alloc(67108865)
     pa: mut = 0
     unsafe:
-        pa = @ptr_of(a)
+        pa = runtimeStringWord(a)
     if pa == 0:
         return 1
     b := alloc(-1)
@@ -89,8 +89,8 @@ fn main() -> int:
     pa: mut = 0
     pb: mut = 0
     unsafe:
-        pa = @ptr_of(a)
-        pb = @ptr_of(b)
+        pa = runtimeStringWord(a)
+        pb = runtimeStringWord(b)
     if pa != 0:
         return 1
     if pb != 0:

@@ -68,15 +68,24 @@ def main() -> int:
         attestation = pathlib.Path(str(source) + ".ccr.attest")
         cir = pathlib.Path(str(source) + ".cir")
         csr = pathlib.Path(str(source) + ".csr")
-        cache = pathlib.Path(str(source) + ".ccr.cache")
+        cache_dir = pathlib.Path.cwd() / ".core" / "cache" / "ccr"
+        existing = set(cache_dir.glob("*")) if cache_dir.exists() else set()
         source.write_text(PROBE)
 
         first = run_ccr(source)
         if first.returncode != 0:
             print("[FAIL] first ccr run failed:", first.stderr)
             return 1
-        if not artifact.exists() or not cache.exists() or not attestation.exists() or not cir.exists() or not csr.exists():
-            print("[FAIL] ccr did not create artifact, .cir, .csr, attestation and cache")
+        if pathlib.Path(str(source) + ".ccr.cache").exists():
+            print("[FAIL] ccr created a source-adjacent cache sidecar")
+            return 1
+        created = list(set(cache_dir.glob("*")) - existing)
+        if len(created) != 1:
+            print("[FAIL] ccr did not create exactly one centralized cache")
+            return 1
+        cache = created[0]
+        if not artifact.exists() or not attestation.exists() or not cir.exists() or not csr.exists():
+            print("[FAIL] ccr did not create artifact, .cir, .csr and attestation")
             return 1
         csr_original = csr.read_bytes()
         csr_check = BASE / "tests" / "kernel" / "csr_check.py"
@@ -106,8 +115,8 @@ def main() -> int:
         if not attestation_text.startswith("CORE_ARTIFACT_ATTEST_V1"):
             print("[FAIL] unexpected attestation header")
             return 1
-        if "\ncomplete false\n" not in attestation_text or "\nverified true\n" not in attestation_text:
-            print("[FAIL] attestation did not record completeness/verification honestly")
+        if "\ncomplete false\n" not in attestation_text or "\nverified true\n" not in attestation_text or "\nstatus components-verified\n" not in attestation_text:
+            print("[FAIL] attestation did not record completeness/verification/status honestly")
             return 1
         if "component .cir present " not in attestation_text:
             print("[FAIL] attestation did not record the .cir artifact identity")

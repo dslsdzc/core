@@ -72,7 +72,7 @@ enum StorageMetadataResult:
     | Metadata(<metadata: StorageMetadata>)
 ```
 
-`readSome`、`readExact`、`writeSome`、`writeAll` 使用 `os_result.cr` 中已定的流结果类型。
+`readSome`、`readExact`、`writeSome`、`writeAll` 使用 `osResult.cr` 中已定的流结果类型。
 
 ## 3. 操作契约
 

@@ -37,8 +37,8 @@ fn main() -> int:
     p: mut = 0
     q: mut = 0
     unsafe:
-        p = @ptr_of(s)
-        q = @ptr_of(@str_of(p))
+        p = runtimeStringWord(s)
+        q = runtimeStringWord(runtimeWordString(p))
     if q != p:
         return 5
     if p <= 0:
@@ -71,7 +71,7 @@ fn main() -> int:
     x := 1267650600228229401496703205376
     p: mut = ""
     unsafe:
-        p = @str_of(x)
+        p = runtimeWordString(x)
     return 0
 """
 

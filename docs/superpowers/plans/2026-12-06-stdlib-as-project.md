@@ -9,7 +9,7 @@
 
 - 绝大多数文件仍是旧形态（`loop:` + `break`、字节访问散落、无错误模型）；
 - 两套命名并存（camelCase 新代码与旧简称）；
-- 分层不清：`hash.cr` 里既有校验和又有密码学，`byte_ops.cr`／`word_ops.cr` 这类边界模块与用户级 API 平级；
+- 分层不清：`hash.cr` 里既有校验和又有密码学，`src/arch/word/byteOps.cr`／`wordOps.cr` 这类边界模块与用户级 API 平级；
 - 部分模块没有任何使用者（`arena.cr`、`conc.cr` 等 4000+ 行的文件是运行时/并发实现，不属于语言标准库语义）。
 
 标准库的问题不是"函数不够多"，而是没有分层与规则；不先定这两样，补函数只会继续加剧。
@@ -23,16 +23,16 @@
                 │
 算法库          checksum / crypto / sort / search
                 │
-边界层          byte_ops / word_ops / rawbuf   （机器字与字节序只出现在这里）
+边界层          byte_ops / wordOps / rawbuf   （机器字与字节序只出现在这里）
 ```
 
 规则：
 
 1. **用户 API 不直接访问字节**。需要字节时经边界层的具名函数，不出现 `store8`／`load64`。
-2. **边界层是唯一谈字节序与单元格子的地方**。`word_ops` 只做机器字运算，`byte_ops` 只做缓冲区编解码。
+2. **边界层是唯一谈字节序与单元格子的地方**。`wordOps` 只做机器字运算，`src/arch/word/byteOps.cr` 只做缓冲区编解码。
 3. **通用库只依赖边界层与彼此**；算法库可用通用库；用户 API 可用一切。
 4. **库层不出现宽度名**。`load8`／`store8`／`load64`／`cell_load` 这类名字只允许出现在 `src/kernel/bytes.cr`（ABI 层）；
-   `byte_ops` 与更上层只用目的名：`textByteLength`／`textByteAt`／`textPutByte`／`textCopyBytes`。
+   `src/arch/word/byteOps.cr` 与更上层只用目的名：`textByteLength`／`textByteAt`／`textPutByte`／`textCopyBytes`。
    长度是"这段文本有多少字节"，不是"读一个 64 位字"；名字把机器宽度带进语言表面，就是把 ABI 泄漏成语义。
 5. **运行时实现不进标准库语义**：`arena.cr`、`conc.cr`、`scheduler.cr`、`hotpatch.cr`、`variadic.cr` 属于执行实现，
    迁出 `src/stdlib/`（目标 `src/runtime/` 或 `src/exec/`），标准库不再导出它们。
@@ -68,7 +68,7 @@
 
 | 目录 | 内容 | 允许知道什么 |
 |---|---|---|
-| `src/stdlib/os/` | 契约与类型（`os_error.cr`、`os_result.cr`、`os_storage.cr`） | 不得出现平台名、系统调用号、errno |
+| `src/stdlib/os/` | 契约与类型（`osError.cr`、`osResult.cr`、`osStorage.cr`） | 不得出现平台名、系统调用号、errno |
 | `src/os/linux/*.cr` | 目标轴：为**被编译出的程序**发射系统调用 | Linux、x86-64 ABI |
 | `src/os/linux/stdlib/*.cr` | 平台 stdlib：**自己**执行系统调用，作为普通库代码 | Linux、系统调用号、errno |
 
@@ -81,8 +81,8 @@
 
 | 文件 | 结论 |
 |---|---|
-| `byte_ops.cr` | 重写完成：目的名文本访问（`textByteLength`／`textByteAt`／`textPutByte`／`textCopyBytes`）＋ 格式名定点字段（U16／U32／U64 × BE/LE）＋ `byteCompare`／`byteFill`；参数改 camelCase；`loop:` 清零 |
-| `word_ops.cr` | 保留；`loop:` 清零（`while`）；宽度仍是运行期参数 `bits`，符合"不假设载体宽度" |
+| `src/arch/word/byteOps.cr` | 重写完成：目的名文本访问（`textByteLength`／`textByteAt`／`textPutByte`／`textCopyBytes`）＋ 格式名定点字段（U16／U32／U64 × BE/LE）＋ `byteCompare`／`byteFill`；参数改 camelCase；`loop:` 清零 |
+| `wordOps.cr` | 保留；`loop:` 清零（`while`）；宽度仍是运行期参数 `bits`，符合"不假设载体宽度" |
 | `rawbuf.cr` | **删除**：纯历史别名包装，未在任何清单中，唯一引用是 `bits.cr` 的注释 |
 | `bits.cr` | **删除**：`bits32And`／`bits32Or`／`bits32Xor` 是 `wordAnd(a, b, 32)` 的重复实现，且无使用者 |
 
@@ -122,15 +122,15 @@
 |---|---|
 | `seq.cr` | 泛型序列操作（`sequenceCount`／`appendItem`／`replaceItem`／`dropLastItem`／`lastItemOr`／`concatItems`） |
 | `hashmap.cr` | 值语义 `IntMap`，`Slot` 和类型，`intMapGet` 返回 `int?` |
-| `os/os_error.cr` | OS 错误词汇的**纯数据**模块：`OsError`（29 变体）、`ExecutionError`、`CommunicationError`，以及 OS／执行／通信三套资源与限制 kind |
-| `os/os_result.cr` | 通用流与执行结果：读（阻塞/非阻塞 × some/exact）、写、`WaitResult`、`MutexAcquireResult`、`OperationToken` |
-| `os/os_storage.cr` | Storage 对象与结果：`FileHandle`、`FileAccess`、`EntryKind`、`DirectoryEntry`、`StorageMetadata`（固定形状）、`OpenOrCreateResult`、`CreateAlwaysResult`、`DirEntryResult`、`SizeResult`、`StorageMetadataResult`、`CloseResult` |
+| `os/osError.cr` | OS 错误词汇的**纯数据**模块：`OsError`（29 变体）、`ExecutionError`、`CommunicationError`，以及 OS／执行／通信三套资源与限制 kind |
+| `os/osResult.cr` | 通用流与执行结果：读（阻塞/非阻塞 × some/exact）、写、`WaitResult`、`MutexAcquireResult`、`OperationToken` |
+| `os/osStorage.cr` | Storage 对象与结果：`FileHandle`、`FileAccess`、`EntryKind`、`DirectoryEntry`、`StorageMetadata`（固定形状）、`OpenOrCreateResult`、`CreateAlwaysResult`、`DirEntryResult`、`SizeResult`、`StorageMetadataResult`、`CloseResult` |
 | `src/os/linux/stdlib/storage.cr` | Linux 的 Storage 实现（`openExisting`／`readSome`／`writeSome`／`closeHandle`、errno → `OsError`）；平台 stdlib 与目标轴分属两个目录 |
 | `text.cr` | `TextSink`／`TextBuilder`／`ChunkedTextBuilder` |
 
 ### 边界层（保留，只接受审阅）
 
-`byte_ops.cr`、`word_ops.cr`、`rawbuf.cr`：机器字与字节序的唯一定义处。
+`src/arch/word/byteOps.cr`、`wordOps.cr`、`rawbuf.cr`：机器字与字节序的唯一定义处。
 
 ### 迁出标准库
 

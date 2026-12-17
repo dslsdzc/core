@@ -16,13 +16,35 @@ import ccr_write
 
 @[!pub]
 fn ccrRoundTrip(unit: &CcrUnit) -> bool:
-    writer: CcrWriter, mut = newCcrWriter()
-    if ccrWriteFile(&mut writer, unit) == false:
+    result := ccrRoundTripInner(unit)
+    catch:
+        | _ =>
+            return false
+    return result
+
+@[!pub]
+fn ccrRoundTripBytes(unit: &CcrUnit, bytes: string) -> bool:
+    result := ccrRoundTripBytesInner(unit, bytes)
+    catch:
+        | _ =>
+            return false
+    return result
+
+fn ccrRoundTripBytesInner(unit: &CcrUnit, bytes: string) -> bool:
+    header := ccrReadHeader(bytes)
+    // The header flag word is data too: a unit that says one thing and a file that reports another are not the same file, even
+    // if every table below matches.
+    if header.flags != unit.flags:
         return false
+    if ccrComparable(unit, bytes, &header) == false:
+        return false
+    return true
+
+fn ccrRoundTripInner(unit: &CcrUnit) -> bool:
+    writer: CcrWriter, mut = newCcrWriter()
+    ccrWriteFile(&mut writer, unit)
     bytes := ccrFinish(&writer)
-    header := match ccrReadHeader(bytes):
-        | none => return false
-        | found => found
+    header := ccrReadHeader(bytes)
     // The header flag word is data too: a unit that says one thing and a file that reports another are not the same file, even
     // if every table below matches.
     if header.flags != unit.flags:
@@ -34,76 +56,57 @@ fn ccrRoundTrip(unit: &CcrUnit) -> bool:
 // Every segment, decoded and compared in turn. A missing segment, a segment that does not decode, and a table that differs are
 // all the same answer here: not certifiable.
 fn ccrComparable(unit: &CcrUnit, bytes: string, header: &CcrHeader) -> bool:
-    stringsSegment := match ccrSegmentOf(header, CCR_V12_SEG_STR):
+    stringsSegment := match ccrSegmentOf(header, CCR_V13_SEG_STR):
         | none => return false
         | found => found
-    strings := match ccrReadStrings(bytes, stringsSegment):
-        | none => return false
-        | found => found
+    strings := ccrReadStrings(bytes, stringsSegment)
     if ccrStringsEqual(unit.strings, strings) == false:
         return false
 
-    typeSegment := match ccrSegmentOf(header, CCR_V12_SEG_TYPE):
+    typeSegment := match ccrSegmentOf(header, CCR_V13_SEG_TYPE):
         | none => return false
         | found => found
-    types := match ccrReadTypes(bytes, typeSegment):
-        | none => return false
-        | found => found
+    types := ccrReadTypes(bytes, typeSegment)
     if ccrTypesEqual(unit, &types) == false:
         return false
 
-    nodeSegment := match ccrSegmentOf(header, CCR_V12_SEG_NOD):
+    nodeSegment := match ccrSegmentOf(header, CCR_V13_SEG_NOD):
         | none => return false
         | found => found
-    nodeRecords := match ccrReadNodes(bytes, nodeSegment):
+    nodeRecords := ccrReadNodes(bytes, nodeSegment)
+    edgeSegment := match ccrSegmentOf(header, CCR_V13_SEG_EDG):
         | none => return false
         | found => found
-    edgeSegment := match ccrSegmentOf(header, CCR_V12_SEG_EDG):
-        | none => return false
-        | found => found
-    edgeRecords := match ccrReadEdgeRecords(bytes, edgeSegment):
-        | none => return false
-        | found => found
-    nodes := match ccrAttachEdges(nodeRecords, edgeRecords):
-        | none => return false
-        | found => found
+    edgeRecords := ccrReadEdgeRecords(bytes, edgeSegment)
+    nodes := ccrAttachEdges(nodeRecords, edgeRecords)
     if ccrNodesEqual(unit.nodes, nodes) == false:
         return false
 
-    entrySegment := match ccrSegmentOf(header, CCR_V12_SEG_ENT):
+    entrySegment := match ccrSegmentOf(header, CCR_V13_SEG_ENT):
         | none => return false
         | found => found
-    entries := match ccrReadEntries(bytes, entrySegment):
-        | none => return false
-        | found => found
+    entries := ccrReadEntries(bytes, entrySegment)
     if ccrEntriesEqual(unit.entries, entries) == false:
         return false
 
-    caseSegment := match ccrSegmentOf(header, CCR_V12_SEG_CASE):
+    caseSegment := match ccrSegmentOf(header, CCR_V13_SEG_CASE):
         | none => return false
         | found => found
-    cases := match ccrReadCases(bytes, caseSegment):
-        | none => return false
-        | found => found
+    cases := ccrReadCases(bytes, caseSegment)
     if ccrCasesEqual(unit.cases, cases) == false:
         return false
 
-    ifaceSegment := match ccrSegmentOf(header, CCR_V12_SEG_IFACE):
+    ifaceSegment := match ccrSegmentOf(header, CCR_V13_SEG_IFACE):
         | none => return false
         | found => found
-    interfaces := match ccrReadInterfaces(bytes, ifaceSegment):
-        | none => return false
-        | found => found
+    interfaces := ccrReadInterfaces(bytes, ifaceSegment)
     if ccrInterfacesEqual(unit, &interfaces) == false:
         return false
 
-    symSegment := match ccrSegmentOf(header, CCR_V12_SEG_SYM):
+    symSegment := match ccrSegmentOf(header, CCR_V13_SEG_SYM):
         | none => return false
         | found => found
-    symbols := match ccrReadSymbols(bytes, symSegment):
-        | none =>
-            return false
-        | found => found
+    symbols := ccrReadSymbols(bytes, symSegment)
     if ccrSymbolsEqual(unit, &symbols) == false:
         return false
     return true
@@ -165,11 +168,9 @@ fn nodeOperatorEqual(left: NodeOperator?, right: NodeOperator?) -> bool:
 fn ccrNodesEqual(left: [DFNode], right: [DFNode]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if ccrNodeEqual(left[position], right[position]) == false:
             return false
-        position += 1
     return true
 
 fn ccrNodeEqual(left: DFNode, right: DFNode) -> bool:
@@ -220,23 +221,19 @@ fn ccrNodeEqual(left: DFNode, right: DFNode) -> bool:
         return false
     if sequenceCount(left.edges) != sequenceCount(right.edges):
         return false
-    edgeIndex: int, mut = 0
-    while edgeIndex < sequenceCount(left.edges):
+    for edgeIndex in 0..sequenceCount(left.edges):
         if left.edges[edgeIndex].toNode != right.edges[edgeIndex].toNode:
             return false
         if ccrEdgeKindCode(left.edges[edgeIndex].kind) != ccrEdgeKindCode(right.edges[edgeIndex].kind):
             return false
-        edgeIndex += 1
     return true
 
 fn ccrEntriesEqual(left: [Entry], right: [Entry]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if ccrEntryEqual(left[position], right[position]) == false:
             return false
-        position += 1
     return true
 
 fn ccrEntryEqual(left: Entry, right: Entry) -> bool:
@@ -269,8 +266,7 @@ fn ccrEntryEqual(left: Entry, right: Entry) -> bool:
 fn ccrCasesEqual(left: [DFMatchCase], right: [DFMatchCase]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if left[position].value != right[position].value:
             return false
         if ccrCaseKindCode(left[position].kind) != ccrCaseKindCode(right[position].kind):
@@ -281,7 +277,6 @@ fn ccrCasesEqual(left: [DFMatchCase], right: [DFMatchCase]) -> bool:
             return false
         if left[position].flags != right[position].flags:
             return false
-        position += 1
     return true
 
 fn ccrTypesEqual(unit: &CcrUnit, types: &CcrTypes) -> bool:
@@ -289,17 +284,14 @@ fn ccrTypesEqual(unit: &CcrUnit, types: &CcrTypes) -> bool:
         return false
     if sequenceCount(unit.typeTerms) != sequenceCount(types.terms):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(unit.typeRows):
+    for position in 0..sequenceCount(unit.typeRows):
         if unit.typeRows[position].kind != types.rows[position].kind:
             return false
         if unit.typeRows[position].data != types.rows[position].data:
             return false
         if unit.typeRows[position].extra != types.rows[position].extra:
             return false
-        position += 1
-    position = 0
-    while position < sequenceCount(unit.typeTerms):
+    for position in 0..sequenceCount(unit.typeTerms):
         if unit.typeTerms[position].tag != types.terms[position].tag:
             return false
         if unit.typeTerms[position].a != types.terms[position].a:
@@ -310,7 +302,6 @@ fn ccrTypesEqual(unit: &CcrUnit, types: &CcrTypes) -> bool:
             return false
         if unit.typeTerms[position].d != types.terms[position].d:
             return false
-        position += 1
     return true
 
 fn ccrInterfacesEqual(unit: &CcrUnit, interfaces: &CcrInterfaces) -> bool:
@@ -324,8 +315,7 @@ fn ccrInterfacesEqual(unit: &CcrUnit, interfaces: &CcrInterfaces) -> bool:
         return false
     if sequenceCount(unit.methods) != sequenceCount(interfaces.methods):
         return false
-    nativeIndex: int, mut = 0
-    while nativeIndex < sequenceCount(unit.nativeEntries):
+    for nativeIndex in 0..sequenceCount(unit.nativeEntries):
         left := unit.nativeEntries[nativeIndex]
         right := interfaces.nativeEntries[nativeIndex]
         if left.atomClass != right.atomClass || left.typeRow != right.typeRow:
@@ -334,35 +324,26 @@ fn ccrInterfacesEqual(unit: &CcrUnit, interfaces: &CcrInterfaces) -> bool:
             return false
         if left.operations != right.operations:
             return false
-        nativeIndex += 1
-    shapeIndex: int, mut = 0
-    while shapeIndex < sequenceCount(unit.shapes):
+    for shapeIndex in 0..sequenceCount(unit.shapes):
         if unit.shapes[shapeIndex].name != interfaces.shapes[shapeIndex].name:
             return false
         if unit.shapes[shapeIndex].term != interfaces.shapes[shapeIndex].term:
             return false
-        shapeIndex += 1
-    interfaceIndex: int, mut = 0
-    while interfaceIndex < sequenceCount(unit.interfaces):
+    for interfaceIndex in 0..sequenceCount(unit.interfaces):
         if ccrInterfaceEqual(unit.interfaces[interfaceIndex], interfaces.interfaces[interfaceIndex]) == false:
             return false
-        interfaceIndex += 1
-    implIndex: int, mut = 0
-    while implIndex < sequenceCount(unit.implEdges):
+    for implIndex in 0..sequenceCount(unit.implEdges):
         if unit.implEdges[implIndex].traitName != interfaces.implEdges[implIndex].traitName:
             return false
         if unit.implEdges[implIndex].typeName != interfaces.implEdges[implIndex].typeName:
             return false
-        implIndex += 1
-    methodIndex: int, mut = 0
-    while methodIndex < sequenceCount(unit.methods):
+    for methodIndex in 0..sequenceCount(unit.methods):
         if unit.methods[methodIndex].typeName != interfaces.methods[methodIndex].typeName:
             return false
         if unit.methods[methodIndex].methodName != interfaces.methods[methodIndex].methodName:
             return false
         if unit.methods[methodIndex].mangledName != interfaces.methods[methodIndex].mangledName:
             return false
-        methodIndex += 1
     return true
 
 fn ccrInterfaceEqual(left: InterfaceEntry, right: InterfaceEntry) -> bool:
@@ -370,11 +351,9 @@ fn ccrInterfaceEqual(left: InterfaceEntry, right: InterfaceEntry) -> bool:
         return false
     if sequenceCount(left.methods) != sequenceCount(right.methods):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left.methods):
+    for position in 0..sequenceCount(left.methods):
         if ccrMethodEqual(left.methods[position], right.methods[position]) == false:
             return false
-        position += 1
     return true
 
 fn ccrMethodEqual(left: MethodRecord, right: MethodRecord) -> bool:
@@ -386,16 +365,12 @@ fn ccrMethodEqual(left: MethodRecord, right: MethodRecord) -> bool:
         return false
     if sequenceCount(left.parameterCodes) != sequenceCount(right.parameterCodes):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left.parameterTerms):
+    for position in 0..sequenceCount(left.parameterTerms):
         if left.parameterTerms[position] != right.parameterTerms[position]:
             return false
-        position += 1
-    position = 0
-    while position < sequenceCount(left.parameterCodes):
+    for position in 0..sequenceCount(left.parameterCodes):
         if left.parameterCodes[position] != right.parameterCodes[position]:
             return false
-        position += 1
     return true
 
 fn ccrSymbolsEqual(unit: &CcrUnit, symbols: &CcrSymbols) -> bool:
@@ -412,32 +387,24 @@ fn ccrSymbolsEqual(unit: &CcrUnit, symbols: &CcrSymbols) -> bool:
         return false
     if sequenceCount(unit.metadata) != sequenceCount(symbols.metadata):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(unit.globals):
+    for position in 0..sequenceCount(unit.globals):
         if unit.globals[position].name != symbols.globals[position].name:
             return false
         if unit.globals[position].typeId != symbols.globals[position].typeId:
             return false
         if unit.globals[position].initialValue != symbols.globals[position].initialValue:
             return false
-        position += 1
-    position = 0
-    while position < sequenceCount(unit.functions):
+    for position in 0..sequenceCount(unit.functions):
         if ccrFunctionEqual(unit.functions[position], symbols.functions[position]) == false:
             return false
-        position += 1
-    position = 0
-    while position < sequenceCount(unit.stringConstants):
+    for position in 0..sequenceCount(unit.stringConstants):
         if unit.stringConstants[position] != symbols.stringConstants[position]:
             return false
-        position += 1
-    position = 0
-    while position < sequenceCount(unit.metadata):
+    for position in 0..sequenceCount(unit.metadata):
         if unit.metadata[position].key != symbols.metadata[position].key:
             return false
         if streq(unit.metadata[position].data, symbols.metadata[position].data) == 0:
             return false
-        position += 1
     if ccrStructsEqual(unit.structs, symbols.structs) == false:
         return false
     if ccrEnumsEqual(unit.enums, symbols.enums) == false:
@@ -447,8 +414,7 @@ fn ccrSymbolsEqual(unit: &CcrUnit, symbols: &CcrSymbols) -> bool:
     // wrong slot, and nothing else in the file would show it.
     if sequenceCount(symbols.names) != sequenceCount(unit.functions):
         return false
-    position = 0
-    while position < sequenceCount(unit.functions):
+    for position in 0..sequenceCount(unit.functions):
         entry := symbols.names[position]
         if entry.name != unit.functions[position].record.name:
             return false
@@ -456,7 +422,6 @@ fn ccrSymbolsEqual(unit: &CcrUnit, symbols: &CcrSymbols) -> bool:
             return false
         if entry.hash != textHash(unit.strings[entry.name]):
             return false
-        position += 1
     return true
 
 fn ccrFunctionEqual(left: CcrFunction, right: CcrFunction) -> bool:
@@ -480,13 +445,11 @@ fn ccrFunctionEqual(left: CcrFunction, right: CcrFunction) -> bool:
         return false
     if sequenceCount(left.variables) != sequenceCount(right.variables):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left.variables):
+    for position in 0..sequenceCount(left.variables):
         if left.variables[position].name != right.variables[position].name:
             return false
         if left.variables[position].typeId != right.variables[position].typeId:
             return false
-        position += 1
     return true
 
 fn ccrIntsEqual(left: [int], right: [int]) -> bool:
@@ -495,37 +458,29 @@ fn ccrIntsEqual(left: [int], right: [int]) -> bool:
 fn ccrStructsEqual(left: [StructTableEntry], right: [StructTableEntry]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if left[position].name != right[position].name:
             return false
         if sequenceCount(left[position].fields) != sequenceCount(right[position].fields):
             return false
-        fieldIndex: int, mut = 0
-        while fieldIndex < sequenceCount(left[position].fields):
+        for fieldIndex in 0..sequenceCount(left[position].fields):
             if left[position].fields[fieldIndex].name != right[position].fields[fieldIndex].name:
                 return false
             if left[position].fields[fieldIndex].typeId != right[position].fields[fieldIndex].typeId:
                 return false
-            fieldIndex += 1
-        position += 1
     return true
 
 fn ccrEnumsEqual(left: [EnumTableEntry], right: [EnumTableEntry]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if left[position].name != right[position].name:
             return false
         if sequenceCount(left[position].variants) != sequenceCount(right[position].variants):
             return false
-        variantIndex: int, mut = 0
-        while variantIndex < sequenceCount(left[position].variants):
+        for variantIndex in 0..sequenceCount(left[position].variants):
             if ccrVariantEqual(left[position].variants[variantIndex], right[position].variants[variantIndex]) == false:
                 return false
-            variantIndex += 1
-        position += 1
     return true
 
 fn ccrVariantEqual(left: EnumVariant, right: EnumVariant) -> bool:
@@ -540,9 +495,7 @@ fn ccrConstantsEqual(indices: [int], read: [int]) -> bool:
     expected := ccrDistinctConstants(indices)
     if sequenceCount(expected) != sequenceCount(read):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(expected):
+    for position in 0..sequenceCount(expected):
         if expected[position] != read[position]:
             return false
-        position += 1
     return true

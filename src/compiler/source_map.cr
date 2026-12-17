@@ -18,7 +18,7 @@
 // Only nodes with a known position appear; a node without one is absent rather than given a made-up position. Line and column are
 // one-based, matching the language's source coordinates.
 
-import output
+import @std io
 import @std toml
 
 type SourceRecord = <
@@ -42,7 +42,7 @@ fn sourceMapText(state: &CompilerState) -> string:
 fn sourceMapRecords(state: &CompilerState) -> [SourceRecord]:
     records: [SourceRecord], mut = []
     index: int, mut = 0
-    for span in state.hdfg.nodeSources:
+    for span in state.hdfgDerived.nodeSources:
         // The index must advance for every node, present or absent: a gap in the map would shift every later position.
         match span:
             | none => none
@@ -113,14 +113,13 @@ fn sourceIntOf(entries: [TomlEntry], key: string) -> int?:
 
 // Write the map. The text is verified in memory first, so a document that would not read back never reaches the filesystem.
 @[!pub]
-fn writeSourceMap(path: string, state: &CompilerState) -> bool:
+fn writeSourceMap(path: string, state: &CompilerState):
     text := sourceMapText(state)
     if sourceMapMatches(state, text) == false:
-        return false
+        return Err ArtifactWriteError::DoesNotReadBack
     output: FileOutput, mut = newFileOutput(path)
     output.writeBytes(text)
     output.finish()
-    return true
 
 @[!pub]
 fn sourceMapMatches(state: &CompilerState, text: string) -> bool:

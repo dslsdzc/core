@@ -1,5 +1,7 @@
 // === source.cr ===
 // Source identity, spans and line tables.
+
+import @std fmt
 //
 // The compiler is encoding-agnostic: a reader decodes input once and hands over
 // the exact text. Positions are layout coordinates (`Position{file, line,
@@ -9,10 +11,10 @@
 // Paths are plain strings, not interned names: a path is diagnostics metadata,
 // and interning it would leak host paths into the IR string table.
 
-// There is no line table. Line text is derived on demand, because only
-// diagnostics and dumps ever ask for it: the compiler's data flow carries
-// `Position`, not line strings. Storing lines would copy the whole source again
-// and add a second representation that can disagree with `text`.
+// There is no line text table. Diagnostics and dumps ask for line text on
+// demand: the compiler's data flow carries `Position`, not line strings. The
+// manager does keep the derived start offset of each line, which is an index
+// into `text` rather than a second representation that could disagree with it.
 //
 // Register a file. The reader supplies decoded text; the file id is the
 // registration order. Nothing is derived up front: line text is computed when a
@@ -22,9 +24,21 @@ fn sourceAddFile(manager: &mut SourceManager, path: string, text: string, librar
     fileId: int, mut = 0
     for _ in manager.files:
         fileId += 1
-    record := <path, text, library>
+    record := <path, text, library, lineStarts: sourceLineStartsOf(text)>
     manager.files = [...manager.files, record]
     return fileId
+
+// Byte offsets of each line start. `\n` ends a line; a `\r` before it is part of
+// the terminator, and a lone `\r` stays content. A trailing newline creates the
+// empty final line.
+fn sourceLineStartsOf(text: string) -> [int]:
+    starts: [int], mut = [0]
+    offset: int, mut = 0
+    for character in text:
+        offset += strlen(character)
+        if character == "\n":
+            starts = [...starts, offset]
+    return starts
 
 // Register an in-memory source such as `<stdin>` or inline `run` code. A
 // virtual file has no on-disk path: the name is a diagnostic label only, so it
@@ -86,55 +100,54 @@ fn sourceFilePath(manager: &SourceManager, fileId: int) -> string:
 
 // Source text of a 1-based line, without its terminator.
 //
-// Line text is derived here rather than stored: one pass over the file text
-// counts line breaks until the target line, then collects its characters.
-//
+// Line text is a slice of the stored text using the derived line-start offsets.
 // Line contract: `\n` ends a line; `\r\n` is one terminator; a lone `\r` is
 // content; a trailing newline keeps the empty last line (`"a\nbb\n"` has three
 // lines and the third is ""); line numbers start at 1.
 //
-// This is O(file length) and is meant for diagnostics and dumps only. An
-// unknown file or line is an error; "" is a valid empty line and must not stand
-// for "no such line".
-//
-// The line is assembled with plain concatenation. That is quadratic in one
-// line's length, which is acceptable for a diagnostic path and keeps this
-// function free of a builder abstraction that is still under design.
+// An unknown file or line is an error; "" is a valid empty line and must not
+// stand for "no such line".
+type SourceLineLookup = <
+    found: bool
+    text: string
+>
+
+fn sourceLineTextOfFile(file: ManagedSourceFile, line: int) -> SourceLineLookup:
+    starts := file.lineStarts
+    if line < 1 || line > sequenceCount(starts):
+        return <found: false, text: "">
+    textLength := strlen(file.text)
+    start := starts[line - 1]
+    if start < 0 || start > textLength:
+        return <found: false, text: "">
+    end := textLength
+    if line < sequenceCount(starts):
+        nextStart := starts[line]
+        end = nextStart - 1
+        if end > start && substr(file.text, end - 1, 1) == "\r":
+            end -= 1
+    if end < start:
+        end = start
+    return <found: true, text: substr(file.text, start, end - start)>
+
+// The line lookup for the diagnostic renderer, where an absent line is just
+// empty text.
+@[!pub]
+fn sourceLineTextOrEmpty(manager: &SourceManager, fileId: int, line: int) -> string:
+    if fileId < 0 || fileId >= sequenceCount(manager.files) || line < 1:
+        return ""
+    return sourceLineTextOfFile(manager.files[fileId], line).text
+
 @[!pub]
 fn sourceLineText(manager: &SourceManager, fileId: int, line: int) -> string:
     file := sourceFileAt(manager, fileId)
     if line < 1:
         return Err SourceError::LineOutOfRange
+    lookup := sourceLineTextOfFile(file, line)
+    if lookup.found == false:
+        return Err SourceError::LineOutOfRange
+    return lookup.text
 
-    lineNumber: int, mut = 1
-    current: string, mut = ""
-    pendingCarriageReturn: bool, mut = false
-
-    for character in file.text:
-        match character:
-            | "\n" =>
-                if lineNumber == line:
-                    return current
-                lineNumber += 1
-                current = ""
-                pendingCarriageReturn = false
-            | "\r" if lineNumber == line =>
-                if pendingCarriageReturn:
-                    current = current + "\r"
-                pendingCarriageReturn = true
-            | content if lineNumber == line =>
-                if pendingCarriageReturn:
-                    current = current + "\r"
-                    pendingCarriageReturn = false
-                current = current + content
-            | _ =>
-                next
-
-    if pendingCarriageReturn:
-        current = current + "\r"
-    if lineNumber == line:
-        return current
-    return Err SourceError::LineOutOfRange
 
 // Position access used to be a pair of accessors that decoded a node index into a line.
 // Nodes now carry their own `span: Span`, so a caller reads `node.span.start.line`

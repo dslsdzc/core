@@ -11,7 +11,6 @@
 // A number must also end at a position where a value may end — whitespace, a newline, a comma, a closing bracket or
 // brace, a comment, or the end of the document. `123abc` is not the number 123 followed by a key.
 
-import byteOps
 import fmt
 import toml_error
 import toml_scan
@@ -48,11 +47,11 @@ fn tomlRadixBase(radix: TomlRadix) -> int:
 fn tomlScanPrefix(cursor: TomlCursor, source: string) -> TomlPrefixScan:
     if tomlKindAt(&cursor, source) != TomlCharKind::Other:
         return TomlPrefixScan::Plain(<next: cursor>)
-    if textByteAt(source, cursor.index) != TOML_ZERO_DIGIT:
+    if textByte(source, cursor.index) != TOML_ZERO_DIGIT:
         return TomlPrefixScan::Plain(<next: cursor>)
     if tomlKindAtOffset(&cursor, source, 1) != TomlCharKind::Other:
         return TomlPrefixScan::Plain(<next: cursor>)
-    return match tomlPrefixLetter(textByteAt(source, cursor.index + 1)):
+    return match tomlPrefixLetter(textByte(source, cursor.index + 1)):
         | none => TomlPrefixScan::Plain(<next: cursor>)
         | radix => TomlPrefixScan::Prefixed(<radix: radix, next: tomlAdvanceBy(cursor, source, 2)>)
 
@@ -132,7 +131,7 @@ fn tomlInteger(cursor: TomlCursor, source: string) -> <value: int, next: TomlCur
     base := tomlRadixBase(radix)
     length := strlen(source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         match tomlNumberByte(tomlCharKind(current), current, radix):
             | TomlNumberByte::Other =>
                 return finishTomlInteger(source, cursor, next, negative, value, digits, previousWasDigit, radix)
@@ -207,7 +206,7 @@ fn tomlDecimalRun(cursor: TomlCursor, source: string) -> TomlDecimalRun?:
     previousWasDigit: bool, mut = false
     length := strlen(source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         match tomlCharKind(current):
             | TomlCharKind::Underscore =>
                 if previousWasDigit == false:
@@ -258,7 +257,7 @@ fn tomlFloat(cursor: TomlCursor, source: string) -> <value: string, next: TomlCu
         | none =>
             return Err tomlError(TomlErrorKind::InvalidNumber, &next)
         | TomlDecimalRun::Run(<count: intDigits, next: afterInteger>) =>
-            if intDigits > 1 && textByteAt(source, next.index) == TOML_ZERO_DIGIT:
+            if intDigits > 1 && textByte(source, next.index) == TOML_ZERO_DIGIT:
                 return Err tomlError(TomlErrorKind::InvalidNumber, &next)
             next = afterInteger
 
@@ -312,7 +311,7 @@ fn tomlIsExponentLetter(kind: TomlCharKind, value: int) -> bool:
 fn tomlByteAt(source: string, cursor: TomlCursor) -> int:
     if cursor.index >= strlen(source):
         return 0
-    return textByteAt(source, cursor.index)
+    return textByte(source, cursor.index)
 
 // `inf` or `nan`, after an optional sign. The letters are matched whole, so `in` or `na` are not prefixes of a number.
 fn tomlSpecialFloat(cursor: TomlCursor, source: string) -> TomlSpecialFloat:

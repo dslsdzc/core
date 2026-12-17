@@ -50,7 +50,6 @@ import io
 import fmt
 import ast
 import globals
-import dynArr
 
 // ------------------------------------------------------------------
 // Event model
@@ -107,6 +106,7 @@ enum HitRelocationKind:
     | Event
     | Label
     | Function
+    | FunctionAddress
     | External
 
 type HitRelocation = <
@@ -168,7 +168,7 @@ type HitEncoding = <
     uncovered: [LoweringUncovered]
     uncoveredCount: int
     uncoveredCap: int
-    pool: [int]
+    pool: string
     poolCount: int
     poolCap: int
     poolPatches: [HitPoolPatch]
@@ -177,23 +177,24 @@ type HitEncoding = <
     relocations: [HitRelocation]
     relocationCount: int
     relocationsCap: int
-    eventPositions: [int]
+    eventPositions: string
     positionCount: int
     positionsCap: int
     labels: [HitLabel]
     labelCount: int
     labelsCap: int
-    eventLabels: [int]
+    eventLabels: string
     eventLabelCount: int
     eventLabelsCap: int
-    instructionPositions: [int]
+    instructionPositions: string
     instructionPositionCount: int
     instructionPositionsCap: int
     tabledCount: int
     scratchBase: int
+    program: CorearchProgram
 >
 
-fn hitEncodingNew() -> HitEncoding:
+fn hitEncodingNew(program: CorearchProgram) -> HitEncoding:
     return <
         events: []
         eventCount: 0
@@ -204,7 +205,7 @@ fn hitEncodingNew() -> HitEncoding:
         uncovered: []
         uncoveredCount: 0
         uncoveredCap: 0
-        pool: []
+        pool: ""
         poolCount: 0
         poolCap: 0
         poolPatches: []
@@ -213,20 +214,21 @@ fn hitEncodingNew() -> HitEncoding:
         relocations: []
         relocationCount: 0
         relocationsCap: 0
-        eventPositions: []
+        eventPositions: ""
         positionCount: 0
         positionsCap: 0
         labels: []
         labelCount: 0
         labelsCap: 0
-        eventLabels: []
+        eventLabels: ""
         eventLabelCount: 0
         eventLabelsCap: 0
-        instructionPositions: []
+        instructionPositions: ""
         instructionPositionCount: 0
         instructionPositionsCap: 0
         tabledCount: 0
         scratchBase: 0
+        program: program
     >
 
 fn hitEncodingReset(encoding: &mut HitEncoding):
@@ -239,7 +241,7 @@ fn hitEncodingReset(encoding: &mut HitEncoding):
     encoding.uncovered = []
     encoding.uncoveredCount = 0
     encoding.uncoveredCap = 0
-    encoding.pool = []
+    encoding.pool = ""
     encoding.poolCount = 0
     encoding.poolCap = 0
     encoding.poolPatches = []
@@ -248,16 +250,16 @@ fn hitEncodingReset(encoding: &mut HitEncoding):
     encoding.relocations = []
     encoding.relocationCount = 0
     encoding.relocationsCap = 0
-    encoding.eventPositions = []
+    encoding.eventPositions = ""
     encoding.positionCount = 0
     encoding.positionsCap = 0
     encoding.labels = []
     encoding.labelCount = 0
     encoding.labelsCap = 0
-    encoding.eventLabels = []
+    encoding.eventLabels = ""
     encoding.eventLabelCount = 0
     encoding.eventLabelsCap = 0
-    encoding.instructionPositions = []
+    encoding.instructionPositions = ""
     encoding.instructionPositionCount = 0
     encoding.instructionPositionsCap = 0
     encoding.tabledCount = 0
@@ -309,7 +311,7 @@ fn hitEventsFor(encoding: &HitEncoding, instr: int) -> HitEventRange?:
 // Derive the per-instruction ranges from the events, which are in instruction
 // order. Runs once after lowering or injection; lookups never walk the events.
 fn hitEventRangesBuild(encoding: &mut HitEncoding, covered: string):
-    count := backendInstructionCount()
+    count := backendInstructionCount(&encoding.program)
     ranges: [HitInstructionCoverage], mut = []
     cursor: int, mut = 0
     for instr in 0..count:
@@ -341,25 +343,21 @@ fn hitEventPositionSet(encoding: &mut HitEncoding, ordinal: int, position: int):
         return
     if ordinal > encoding.positionCount:
         return Err HitLowerError::EventPositionOutOfOrder(<ordinal: ordinal, count: encoding.positionCount>)
-    positions: [int], mut = []
-    index: int, mut = 0
-    while index < encoding.positionCount:
-        existing := encoding.eventPositions[index]
-        if index == ordinal:
-            positions = [...positions, position]
-        else:
-            positions = [...positions, existing]
-        index += 1
+    positions := alloc(encoding.positionCount * 8)
+    for index in 0..encoding.positionCount:
+        existing := decodeField(encoding.eventPositions, index * 8, signedLittleEndianField(8))
+        updated := if index == ordinal => position else => existing
+        encodeField(positions, index * 8, updated, littleEndianField(8))
     encoding.eventPositions = positions
-    encoding.positionCount = sequenceCount(positions)
-    encoding.positionsCap = sequenceCount(positions)
+    encoding.positionCount = encoding.positionCount
+    encoding.positionsCap = encoding.positionCount
 
 // The byte position an event ordinal was emitted at, or `none` when the ordinal
 // was never emitted.
 fn hitEventPosition(encoding: &HitEncoding, ordinal: int) -> int?:
     if ordinal < 0 || ordinal >= encoding.positionCount:
         return none
-    return encoding.eventPositions[ordinal]
+    return decodeField(encoding.eventPositions, ordinal * 8, signedLittleEndianField(8))
 
 // A new symbolic event position: created now, placed later.
 fn hitNewEventLabel(encoding: &mut HitEncoding) -> HitEventLabel:
@@ -384,7 +382,7 @@ fn hitPlaceEventLabel(encoding: &mut HitEncoding, label: HitEventLabel):
 fn hitEventLabelOrdinal(encoding: &HitEncoding, id: int) -> int?:
     if id < 0 || id >= encoding.eventLabelCount:
         return none
-    ordinal := encoding.eventLabels[id]
+    ordinal := decodeField(encoding.eventLabels, id * 8, signedLittleEndianField(8))
     if ordinal < 0:
         return none
     return ordinal
@@ -394,14 +392,12 @@ fn hitEventLabelOrdinal(encoding: &HitEncoding, id: int) -> int?:
 fn hitResolveEventLabels(encoding: &mut HitEncoding):
     count := encoding.eventCount
     resolved: [HitLoweredEvent], mut = []
-    index: mut = 0
-    while index < count:
+    for index in 0..count:
         event := encoding.events[index]
         first := hitResolveEventLabelOperand(encoding, event.first)
         second := hitResolveEventLabelOperand(encoding, event.second)
         third := hitResolveEventLabelOperand(encoding, event.third)
         resolved = [...resolved, <instruction: event.instruction, id: event.id, destination: event.destination, first: first, second: second, third: third>]
-        index += 1
     encoding.events = resolved
     encoding.eventCount = count
     encoding.eventsCap = count
@@ -502,12 +498,10 @@ fn hitSynthesizeIfElse(encoding: &mut HitEncoding, instr: int, branchId: int, ju
 
 // The instruction an IR label marks, or `none` when the label was never seen.
 fn hitLabelInstruction(encoding: &HitEncoding, id: int) -> int?:
-    index: mut = 0
-    while index < encoding.labelCount:
+    for index in 0..encoding.labelCount:
         label := encoding.labels[index]
         if label.id == id:
             return label.instruction
-        index += 1
     return none
 
 // Record the byte position where an instruction starts. Every instruction is
@@ -527,23 +521,19 @@ fn hitInstructionPositionSet(encoding: &mut HitEncoding, instruction: int, posit
         return
     if instruction > encoding.instructionPositionCount:
         return Err HitLowerError::InstructionPositionOutOfOrder(<instruction: instruction, count: encoding.instructionPositionCount>)
-    positions: [int], mut = []
-    index: int, mut = 0
-    while index < encoding.instructionPositionCount:
-        existing := encoding.instructionPositions[index]
-        if index == instruction:
-            positions = [...positions, position]
-        else:
-            positions = [...positions, existing]
-        index += 1
+    positions := alloc(encoding.instructionPositionCount * 8)
+    for index in 0..encoding.instructionPositionCount:
+        existing := decodeField(encoding.instructionPositions, index * 8, signedLittleEndianField(8))
+        updated := if index == instruction => position else => existing
+        encodeField(positions, index * 8, updated, littleEndianField(8))
     encoding.instructionPositions = positions
-    encoding.instructionPositionCount = sequenceCount(positions)
-    encoding.instructionPositionsCap = sequenceCount(positions)
+    encoding.instructionPositionCount = encoding.instructionPositionCount
+    encoding.instructionPositionsCap = encoding.instructionPositionCount
 
 fn hitInstructionPosition(encoding: &HitEncoding, instruction: int) -> int?:
     if instruction < 0 || instruction >= encoding.instructionPositionCount:
         return none
-    return encoding.instructionPositions[instruction]
+    return decodeField(encoding.instructionPositions, instruction * 8, signedLittleEndianField(8))
 
 // ------------------------------------------------------------------
 // Constant pool
@@ -551,11 +541,10 @@ fn hitInstructionPosition(encoding: &HitEncoding, instruction: int) -> int?:
 
 // Intern a pool value by value and return its slot.
 fn hitPoolIntern(encoding: &mut HitEncoding, value: int) -> int:
-    index: int, mut = 0
-    while index < encoding.poolCount:
-        if encoding.pool[index] == value:
+    for index in 0..encoding.poolCount:
+        if decodeField(encoding.pool, index * 8, signedLittleEndianField(8)) == value:
             return index
-        index += 1
+    slot := encoding.poolCount
     if encoding.poolCount >= encoding.poolCap:
         newCap := if encoding.poolCap > 0 => encoding.poolCap * 2 else => 16
         grown := alloc(newCap * 8)
@@ -563,9 +552,9 @@ fn hitPoolIntern(encoding: &mut HitEncoding, value: int) -> int:
             byteCopy(encoding.pool, 0, grown, 0, encoding.poolCount * 8)
         encoding.pool = grown
         encoding.poolCap = newCap
-    encodeField(encoding.pool, encoding.poolCount * 8, value, littleEndianField(8))
+    encodeField(encoding.pool, slot * 8, value, littleEndianField(8))
     encoding.poolCount += 1
-    return index
+    return slot
 
 // Record a pool reference at a byte position. elf.cr fills it after rodata is
 // final.
@@ -605,7 +594,7 @@ fn hitRuleOutcomeOfBoolean(covered: bool, instr: int, operation: BackendOpKind, 
 // Annotation opcodes carry no runtime code. They are covered with an empty
 // event span, not rejected as unsupported.
 fn hitLowerInstruction(encoding: &mut HitEncoding, instr: int, table: &X86Table, taggedInts: bool) -> bool:
-    instruction := backendInstructionAt(instr)
+    instruction := backendInstructionAt(&encoding.program, instr)
     outcome := match instruction.op:
         | BackendOpKind::Nop | BackendOpKind::Inline | BackendOpKind::NoBoundsCheck => LoweringOutcome::Covered
         | BackendOpKind::Fast | BackendOpKind::Unroll | BackendOpKind::Section => LoweringOutcome::Covered
@@ -627,6 +616,8 @@ fn hitLowerInstruction(encoding: &mut HitEncoding, instr: int, table: &X86Table,
         | BackendOpKind::LoadIndexVar => hitRuleLoadIndexVar(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::StoreIndexVar => hitRuleStoreIndexVar(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::MakeEnum => hitRuleMakeEnum(encoding, instr, table, instruction, taggedInts)
+        | BackendOpKind::MakeOutcome => hitRuleMakeOutcome(encoding, instr, table, instruction, taggedInts)
+        | BackendOpKind::Move => hitRuleMove(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::Ref => hitRuleRef(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::Jump => hitRuleJump(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::Label => hitRuleLabel(encoding, instr, table, instruction, taggedInts)
@@ -637,6 +628,7 @@ fn hitLowerInstruction(encoding: &mut HitEncoding, instr: int, table: &X86Table,
         | BackendOpKind::AddrIndex => hitRuleAddrIndex(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::BoundsCheck => hitRuleBoundsCheck(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::Match => hitRuleMatch(encoding, instr, table, instruction, taggedInts)
+        | BackendOpKind::Unreachable => hitRuleUnreachable(encoding, instr, table, instruction)
         | BackendOpKind::LazyThunk => hitRuleLazyThunk(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::LazyForce => hitRuleLazyForce(encoding, instr, table, instruction, taggedInts)
         | BackendOpKind::FnAddr => hitRuleFnAddr(encoding, instr, table, instruction, taggedInts)
@@ -658,7 +650,9 @@ fn hitLowerInstruction(encoding: &mut HitEncoding, instr: int, table: &X86Table,
         // The stack backend has no separate send object, so the annotation
         // itself emits nothing.
         | BackendOpKind::Yield => LoweringOutcome::Covered
-        | BackendOpKind::Phi | BackendOpKind::Await =>
+        | BackendOpKind::Phi =>
+            LoweringOutcome::Covered
+        | BackendOpKind::Await =>
             hitUncovered(instr, instruction.op, "notCovered")
         | BackendOpKind::ConstBig | BackendOpKind::HotpatchRoute | BackendOpKind::DynTag | BackendOpKind::Unknown =>
             hitUncovered(instr, instruction.op, "notCovered")
@@ -702,8 +696,10 @@ fn hitSynthesizeAdd(encoding: &mut HitEncoding, instr: int, table: &X86Table, de
 // base + index*8 for a variable index: three doublings (index + index), then add
 // the base. Factor, Count and Unit hold the three stage results; Swap is the
 // scratch used inside each add.
-fn hitSynthesizeWordIndex(encoding: &mut HitEncoding, instr: int, table: &X86Table, base: int, index: int, address: HitOperand):
-    stages := [HitTemporary::Factor, HitTemporary::Count, HitTemporary::Unit]
+fn hitSynthesizeWordIndex(encoding: &mut HitEncoding, instr: int, table: &X86Table, base: int, index: int, address: HitOperand, taggedInts: bool):
+    // Three doublings scale a raw index by 8. A tagged index is already
+    // scaled by 2, so it needs only two doublings to reach the byte offset.
+    stages := if taggedInts => [HitTemporary::Factor, HitTemporary::Count] else => [HitTemporary::Factor, HitTemporary::Count, HitTemporary::Unit]
     source: mut = hitVariableOperand(index)
     for stage in stages:
         doubled := hitTemporary(stage)
@@ -728,33 +724,52 @@ fn hitRuleConst(encoding: &mut HitEncoding, instr: int, table: &X86Table, instru
         return LoweringOutcome::Covered
     if destination < 0:
         return hitUncovered(instr, instruction.op, "Const")
+    if taggedInts && backendTypeKind(typeKind) == BackendTypeKind::Int:
+        first = first * 2
     id := x86RequiredEventId(table, X86EventKind::Load)
     slot := hitPoolIntern(encoding, first)
     poolEvent := <instruction: instr, id: id, destination: hitDestination(destination), first: <value: slot, source: HitOperandSource::PoolSlot>, second: none, third: none>
     hitEventAppend(encoding, poolEvent)
     return LoweringOutcome::Covered
 fn hitRuleBinary(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
-    if backendTypeKindIsDecimal(backendTypeKind(instruction.typeKind)):
-        return hitRuleDecimal(encoding, instr, table, instruction)
+    // The legacy operand type is the operands' type. v13's node type is the
+    // result type, which is Bool for every comparison, so take the kind from the
+    // first operand instead of the v13 result row.
+    effective := instruction
+    operatorKind := backendBinaryOp(instruction.third)
+    comparisonOrLogical := operatorKind == BackendBinaryOp::Eq || operatorKind == BackendBinaryOp::Ne || operatorKind == BackendBinaryOp::Lt || operatorKind == BackendBinaryOp::Le || operatorKind == BackendBinaryOp::Gt || operatorKind == BackendBinaryOp::Ge || operatorKind == BackendBinaryOp::And || operatorKind == BackendBinaryOp::Or
+    operandKind := BackendTypeKind::Other
+    if instruction.first >= 0:
+        operandKind = backendVarTypeKind(&encoding.program, instruction.first)
+    if operandKind == BackendTypeKind::Other && instruction.second >= 0:
+        operandKind = backendVarTypeKind(&encoding.program, instruction.second)
+    if operandKind == BackendTypeKind::Other:
+        operandKind = BackendTypeKind::Int
+    if (comparisonOrLogical || backendTypeKind(instruction.typeKind) == BackendTypeKind::Other) && operandKind != BackendTypeKind::Other:
+        effective = instruction... { typeKind: backendTypeKindCode(operandKind) }
+    if backendTypeKind(effective.typeKind) == BackendTypeKind::Other:
+        effective = effective... { typeKind: backendTypeKindCode(BackendTypeKind::Int) }
+    if backendTypeKindIsDecimal(backendTypeKind(effective.typeKind)):
+        return hitRuleDecimal(encoding, instr, table, effective)
     // Exhaustive operator dispatch: enum equality compares raw handles, so the
     // family is selected by match, not by a chain of `==` tests.
-    return match backendBinaryOp(instruction.third):
-        | BackendBinaryOp::Sub => hitRuleBinarySub(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Mul => hitRuleBinaryMul(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Add => hitRuleBinaryAdd(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Eq => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Ne => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Lt => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Le => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Gt => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Ge => hitRuleBinaryComparison(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Div => hitRuleBinaryDiv(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Mod => hitRuleBinaryMod(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::And => hitRuleBinaryAnd(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Or => hitRuleBinaryOr(encoding, instr, table, instruction, taggedInts)
-        | BackendBinaryOp::Shl => hitUncovered(instr, instruction.op, "Shift")
-        | BackendBinaryOp::Shr => hitUncovered(instr, instruction.op, "Shift")
-        | BackendBinaryOp::Unknown => hitUncovered(instr, instruction.op, "Binary")
+    return match backendBinaryOp(effective.third):
+        | BackendBinaryOp::Sub => hitRuleBinarySub(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Mul => hitRuleBinaryMul(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Add => hitRuleBinaryAdd(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Eq => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Ne => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Lt => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Le => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Gt => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Ge => hitRuleBinaryComparison(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Div => hitRuleBinaryDiv(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Mod => hitRuleBinaryMod(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::And => hitRuleBinaryAnd(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Or => hitRuleBinaryOr(encoding, instr, table, effective, taggedInts)
+        | BackendBinaryOp::Shl => hitUncovered(instr, effective.op, "Shift")
+        | BackendBinaryOp::Shr => hitUncovered(instr, effective.op, "Shift")
+        | BackendBinaryOp::Unknown => hitUncovered(instr, effective.op, "Binary")
 
 // Decimal arithmetic and comparison. The value is a binary64 bit pattern; the
 // emitter selects addsd/subsd/mulsd/divsd or ucomisd+setcc.
@@ -820,9 +835,10 @@ fn hitRuleBinaryAnd(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
     destination := instruction.destination
     first := instruction.first
     second := instruction.second
-    if backendTypeKindIsInt(backendTypeKind(instruction.typeKind)) == false:
+    kind := backendTypeKind(instruction.typeKind)
+    if kind != BackendTypeKind::Int && kind != BackendTypeKind::Bool:
         return hitUncovered(instr, instruction.op, "ArithmeticType")
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if (taggedInts && kind == BackendTypeKind::Int) || hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "Binary")
     andId := x86RequiredEventId(table, X86EventKind::Nand)
     andEvent := <instruction: instr, id: andId, destination: hitDestination(destination), first: <value: first, source: HitOperandSource::Variable>, second: <value: second, source: HitOperandSource::Variable>, third: none>
@@ -834,9 +850,10 @@ fn hitRuleBinaryOr(encoding: &mut HitEncoding, instr: int, table: &X86Table, ins
     destination := instruction.destination
     first := instruction.first
     second := instruction.second
-    if backendTypeKindIsInt(backendTypeKind(instruction.typeKind)) == false:
+    kind := backendTypeKind(instruction.typeKind)
+    if kind != BackendTypeKind::Int && kind != BackendTypeKind::Bool:
         return hitUncovered(instr, instruction.op, "ArithmeticType")
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if (taggedInts && kind == BackendTypeKind::Int) || hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "Binary")
     andId := x86RequiredEventId(table, X86EventKind::Nand)
     subId := x86RequiredEventId(table, X86EventKind::Sub)
@@ -855,7 +872,7 @@ fn hitRuleBinarySub(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
     second := instruction.second
     if backendTypeKindIsInt(backendTypeKind(instruction.typeKind)) == false:
         return hitUncovered(instr, instruction.op, "ArithmeticType")
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "Binary")
     subId := x86RequiredEventId(table, X86EventKind::Sub)
     subEvent := <instruction: instr, id: subId, destination: hitDestination(destination), first: <value: first, source: HitOperandSource::Variable>, second: <value: second, source: HitOperandSource::Variable>, third: none>
@@ -919,7 +936,7 @@ fn hitRuleBinaryAdd(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
     second := instruction.second
     if backendTypeKindIsInt(backendTypeKind(instruction.typeKind)) == false:
         return hitUncovered(instr, instruction.op, "ArithmeticType")
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "Binary")
     // add(a, b) = sub(a, sub(0, b)). The destination must differ from a;
     // event 1 writes 0-b to d, event 2 writes a-d to d.
@@ -935,6 +952,16 @@ fn hitRuleBinaryAdd(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
 
 // A lazy thunk is a value wrapper: the backend moves the wrapped value into the
 // thunk variable. There is no suspension object in the native representation.
+fn hitRuleMove(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
+    destination := instruction.destination
+    first := instruction.first
+    if hitOperandsPresent2(destination, first) == false:
+        return hitUncovered(instr, instruction.op, "Move")
+    loadId := x86RequiredEventId(table, X86EventKind::Load)
+    moveEvent := <instruction: instr, id: loadId, destination: hitDestination(destination), first: <value: first, source: HitOperandSource::Variable>, second: none, third: none>
+    hitEventAppend(encoding, moveEvent)
+    return LoweringOutcome::Covered
+
 fn hitRuleLazyThunk(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
     destination := instruction.destination
     first := instruction.first
@@ -997,7 +1024,7 @@ fn hitSynthesizeTrapIfLess(encoding: &mut HitEncoding, instr: int, table: &X86Ta
 // Accumulator. Only a positive divisor with a non-negative dividend is covered;
 // the violating cases trap instead of producing a wrong value.
 fn hitLowerDivision(encoding: &mut HitEncoding, table: &X86Table, instr: int, destination: int, first: int, second: int, taggedInts: bool, remainder: bool) -> bool:
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if hitOperandsPresent3(destination, first, second) == false:
         return false
     loadId := x86RequiredEventId(table, X86EventKind::Load)
     subId := x86RequiredEventId(table, X86EventKind::Sub)
@@ -1006,7 +1033,7 @@ fn hitLowerDivision(encoding: &mut HitEncoding, table: &X86Table, instr: int, de
     branchLtId := x86RequiredEventId(table, X86EventKind::BranchLt)
     trapId := x86RequiredEventId(table, X86EventKind::Trap)
     zeroSlot := hitPoolIntern(encoding, 0)
-    oneSlot := hitPoolIntern(encoding, 1)
+    oneSlot := hitPoolIntern(encoding, if taggedInts => 2 else => 1)
     zero := <value: zeroSlot, source: HitOperandSource::PoolSlot>
     one := <value: oneSlot, source: HitOperandSource::PoolSlot>
     dividend := hitTemporary(HitTemporary::Accumulator)
@@ -1060,7 +1087,7 @@ fn hitRuleCallInd(encoding: &mut HitEncoding, instr: int, table: &X86Table, inst
     argumentCount := instruction.third
     if callee < 0 || argumentCount < 0:
         return hitUncovered(instr, instruction.op, "CallInd")
-    if argumentCount > 0 && (firstArgument < 0 || firstArgument + argumentCount > backendVarCount()):
+    if argumentCount > 0 && (firstArgument < 0 || firstArgument + argumentCount > backendVarCount(&encoding.program)):
         return hitUncovered(instr, instruction.op, "CallInd")
     callIndId := x86RequiredEventId(table, X86EventKind::CallInd)
     destinationValue: HitOperand?, mut = none
@@ -1130,7 +1157,7 @@ fn hitRuleLoadField(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
         return hitUncovered(instr, instruction.op, "LoadField")
     offset := if second > 0 => operationKind else => operationKind * 8
     address := hitSynthesizeAddress(encoding, instr, table, first, offset)
-    fieldEvent := <instruction: instr, id: x86RequiredEventId(table, X86EventKind::Load), destination: hitDestination(destination), first: address, second: none, third: none>
+    fieldEvent := <instruction: instr, id: x86RequiredEventId(table, X86EventKind::LoadIndirect), destination: hitDestination(destination), first: address, second: none, third: none>
     hitEventAppend(encoding, fieldEvent)
     return LoweringOutcome::Covered
 fn hitRuleStoreField(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
@@ -1146,7 +1173,7 @@ fn hitRuleStoreField(encoding: &mut HitEncoding, instr: int, table: &X86Table, i
         return hitUncovered(instr, instruction.op, "StoreField")
     offset := if destination > 0 => operationKind else => operationKind * 8
     address := hitSynthesizeAddress(encoding, instr, table, first, offset)
-    fieldEvent := <instruction: instr, id: x86RequiredEventId(table, X86EventKind::Store), destination: none, first: address, second: <value: second, source: HitOperandSource::Variable>, third: none>
+    fieldEvent := <instruction: instr, id: x86RequiredEventId(table, X86EventKind::StoreIndirect), destination: none, first: address, second: <value: second, source: HitOperandSource::Variable>, third: none>
     hitEventAppend(encoding, fieldEvent)
     return LoweringOutcome::Covered
 // BoundsCheck typeKind: the limit is a second variable when typeKind is 1,
@@ -1156,10 +1183,10 @@ BOUNDS_LIMIT_VARIABLE : int = 1
 // Index rules share one validation surface: the base must be a variable, not a
 // string (element addressing is word-based), and the stride must be the full
 // word width.
-fn hitIndexBaseOk(first: int, typeKind: int) -> bool:
+fn hitIndexBaseOk(program: &CorearchProgram, first: int, typeKind: int) -> bool:
     if first < 0:
         return false
-    return backendVarTypeKind(first) != BackendTypeKind::Str
+    return backendVarTypeKind(program, first) != BackendTypeKind::Str
 
 fn hitConstantLoadStride(second: int) -> int?:
     if second < 0:
@@ -1191,7 +1218,7 @@ fn hitRuleLoadIndex(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
     // width-specific load and stay uncovered.
     if hitOperandsPresent2(destination, first) == false || operationKind < 0:
         return hitUncovered(instr, instruction.op, "LoadIndex")
-    if hitIndexBaseOk(first, typeKind) == false:
+    if hitIndexBaseOk(&encoding.program, first, typeKind) == false:
         return hitUncovered(instr, instruction.op, "LoadIndex")
     stride := match hitConstantLoadStride(second):
         | none => return hitUncovered(instr, instruction.op, "LoadIndex")
@@ -1212,7 +1239,7 @@ fn hitRuleStoreIndex(encoding: &mut HitEncoding, instr: int, table: &X86Table, i
     // operand; -1 means the default word width.
     if hitOperandsPresent2(first, second) == false || operationKind < 0:
         return hitUncovered(instr, instruction.op, "StoreIndex")
-    if hitIndexBaseOk(first, typeKind) == false:
+    if hitIndexBaseOk(&encoding.program, first, typeKind) == false:
         return hitUncovered(instr, instruction.op, "StoreIndex")
     stride := match hitConstantStoreStride(destination):
         | none => return hitUncovered(instr, instruction.op, "StoreIndex")
@@ -1231,13 +1258,13 @@ fn hitRuleLoadIndexVar(encoding: &mut HitEncoding, instr: int, table: &X86Table,
     typeKind := instruction.typeKind
     if hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "LoadIndexVar")
-    if hitIndexBaseOk(first, typeKind) == false:
+    if hitIndexBaseOk(&encoding.program, first, typeKind) == false:
         return hitUncovered(instr, instruction.op, "LoadIndexVar")
     if hitWordStride(operationKind) == none:
         return hitUncovered(instr, instruction.op, "LoadIndexVar")
     address := hitTemporary(HitTemporary::Accumulator)
-    hitSynthesizeWordIndex(encoding, instr, table, first, second, address)
-    loadId := x86RequiredEventId(table, X86EventKind::Load)
+    hitSynthesizeWordIndex(encoding, instr, table, first, second, address, taggedInts)
+    loadId := x86RequiredEventId(table, X86EventKind::LoadIndirect)
     indexEvent := <instruction: instr, id: loadId, destination: hitDestination(destination), first: address, second: none, third: none>
     hitEventAppend(encoding, indexEvent)
     return LoweringOutcome::Covered
@@ -1251,13 +1278,13 @@ fn hitRuleStoreIndexVar(encoding: &mut HitEncoding, instr: int, table: &X86Table
     // the stride.
     if hitOperandsPresent3(destination, first, second) == false:
         return hitUncovered(instr, instruction.op, "StoreIndexVar")
-    if hitIndexBaseOk(first, typeKind) == false:
+    if hitIndexBaseOk(&encoding.program, first, typeKind) == false:
         return hitUncovered(instr, instruction.op, "StoreIndexVar")
     if hitWordStride(operationKind) == none:
         return hitUncovered(instr, instruction.op, "StoreIndexVar")
     address := hitTemporary(HitTemporary::Accumulator)
-    hitSynthesizeWordIndex(encoding, instr, table, first, second, address)
-    storeId := x86RequiredEventId(table, X86EventKind::Store)
+    hitSynthesizeWordIndex(encoding, instr, table, first, second, address, taggedInts)
+    storeId := x86RequiredEventId(table, X86EventKind::StoreIndirect)
     indexEvent := <instruction: instr, id: storeId, destination: none, first: address, second: <value: destination, source: HitOperandSource::Variable>, third: none>
     hitEventAppend(encoding, indexEvent)
     return LoweringOutcome::Covered
@@ -1316,7 +1343,7 @@ fn hitRuleMakeEnum(encoding: &mut HitEncoding, instr: int, table: &X86Table, ins
         return hitUncovered(instr, instruction.op, "MakeEnum")
     allocId := x86RequiredEventId(table, X86EventKind::Alloc)
     loadId := x86RequiredEventId(table, X86EventKind::Load)
-    storeId := x86RequiredEventId(table, X86EventKind::Store)
+    storeId := x86RequiredEventId(table, X86EventKind::StoreIndirect)
     total := 8 + second * 8
     allocEvent := <instruction: instr, id: allocId, destination: hitDestination(destination), first: <value: total, source: HitOperandSource::Literal>, second: none, third: none>
     hitEventAppend(encoding, allocEvent)
@@ -1327,15 +1354,51 @@ fn hitRuleMakeEnum(encoding: &mut HitEncoding, instr: int, table: &X86Table, ins
     storeEvent := <instruction: instr, id: storeId, destination: none, first: hitDestination(destination), second: tagTemp, third: none>
     hitEventAppend(encoding, storeEvent)
     return LoweringOutcome::Covered
+// Outcome is an enum object: a tag word followed by its optional payload. The
+// v13 graph materializes the tag and payload in one node, so write both here.
+fn hitRuleMakeOutcome(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
+    destination := instruction.destination
+    tag := instruction.first
+    payload := instruction.second
+    if destination < 0 || tag < 0:
+        return hitUncovered(instr, instruction.op, "MakeOutcome")
+    // The entry stub reads both the tag and the payload slot, so keep the
+    // payload word present even for an outcome with no payload.
+    total := 16
+    allocId := x86RequiredEventId(table, X86EventKind::Alloc)
+    allocEvent := <instruction: instr, id: allocId, destination: hitDestination(destination), first: <value: total, source: HitOperandSource::Literal>, second: none, third: none>
+    hitEventAppend(encoding, allocEvent)
+    loadId := x86RequiredEventId(table, X86EventKind::Load)
+    tagSlot := hitPoolIntern(encoding, tag)
+    tagTemp := hitTemporary(HitTemporary::Unit)
+    loadTag := <instruction: instr, id: loadId, destination: tagTemp, first: <value: tagSlot, source: HitOperandSource::PoolSlot>, second: none, third: none>
+    hitEventAppend(encoding, loadTag)
+    storeId := x86RequiredEventId(table, X86EventKind::StoreIndirect)
+    storeTag := <instruction: instr, id: storeId, destination: none, first: hitDestination(destination), second: tagTemp, third: none>
+    hitEventAppend(encoding, storeTag)
+    if payload >= 0:
+        address := hitSynthesizeAddress(encoding, instr, table, destination, 8)
+        storePayload := <instruction: instr, id: storeId, destination: none, first: address, second: <value: payload, source: HitOperandSource::Variable>, third: none>
+        hitEventAppend(encoding, storePayload)
+    else:
+        address := hitSynthesizeAddress(encoding, instr, table, destination, 8)
+        zeroSlot := hitPoolIntern(encoding, 0)
+        zeroTemp := hitTemporary(HitTemporary::Factor)
+        zeroLoad := <instruction: instr, id: loadId, destination: zeroTemp, first: <value: zeroSlot, source: HitOperandSource::PoolSlot>, second: none, third: none>
+        hitEventAppend(encoding, zeroLoad)
+        zeroStore := <instruction: instr, id: storeId, destination: none, first: address, second: zeroTemp, third: none>
+        hitEventAppend(encoding, zeroStore)
+    return LoweringOutcome::Covered
+
 fn hitRuleLoadEnumTag(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
     destination := instruction.destination
     first := instruction.first
     second := instruction.second
     operationKind := instruction.third
     typeKind := instruction.typeKind
-    if taggedInts || hitOperandsPresent2(destination, first) == false:
+    if hitOperandsPresent2(destination, first) == false:
         return hitUncovered(instr, instruction.op, "LoadEnumTag")
-    loadId := x86RequiredEventId(table, X86EventKind::Load)
+    loadId := x86RequiredEventId(table, X86EventKind::LoadIndirect)
     tagEvent := <instruction: instr, id: loadId, destination: hitDestination(destination), first: <value: first, source: HitOperandSource::Variable>, second: none, third: none>
     hitEventAppend(encoding, tagEvent)
     return LoweringOutcome::Covered
@@ -1347,7 +1410,7 @@ fn hitRuleDeref(encoding: &mut HitEncoding, instr: int, table: &X86Table, instru
     typeKind := instruction.typeKind
     if taggedInts || hitOperandsPresent2(destination, first) == false:
         return hitUncovered(instr, instruction.op, "Deref")
-    loadId := x86RequiredEventId(table, X86EventKind::Load)
+    loadId := x86RequiredEventId(table, X86EventKind::LoadIndirect)
     derefEvent := <instruction: instr, id: loadId, destination: hitDestination(destination), first: <value: first, source: HitOperandSource::Variable>, second: none, third: none>
     hitEventAppend(encoding, derefEvent)
     return LoweringOutcome::Covered
@@ -1359,7 +1422,7 @@ fn hitRuleStorePtr(encoding: &mut HitEncoding, instr: int, table: &X86Table, ins
     typeKind := instruction.typeKind
     if taggedInts || hitOperandsPresent2(first, second) == false:
         return hitUncovered(instr, instruction.op, "StorePtr")
-    storeId := x86RequiredEventId(table, X86EventKind::Store)
+    storeId := x86RequiredEventId(table, X86EventKind::StoreIndirect)
     storeEvent := <instruction: instr, id: storeId, destination: none, first: <value: first, source: HitOperandSource::Variable>, second: <value: second, source: HitOperandSource::Variable>, third: none>
     hitEventAppend(encoding, storeEvent)
     return LoweringOutcome::Covered
@@ -1386,7 +1449,7 @@ fn hitRuleAddrIndex(encoding: &mut HitEncoding, instr: int, table: &X86Table, in
     if stride > 0 && stride != 8:
         return hitUncovered(instr, instruction.op, "AddrIndex")
     destinationOperand := hitDestination(destination)
-    hitSynthesizeWordIndex(encoding, instr, table, first, second, destinationOperand)
+    hitSynthesizeWordIndex(encoding, instr, table, first, second, destinationOperand, taggedInts)
     return LoweringOutcome::Covered
 fn hitRuleBoundsCheck(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
     destination := instruction.destination
@@ -1457,16 +1520,14 @@ fn hitRuleStore(encoding: &mut HitEncoding, instr: int, table: &X86Table, instru
     return LoweringOutcome::Covered
 // IR label ids are function-local. Qualify them with the owning function so a
 // label id reused in another function cannot collide in the global label table.
-fn hitQualifiedLabel(instr: int, label: int) -> int:
+fn hitQualifiedLabel(program: &CorearchProgram, instr: int, label: int) -> int:
     functionIndex: mut = 0
-    index: mut = 0
-    while index < backendFunctionCount():
-        start := backendFunctionInstrStart(index)
-        count := backendFunctionInstrCount(index)
+    for index in 0..backendFunctionCount(program):
+        start := backendFunctionInstrStart(program, index)
+        count := backendFunctionInstrCount(program, index)
         if instr >= start && instr < start + count:
             functionIndex = index
             break
-        index += 1
     return functionIndex * 1048576 + label
 
 fn hitRuleLabel(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
@@ -1477,7 +1538,7 @@ fn hitRuleLabel(encoding: &mut HitEncoding, instr: int, table: &X86Table, instru
     typeKind := instruction.typeKind
     label := first
     if label >= 0:
-        qualified := hitQualifiedLabel(instr, label)
+        qualified := hitQualifiedLabel(&encoding.program, instr, label)
         if hitLabelInstruction(encoding, qualified) != none:
             return Err HitLowerError::DuplicateLabel(<id: label>)
         encoding.labels = [...encoding.labels, <id: qualified, instruction: instr>]
@@ -1494,7 +1555,7 @@ fn hitRuleJump(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruc
     if label < 0:
         return hitUncovered(instr, instruction.op, "Jump")
     jumpId := x86RequiredEventId(table, X86EventKind::Jump)
-    jumpEvent := <instruction: instr, id: jumpId, destination: none, first: <value: hitQualifiedLabel(instr, label), source: HitOperandSource::Label>, second: none, third: none>
+    jumpEvent := <instruction: instr, id: jumpId, destination: none, first: <value: hitQualifiedLabel(&encoding.program, instr, label), source: HitOperandSource::Label>, second: none, third: none>
     hitEventAppend(encoding, jumpEvent)
     return LoweringOutcome::Covered
 fn hitRuleCallExtern(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
@@ -1514,7 +1575,7 @@ fn hitRuleCallExtern(encoding: &mut HitEncoding, instr: int, table: &X86Table, i
         return hitUncovered(instr, instruction.op, "CallExtern")
     if firstArgument < 0 && argumentCount > 0:
         return hitUncovered(instr, instruction.op, "CallExtern")
-    if firstArgument >= 0 && firstArgument + argumentCount > backendVarCount():
+    if firstArgument >= 0 && firstArgument + argumentCount > backendVarCount(&encoding.program):
         return hitUncovered(instr, instruction.op, "CallExtern")
     externId := x86RequiredEventId(table, X86EventKind::Extern)
     destinationValue: HitOperand?, mut = none
@@ -1533,6 +1594,12 @@ fn hitRuleUnary(encoding: &mut HitEncoding, instr: int, table: &X86Table, instru
     operationKind := instruction.third
     typeKind := instruction.typeKind
     return hitRuleOutcomeOfBoolean(hitLowerUnary(encoding, table, instr, destination, first, operationKind, taggedInts), instr, instruction.op, "Unary")
+fn hitRuleUnreachable(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction) -> LoweringOutcome:
+    trapId := x86RequiredEventId(table, X86EventKind::Trap)
+    trapEvent := <instruction: instr, id: trapId, destination: none, first: none, second: none, third: none>
+    hitEventAppend(encoding, trapEvent)
+    return LoweringOutcome::Covered
+
 fn hitRuleMatch(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruction: BackendInstruction, taggedInts: bool) -> LoweringOutcome:
     destination := instruction.destination
     first := instruction.first
@@ -1566,9 +1633,9 @@ fn hitRuleCall(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruc
         return hitUncovered(instr, instruction.op, "Call")
     if first < 0 && second > 0:
         return hitUncovered(instr, instruction.op, "Call")
-    if taggedInts && callee == str_intern("alloc"):
+    if taggedInts && corearchStringIs(&encoding.program, callee, "alloc"):
         return hitUncovered(instr, instruction.op, "Call")
-    if first >= 0 && first + second > backendVarCount():
+    if first >= 0 && first + second > backendVarCount(&encoding.program):
         return hitUncovered(instr, instruction.op, "Call")
     callId := x86RequiredEventId(table, X86EventKind::Call)
     destinationValue: HitOperand?, mut = none
@@ -1586,7 +1653,7 @@ fn hitRuleCall(encoding: &mut HitEncoding, instr: int, table: &X86Table, instruc
 // Unary negation and logical not. Negation is one subtraction from zero; logical
 // not is a zero test whose result is the boolean 0/1.
 fn hitLowerUnary(encoding: &mut HitEncoding, table: &X86Table, instr: int, destination: int, operand: int, operationKind: int, taggedInts: bool) -> bool:
-    if taggedInts || hitOperandsPresent2(destination, operand) == false:
+    if hitOperandsPresent2(destination, operand) == false:
         return false
     loadId := x86RequiredEventId(table, X86EventKind::Load)
     subId := x86RequiredEventId(table, X86EventKind::Sub)
@@ -1641,7 +1708,7 @@ fn hitComparisonBranch(table: &X86Table, operation: BackendBinaryOp) -> int?:
 // is 0 or 1 in the destination. Only raw integers are covered; tagged integers
 // need the tag-aware rules.
 fn hitLowerComparison(encoding: &mut HitEncoding, table: &X86Table, instr: int, destination: int, first: int, second: int, operationKind: int, taggedInts: bool) -> bool:
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if hitOperandsPresent3(destination, first, second) == false:
         return false
     loadId := x86RequiredEventId(table, X86EventKind::Load)
     subId := x86RequiredEventId(table, X86EventKind::Sub)
@@ -1662,14 +1729,20 @@ fn hitLowerComparison(encoding: &mut HitEncoding, table: &X86Table, instr: int, 
     falseBody := [
         <id: loadId, destination: hitDestination(destination), first: zero, second: none, third: none>
     ]
-    hitSynthesizeIfElse(encoding, instr, branchId, jumpId, swap, 0, trueBody, falseBody)
+    // The synthesis branches to the false label when the branch event is
+    // true. For equality that would make the equality result the inverse of
+    // what it should be, so swap the two bodies for Eq.
+    if backendBinaryOp(operationKind) == BackendBinaryOp::Eq:
+        hitSynthesizeIfElse(encoding, instr, branchId, jumpId, swap, 0, falseBody, trueBody)
+    else:
+        hitSynthesizeIfElse(encoding, instr, branchId, jumpId, swap, 0, trueBody, falseBody)
     return true
 
 // mul: repeated addition with a sign split. The rule states the loop and the
 // sign case; the combinators place labels and assign ordinals. The raw integer
 // representation is handled; tagged integers are not covered yet.
 fn hitLowerMul(encoding: &mut HitEncoding, table: &X86Table, instr: int, destination: int, first: int, second: int, taggedInts: bool) -> bool:
-    if taggedInts || hitOperandsPresent3(destination, first, second) == false:
+    if hitOperandsPresent3(destination, first, second) == false:
         return false
     loadId := x86RequiredEventId(table, X86EventKind::Load)
     subId := x86RequiredEventId(table, X86EventKind::Sub)
@@ -1677,7 +1750,7 @@ fn hitLowerMul(encoding: &mut HitEncoding, table: &X86Table, instr: int, destina
     branchGeId := x86RequiredEventId(table, X86EventKind::BranchGe)
     jumpId := x86RequiredEventId(table, X86EventKind::Jump)
     zeroSlot := hitPoolIntern(encoding, 0)
-    oneSlot := hitPoolIntern(encoding, 1)
+    oneSlot := hitPoolIntern(encoding, if taggedInts => 2 else => 1)
     accumulator := hitTemporary(HitTemporary::Accumulator)
     factor := hitTemporary(HitTemporary::Factor)
     count := hitTemporary(HitTemporary::Count)
@@ -1712,10 +1785,10 @@ fn hitLowerMul(encoding: &mut HitEncoding, table: &X86Table, instr: int, destina
     return true
 
 // The label an BackendOpKind::Match case targets: its target node must be an BackendOpKind::Label.
-fn hitMatchTargetLabel(targetInstruction: int) -> int?:
-    if targetInstruction < 0 || targetInstruction >= backendInstructionCount():
+fn hitMatchTargetLabel(program: &CorearchProgram, targetInstruction: int) -> int?:
+    if targetInstruction < 0 || targetInstruction >= backendInstructionCount(program):
         return none
-    target := backendInstructionAt(targetInstruction)
+    target := backendInstructionAt(program, targetInstruction)
     if backendOpIsLabel(target.op) == false:
         return none
     return target.first
@@ -1731,13 +1804,25 @@ fn backendOpIsLabel(op: BackendOpKind) -> bool:
 // pointer once, then compare that tag. Guarded cases and string cases are not
 // covered; the whole instruction is rejected, never half of it.
 fn hitLowerMatch(encoding: &mut HitEncoding, instr: int, table: &X86Table, taggedInts: bool, branchId: int, jumpId: int) -> bool:
-    instruction := backendInstructionAt(instr)
+    instruction := backendInstructionAt(&encoding.program, instr)
     scrutinee := instruction.first
     caseStart := instruction.second
     caseCount := instruction.third
     if scrutinee < 0 || caseStart < 0 || caseCount <= 0:
         return false
-    typeKind := backendVarTypeKind(scrutinee)
+    // A loop condition can reach encoding without a surviving value-type
+    // entry. Its cases are still the boolean 1/0 pair produced by the lowering;
+    // treating the unknown kind as Bool keeps the raw equality chain usable.
+    typeKind := match backendVarTypeKind(&encoding.program, scrutinee):
+        | BackendTypeKind::Other => BackendTypeKind::Bool
+        | BackendTypeKind::Int => BackendTypeKind::Int
+        | BackendTypeKind::Bool => BackendTypeKind::Bool
+        | BackendTypeKind::Char => BackendTypeKind::Char
+        | BackendTypeKind::Str => BackendTypeKind::Str
+        | BackendTypeKind::Dex => BackendTypeKind::Dex
+        | BackendTypeKind::DexS => BackendTypeKind::DexS
+        | BackendTypeKind::Dyn => BackendTypeKind::Dyn
+        | BackendTypeKind::Unit => BackendTypeKind::Unit
     tagged := taggedInts && backendTypeKindIsInt(typeKind)
     defaultLabel: int, mut = 0
     haveDefault: bool, mut = false
@@ -1745,16 +1830,15 @@ fn hitLowerMatch(encoding: &mut HitEncoding, instr: int, table: &X86Table, tagge
     caseKindCode: int, mut = -1
     for index in 0..caseCount:
         caseIndex := caseStart + index
-        if backendCaseFlagsAt(caseIndex) != 0:
-            return false
+        flags := backendCaseFlagsAt(&encoding.program, caseIndex)
         // Compare the raw CASE kind code: enum identity is not stable in the
         // bootstrap lowering.
-        kindCode := irCaseKind(backendCaseBase(caseIndex))
+        kindCode := corearchCaseKindCode(&encoding.program, caseIndex)
         if kindCode == CCR_CASE_KIND_DEFAULT:
             if haveDefault:
                 return false
-            target := backendCaseTargetAt(caseIndex)
-            resolved := match hitMatchTargetLabel(target):
+            target := backendCaseTargetAt(&encoding.program, caseIndex)
+            resolved := match hitMatchTargetLabel(&encoding.program, target):
                 | none => return false
                 | found => found
             defaultLabel = resolved
@@ -1766,11 +1850,13 @@ fn hitLowerMatch(encoding: &mut HitEncoding, instr: int, table: &X86Table, tagge
             caseKindCode = kindCode
         else if caseKindCode != kindCode:
             return false
-        target := backendCaseTargetAt(caseIndex)
-        label := match hitMatchTargetLabel(target):
+        target := backendCaseTargetAt(&encoding.program, caseIndex)
+        label := match hitMatchTargetLabel(&encoding.program, target):
             | none => return false
             | found => found
-        value := backendCaseValueAt(caseIndex)
+        value := backendCaseValueAt(&encoding.program, caseIndex)
+        if kindCode == CCR_CASE_KIND_VALUE && backendTypeKindIsInt(typeKind):
+            value = corearchDecimalValue(&encoding.program.program, value)
         encoded := if tagged && kindCode == CCR_CASE_KIND_VALUE => value * 2 else => value
         if encoded < imm32Minimum || encoded > imm32Maximum:
             return false
@@ -1790,20 +1876,18 @@ fn hitLowerMatch(encoding: &mut HitEncoding, instr: int, table: &X86Table, tagge
     else:
         return false
     for matchCase in cases:
-        branchEvent := <instruction: instr, id: branchId, destination: none, first: condition, second: <value: matchCase.value, source: HitOperandSource::Literal>, third: <value: hitQualifiedLabel(instr, matchCase.label), source: HitOperandSource::Label>>
+        branchEvent := <instruction: instr, id: branchId, destination: none, first: condition, second: <value: matchCase.value, source: HitOperandSource::Literal>, third: <value: hitQualifiedLabel(&encoding.program, instr, matchCase.label), source: HitOperandSource::Label>>
         hitEventAppend(encoding, branchEvent)
     if haveDefault == false:
         return true
-    defaultEvent := <instruction: instr, id: jumpId, destination: none, first: <value: hitQualifiedLabel(instr, defaultLabel), source: HitOperandSource::Label>, second: none, third: none>
+    defaultEvent := <instruction: instr, id: jumpId, destination: none, first: <value: hitQualifiedLabel(&encoding.program, instr, defaultLabel), source: HitOperandSource::Label>, second: none, third: none>
     hitEventAppend(encoding, defaultEvent)
     return true// The rule that classified an instruction as uncovered, if lowering ran for it.
 fn hitUncoveredRule(encoding: &HitEncoding, instruction: int) -> string?:
-    index: mut = 0
-    while index < encoding.uncoveredCount:
+    for index in 0..encoding.uncoveredCount:
         detail := encoding.uncovered[index]
         if detail.instruction == instruction:
             return detail.rule
-        index += 1
     return none
 
 // Report one lowering failure. The variants carry the identifiers a useful
@@ -1838,7 +1922,7 @@ fn hitLowerErrorReport(problem: HitLowerError):
 // uncovered instruction is rejected at emission.
 fn hitLowerProgram(encoding: &mut HitEncoding, table: &X86Table, taggedInts: bool):
     hitEncodingReset(encoding)
-    count := backendInstructionCount()
+    count := backendInstructionCount(&encoding.program)
     covered := alloc(count * 8)
     for instr in 0..count:
         handed := hitLowerInstruction(encoding, instr, table, taggedInts)
@@ -1850,13 +1934,11 @@ fn hitLowerProgram(encoding: &mut HitEncoding, table: &X86Table, taggedInts: boo
 // Every label operand must have been seen while lowering the same function.
 // Jumps carry the label first; branch chains carry it third.
 fn hitValidateLabels(encoding: &HitEncoding):
-    index: mut = 0
-    while index < encoding.eventCount:
+    for index in 0..encoding.eventCount:
         event := encoding.events[index]
         hitValidateLabelOperand(encoding, event.first)
         hitValidateLabelOperand(encoding, event.second)
         hitValidateLabelOperand(encoding, event.third)
-        index += 1
 
 fn hitValidateLabelOperand(encoding: &HitEncoding, operand: HitOperand?):
     if operand == none:

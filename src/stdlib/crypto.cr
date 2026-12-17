@@ -15,10 +15,29 @@
 //
 // The operations are pure: no globals are written, no state survives between calls.
 
-import byteOps
 import fmt
 import hex
-import word_ops
+import wordOps
+
+// Big-endian field access used by the digest contract. These helpers keep the
+// byte layout local to the algorithm; no encoding module is involved.
+fn cryptoReadBigEndian(buffer: string, offset: int, digits: int) -> int:
+    value: int, mut = 0
+    for position in 0..digits:
+        value = value * 256 + textByte(buffer, offset + position)
+    return value
+
+fn cryptoWriteBigEndian(buffer: string, offset: int, value: int, digits: int):
+    remaining: int, mut = value
+    position: int, mut = digits - 1
+    while position >= 0:
+        putTextByte(buffer, offset + position, remaining % 256)
+        remaining = remaining / 256
+        position -= 1
+
+fn cryptoCopy(source: string, from: int, target: string, to: int, count: int):
+    for position in 0..count:
+        putTextByte(target, to + position, textByte(source, from + position))
 
 // ── SHA-256 ──
 
@@ -30,15 +49,12 @@ fn sha256Compress(state: [int; 8], block: string, offset: int):
     constants: [int; 64], mut = [1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]
     schedule: [int; 64], mut = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
-    index: int, mut = 0
-    while index < 16:
-        schedule[index] = decodeField(block, offset + index * 4, <digits: 4, leastSignificantFirst: false, signed: false>)
-        index += 1
-    while index < 64:
+    for index in 0..16:
+        schedule[index] = cryptoReadBigEndian(block, offset + index * 4, 4)
+    for index in 16..64:
         smallZero := wordXor(wordXor(wordRotr(schedule[index - 15], 7, 32), wordRotr(schedule[index - 15], 18, 32), 32), wordShr(schedule[index - 15], 3, 32), 32)
         smallOne := wordXor(wordXor(wordRotr(schedule[index - 2], 17, 32), wordRotr(schedule[index - 2], 19, 32), 32), wordShr(schedule[index - 2], 10, 32), 32)
         schedule[index] = wordAdd(wordAdd(schedule[index - 16], smallZero, 32), wordAdd(schedule[index - 7], smallOne, 32), 32)
-        index += 1
 
     a: int, mut = state[0]
     b: int, mut = state[1]
@@ -48,8 +64,7 @@ fn sha256Compress(state: [int; 8], block: string, offset: int):
     f: int, mut = state[5]
     g: int, mut = state[6]
     h: int, mut = state[7]
-    index = 0
-    while index < 64:
+    for index in 0..64:
         bigOne := wordXor(wordXor(wordRotr(e, 6, 32), wordRotr(e, 11, 32), 32), wordRotr(e, 25, 32), 32)
         choose := wordXor(wordAnd(e, f, 32), wordAnd(wordNot(e, 32), g, 32), 32)
         first := wordAdd(wordAdd(wordAdd(h, bigOne, 32), choose, 32), wordAdd(constants[index], schedule[index], 32), 32)
@@ -64,7 +79,6 @@ fn sha256Compress(state: [int; 8], block: string, offset: int):
         c = b
         b = a
         a = wordAdd(first, second, 32)
-        index += 1
 
     state[0] = wordAdd(state[0], a, 32)
     state[1] = wordAdd(state[1], b, 32)
@@ -82,10 +96,8 @@ fn sha256(data: string) -> string:
     state: [int; 8] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
     length := strlen(data)
     blocks := length / 64
-    index: int, mut = 0
-    while index < blocks:
+    for index in 0..blocks:
         sha256Compress(state, data, index * 64)
-        index += 1
 
     // The tail holds the remainder, a 0x80 marker and the bit length; it needs 64 bytes, or 128 when the marker and
     // the length do not fit in the remainder of a block.
@@ -94,23 +106,19 @@ fn sha256(data: string) -> string:
     if remainder + 9 > 64:
         tailLength = 128
     tail := alloc(tailLength + 1)
-    position: int, mut = 0
-    while position < tailLength:
-        byteStore(tail, position, 0)
-        position += 1
-    byteCopy(data, blocks * 64, tail, 0, remainder)
-    byteStore(tail, remainder, 128)
-    encodeField(tail, tailLength - 8, length * 8, <digits: 8, leastSignificantFirst: false, signed: false>)
+    for position in 0..tailLength:
+        putTextByte(tail, position, 0)
+    cryptoCopy(data, blocks * 64, tail, 0, remainder)
+    putTextByte(tail, remainder, 128)
+    cryptoWriteBigEndian(tail, tailLength - 8, length * 8, 8)
     sha256Compress(state, tail, 0)
     if tailLength == 128:
         sha256Compress(state, tail, 64)
 
     digest := alloc(33)
-    part: int, mut = 0
-    while part < 8:
-        encodeField(digest, part * 4, state[part], <digits: 4, leastSignificantFirst: false, signed: false>)
-        part += 1
-    byteStore(digest, 32, 0)
+    for part in 0..8:
+        cryptoWriteBigEndian(digest, part * 4, state[part], 4)
+    putTextByte(digest, 32, 0)
     return digest
 
 @[!pub]
@@ -125,25 +133,21 @@ fn sha256Hex(data: string) -> string:
 fn hmacSha256(key: string, message: string) -> string:
     blockSize := 64
     normalized := alloc(blockSize + 1)
-    position: int, mut = 0
-    while position < blockSize:
-        byteStore(normalized, position, 0)
-        position += 1
+    for position in 0..blockSize:
+        putTextByte(normalized, position, 0)
     keyLength := strlen(key)
     if keyLength > blockSize:
         hashed := sha256(key)
-        byteCopy(hashed, 0, normalized, 0, strlen(hashed))
+        cryptoCopy(hashed, 0, normalized, 0, strlen(hashed))
     else:
-        byteCopy(key, 0, normalized, 0, keyLength)
+        cryptoCopy(key, 0, normalized, 0, keyLength)
 
     innerPad := alloc(blockSize + 1)
     outerPad := alloc(blockSize + 1)
-    position = 0
-    while position < blockSize:
-        byte := byteLoad(normalized, position)
-        byteStore(innerPad, position, wordXor(byte, 54, 8))
-        byteStore(outerPad, position, wordXor(byte, 92, 8))
-        position += 1
+    for position in 0..blockSize:
+        byte := textByte(normalized, position)
+        putTextByte(innerPad, position, wordXor(byte, 54, 8))
+        putTextByte(outerPad, position, wordXor(byte, 92, 8))
     inner := sha256(concat(innerPad, message))
     return sha256(concat(outerPad, inner))
 
@@ -172,10 +176,10 @@ fn hkdfSha256Expand(prk: string, info: string, length: int) -> string:
         available := strlen(previous)
         if available > length - position:
             available = length - position
-        byteCopy(previous, 0, output, position, available)
+        cryptoCopy(previous, 0, output, position, available)
         position += available
         counter += 1
-    byteStore(output, length, 0)
+    putTextByte(output, length, 0)
     return output
 
 @[!pub]
@@ -195,28 +199,22 @@ fn hkdfSha256Hex(ikm: string, salt: string, info: string, length: int) -> string
 fn pbkdf2Sha256(password: string, salt: string, iterations: int, length: int) -> string:
     output := alloc(length + 1)
     blocks := (length + 31) / 32
-    block: int, mut = 1
     position: int, mut = 0
-    while block <= blocks:
+    for block in 1..blocks + 1:
         first: string, mut = hmacSha256(password, concat(salt, bigEndianFourDigits(block)))
         accumulated := alloc(33)
-        byteCopy(first, 0, accumulated, 0, 32)
-        byteStore(accumulated, 32, 0)
-        round: int, mut = 2
-        while round <= iterations:
+        cryptoCopy(first, 0, accumulated, 0, 32)
+        putTextByte(accumulated, 32, 0)
+        for round in 2..iterations + 1:
             first = hmacSha256(password, first)
-            offset: int, mut = 0
-            while offset < 32:
-                byteStore(accumulated, offset, wordXor(byteLoad(accumulated, offset), byteLoad(first, offset), 8))
-                offset += 1
-            round += 1
+            for offset in 0..32:
+                putTextByte(accumulated, offset, wordXor(textByte(accumulated, offset), textByte(first, offset), 8))
         available := 32
         if available > length - position:
             available = length - position
-        byteCopy(accumulated, 0, output, position, available)
+        cryptoCopy(accumulated, 0, output, position, available)
         position += available
-        block += 1
-    byteStore(output, length, 0)
+    putTextByte(output, length, 0)
     return output
 
 @[!pub]
@@ -228,5 +226,5 @@ fn pbkdf2Sha256Hex(password: string, salt: string, iterations: int, length: int)
 // The four base-256 digits of a 32-bit value, most significant first, as a buffer for concatenation.
 fn bigEndianFourDigits(value: int) -> string:
     digits := alloc(4)
-    encodeField(digits, 0, value, <digits: 4, leastSignificantFirst: false, signed: false>)
+    cryptoWriteBigEndian(digits, 0, value, 4)
     return digits

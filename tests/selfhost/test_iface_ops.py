@@ -292,9 +292,9 @@ def main():
     ok.append(case_ok("t4a_method_never_call",
                       "struct S:\n    a: int\nimpl S:\n    fn m(self) -> never:\n        loop:\nfn main() -> int:\n    s := S { a= 1 }\n    x : int = s.m()\n    return 0\n"))
     #      S4（`check_func` 形参链，域缺 NEVER）：形参符号类型 = unit（@raw_int 只收 dex/int/never）
-    # 诊断打点 = `@raw_int(b)` 调用行（第 2 行），不是函数声明行。
+    # 诊断打点 = `runtimeRawInt(b)` 调用行（第 2 行），不是函数声明行。
     ok.append(case_diag_lines("t6_S4_param_never_unit",
-                              "fn f(b: never) -> int:\n    x := @raw_int(b)\n    return 0\nfn main() -> int:\n    return 0\n",
+                              "fn f(b: never) -> int:\n    x := runtimeRawInt(b)\n    return 0\nfn main() -> int:\n    return 0\n",
                               [("TF07", 2)]))
     ok.append(case_ok("t6_S4_param_char",
                       "fn f(b: char) -> int:\n    y : char = b\n    return 0\nfn main() -> int:\n    return 0\n"))

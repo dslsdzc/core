@@ -2,7 +2,7 @@
 //
 // 为什么有这一档：2(a) 计划 §2.3 实测 `grep -rln "cli_cmd\|cli_flag" tests/ examples/` = **0**
 // ⇒ cli.cr 的 29 个「裸字 ⇄ 串」视图点**值面零覆盖**——改完也无从分辨「修好了」与「没测到」。
-// 本档把注册（`@ptr_of` 写裸字表）与帮助打印（`@str_of` 读裸字表）串成一条**运行值**检查：
+// 本档把 cli.cr 的注册与帮助打印串成一条**运行值**检查：
 // 断言在 `tests/selfhost/test_view_builtins.py` 的 cli 用例（逐子串 + rc），本档自身 rc=0。
 //
 // 运行面：**原生路径**（`corec build --static`）。解释器路径对本档**不适用**——
@@ -12,21 +12,23 @@ import cli
 import io
 
 fn main() -> int:
-    cli_init("myprog", "my program")
-    cli_cmd("build", "compile things")
-    cli_cmd("cir", "show graph")
-    cli_flag("output", "o", "out path")
-    cli_flag_bool("verbose", "v", "more noise")
+    cliState: CliState, mut = cliInit("myprog", "my program")
+    cliCommand(&mut cliState, "build", "compile things")
+    cliCommand(&mut cliState, "cir", "show graph")
+    cliFlag(&mut cliState, "output", "o", "out path")
+    cliFlagBool(&mut cliState, "verbose", "v", "more noise")
 
-    // 查询面：`cli_get` 读回「value」槽（初值经 `@ptr_of("")` 写入）⇒ 必须是空串
-    if cli_get("output") != "":
+    // 查询面：解析前没有值 ⇒ `cliOptionValue` 返回 none。
+    outputValue := cliOptionValue(&cliState, "output")
+    outputPresent := match outputValue:
+        | none => false
+        | found => strlen(found) != 0
+    if outputPresent:
         return 11
-    // `cli_has` 读 has_value 槽（int 语义，不经视图）⇒ 未解析前 = 0
-    if cli_has("output") != 0:
+    if cliHas(&cliState, "output"):
         return 12
-    // 不存在旗标 ⇒ -1 分支（走 `_cli_find_flag` 的视图比较路径）
-    if cli_has("nope") != 0:
+    if cliHas(&cliState, "nope"):
         return 13
 
-    cli_help()
+    cliHelp(&cliState)
     return 0

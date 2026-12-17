@@ -72,7 +72,7 @@ fn main() -> int:
 HIDDEN_TYPE_SOURCE = """import os
 
 fn main() -> int:
-    x : Argv4 = get_cwd()
+    x : Argv4 = workingDirectory()
     return 0
 """
 

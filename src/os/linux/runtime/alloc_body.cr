@@ -17,14 +17,14 @@ g_alloc_fail_limit : int, mut
 fn alloc_ptr(v: int) -> string:
     p: mut = ""
     unsafe:
-        p = @str_of(v)
+        p = runtimeWordString(v)
     return p
 
 // Reinterpret a string pointer as a raw machine word without dereferencing it.
 fn alloc_uword(s: string) -> int:
     v: mut = 0
     unsafe:
-        v = @ptr_of(s)
+        v = runtimeStringWord(s)
     return v
 
 // Record the failed size and allocator state in the g_alloc_fail_* witness

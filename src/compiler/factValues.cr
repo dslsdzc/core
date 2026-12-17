@@ -33,10 +33,21 @@ fn verificationFactsValueKey(facts: VerificationFacts) -> string:
         text = appendIdentityText(text, problem)
     return contentDigest(text)
 
+fn joinFactPieces(parts: [string], start: int, end: int) -> string:
+    if start >= end:
+        return ""
+    if end - start == 1:
+        return parts[start]
+    middle := (start + end) / 2
+    return joinFactPieces(parts, start, middle) + joinFactPieces(parts, middle, end)
+
 fn verificationObligationsValueKey(obligations: VerificationObligations) -> string:
-    text: string, mut = "OV1|" + intStr(sequenceCount(obligations.obligations)) + "|"
+    // Keep each obligation as one small chunk and join the chunks with a
+    // balanced tree. Appending every field to one growing string copies the
+    // accumulated prefix per fact and makes large obligation sets quadratic.
+    parts: [string], mut = ["OV1|" + intStr(sequenceCount(obligations.obligations)) + "|"]
     for obligation in obligations.obligations:
-        text = text + intStr(obligation.kind) + ":" + intStr(obligation.origin) + ":" + intStr(obligation.scope) + ":" + intStr(obligation.nodeIndex)
+        text: string, mut = intStr(obligation.kind) + ":" + intStr(obligation.origin) + ":" + intStr(obligation.scope) + ":" + intStr(obligation.nodeIndex)
         text = text + ":" + intStr(obligation.sourceStart) + ":" + intStr(obligation.sourceEnd)
         text = text + ":" + intStr(obligation.startLine) + ":" + intStr(obligation.startColumn) + ":" + intStr(obligation.endLine) + ":" + intStr(obligation.endColumn) + "|"
         text = appendIdentityText(text, obligation.text)
@@ -44,7 +55,8 @@ fn verificationObligationsValueKey(obligations: VerificationObligations) -> stri
         text = appendIdentityText(text, obligation.generator)
         text = appendIdentityText(text, obligation.sourcePath)
         text = appendIdentityText(text, obligation.sourceDigest)
-    return contentDigest(text)
+        parts = [...parts, text]
+    return contentDigest(joinFactPieces(parts, 0, sequenceCount(parts)))
 
 fn constraintFactsValueKey(facts: ConstraintFacts) -> string:
     text: string, mut = "CF1|" + intStr(sequenceCount(facts.constraints)) + "|"
@@ -72,8 +84,15 @@ fn constraintFactsValueKey(facts: ConstraintFacts) -> string:
         text = text + ":" + intStr(spanFile) + ":" + intStr(spanStartLine) + ":" + intStr(spanStartCol) + ":" + intStr(spanEndLine) + ":" + intStr(spanEndCol) + ";"
     return contentDigest(text)
 
+fn attestationStatusName(status: AttestationStatus) -> string:
+    return match status:
+        | AttestationStatus::Incomplete => "incomplete"
+        | AttestationStatus::ComponentsVerified => "components-verified"
+        | AttestationStatus::TranslationValidated => "translation-validated"
+        | AttestationStatus::FullyVerified => "fully-verified"
+
 fn artifactAttestationValueKey(attestation: ArtifactAttestation) -> string:
-    text: string, mut = "AA1|"
+    text: string, mut = "AA2|"
     text = appendIdentityText(text, attestation.compilerIdentity)
     text = appendIdentityText(text, attestation.sourceClosureKey)
     text = appendIdentityText(text, attestation.targetKey)
@@ -89,6 +108,7 @@ fn artifactAttestationValueKey(attestation: ArtifactAttestation) -> string:
         text = text + "1:"
     else:
         text = text + "0:"
+    text = appendIdentityText(text, attestationStatusName(attestation.status))
     text = text + intStr(sequenceCount(attestation.components)) + ":"
     for component in attestation.components:
         text = text + attestationComponentStateFactText(component.state)
@@ -156,39 +176,39 @@ fn relationReasonFactText(value: RelationReason) -> string:
         | RelationReason::Invalid => "invalid"
         | RelationReason::MutualProof => "mutual-proof"
 
-fn graphFactsText(facts: GraphFacts) -> string:
-    text: string, mut = "GF3|"
-    text = text + intStr(sequenceCount(facts.graphCallEdges)) + "|"
+fn graphFactsValueKey(facts: GraphFacts) -> string:
+    state := factDigestSeed()
+    state = factDigestText(state, "GF3|")
+    state = factDigestText(state, intStr(sequenceCount(facts.graphCallEdges)) + "|")
     for edge in facts.graphCallEdges:
         dynamicText := match edge.dynamic:
             | true => "t"
             | false => "f"
-        text = text + intStr(edge.caller) + ":" + factOptionalText(edge.callee) + ":" + factOptionalText(edge.methodName) + ":" + dynamicText + ":" + factOptionalText(edge.node) + ";"
-    text = text + intStr(sequenceCount(facts.taskValues)) + "|"
+        line := intStr(edge.caller) + ":" + factOptionalText(edge.callee) + ":" + factOptionalText(edge.methodName) + ":" + dynamicText + ":" + factOptionalText(edge.node) + ";"
+        state = factDigestText(state, line)
+    state = factDigestText(state, intStr(sequenceCount(facts.taskValues)) + "|")
     for task in facts.taskValues:
-        text = text + intStr(task.taskVariable) + ":" + intStr(task.spawnNode) + ";"
-    text = text + intStr(sequenceCount(facts.functionDomains)) + "|"
+        state = factDigestText(state, intStr(task.taskVariable) + ":" + intStr(task.spawnNode) + ";")
+    state = factDigestText(state, intStr(sequenceCount(facts.functionDomains)) + "|")
     for constraint in facts.functionDomains:
-        text = text + intStr(constraint.functionIndex) + ":" + domainConstraintKindFactText(constraint.kind)
-        text = appendIdentityText(text, constraint.domain)
-    text = text + intStr(sequenceCount(facts.regionProfiles)) + "|"
+        line := intStr(constraint.functionIndex) + ":" + domainConstraintKindFactText(constraint.kind) + intStr(strlen(constraint.domain)) + ":" + constraint.domain
+        state = factDigestText(state, line)
+    state = factDigestText(state, intStr(sequenceCount(facts.regionProfiles)) + "|")
     for profile in facts.regionProfiles:
-        text = text + intStr(profile.region) + ":" + factOptionalText(profile.ownerFunction) + ":" + hdfgSubgraphKindText(profile.regionKind)
-        text = text + ":" + intStr(profile.nodeStart) + ":" + intStr(profile.nodeEnd) + ":" + factOptionalText(profile.parent)
-        text = text + ":" + dependencyStructureFactText(profile.dependency)
-        text = text + ":" + loopSemanticsFactText(profile.loopSemantics)
-        text = text + ":" + relationFormFactText(profile.relationForm)
-        text = text + ":" + profileKnowledgeFactText(profile.knowledge)
-        text = text + ":" + dependencyReasonFactText(profile.dependencyReason)
-        text = text + ":" + loopReasonFactText(profile.loopReason)
-        text = text + ":" + relationReasonFactText(profile.relationReason)
-        text = text + ":" + intStr(profile.dataEdges) + ":" + intStr(profile.stateEdges) + ":" + intStr(profile.controlEdges)
-        text = text + ":" + intStr(profile.stores) + ":" + intStr(profile.feedbackVariables) + ":" + intStr(profile.mutualCandidates)
-        text = text + ":" + intStr(profile.controlBackEdges) + ";"
-    return text
-
-fn graphFactsValueKey(facts: GraphFacts) -> string:
-    return contentDigest(graphFactsText(facts))
+        line := intStr(profile.region) + ":" + factOptionalText(profile.ownerFunction) + ":" + hdfgSubgraphKindText(profile.regionKind)
+        line = line + ":" + intStr(profile.nodeStart) + ":" + intStr(profile.nodeEnd) + ":" + factOptionalText(profile.parent)
+        line = line + ":" + dependencyStructureFactText(profile.dependency)
+        line = line + ":" + loopSemanticsFactText(profile.loopSemantics)
+        line = line + ":" + relationFormFactText(profile.relationForm)
+        line = line + ":" + profileKnowledgeFactText(profile.knowledge)
+        line = line + ":" + dependencyReasonFactText(profile.dependencyReason)
+        line = line + ":" + loopReasonFactText(profile.loopReason)
+        line = line + ":" + relationReasonFactText(profile.relationReason)
+        line = line + ":" + intStr(profile.dataEdges) + ":" + intStr(profile.stateEdges) + ":" + intStr(profile.controlEdges)
+        line = line + ":" + intStr(profile.stores) + ":" + intStr(profile.feedbackVariables) + ":" + intStr(profile.mutualCandidates)
+        line = line + ":" + intStr(profile.controlBackEdges) + ";"
+        state = factDigestText(state, line)
+    return factDigestKey(state)
 
 fn existenceIdentityFactText(identity: ExistenceIdentity) -> string:
     return match identity:
@@ -240,30 +260,40 @@ type FactDigestState = <
 fn factDigestSeed() -> FactDigestState:
     return <first: 1469598103, second: 1099511628, length: 0>
 
-fn factDigestByte(state: FactDigestState, byte: int) -> FactDigestState:
+fn factDigestIntTerminated(state: FactDigestState, value: int, terminator: int) -> FactDigestState:
     modulus := 2305843009213693951
-    return <
-        first: (state.first * 131 + byte) % modulus
-        second: (state.second * 1000003 + byte) % modulus
-        length: state.length + 1
-    >
+    first: int, mut = state.first
+    second: int, mut = state.second
+    length: int, mut = state.length
+    text := intStr(value)
+    for index in 0..strlen(text):
+        byte := textByte(text, index)
+        first = (first * 131 + byte) % modulus
+        second = (second * 1000003 + byte) % modulus
+        length += 1
+    first = (first * 131 + terminator) % modulus
+    second = (second * 1000003 + terminator) % modulus
+    return <first: first, second: second, length: length + 1>
 
 fn factDigestText(state: FactDigestState, text: string) -> FactDigestState:
-    rolling := state
-    index: int, mut = 0
-    length := strlen(text)
-    while index < length:
-        rolling = factDigestByte(rolling, byteLoad(text, index))
-        index += 1
-    return rolling
+    modulus := 2305843009213693951
+    first: int, mut = state.first
+    second: int, mut = state.second
+    length: int, mut = state.length
+    for index in 0..strlen(text):
+        byte := textByte(text, index)
+        first = (first * 131 + byte) % modulus
+        second = (second * 1000003 + byte) % modulus
+        length += 1
+    return <first: first, second: second, length: length>
 
 fn factDigestInt(state: FactDigestState, value: int) -> FactDigestState:
-    return factDigestText(state, intStr(value) + ",")
+    return factDigestIntTerminated(state, value, 44)
 
 fn factDigestOptional(state: FactDigestState, value: int?) -> FactDigestState:
     return match value:
         | none => factDigestText(state, "n;")
-        | some => factDigestText(state, intStr(some) + ";")
+        | some => factDigestIntTerminated(state, some, 59)
 
 fn factDigestKey(state: FactDigestState) -> string:
     return intStr(state.first) + "-" + intStr(state.second) + "-" + intStr(state.length)
@@ -504,7 +534,51 @@ fn propertyFactsValueKey(facts: PropertyFacts) -> string:
         state = factDigestInt(state, alias.left)
         state = factDigestInt(state, alias.right)
         state = factDigestText(state, propertyAliasStateText(alias.state))
+    state = factDigestInt(state, sequenceCount(facts.bytePermissions))
+    for permission in facts.bytePermissions:
+        state = factDigestInt(state, permission.variable)
+        state = factDigestOptional(state, permission.functionIndex)
+        state = factDigestInt(state, permission.interval.low)
+        state = factDigestInt(state, permission.interval.high)
+        state = factDigestText(state, byteAccessText(permission.permission.read))
+        state = factDigestText(state, byteAccessText(permission.permission.write))
+    state = factDigestInt(state, sequenceCount(facts.bytePermissionSummaries))
+    for summary in facts.bytePermissionSummaries:
+        state = factDigestInt(state, summary.functionIndex)
+        state = factDigestInt(state, sequenceCount(summary.effects))
+        for effect in summary.effects:
+            state = factDigestOptional(state, effect.parameter)
+            state = factDigestInt(state, effect.interval.low)
+            state = factDigestInt(state, effect.interval.high)
+            state = factDigestText(state, byteAccessText(effect.read))
+            state = factDigestText(state, byteAccessText(effect.write))
+            state = factDigestInt(state, sequenceCount(effect.path.atoms))
+            for atom in effect.path.atoms:
+                state = factDigestInt(state, atom.matchNode)
+                state = factDigestInt(state, atom.row)
+                state = factDigestText(state, bytePermissionBoolText(atom.taken))
+            state = factDigestText(state, bytePermissionBoolText(effect.path.unknown))
+    state = factDigestInt(state, sequenceCount(facts.bytePermissionObligations))
+    for obligation in facts.bytePermissionObligations:
+        state = factDigestInt(state, obligation.detail.node)
+        state = factDigestInt(state, obligation.detail.subject)
+        state = factDigestInt(state, obligation.detail.interval.low)
+        state = factDigestInt(state, obligation.detail.interval.high)
+        state = factDigestText(state, byteAccessText(obligation.access))
+        state = factDigestText(state, obligation.detail.reason)
     return factDigestKey(state)
+
+fn byteAccessText(access: ByteAccess) -> string:
+    return match access:
+        | ByteAccess::Unknown => "u;"
+        | ByteAccess::Possible => "p;"
+        | ByteAccess::Proven => "v;"
+        | ByteAccess::Denied => "d;"
+
+fn bytePermissionBoolText(value: bool) -> string:
+    return match value:
+        | true => "1;"
+        | false => "0;"
 
 fn hdfgNodeOperatorText(operator: NodeOperator?) -> string:
     return match operator:
@@ -600,16 +674,15 @@ fn factDigestMatchCase(state: FactDigestState, matchCase: DFMatchCase) -> FactDi
 
 fn hdfgValueKey(hdfg: Hdfg) -> string:
     state := factDigestSeed()
-    state = factDigestText(state, "HG2|")
+    state = factDigestText(state, "HG3|")
     state = factDigestInt(state, sequenceCount(hdfg.nodes))
     for node in hdfg.nodes:
         state = factDigestNode(state, node)
     state = factDigestInt(state, sequenceCount(hdfg.nodeRegions))
     for region in hdfg.nodeRegions:
         state = factDigestOptional(state, region)
-    state = factDigestInt(state, sequenceCount(hdfg.nodeSources))
-    for source in hdfg.nodeSources:
-        state = factDigestOptionalSpan(state, source)
+    // Source spans are provenance, not HDFG semantics; they must not change the
+    // graph's identity or invalidate every HDFG consumer when a line moves.
     state = factDigestInt(state, sequenceCount(hdfg.nodeArguments))
     for arguments in hdfg.nodeArguments:
         state = factDigestInt(state, sequenceCount(arguments))
@@ -624,7 +697,6 @@ fn hdfgValueKey(hdfg: Hdfg) -> string:
     state = factDigestInt(state, sequenceCount(hdfg.cases))
     for matchCase in hdfg.cases:
         state = factDigestMatchCase(state, matchCase)
-    state = factDigestIntTable(state, hdfg.varProducers)
     state = factDigestInt(state, hdfg.variableCount)
     state = factDigestInt(state, sequenceCount(hdfg.variableTypes))
     for typeSlot in hdfg.variableTypes:
@@ -632,9 +704,13 @@ fn hdfgValueKey(hdfg: Hdfg) -> string:
     state = factDigestInt(state, sequenceCount(hdfg.variableMutable))
     for mutableSlot in hdfg.variableMutable:
         state = factDigestInt(state, mutableSlot)
-    state = factDigestInt(state, sequenceCount(hdfg.variableBindingCount))
-    for bindingCount in hdfg.variableBindingCount:
-        state = factDigestInt(state, bindingCount)
+    // variableBindingCount is a frontend-derived binding fact, not graph semantics.
+    state = factDigestInt(state, sequenceCount(hdfg.functionParameters))
+    for bindings in hdfg.functionParameters:
+        state = factDigestInt(state, sequenceCount(bindings))
+        for binding in bindings:
+            state = factDigestInt(state, binding.name)
+            state = factDigestInt(state, binding.variable)
     state = factDigestIntTable(state, hdfg.globalVariables)
     state = factDigestInt(state, sequenceCount(hdfg.dataflowFunctionStarts))
     for start in hdfg.dataflowFunctionStarts:
@@ -646,10 +722,25 @@ fn hdfgValueKey(hdfg: Hdfg) -> string:
 
 fn postGraphTypeFactsValueKey(postGraph: PostGraphTypeFacts) -> string:
     state := factDigestSeed()
-    state = factDigestText(state, "TPG1|")
+    state = factDigestText(state, "TPG2|")
     state = factDigestInt(state, sequenceCount(postGraph.nodeTypes))
     for typeSlot in postGraph.nodeTypes:
         state = factDigestOptional(state, typeSlot)
+    state = factDigestInt(state, sequenceCount(postGraph.typeRows))
+    for row in postGraph.typeRows:
+        state = factDigestInt(state, row.kind)
+        state = factDigestInt(state, row.data)
+        state = factDigestInt(state, row.extra)
+    state = factDigestInt(state, sequenceCount(postGraph.typeTerms))
+    for term in postGraph.typeTerms:
+        state = factDigestInt(state, term.tag)
+        state = factDigestInt(state, term.a)
+        state = factDigestInt(state, term.b)
+        state = factDigestInt(state, term.c)
+        state = factDigestInt(state, term.d)
+    state = factDigestInt(state, sequenceCount(postGraph.typeItems))
+    for item in postGraph.typeItems:
+        state = factDigestInt(state, item)
     return factDigestKey(state)
 
 fn mappingStatusFactText(status: MappingStatus) -> string:
@@ -662,8 +753,12 @@ fn mappingStatusFactText(status: MappingStatus) -> string:
 
 fn mappingPlanValueKey(plan: MappingPlan) -> string:
     state := factDigestSeed()
-    state = factDigestText(state, "MP1|")
+    state = factDigestText(state, "MP2|")
     state = factDigestText(state, plan.targetKey)
+    state = factDigestText(state, "|")
+    state = factDigestText(state, plan.propertyKey)
+    state = factDigestText(state, "|")
+    state = factDigestText(state, plan.existenceKey)
     state = factDigestText(state, "|")
     state = factDigestInt(state, sequenceCount(plan.nodes))
     for node in plan.nodes:
@@ -830,8 +925,8 @@ fn factDigestTypeNode(state: FactDigestState, node: TypeNode) -> FactDigestState
                 rolling = factDigestTypeNode(rolling, field.type)
             return rolling
         | TypeNode::Inferred(<span: span>) => return factDigestText(state, "inferred;")
-        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result>) =>
-            rolling := factDigestText(state, "function;")
+        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result, external: external>) =>
+            rolling := factDigestText(state, if external => "extern-function;" else => "function;")
             rolling = factDigestInt(rolling, sequenceCount(parameters))
             for parameter in parameters:
                 rolling = factDigestTypeNode(rolling, parameter)
@@ -920,12 +1015,6 @@ fn preGraphTypeFactsValueKey(types: PreGraphTypeFacts) -> string:
         state = factDigestInt(state, sequenceCount(signature.genericTypes))
         for genericType in signature.genericTypes:
             state = factDigestInt(state, genericType)
-    state = factDigestInt(state, sequenceCount(types.functionParameters))
-    for bindings in types.functionParameters:
-        state = factDigestInt(state, sequenceCount(bindings))
-        for binding in bindings:
-            state = factDigestInt(state, binding.name)
-            state = factDigestInt(state, binding.variable)
     state = factDigestInt(state, sequenceCount(types.symbolType))
     for symbolType in types.symbolType:
         state = factDigestOptional(state, symbolType)
@@ -971,7 +1060,6 @@ fn primitiveKindFactText(kind: PrimitiveKind) -> string:
         | PrimitiveKind::AnnotationsOf => "annotations-of;"
         | PrimitiveKind::ObligationsOf => "obligations-of;"
         | PrimitiveKind::Comptime => "comptime;"
-        | PrimitiveKind::Addr => "addr;"
 
 fn receiverKindFactText(kind: ReceiverKind) -> string:
     return match kind:
@@ -1110,6 +1198,10 @@ fn factDigestPattern(state: FactDigestState, pattern: PatternNode) -> FactDigest
         | PatternNode::Tuple(<span: span, elements: elements>) =>
             rolling := factDigestText(state, "tuple;")
             return factDigestPatternList(rolling, elements)
+        | PatternNode::Sequence(<span: span, elements: elements, rest: rest>) =>
+            rolling := factDigestText(state, "sequence;")
+            rolling = factDigestPatternList(rolling, elements)
+            return factDigestOptionalRest(rolling, rest)
         | PatternNode::Relation(<span: span, fieldNames: fieldNames, fieldPatterns: fieldPatterns, rest: rest>) =>
             rolling := factDigestText(state, "relation;")
             rolling = factDigestIntList(rolling, fieldNames)

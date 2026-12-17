@@ -130,7 +130,7 @@ build_ok("tf01_build_clean", "tests/suite/chan_test.cr")
 #   · **`build` 面**保留 `build_ok`（固定「能过 + 有产物」那一半）。
 # 实测（本次基点）：级联夹具 check rc=1 · TF07×2 · TB01×1；build rc=0 · 产物 通过 · TF07×2 · TB01×1。
 build_blocked("tf07_tb01", write("tf07_tb01_cascade",
-                                'fn main() -> int:\n    s := "a"\n    t := "b"\n    return @raw_int(s) - @raw_int(t)\n'),
+                                'fn main() -> int:\n    s := "a"\n    t := "b"\n    return runtimeRawInt(s) - runtimeRawInt(t)\n'),
               ("TF07", "TB01"))
 clean()
 _r = cc(["check", "tests/suite/ptr_ref_first.cr"])
@@ -142,7 +142,7 @@ t.ok("pos_tf07_tb01_ptr_check_clean",
 build_ok("tf07_tb01_ptr_clean", "tests/suite/ptr_ref_first.cr")
 
 # ── S2 固定用例（2026-09-20）：`@raw_int` 门按「**只认地址型**」重写（PTR 与 REF 皆收）──────
-# 背景：S1 把 `&x` 改判 `TYP_REF` ⇒ 原谓词（只认 `TYP_PTR`）把 `@raw_int(&x)` 判成 TF07
+# 背景：S1 把 `&x` 改判 `TYP_REF` ⇒ 原谓词（只认 `TYP_PTR`）把 `runtimeRawInt(&x)` 判成 TF07
 #   （实测：`ptr_ref_first.cr` 由 rc=0 转 rc=1）⇒ 与「`&x` 与 `&T` 同 kind」的裁定二目标冲突。
 # **三向固定（缺一不算）**：正（`&x` 受）· 反（**四类各一颗**仍拒，断言到码）· 对照（int/dex 受）。
 # 警告：**面选 `check`**：TF07 在 **build scope 被豁免**（`diag.cr`）⇒ build 面恒 rc=0
@@ -156,28 +156,28 @@ def neg_check(name, src_path, want_code):
          f"check rc={r.returncode} 含码={hit}")
 
 
-# 正固定：`@raw_int(&x)`（**传 REF**）必须受 —— 这条是 S1 落地后转红、S2 修好的那一处
-# 警告：探针形态：**直接把 `@raw_int(...)` 当返回值**（`int` 函数）。写成 `@raw_int(x) != 0` 会得到
+# 正固定：`runtimeRawInt(&x)`（**传 REF**）必须受 —— 这条是 S1 落地后转红、S2 修好的那一处
+# 警告：探针形态：**直接把 `runtimeRawInt(...)` 当返回值**（`int` 函数）。写成 `runtimeRawInt(x) != 0` 会得到
 #   `bool` ⇒ 与 `-> int` 冲突 ⇒ **TF01**（我第一版就这么写，三条正/对照固定全红——**是探针错，不是门错**）。
 _s2_addr = write("s2_addr_ok",
-                 "fn main() -> int:\n    x: mut = 7\n    return @raw_int(&x)\n")
+                 "fn main() -> int:\n    x: mut = 7\n    return runtimeRawInt(&x)\n")
 clean()
 _r = cc(["check", str(_s2_addr)])
 t.ok("s2_raw_int_ref_accepted", _r.returncode == 0,
      f"check rc={_r.returncode}（正固定：地址型 = PTR ∪ REF ⇒ REF 必须受）")
 
 # 反固定（防漏放）：**四类各一颗**，逐类断言 `error[TF07]` + rc=1（不是只断 rc）
-neg_check("s2_raw_int_string", write("s2_str", 'fn main() -> int:\n    s := "a"\n    return @raw_int(s)\n'), "TF07")
-neg_check("s2_raw_int_bool", write("s2_bool", "fn main() -> int:\n    b := true\n    return @raw_int(b)\n"), "TF07")
-neg_check("s2_raw_int_array", write("s2_arr", "fn main() -> int:\n    a := [1, 2, 3]\n    return @raw_int(a)\n"), "TF07")
-neg_check("s2_raw_int_slice", write("s2_slice", "fn main() -> int:\n    a := [1, 2, 3]\n    s := a[0..2]\n    return @raw_int(s)\n"), "TF07")
+neg_check("s2_raw_int_string", write("s2_str", 'fn main() -> int:\n    s := "a"\n    return runtimeRawInt(s)\n'), "TF07")
+neg_check("s2_raw_int_bool", write("s2_bool", "fn main() -> int:\n    b := true\n    return runtimeRawInt(b)\n"), "TF07")
+neg_check("s2_raw_int_array", write("s2_arr", "fn main() -> int:\n    a := [1, 2, 3]\n    return runtimeRawInt(a)\n"), "TF07")
+neg_check("s2_raw_int_slice", write("s2_slice", "fn main() -> int:\n    a := [1, 2, 3]\n    s := a[0..2]\n    return runtimeRawInt(s)\n"), "TF07")
 
 # 对照固定（防「一律放」）：int / dex 仍受
-_s2_int = write("s2_int_ok", "fn main() -> int:\n    n := 5\n    return @raw_int(n)\n")
+_s2_int = write("s2_int_ok", "fn main() -> int:\n    n := 5\n    return runtimeRawInt(n)\n")
 clean()
 _r = cc(["check", str(_s2_int)])
 t.ok("s2_raw_int_int_ok", _r.returncode == 0, f"check rc={_r.returncode}")
-_s2_dex = write("s2_dex_ok", 'fn main() -> int:\n    d : dex, apx = 7.0\n    return @raw_int(d)\n')
+_s2_dex = write("s2_dex_ok", 'fn main() -> int:\n    d : dex, apx = 7.0\n    return runtimeRawInt(d)\n')
 clean()
 _r = cc(["check", str(_s2_dex)])
 t.ok("s2_raw_int_dex_ok", _r.returncode == 0, f"check rc={_r.returncode}")

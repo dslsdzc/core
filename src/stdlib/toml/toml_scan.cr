@@ -13,7 +13,6 @@
 // Merging them would let a value swallow the newline that terminates it, which is exactly the mistake TOML's
 // line-oriented grammar punishes.
 
-import byteOps
 import fmt
 
 // The lexical classes of the bytes TOML grammar cares about.
@@ -90,14 +89,14 @@ fn tomlAtEnd(cursor: &TomlCursor, text: string) -> bool:
 fn tomlKindAt(cursor: &TomlCursor, text: string) -> TomlCharKind:
     if cursor.index >= strlen(text):
         return TomlCharKind::End
-    return tomlCharKind(textByteAt(text, cursor.index))
+    return tomlCharKind(textByte(text, cursor.index))
 
 // The kind of byte `offset` bytes after the cursor; `End` when that position is past the document.
 @[!pub]
 fn tomlKindAtOffset(cursor: &TomlCursor, text: string, offset: int) -> TomlCharKind:
     if cursor.index + offset >= strlen(text):
         return TomlCharKind::End
-    return tomlCharKind(textByteAt(text, cursor.index + offset))
+    return tomlCharKind(textByte(text, cursor.index + offset))
 
 // Advance one byte. A newline starts a new line at column one; every other byte advances the column.
 //
@@ -107,7 +106,7 @@ fn tomlKindAtOffset(cursor: &TomlCursor, text: string, offset: int) -> TomlCharK
 fn tomlAdvance(cursor: TomlCursor, text: string) -> TomlCursor:
     if cursor.index >= strlen(text):
         return cursor
-    if tomlCharKind(textByteAt(text, cursor.index)) == TomlCharKind::Newline:
+    if tomlCharKind(textByte(text, cursor.index)) == TomlCharKind::Newline:
         return <index: cursor.index + 1, line: cursor.line + 1, column: 1>
     return <index: cursor.index + 1, line: cursor.line, column: cursor.column + 1>
 
@@ -117,7 +116,7 @@ fn tomlSkipTrivia(cursor: TomlCursor, text: string) -> TomlCursor:
     next: TomlCursor, mut = cursor
     length := strlen(text)
     while next.index < length:
-        kind := tomlCharKind(textByteAt(text, next.index))
+        kind := tomlCharKind(textByte(text, next.index))
         match kind:
             | TomlCharKind::Space =>
                 next = tomlAdvance(next, text)
@@ -134,7 +133,7 @@ fn tomlSkipComment(cursor: TomlCursor, text: string) -> TomlCursor:
     next: TomlCursor, mut = cursor
     length := strlen(text)
     while next.index < length:
-        if tomlCharKind(textByteAt(text, next.index)) == TomlCharKind::Newline:
+        if tomlCharKind(textByte(text, next.index)) == TomlCharKind::Newline:
             return next
         next = tomlAdvance(next, text)
     return next
@@ -145,7 +144,7 @@ fn tomlSkipBlank(cursor: TomlCursor, text: string) -> TomlCursor:
     next: TomlCursor, mut = cursor
     length := strlen(text)
     while next.index < length:
-        kind := tomlCharKind(textByteAt(text, next.index))
+        kind := tomlCharKind(textByte(text, next.index))
         match kind:
             | TomlCharKind::Space =>
                 next = tomlAdvance(next, text)
@@ -166,10 +165,8 @@ fn tomlSkipBlank(cursor: TomlCursor, text: string) -> TomlCursor:
 @[!pub]
 fn tomlAdvanceBy(cursor: TomlCursor, text: string, count: int) -> TomlCursor:
     next: TomlCursor, mut = cursor
-    step: int, mut = 0
-    while step < count:
+    for step in 0..count:
         next = tomlAdvance(next, text)
-        step += 1
     return next
 
 // A bare key: `[A-Za-z0-9_-]`. The caller checks that the key is not empty; an empty key is a malformed document, and
@@ -179,7 +176,7 @@ fn tomlBareKey(cursor: TomlCursor, text: string) -> <key: string, next: TomlCurs
     start := cursor.index
     next: TomlCursor, mut = cursor
     length := strlen(text)
-    while next.index < length && tomlIsBareKeyByte(textByteAt(text, next.index)):
+    while next.index < length && tomlIsBareKeyByte(textByte(text, next.index)):
         next = tomlAdvance(next, text)
     return <key: substr(text, start, next.index - start), next>
 

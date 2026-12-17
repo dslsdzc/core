@@ -569,15 +569,10 @@ fn allErrorCodes() -> [ErrorCode]:
 fn validateDiagnosticCodes() -> [string]:
     problems: [string], mut = []
     codes := allErrorCodes()
-    outer: int, mut = 0
-    while outer < sequenceCount(codes):
-        inner: int, mut = outer + 1
-        while inner < sequenceCount(codes):
+    for outer in 0..sequenceCount(codes):
+        for inner in outer + 1..sequenceCount(codes):
             if errorCodeText(codes[outer]) == errorCodeText(codes[inner]):
                 problems = [...problems, "duplicate diagnostic code " + errorCodeText(codes[outer])]
-            inner += 1
         if errorCodeNumber(codes[outer]) < 1:
             problems = [...problems, "non-positive diagnostic number for " + errorCodeText(codes[outer])]
-        outer += 1
     return problems
-

@@ -5,7 +5,9 @@
 // addresses. This is the x86 × ELF fusion layer; the ELF format file only lays
 // out headers, sections and the symbol table.
 
-HEAP_RESERVE_BYTES : int = 2097152  // initial BSS-backed bump heap; grows by mmap
+// Target-container parameters for x86_64 Linux ELF images.
+TEXT_BASE : int = 4194304
+EM_X86_64 : int = 62
 
 // ── Allocator body encoding primitives ──
 // Register numbers follow the x86 encoding (0=rax, 1=rcx, 2=rdx, 3=rbx,
@@ -46,7 +48,7 @@ fn mapFillNeg(buf: string, n: int):
     for i in 0..n:
         encodeField(buf, i * 8, -1, littleEndianField(8))
 fn funcMapReset(backend: &mut X86Backend):
-    cap: mut = g_str_count
+    cap: mut = backendStringCount(backend)
     if cap < 64:
         cap = 64
     backend.funcCpMap = alloc(cap * 8)
@@ -67,8 +69,7 @@ fn funcMapGrow(backend: &mut X86Backend, needed: int):
     noff := alloc(nc * 8)
     byteCopy(backend.funcCpMap, 0, ncp, 0, backend.funcMapCap * 8)
     byteCopy(backend.funcOffMap, 0, noff, 0, backend.funcMapCap * 8)
-    i: mut = backend.funcMapCap
-    for i in 0..nc:
+    for i in backend.funcMapCap..nc:
         encodeField(ncp, i * 8, -1, littleEndianField(8))
         encodeField(noff, i * 8, -1, littleEndianField(8))
     backend.funcCpMap = ncp
@@ -106,28 +107,28 @@ fn funcOffGet(backend: &X86Backend, ni: int) -> int?:
     return found
 
 fn funcCpMapBuild(backend: &mut X86Backend):
-    for fi in 0..backendIrFuncCount():
-        rawNi := backendFunctionNameAt(fi)
+    for fi in 0..backendIrFuncCount(&backend.program):
+        rawNi := backendFunctionNameAt(&backend.program, fi)
         if rawNi >= 0:
-            ni := str_intern(istr_get(rawNi))
+            ni := backendStringIntern(backend, backendStringAt(backend, rawNi))
             funcMapGrow(backend, ni + 1)
             if decodeField(backend.funcCpMap, ni * 8, signedLittleEndianField(8)) < 0:
                 encodeField(backend.funcCpMap, ni * 8, decodeField(backend.funcCodePositions, fi * 8, signedLittleEndianField(8)), littleEndianField(8))
 // Build the name-index -> IR var id map for globals once per run.
 fn globalVarMapReset(backend: &mut X86Backend):
-    cap: mut = g_str_count
+    cap: mut = backendStringCount(backend)
     if cap < 1:
         cap = 1
     backend.globalVarMap = alloc(cap * 8)
     mapFillNeg(backend.globalVarMap, cap)
     backend.globalVarMapCap = cap
-    for gi in 0..backendIrGlobalCount():
-        ni := backendGlobalNodeAt(gi)
+    for gi in 0..backendIrGlobalCount(&backend.program):
+        ni := backendGlobalNodeAt(&backend.program, gi)
         if ni >= 0 && ni < cap:
             if decodeField(backend.globalVarMap, ni * 8, signedLittleEndianField(8)) < 0:
-                encodeField(backend.globalVarMap, ni * 8, backendGlobalVarAt(gi), littleEndianField(8))
+                encodeField(backend.globalVarMap, ni * 8, backendGlobalVarAt(&backend.program, gi), littleEndianField(8))
 fn findGlobalByName(backend: &X86Backend, name: string) -> int?:
-    ni := str_intern(name)
+    ni := backendStringLookup(backend, name)
     if ni < 0 || ni >= backend.globalVarMapCap:
         return none
     found := decodeField(backend.globalVarMap, ni * 8, signedLittleEndianField(8))
@@ -140,7 +141,7 @@ fn findGlobalByName(backend: &X86Backend, name: string) -> int?:
 // A named function with no emitted code returns -1 rather than a stale
 // estimate.
 fn findAllocBlobFunc(backend: &mut X86Backend, name: string) -> int?:
-    ni := str_intern(name)
+    ni := backendStringIntern(backend, name)
     foundCp := funcCpGet(backend, ni)
     if foundCp != none:
         return foundCp
@@ -149,6 +150,41 @@ fn findAllocBlobFunc(backend: &mut X86Backend, name: string) -> int?:
         rowOffset := x86RequiredVar(row)
         return codeOffset() + funcOffPcAt(backend, rowOffset)
     return none
+
+// Patch the rel32 field of one emitted channel API stub so it reaches the
+// corresponding entry in the concurrency blob. The tagged bridges around the
+// call are part of the stub and must not be overwritten.
+fn patchConcEntry(backend: &mut X86Backend, buf: string, name: string, target: int) -> bool:
+    found := findAllocBlobFunc(backend, name)
+    if found == none:
+        return false
+    stub := x86RequiredVar(found)
+    imm: mut = 0
+    next: mut = 0
+    if streq(name, "conc_chan_make") != 0:
+        if backend.bigEnabled:
+            imm = stub + 7
+            next = stub + 11
+        else:
+            imm = stub + 1
+            next = stub + 5
+    else if streq(name, "conc_sched_send_int") != 0:
+        if backend.bigEnabled:
+            imm = stub + 4
+            next = stub + 8
+        else:
+            imm = stub + 1
+            next = stub + 5
+    else if streq(name, "conc_sched_recv_int") != 0:
+        imm = stub + 1
+        next = stub + 5
+    else if streq(name, "conc_sched_close") != 0:
+        imm = stub + 1
+        next = stub + 5
+    else:
+        return false
+    e2Imm32(buf, imm, target - next)
+    return true
 
 // Patch every recorded call site inside the allocator blob. heap_expand is
 // bound to the backend-emitted body; other names resolve through the function
@@ -519,7 +555,7 @@ fn emitMStartWorkers(backend: &mut X86Backend, buf: string, pos: int) -> int:
     // worker_entry (15 bytes): pop index; call sched_worker_run; exit.
     cp = cp + e2PopReg(buf, pos+cp, 7)
     callPosWe := pos + cp
-    backend.callPatches = x86PatchAdd(backend.callPatches, callPosWe, str_intern("sched_worker_run"))
+    backend.callPatches = x86PatchAdd(backend.callPatches, callPosWe, backendStringIntern(backend, "sched_worker_run"))
     cp = cp + e2Call(buf, pos+cp, 0)
     cp = cp + e2MovEaxImm32(buf, pos+cp, 60)
     cp = cp + e2XorEdiEdi(buf, pos+cp)
@@ -539,7 +575,7 @@ fn emitMStartWorkers(backend: &mut X86Backend, buf: string, pos: int) -> int:
     cp = cp + e2PushReg(buf, pos+cp, 12)
     cp = cp + e2MovRdiImm32(buf, pos+cp, 65536)
     callPosAl := pos + cp
-    backend.callPatches = x86PatchAdd(backend.callPatches, callPosAl, str_intern("alloc"))
+    backend.callPatches = x86PatchAdd(backend.callPatches, callPosAl, backendStringIntern(backend, "alloc"))
     cp = cp + e2Call(buf, pos+cp, 0)
     cp = cp + e2PopReg(buf, pos+cp, 12)
     cp = cp + e2TestRax(buf, pos+cp)
@@ -551,7 +587,7 @@ fn emitMStartWorkers(backend: &mut X86Backend, buf: string, pos: int) -> int:
     // TLS block: alloc(32); block+0=-1, +8=m_idx, +16=-1, +24=0
     cp = cp + e2MovRdiImm32(buf, pos+cp, 32)
     callPosTls := pos + cp
-    backend.callPatches = x86PatchAdd(backend.callPatches, callPosTls, str_intern("alloc"))
+    backend.callPatches = x86PatchAdd(backend.callPatches, callPosTls, backendStringIntern(backend, "alloc"))
     cp = cp + e2Call(buf, pos+cp, 0)
     cp = cp + e2MovR13Rax(buf, pos+cp)
     cp = cp + e2StoreAtRaxImm32(buf, pos+cp, -1)
@@ -586,7 +622,7 @@ fn emitMStartWorkers(backend: &mut X86Backend, buf: string, pos: int) -> int:
     return cp
 
 fn schedRegOne(backend: &mut X86Backend, name: string, offset: int, cp: int):
-    ni := str_intern(name)
+    ni := backendStringIntern(backend, name)
     row := funcOffGet(backend, ni)
     if row != none:
         rowIndex := x86RequiredVar(row)
@@ -603,7 +639,7 @@ fn patchForwardCalls(buf: string, cp: int, backend: &mut X86Backend):
     for patch in backend.callPatches:
         callPos := patch.position
         rawFnNi := patch.name
-        fnNi := str_intern(istr_get(rawFnNi))
+        fnNi := backendStringIntern(backend, backendStringAt(backend, rawFnNi))
         funcCp := funcCpGet(backend, fnNi)
         if funcCp == none:
             offRow := funcOffGet(backend, fnNi)
@@ -621,106 +657,244 @@ fn patchForwardCalls(buf: string, cp: int, backend: &mut X86Backend):
     backend.callPatches = []
 
 
-// ELF layout facts produced by elfGen and consumed by the static linker. Absence
-// is an option, not a 0/-1 sentinel.
-type ElfLayout = <
-    bssVa: int?
-    entryOff: int?
-    dataMemsz: int?
-    imageEnd: int?
->
+// Runtime functions declared without a Core body. The static target must carry
+// their machine-code boundary itself instead of emitting an empty stub.
+fn runtimeStubSize(name: string, bigEnabled: bool) -> int:
+    if streq(name, "strlen") != 0:
+        if bigEnabled:
+            return 11
+        return 8
+    if streq(name, "core_arr_concat2") != 0:
+        return 160
+    if streq(name, "runtimeRawInt") != 0:
+        return 4
+    if streq(name, "runtimeArgumentTable") != 0:
+        return 128
+    if streq(name, "runtimeStringWord") != 0 || streq(name, "runtimeWordString") != 0:
+        if bigEnabled:
+            return 7
+        return 4
+    if streq(name, "conc_chan_make") != 0:
+        if bigEnabled:
+            return 11
+        return 5
+    if streq(name, "conc_sched_send_int") != 0:
+        if bigEnabled:
+            return 12
+        return 5
+    if streq(name, "conc_sched_recv_int") != 0:
+        if bigEnabled:
+            return 9
+        return 5
+    if streq(name, "conc_sched_close") != 0:
+        return 5
+    return 0
 
-fn elfAppendSections(image: OutputImage, fileEnd: int, textStart: int, rodataStart: int, bssVa: int, globalsSize: int, backend: &X86Backend) -> int:
-    buf := image.bytes
-    capacity := image.capacity
-    cp: mut = fileEnd
-    // .strtab: null byte, then every function name once.
-    strtabStart := cp
-    byteStore(buf, cp, 0)
-    cp += 1
-    nameOffsets: [int], mut = []
-    fi: mut = 0
-    while fi < backend.funcOffCount:
-        nameIndex := funcOffNodeAt(backend, fi)
-        name := istr_get(nameIndex)
-        nameOffsets = [...nameOffsets, cp - strtabStart]
-        cp = elfWriteName(buf, cp, name)
-        fi += 1
-    strtabSize := cp - strtabStart
-    if imageRoom(image, cp, 4096) == false:
-        headerNeeded := cp + 4096
-        return Err X86Error::OutputBufferTooSmall(<needed: headerNeeded, capacity: capacity>)
-    cp = (cp + 7) / 8 * 8
-    // .symtab: null, FILE, then one FUNC symbol per function offset row.
-    symtabStart := cp
-    symCount := checkedAdd(backend.funcOffCount, 2)
-    cp = elfZero(buf, cp, checkedMul(symCount, ELF_SYMBOL_SIZE))
-    fileSymbol := symtabStart + ELF_SYMBOL_SIZE
-    byteStore(buf, fileSymbol + 4, 4)          // STB_LOCAL | STT_FILE
-    e2Imm16(buf, fileSymbol + 6, 65521)     // SHN_ABS
-    fi = 0
-    while fi < backend.funcOffCount:
-        row := checkedAdd(symtabStart, checkedMul(checkedAdd(fi, 2), ELF_SYMBOL_SIZE))
-        offset := funcOffPcAt(backend, fi)
-        e2Imm32(buf, row, nameOffsets[fi])
-        byteStore(buf, row + 4, 18)            // STB_GLOBAL | STT_FUNC
-        e2Imm16(buf, row + 6, 1)            // .text
-        encodeField(buf, row + 8, TEXT_BASE + textStart + offset, littleEndianField(8))
-        encodeField(buf, row + 16, 0, littleEndianField(8))
-        fi += 1
-    symtabSize := checkedMul(symCount, ELF_SYMBOL_SIZE)
-    if imageRoom(image, cp, 4096) == false:
-        headerNeeded := cp + 4096
-        return Err X86Error::OutputBufferTooSmall(<needed: headerNeeded, capacity: capacity>)
-    // .shstrtab
-    shstrStart := cp
-    cp = elfZero(buf, cp, 1)
-    nText := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".text")
-    nRodata := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".rodata")
-    nData := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".data")
-    nBss := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".bss")
-    nSymtab := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".symtab")
-    nStrtab := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".strtab")
-    nShstr := cp - shstrStart
-    cp = elfWriteName(buf, cp, ".shstrtab")
-    shstrSize := cp - shstrStart
-    cp = (cp + 7) / 8 * 8
-    if cp + 8 * ELF_SHDR_SIZE > capacity:
-        return Err X86Error::OutputBufferTooSmall(<needed: cp + 8 * ELF_SHDR_SIZE, capacity: capacity>)
-    shoff := cp
-    elfWriteShdr(buf, shoff + 0 * ELF_SHDR_SIZE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    elfWriteShdr(buf, shoff + 1 * ELF_SHDR_SIZE, nText, 1, 6, TEXT_BASE + textStart, textStart, rodataStart - textStart, 0, 0, 16, 0)
-    elfWriteShdr(buf, shoff + 2 * ELF_SHDR_SIZE, nRodata, 1, 2, TEXT_BASE + rodataStart, rodataStart, fileEnd - rodataStart, 0, 0, 16, 0)
-    elfWriteShdr(buf, shoff + 3 * ELF_SHDR_SIZE, nData, 1, 3, bssVa, fileEnd, 0, 0, 0, 8, 0)
-    elfWriteShdr(buf, shoff + 4 * ELF_SHDR_SIZE, nBss, 8, 3, bssVa + 16, fileEnd, globalsSize, 0, 0, 8, 0)
-    elfWriteShdr(buf, shoff + 5 * ELF_SHDR_SIZE, nSymtab, 2, 0, 0, symtabStart, symtabSize, 6, 2, 8, ELF_SYMBOL_SIZE)
-    elfWriteShdr(buf, shoff + 6 * ELF_SHDR_SIZE, nStrtab, 3, 0, 0, strtabStart, strtabSize, 0, 0, 1, 0)
-    elfWriteShdr(buf, shoff + 7 * ELF_SHDR_SIZE, nShstr, 3, 0, 0, shstrStart, shstrSize, 0, 0, 1, 0)
-    encodeField(buf, E_SHOFF, shoff, littleEndianField(8))
-    e2Imm16(buf, E_SHENTSIZE, ELF_SHDR_SIZE)
-    e2Imm16(buf, E_SHNUM, 8)
-    e2Imm16(buf, E_SHSTRNDX, 7)
-    return shoff + 8 * ELF_SHDR_SIZE
+fn emitRuntimeStub(backend: &mut X86Backend, name: string, buf: string, pos: int) -> int:
+    if streq(name, "strlen") != 0:
+        // mov rax, [rdi - 8]; dec rax; [tagged: add rax, rax]; ret
+        byteStore(buf, pos, 72)
+        byteStore(buf, pos + 1, 139)
+        byteStore(buf, pos + 2, 71)
+        byteStore(buf, pos + 3, 248)
+        byteStore(buf, pos + 4, 72)
+        byteStore(buf, pos + 5, 255)
+        byteStore(buf, pos + 6, 200)
+        if backend.bigEnabled:
+            byteStore(buf, pos + 7, 72)
+            byteStore(buf, pos + 8, 1)
+            byteStore(buf, pos + 9, 192)
+            byteStore(buf, pos + 10, 195)
+            return 11
+        byteStore(buf, pos + 7, 195)
+        return 8
+    if streq(name, "core_arr_concat2") != 0:
+        return emitCoreArrConcat2(backend, buf, pos)
+    if streq(name, "runtimeStringWord") != 0:
+        byteStore(buf, pos, 72)
+        byteStore(buf, pos + 1, 137)
+        byteStore(buf, pos + 2, 248)
+        if backend.bigEnabled:
+            byteStore(buf, pos + 3, 72)
+            byteStore(buf, pos + 4, 1)
+            byteStore(buf, pos + 5, 192)
+            byteStore(buf, pos + 6, 195)
+            return 7
+        byteStore(buf, pos + 3, 195)
+        return 4
+    if streq(name, "runtimeWordString") != 0:
+        if backend.bigEnabled:
+            byteStore(buf, pos, 72)
+            byteStore(buf, pos + 1, 209)
+            byteStore(buf, pos + 2, 255)
+            byteStore(buf, pos + 3, 72)
+            byteStore(buf, pos + 4, 137)
+            byteStore(buf, pos + 5, 248)
+            byteStore(buf, pos + 6, 195)
+            return 7
+        byteStore(buf, pos, 72)
+        byteStore(buf, pos + 1, 137)
+        byteStore(buf, pos + 2, 248)
+        byteStore(buf, pos + 3, 195)
+        return 4
+    if streq(name, "runtimeRawInt") != 0:
+        byteStore(buf, pos, 72)
+        byteStore(buf, pos + 1, 137)
+        byteStore(buf, pos + 2, 248)
+        byteStore(buf, pos + 3, 195)
+        return 4
+    if streq(name, "runtimeArgumentTable") != 0:
+        return emitRuntimeArgumentTable(backend, buf, pos)
+    if streq(name, "conc_chan_make") != 0:
+        if backend.bigEnabled:
+            // sar rdi, 1; sar rsi, 1; jmp blob
+            byteStore(buf, pos, 72)
+            byteStore(buf, pos + 1, 209)
+            byteStore(buf, pos + 2, 255)
+            byteStore(buf, pos + 3, 72)
+            byteStore(buf, pos + 4, 209)
+            byteStore(buf, pos + 5, 254)
+            byteStore(buf, pos + 6, 233)
+            e2Imm32(buf, pos + 7, 0)
+            return 11
+        byteStore(buf, pos, 233)
+        e2Imm32(buf, pos + 1, 0)
+        return 5
+    if streq(name, "conc_sched_send_int") != 0:
+        if backend.bigEnabled:
+            // sar rsi, 1; call blob; add rax, rax; ret
+            byteStore(buf, pos, 72)
+            byteStore(buf, pos + 1, 209)
+            byteStore(buf, pos + 2, 254)
+            byteStore(buf, pos + 3, 232)
+            e2Imm32(buf, pos + 4, 0)
+            byteStore(buf, pos + 8, 72)
+            byteStore(buf, pos + 9, 1)
+            byteStore(buf, pos + 10, 192)
+            byteStore(buf, pos + 11, 195)
+            return 12
+        byteStore(buf, pos, 233)
+        e2Imm32(buf, pos + 1, 0)
+        return 5
+    if streq(name, "conc_sched_recv_int") != 0:
+        if backend.bigEnabled:
+            // call blob; add rax, rax; ret
+            byteStore(buf, pos, 232)
+            e2Imm32(buf, pos + 1, 0)
+            byteStore(buf, pos + 5, 72)
+            byteStore(buf, pos + 6, 1)
+            byteStore(buf, pos + 7, 192)
+            byteStore(buf, pos + 8, 195)
+            return 9
+        byteStore(buf, pos, 233)
+        e2Imm32(buf, pos + 1, 0)
+        return 5
+    if streq(name, "conc_sched_close") != 0:
+        byteStore(buf, pos, 233)
+        e2Imm32(buf, pos + 1, 0)
+        return 5
+    return 0
 
+// Build the target argument vector from a sequence record <data, length>.
+// The sequence's length field is a tagged integer in big-int mode and a raw
+// count in raw-int mode; the helper normalises it before sizing the table.
+fn emitRuntimeArgumentTable(backend: &mut X86Backend, buf: string, pos: int) -> int:
+    cp: mut = 0
+    cp = cp + e2PushReg(buf, pos + cp, 3)
+    cp = cp + e2PushReg(buf, pos + cp, 12)
+    cp = cp + e2PushReg(buf, pos + cp, 13)
+    cp = cp + e2LoadAtRegDisp8(buf, pos + cp, 12, 7, 0)
+    cp = cp + e2LoadAtRegDisp8(buf, pos + cp, 13, 7, 8)
+    if backend.bigEnabled:
+        cp = cp + e2AluRegImm8(buf, pos + cp, 13, 7, 1)
+    cp = cp + e2MovRegReg(buf, pos + cp, 7, 13)
+    cp = cp + e2IncReg64(buf, pos + cp, 7)
+    cp = cp + e2ShlRegImm8(buf, pos + cp, 7, 3)
+    callPos := cp
+    byteStore(buf, pos + cp, 232)
+    cp = cp + 1
+    cp = cp + e2Imm32(buf, pos + cp, 0)
+    backend.allocPatches = [...backend.allocPatches, pos + callPos]
+    cp = cp + e2MovRegReg(buf, pos + cp, 3, 0)
+    cp = cp + e2XorReg32Reg32(buf, pos + cp, 6, 6)
+    loopStart := cp
+    cp = cp + e2CmpReg64Reg64(buf, pos + cp, 6, 13)
+    jgePos := cp
+    cp = cp + e2Jge32(buf, pos + cp, 0)
+    cp = cp + e2SibMem64(buf, pos + cp, 139, 2, 12, 6, 3)
+    cp = cp + e2SibMem64(buf, pos + cp, 137, 2, 3, 6, 3)
+    cp = cp + e2IncReg64(buf, pos + cp, 6)
+    jmpPos := cp
+    cp = cp + e2Jmp(buf, pos + cp, 0)
+    done := cp
+    e2Imm32(buf, pos + jgePos + 2, done - (jgePos + 6))
+    e2Imm32(buf, pos + jmpPos + 1, loopStart - (jmpPos + 5))
+    cp = cp + e2XorReg32Reg32(buf, pos + cp, 6, 6)
+    cp = cp + e2MovRegReg(buf, pos + cp, 7, 13)
+    cp = cp + e2ShlRegImm8(buf, pos + cp, 7, 3)
+    cp = cp + e2AddRegReg64(buf, pos + cp, 7, 3)
+    cp = cp + e2StoreAtReg64(buf, pos + cp, 7, 6)
+    cp = cp + e2MovRegReg(buf, pos + cp, 0, 3)
+    cp = cp + e2PopReg(buf, pos + cp, 13)
+    cp = cp + e2PopReg(buf, pos + cp, 12)
+    cp = cp + e2PopReg(buf, pos + cp, 3)
+    cp = cp + e2Ret(buf, pos + cp)
+    while cp < 128:
+        byteStore(buf, pos + cp, 144)
+        cp = cp + 1
+    return cp
 
-// The output image is one value: the writable bytes and the capacity their
-// writer must respect. Passing the two separately let a caller pair a buffer
-// with the wrong capacity.
-type OutputImage = <
-    bytes: string
-    capacity: int
->
-
-// The one room test for machine-code images: every append/guard asks this, so a
-// caller never mixes a raw buffer pointer with a separately tracked capacity.
-fn imageRoom(image: OutputImage, position: int, reserve: int) -> bool:
-    return position >= 0 && reserve >= 0 && position + reserve <= image.capacity
+// A two-input concatenation helper for sequence data buffers. The third
+// argument selects the header convention: 0 for array data (8-byte length
+// header, copy header-8 data bytes), 1 for text (length+1 header, copy the
+// header bytes including the terminator from the left and header-1 from the
+// right).
+fn emitCoreArrConcat2(backend: &mut X86Backend, buf: string, pos: int) -> int:
+    cp: mut = 0
+    cp = cp + e2PushReg(buf, pos + cp, 3)
+    cp = cp + e2PushReg(buf, pos + cp, 12)
+    cp = cp + e2PushReg(buf, pos + cp, 13)
+    cp = cp + e2PushReg(buf, pos + cp, 14)
+    cp = cp + e2PushReg(buf, pos + cp, 15)
+    cp = cp + e2MovRegReg(buf, pos + cp, 12, 7)
+    cp = cp + e2MovRegReg(buf, pos + cp, 13, 6)
+    cp = cp + e2LoadAtRegDisp8(buf, pos + cp, 14, 12, -8)
+    cp = cp + e2LoadAtRegDisp8(buf, pos + cp, 15, 13, -8)
+    // rcx = 8 - 8*mode: the extra header bytes for array data, zero for text.
+    cp = cp + e2MovRegReg(buf, pos + cp, 0, 2)
+    cp = cp + e2ShlRegImm8(buf, pos + cp, 0, 3)
+    cp = cp + e2MovRegImm32Wide(buf, pos + cp, 1, 8)
+    cp = cp + e2SubRegReg64(buf, pos + cp, 1, 0)
+    cp = cp + e2SubRegReg64(buf, pos + cp, 14, 1)
+    // r15 = hR - (8 - 8m + m): hR-8 for arrays, hR-1 for text.
+    cp = cp + e2MovRegReg(buf, pos + cp, 0, 1)
+    cp = cp + e2AddRegReg64(buf, pos + cp, 0, 2)
+    cp = cp + e2SubRegReg64(buf, pos + cp, 15, 0)
+    cp = cp + e2MovRegReg(buf, pos + cp, 7, 14)
+    cp = cp + e2AddRegReg64(buf, pos + cp, 7, 15)
+    cp = cp + e2AddRegReg64(buf, pos + cp, 7, 1)
+    byteStore(buf, pos + cp, 232)
+    e2Imm32(buf, pos + cp + 1, 0)
+    backend.allocPatches = [...backend.allocPatches, pos + cp]
+    cp = cp + 5
+    cp = cp + e2MovRegReg(buf, pos + cp, 7, 0)
+    cp = cp + e2MovRegReg(buf, pos + cp, 6, 12)
+    cp = cp + e2MovRegReg(buf, pos + cp, 1, 14)
+    cp = cp + e2CldRepMovsb(buf, pos + cp)
+    cp = cp + e2MovRegReg(buf, pos + cp, 6, 13)
+    cp = cp + e2MovRegReg(buf, pos + cp, 1, 15)
+    cp = cp + e2CldRepMovsb(buf, pos + cp)
+    cp = cp + e2PopReg(buf, pos + cp, 15)
+    cp = cp + e2PopReg(buf, pos + cp, 14)
+    cp = cp + e2PopReg(buf, pos + cp, 13)
+    cp = cp + e2PopReg(buf, pos + cp, 12)
+    cp = cp + e2PopReg(buf, pos + cp, 3)
+    byteStore(buf, pos + cp, 195)
+    cp = cp + 1
+    while cp < 160:
+        byteStore(buf, pos + cp, 144)
+        cp = cp + 1
+    return 160
 
 fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layout: &mut ElfLayout, backend: &mut X86Backend, rtStubs: bool, bigEnabled: bool) -> int?:
     // Scratch slots are table-mode storage for lowering-synthesized values. A
@@ -734,8 +908,6 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     layout.entryOff = none
     // Mark global variables for RIP-relative addressing
     x86MarkGlobals(&mut backend)
-
-
     funcMapReset(&mut backend)
     globalVarMapReset(&mut backend)
 
@@ -745,8 +917,8 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // Phase 1: rodata layout: collect string constants
     g2StrReset(&mut backend)
     si: mut = 0
-    while si < backendIrStrConstCount():
-        g2StrOff(&mut backend, backendStringConstantAt(si))
+    while si < backendIrStrConstCount(&backend.program):
+        g2StrOff(&mut backend, backendStringConstantAt(&backend.program, si))
         si = si + 1
     // Find g_rt_argc/g_rt_argv_ptr via name_idx (no streq loop)
     backend.argcVar = none
@@ -754,83 +926,89 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     backend.currentArenaVar = none
     backend.heapPtrVar = none
     backend.heapEndVar = none
-    argcNi := str_intern("g_rt_argc")
-    argvNi := str_intern("g_rt_argv_ptr")
-    curArenaNi := str_intern("g_current_arena")
+    argcNi := backendStringIntern(backend, "g_rt_argc")
+    argvNi := backendStringIntern(backend, "g_rt_argv_ptr")
+    curArenaNi := backendStringIntern(backend, "g_current_arena")
     // Global indices used by heap expansion.
-    curNi6 := str_intern("g_heap_ptr")
-    curNi7 := str_intern("g_heap_end")
-    for gvsi in 0..backendIrGlobalCount():
-        ni := backendGlobalNodeAt(gvsi)
+    curNi6 := backendStringIntern(backend, "g_heap_ptr")
+    curNi7 := backendStringIntern(backend, "g_heap_end")
+    for gvsi in 0..backendIrGlobalCount(&backend.program):
+        ni := backendGlobalNodeAt(&backend.program, gvsi)
         if ni == argcNi:
-            backend.argcVar = backendGlobalVarAt(gvsi)
+            backend.argcVar = backendGlobalVarAt(&backend.program, gvsi)
         if ni == argvNi:
-            backend.argvVar = backendGlobalVarAt(gvsi)
+            backend.argvVar = backendGlobalVarAt(&backend.program, gvsi)
         if ni == curArenaNi:
-            backend.currentArenaVar = backendGlobalVarAt(gvsi)
+            backend.currentArenaVar = backendGlobalVarAt(&backend.program, gvsi)
         if ni == curNi6:
-            backend.heapPtrVar = backendGlobalVarAt(gvsi)
+            backend.heapPtrVar = backendGlobalVarAt(&backend.program, gvsi)
         if ni == curNi7:
-            backend.heapEndVar = backendGlobalVarAt(gvsi)
+            backend.heapEndVar = backendGlobalVarAt(&backend.program, gvsi)
     // Phase 2: compute sizes for all functions
-    // Clear backend-derived function tables. backendIrFuncCount() is CCR input and
+    // Clear backend-derived function tables. backendIrFuncCount(&backend.program) is CCR input and
     // is intentionally not reset.
     backend.funcOffCount = 0
-    g_pending_count = 0
     println("  elf: Phase 2 (size calc)...")
     // Estimate function code sizes (~8B/inst average). Correct BSS position
     // computed after Phase 3 emit (see rip_patch fixup below).
     maxLabels: mut = 0
-    for sfi in 0..backendIrFuncCount():
-        ist2 := backendFunctionInstrStart(sfi)
-        ic2 := backendFunctionInstrCount(sfi)
+    for sfi in 0..backendIrFuncCount(&backend.program):
+        ist2 := backendFunctionInstrStart(&backend.program, sfi)
+        ic2 := backendFunctionInstrCount(&backend.program, sfi)
         // Count label indices for g_label_poses allocation
         curLabels: mut = 0
         for ii2 in 0..ic2:
-            op := iri_op(ist2 + ii2)
-            if op == IR_LABEL:
-                lx := iri_s1(ist2 + ii2)
+            op := backendInstructionAt(&backend.program, ist2 + ii2).op
+            if op == BackendOpKind::Label:
+                lx := backendInstructionAt(&backend.program, ist2 + ii2).first
                 if lx >= 0 && lx + 1 > curLabels:
                     curLabels = lx + 1
-            if op == IR_JUMP:
-                lz := iri_s1(ist2 + ii2)
+            if op == BackendOpKind::Jump:
+                lz := backendInstructionAt(&backend.program, ist2 + ii2).first
                 if lz + 1 > curLabels:
                     curLabels = lz + 1
         if curLabels > maxLabels:
             maxLabels = curLabels
         growFuncCodeSz(&mut backend, sfi + 1)
         encodeField(backend.funcCodeSizes, sfi * 8, ic2 * 5, littleEndianField(8))
-    g_label_count = maxLabels
 
     totalCode: mut = emitStartSize(&backend, backend.bigEnabled)
     fi: mut = 0
     g2Init()
-    while fi < backendIrFuncCount():
+    while fi < backendIrFuncCount(&backend.program):
         if fi % 50 == 0:
-            println("    func ${fi}/${backendIrFuncCount()}")
-        ni := backendFunctionNameAt(fi)
+            println("    func ${fi}/${backendIrFuncCount(&backend.program)}")
+        ni := backendFunctionNameAt(&backend.program, fi)
+        stubName := backendStringAt(&backend, ni)
+        stub := if backendFunctionInstrCount(&backend.program, fi) == 0 => runtimeStubSize(stubName, backend.bigEnabled) else => 0
+        if backendFunctionInstrStart(&backend.program, fi) == 4294967295 && stub == 0:
+            fi = fi + 1
+            next
         growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
         funcOffSetNode(backend, backend.funcOffCount, ni)
         funcOffSetPc(backend, backend.funcOffCount, totalCode)
-        funcOffSet(&mut backend, str_intern(istr_get(ni)), backend.funcOffCount)
+        funcOffSet(&mut backend, backendStringIntern(backend, backendStringAt(backend, ni)), backend.funcOffCount)
         backend.funcOffCount = backend.funcOffCount + 1
 
-        vc2 := backendFunctionVarCount(fi)
-        vs2 := backendFunctionVarStart(fi)
-        pc2 := backendFunctionParamCount(fi)
+        vc2 := backendFunctionVarCount(&backend.program, fi)
+        vs2 := backendFunctionVarStart(&backend.program, fi)
+        pc2 := backendFunctionParamCount(&backend.program, fi)
 
         fsz := decodeField(backend.funcCodeSizes, fi * 8, signedLittleEndianField(8))
-        // Frame size comes from frame.cr. SysV requires 16-byte alignment: after
-        // a call rsp is 8 mod 16. With opt >= 1 there are 6 pushes (rbx, r12-r15,
-        // rbp), so the frame size must be 8 mod 16. With opt < 1 there is 1 push
-        // (rbp), so the frame size must be 0 mod 16. This dry-run and the Phase 3
-        // sub rsp immediate call the same frameSize. The frame byte count is
-        // frameOverhead and must match the actual framePrologue and frameEpilogue
-        // emission. This file does not compute frame sizes.
-        dryStackSize := frameSize(vc2 + scratchReserve, backend.optLevel)
-        totalCode = totalCode + frameOverhead(dryStackSize, backend.optLevel)
-        totalCode = totalCode + sysVParameterSaveSize(vs2, pc2)
-        totalCode = totalCode + fsz
+        if stub > 0:
+            totalCode = totalCode + stub
+        else:
+            // Frame size comes from frame.cr. SysV requires 16-byte alignment: after
+            // a call rsp is 8 mod 16. With opt >= 1 there are 6 pushes (rbx, r12-r15,
+            // rbp), so the frame size must be 8 mod 16. With opt < 1 there is 1 push
+            // (rbp), so the frame size must be 0 mod 16. This dry-run and the Phase 3
+            // sub rsp immediate call the same frameSize. The frame byte count is
+            // frameOverhead and must match the actual framePrologue and frameEpilogue
+            // emission. This file does not compute frame sizes.
+            dryStackSize := frameSize(vc2 + scratchReserve, backend.optLevel)
+            totalCode = totalCode + frameOverhead(dryStackSize, backend.optLevel)
+            totalCode = totalCode + sysVParameterSaveSize(&backend.program, vs2, pc2)
+            totalCode = totalCode + fsz
         fi = fi + 1
     rdSz := g2RodataSz(&backend)
     totalCode = totalCode + 6  // _init_globals
@@ -838,68 +1016,68 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // alloc: bump allocator for heap allocation in ELF output
     // Find alloc's name index in .ccr string table (not runtime str_intern)
     allocNi: mut = -1
-    for asi in 0..g_str_count:
-        if streq(istr_get(asi), "alloc") != 0:
+    for asi in 0..backendStringCount(backend):
+        if streq(backendStringAt(backend, asi), "alloc") != 0:
             allocNi = asi
             break
     if allocNi < 0:
-        allocNi = str_intern("alloc")
+        allocNi = backendStringIntern(backend, "alloc")
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
     funcOffSetNode(backend, backend.funcOffCount, allocNi)
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern(istr_get(allocNi)), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, backendStringAt(backend, allocNi)), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + 16 + ALLOC_BLOB_SIZE
     // heap_expand
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("heap_expand"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "heap_expand"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("heap_expand"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "heap_expand"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + 86  // heap_expand with allocator-state save/restore
     // sched_call trampolines (0..4)
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("sched_call_0"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "sched_call_0"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("sched_call_0"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "sched_call_0"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + schedTrampSz(0)
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("sched_call_1"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "sched_call_1"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("sched_call_1"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "sched_call_1"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + schedTrampSz(1)
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("sched_call_2"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "sched_call_2"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("sched_call_2"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "sched_call_2"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + schedTrampSz(2)
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("sched_call_3"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "sched_call_3"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("sched_call_3"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "sched_call_3"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + schedTrampSz(3)
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("sched_call_4"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "sched_call_4"))
     funcOffSetPc(backend, backend.funcOffCount, totalCode)
-    funcOffSet(&mut backend, str_intern("sched_call_4"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "sched_call_4"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     totalCode = totalCode + schedTrampSz(4)
     if rtStubs:
         // g_set_curg / g_get_curg bridges (11 bytes each): pure-static self-containment
         growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-        funcOffSetNode(backend, backend.funcOffCount, str_intern("g_set_curg"))
+        funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "g_set_curg"))
         funcOffSetPc(backend, backend.funcOffCount, totalCode)
-        funcOffSet(&mut backend, str_intern("g_set_curg"), backend.funcOffCount)
+        funcOffSet(&mut backend, backendStringIntern(backend, "g_set_curg"), backend.funcOffCount)
         backend.funcOffCount = backend.funcOffCount + 1
         totalCode = totalCode + 11
         growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-        funcOffSetNode(backend, backend.funcOffCount, str_intern("g_get_curg"))
+        funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "g_get_curg"))
         funcOffSetPc(backend, backend.funcOffCount, totalCode)
-        funcOffSet(&mut backend, str_intern("g_get_curg"), backend.funcOffCount)
+        funcOffSet(&mut backend, backendStringIntern(backend, "g_get_curg"), backend.funcOffCount)
         backend.funcOffCount = backend.funcOffCount + 1
         totalCode = totalCode + 11
         // per-thread TLS + atomic stubs: 11 * 16 bytes (incl. rt_set_m_idx)
@@ -907,7 +1085,7 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
         // naked rt_sigreturn trampoline (7 bytes, padded to 16)
         totalCode = totalCode + 16
 
-    hdrTotal: mut = EHDR_SIZE + 2 * PHDR_SIZE
+    hdrTotal: mut = EHDR_SIZE + 12 * PHDR_SIZE
     if hdrTotal + totalCode > capacity:
         return Err X86Error::OutputBufferTooSmall(<needed: hdrTotal + totalCode, capacity: capacity>)
     rodataBase = totalCode
@@ -927,47 +1105,42 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // it counts real emission only, not the Phase 2 sizing calls.
     // Global label -> absolute position map for the rodata table writer. g_label_poses
     // is overwritten per function; table targets are global label numbers.
-    if backend.labelAbsCap < g_label_count:
-        growLabelAbs(&mut backend, g_label_count)
-    for labAbsI in 0..g_label_count:
+    if backend.labelAbsCap < maxLabels:
+        growLabelAbs(&mut backend, maxLabels)
+    for labAbsI in 0..maxLabels:
         encodeField(backend.labelAbs, labAbsI * 8, -1, littleEndianField(8))
     fi = 0
-    for fi in 0..backendIrFuncCount():
-        println("    emit func ${fi}/${backendIrFuncCount()}")
-        ni := backendFunctionNameAt(fi)
+    for fi in 0..backendIrFuncCount(&backend.program):
+        println("    emit func ${fi}/${backendIrFuncCount(&backend.program)}")
+        ni := backendFunctionNameAt(&backend.program, fi)
+        ist := backendFunctionInstrStart(&backend.program, fi)
+        ic := backendFunctionInstrCount(&backend.program, fi)
+        stubName := backendStringAt(&backend, ni)
+        stub := if ic == 0 => runtimeStubSize(stubName, backend.bigEnabled) else => 0
+        if ist == 4294967295 && stub == 0:
+            next
         growFuncCp(&mut backend, fi + 1)
         encodeField(backend.funcCodePositions, fi * 8, cp, littleEndianField(8))
         // Override with actual position for backward calls
-        normNi := str_intern(istr_get(ni))
+        normNi := backendStringIntern(backend, backendStringAt(backend, ni))
         funcCpSet(&mut backend, normNi, cp)
         offRow := funcOffGet(&backend, normNi)
         if offRow != none:
             offIndex := x86RequiredVar(offRow)
             funcOffSetPc(backend, offIndex, cp - codeOffset())
-        ist := backendFunctionInstrStart(fi)
-        ic := backendFunctionInstrCount(fi)
-        vc := backendFunctionVarCount(fi)
+        vc := backendFunctionVarCount(&backend.program, fi)
         encoding.scratchBase = vc
-        vs := backendFunctionVarStart(fi)
-        pc := backendFunctionParamCount(fi)
+        vs := backendFunctionVarStart(&backend.program, fi)
+        pc := backendFunctionParamCount(&backend.program, fi)
 
         g2Init()
         backend.varStart = vs
+        if stub > 0:
+            cp = cp + emitRuntimeStub(&mut backend, stubName, buf, cp)
+            next
         // Frame size uses the shared frameSize; SysV 16-byte alignment is
         // the same rule as the Phase 2 dry-run.
         stackSize := frameSize(vc + scratchReserve, backend.optLevel)
-
-        // Init label state for single-pass backpatching (-1 = not yet seen)
-        li2: mut = 0
-        while li2 < g_label_count:
-            grow_label_poses(li2 + 1)
-            encodeField(g_label_poses, li2*8, -1, littleEndianField(8))
-            li2 = li2 + 1
-        grow_pending_head(g_label_count + 1)
-        li2 = 0
-        for li2 in 0..g_label_count:
-            encodeField(g_pending_head, li2 * 8, -1, littleEndianField(8))
-        g_pending_count = 0
 
         // Prologue, parameter stores, and register parameter loads
         // (frame.cr framePrologue). With opt >= 1: save the callee-saved registers,
@@ -1042,6 +1215,24 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
                 else:
                     backend.extRelocs = x86PatchAdd(backend.extRelocs, relocation.position, nameIndex)
                     encodeField(buf, relocation.position, 0, littleEndianField(relativeBytes))
+            | HitRelocationKind::FunctionAddress =>
+                // A function address is the same target question as a call, but
+                // it is a RIP-relative address materialization rather than a
+                // call displacement. An external target stays a symbol
+                // reference for the linker; it is not an internal code offset.
+                nameIndex := relocation.target
+                targetOffset: int, mut = -1
+                for index in 0..backend.funcOffCount:
+                    if funcOffNodeAt(backend, index) == nameIndex:
+                        targetOffset = funcOffPcAt(backend, index)
+                        break
+                relativeBytes := relocationSize32 / 8
+                if targetOffset >= 0:
+                    targetAddress := codeOffset() + targetOffset
+                    encodeField(buf, relocation.position, targetAddress - (relocation.position + relativeBytes), littleEndianField(relativeBytes))
+                else:
+                    backend.extAddrRelocs = x86PatchAdd(backend.extAddrRelocs, relocation.position, nameIndex)
+                    encodeField(buf, relocation.position, 0, littleEndianField(relativeBytes))
             | HitRelocationKind::External =>
                 // An external symbol is resolved by the linker after emission.
                 // Record the displacement field and the interned symbol name; the
@@ -1068,8 +1259,8 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // contain duplicate var ids, and the offset loop below assigns one slot per
     // entry. Using max_gv + 1 would put heap_start inside the globals area.
     gcount: mut = 0
-    for gsi in 0..backendIrGlobalCount():
-        gvv := backendGlobalVarAt(gsi)
+    for gsi in 0..backendIrGlobalCount(&backend.program):
+        gvv := backendGlobalVarAt(&backend.program, gsi)
         if gvv >= 0:
             gcount = gcount + 1
     globalsSize: mut = (gcount + 1) * 8
@@ -1079,8 +1270,9 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
         globalsSize = checkedAdd(globalsSize, 8)
     globalsSize = checkedAdd(globalsSize, 32)   // main TLS block at the end of BSS
     // + current_g slot + main TLS block
-    dataBytes := checkedAdd(checkedAdd(checkedAdd(16, globalsSize), HEAP_RESERVE_BYTES), 4095)
+    dataBytes := checkedAdd(checkedAdd(16, globalsSize), 4095)
     dataMemsz: mut = checkedMul(dataBytes / 4096, 4096)
+    layout.bssSize = globalsSize
     allocSz := emitAllocBody(&mut backend, buf, cp, bssVa, globalsSize, dataMemsz)
     allocStart := cp
     gCurgStubStart: mut = -1
@@ -1090,11 +1282,11 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     heapExpandStart: mut = cp
     cp = cp + emitHeapExpand(&mut backend, buf, cp, bssVa)
     // Update heap_expand's and alloc's func_offsets rows to real positions.
-    heRow := funcOffGet(&backend, str_intern("heap_expand"))
+    heRow := funcOffGet(&backend, backendStringIntern(backend, "heap_expand"))
     if heRow != none:
         heIndex := x86RequiredVar(heRow)
         funcOffSetPc(backend, heIndex, heapExpandStart - codeOffset())
-    allocRow := funcOffGet(&backend, str_intern(istr_get(allocNi)))
+    allocRow := funcOffGet(&backend, backendStringIntern(backend, backendStringAt(backend, allocNi)))
     if allocRow != none:
         allocIndex := x86RequiredVar(allocRow)
         funcOffSetPc(backend, allocIndex, allocStart - codeOffset())
@@ -1112,31 +1304,31 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // These are only used when the functions aren't compiled from user code.
     // If the user imports arena, the compiled versions in g_ir_func_name_idx take priority.
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("arena_new"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "arena_new"))
     funcOffSetPc(backend, backend.funcOffCount, cp - codeOffset())
-    funcOffSet(&mut backend, str_intern("arena_new"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "arena_new"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     cp = cp + e2Ret(buf, cp)
 
     growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-    funcOffSetNode(backend, backend.funcOffCount, str_intern("arena_reset"))
+    funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "arena_reset"))
     funcOffSetPc(backend, backend.funcOffCount, cp - codeOffset())
-    funcOffSet(&mut backend, str_intern("arena_reset"), backend.funcOffCount)
+    funcOffSet(&mut backend, backendStringIntern(backend, "arena_reset"), backend.funcOffCount)
     backend.funcOffCount = backend.funcOffCount + 1
     cp = cp + e2Ret(buf, cp)
 
     // Early clear fallback. Only emit it when the program actually contains an
     // IR_ARENA_CLEAR, so programs without a plan keep the exact v1 ELF.
     hasClear: mut = 0
-    for hi in 0..backendIrInstrCount():
-        if iri_op(hi) == IR_ARENA_CLEAR:
+    for hi in 0..backendIrInstrCount(&backend.program):
+        if backendInstructionAt(&backend.program, hi).op == BackendOpKind::ArenaClear:
             hasClear = 1
             break
     if hasClear != 0:
         growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-        funcOffSetNode(backend, backend.funcOffCount, str_intern("arena_clear"))
+        funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, "arena_clear"))
         funcOffSetPc(backend, backend.funcOffCount, cp - codeOffset())
-        funcOffSet(&mut backend, str_intern("arena_clear"), backend.funcOffCount)
+        funcOffSet(&mut backend, backendStringIntern(backend, "arena_clear"), backend.funcOffCount)
         backend.funcOffCount = backend.funcOffCount + 1
         cp = cp + e2Ret(buf, cp)
 
@@ -1158,11 +1350,11 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
         gCurgStubStart = cp
         cp = cp + emitCurgStubs(buf, cp, 0)
         // Update func_offsets entries to real positions (call_patch fallback uses these)
-        gsRow := funcOffGet(&backend, str_intern("g_set_curg"))
+        gsRow := funcOffGet(&backend, backendStringIntern(backend, "g_set_curg"))
         if gsRow != none:
             gsIndex := x86RequiredVar(gsRow)
             funcOffSetPc(backend, gsIndex, gCurgStubStart - codeOffset())
-        ggRow := funcOffGet(&backend, str_intern("g_get_curg"))
+        ggRow := funcOffGet(&backend, backendStringIntern(backend, "g_get_curg"))
         if ggRow != none:
             ggIndex := x86RequiredVar(ggRow)
             funcOffSetPc(backend, ggIndex, gCurgStubStart - codeOffset() + 11)
@@ -1221,9 +1413,9 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
             if symOff != none:
                 foundSymOff := x86RequiredVar(symOff)
                 growFuncOffsets(backend, backend.funcOffCount * 2 + 2)
-                funcOffSetNode(backend, backend.funcOffCount, str_intern(sym_name))
+                funcOffSetNode(backend, backend.funcOffCount, backendStringIntern(backend, sym_name))
                 funcOffSetPc(backend, backend.funcOffCount, blobStart + foundSymOff - codeOffset())
-                funcOffSet(&mut backend, str_intern(sym_name), backend.funcOffCount)
+                funcOffSet(&mut backend, backendStringIntern(backend, sym_name), backend.funcOffCount)
                 backend.funcOffCount = backend.funcOffCount + 1
         for aci in 0..bigint_blob_alloc_count():
             aoff := x86RequiredVar(bigint_blob_alloc_off(aci))
@@ -1231,17 +1423,60 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
             // gen_bigint_blob records the relocation offset, i.e. the first byte
             // of the call's rel32 immediate.  The call opcode is at call_pos-1.
             e2Imm32(buf, callPos, allocStart - (callPos + 4))
-        // _start's exit conversion call was emitted before the function list
-        // reset the general call-patch table.  Resolve it explicitly now that the
-        // blob's bi_to_word_checked entry is registered.
-        if backend.bigExitCallPos != none:
-            callPos := x86RequiredVar(backend.bigExitCallPos)
-            exRow := funcOffGet(&backend, str_intern("bi_to_word_checked"))
-            if exRow != none:
-                exIndex := x86RequiredVar(exRow)
-                exOff := funcOffPcAt(backend, exIndex)
-                exTarget := codeOffset() + exOff
-                e2Imm32(buf, callPos + 1, exTarget - (callPos + 5))
+
+    // ── Concurrency runtime blob ──
+    // The channel API declarations have no V6 body. A program that uses them
+    // carries a raw implementation blob; its four API stubs jump into it.
+    concNeeded: mut = false
+    if findAllocBlobFunc(&mut backend, "conc_chan_make") != none:
+        concNeeded = true
+    if findAllocBlobFunc(&mut backend, "conc_sched_send_int") != none:
+        concNeeded = true
+    if findAllocBlobFunc(&mut backend, "conc_sched_recv_int") != none:
+        concNeeded = true
+    if findAllocBlobFunc(&mut backend, "conc_sched_close") != none:
+        concNeeded = true
+    if concNeeded:
+        if imageRoom(image, cp, CONC_BLOB_SIZE + 4096) == false:
+            return Err X86Error::OutputBufferTooSmall(<needed: cp + CONC_BLOB_SIZE + 4096, capacity: capacity>)
+        blob := conc_blob_bytes()
+        blobStart := cp
+        for bi in 0..CONC_BLOB_SIZE:
+            byteStore(buf, blobStart + bi, byteLoad(blob, bi))
+        cp = cp + CONC_BLOB_SIZE
+        // Runtime state lives in the blob. Keep the code segment writable for
+        // this target instance, as the BigInt runtime does.
+        backend.codeWritable = true
+        for aci in 0..conc_blob_alloc_count():
+            aoff := x86RequiredVar(conc_blob_alloc_off(aci))
+            callPos := blobStart + aoff
+            e2Imm32(buf, callPos, allocStart - (callPos + 4))
+        for ppi in 0..conc_blob_pointer_count():
+            fieldOff := x86RequiredVar(conc_blob_pointer_field(ppi))
+            targetOff := x86RequiredVar(conc_blob_pointer_target(ppi))
+            encodeField(buf, blobStart + fieldOff, TEXT_BASE + blobStart + targetOff, littleEndianField(8))
+        for eci in 0..conc_blob_external_count():
+            ename := conc_blob_external_name(eci)
+            eoff := x86RequiredVar(conc_blob_external_off(eci))
+            targetOpt := findAllocBlobFunc(&mut backend, ename)
+            if targetOpt == none:
+                println("error: concurrency blob: unresolved runtime symbol " + ename)
+                backend.allocBlobError = true
+            else:
+                targetPos := x86RequiredVar(targetOpt)
+                field := blobStart + eoff
+                e2Imm32(buf, field, targetPos - (field + 4))
+        for sci in 0..conc_blob_symbol_count():
+            symName := conc_blob_symbol_name(sci)
+            symOffOpt := conc_blob_symbol(symName)
+            if symOffOpt == none:
+                println("error: concurrency blob: missing entry " + symName)
+                backend.allocBlobError = true
+            else:
+                targetPos := blobStart + x86RequiredVar(symOffOpt)
+                if patchConcEntry(&mut backend, buf, symName, targetPos) == false:
+                    println("error: concurrency blob: missing channel stub " + symName)
+                    backend.allocBlobError = true
 
     funcCpMapBuild(&mut backend)
     // ── Patch forward calls using actual cp positions ──
@@ -1259,10 +1494,10 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
         fnNi := patch.name
         fnVa: mut = 0
         dbgFn: mut = 0
-        if fnNi >= 0 && strlen(istr_get(fnNi)) > 8:
-            if streq(substr(istr_get(fnNi), 0, 8), "__fnval$") != 0:
+        if fnNi >= 0 && strlen(backendStringAt(backend, fnNi)) > 8:
+            if streq(substr(backendStringAt(backend, fnNi), 0, 8), "__fnval$") != 0:
                 dbgFn = 1
-        normFn := str_intern(istr_get(fnNi))
+        normFn := backendStringIntern(backend, backendStringAt(backend, fnNi))
         funcCp := funcCpGet(&backend, normFn)
         if funcCp == none:
             offRow := funcOffGet(&backend, normFn)
@@ -1277,8 +1512,12 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
                 fnVa = TEXT_BASE + foundCp
         if fnVa > 0:
             encodeField(buf, fpPos + 2, fnVa, littleEndianField(8))
-        else if dbgFn != 0:
-            println("[fnaddr] UNMATCHED name=" + istr_get(fnNi) + " funcs=" + intStr(backendIrFuncCount()))
+        else:
+            // Not a local function: leave the imm64 as a symbol address to be
+            // resolved by the linker (static symbol, or a dynamic PLT entry).
+            backend.extAddrPatches = x86PatchAdd(backend.extAddrPatches, fpPos + 2, fnNi)
+            if dbgFn != 0:
+                println("[fnaddr] UNMATCHED name=" + backendStringAt(backend, fnNi) + " funcs=" + intStr(backendIrFuncCount(&backend.program)))
     // The imm64 placeholder starts after the movabs opcode.
     backend.fnaddrPatches = []
 
@@ -1287,9 +1526,9 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // is patched later, once the final BSS base is known.
     bssInitCp := cp
     layout.entryOff = bssInitCp
-    BSS_ZERO_SIZE : int = 131072  // 128 KB: covers all globals
+    bssZeroSize := checkedAdd(16, globalsSize)
     cp = cp + e2LeaRdiRip(buf, cp, 0)
-    cp = cp + e2MovEcxImm32(buf, cp, BSS_ZERO_SIZE)
+    cp = cp + e2MovEcxImm32(buf, cp, bssZeroSize)
     cp = cp + e2XorEaxEax(buf, cp)
     cp = cp + e2CldRepStosb(buf, cp)
     jmpRel := TEXT_BASE + codeOffset() - (TEXT_BASE + cp + 5)
@@ -1315,7 +1554,7 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
 
     // ── .rodata ──
     for si in 0..sequenceCount(backend.stringOffsets):
-        s := istr_get(backend.stringOffsets[si])
+        s := backendStringAt(backend, backend.stringOffsets[si])
         sl := strlen(s)
         // Write 8-byte length header (sl + null) so strlen via decodeField(s, -8, signedLittleEndianField(8)) works
         if imageRoom(image, cp, 8 + sl + 8) == false:
@@ -1357,7 +1596,7 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     slotOffset: int, mut = 0
     poolIndex: mut = 0
     while poolIndex < encoding.poolCount:
-        value := encoding.pool[poolIndex]
+        value := decodeField(encoding.pool, poolIndex * 8, signedLittleEndianField(8))
         if imageRoom(image, cp + slotOffset, poolSlotBytes) == false:
             return Err X86Error::OutputBufferTooSmall(<needed: cp + slotOffset + poolSlotBytes, capacity: image.capacity>)
         encodeField(buf, cp + slotOffset, value, littleEndianField(poolSlotBytes))
@@ -1400,8 +1639,8 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // ── Allocate BSS for globals ──
     gi2: mut = 0
     goff: mut = 0
-    for gi2 in 0..backendIrGlobalCount():
-        gv2 := backendGlobalVarAt(gi2)
+    for gi2 in 0..backendIrGlobalCount(&backend.program):
+        gv2 := backendGlobalVarAt(&backend.program, gi2)
         if gv2 >= 0:
             growGlobalOff(&mut backend, gv2 + 1)
             encodeField(backend.globalOffsets, gv2 * 8, goff, littleEndianField(8))
@@ -1419,13 +1658,13 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     // ── Patch _start's call to main ──
     // Search backend.funcOffsets by name (indices differ from g_ir_func_name_idx)
     mo: mut = -1
-    mainRow := funcOffGet(&backend, str_intern("main"))
+    mainRow := funcOffGet(&backend, backendStringIntern(backend, "main"))
     if mainRow != none:
         mainIndex := x86RequiredVar(mainRow)
         mo = funcOffPcAt(backend, mainIndex)
     // Debug: find ALL entries named "main"
     for bfi4 in 0..backend.funcOffCount:
-        if funcOffNodeAt(backend, bfi4) == str_intern("main"):
+        if funcOffNodeAt(backend, bfi4) == backendStringIntern(backend, "main"):
             off := funcOffPcAt(backend, bfi4)
             println("  main at [${bfi4}] off=${off} cp=${off + codeOffset()}")
     if mo >= 0 && backend.callMainPos != none:
@@ -1440,11 +1679,16 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     totalSz := cp
     layout.imageEnd = totalSz
     // Use actual total_sz as code_end so code segment covers all emitted content
-    elf2Hdr(buf, totalSz, totalSz, dataMemsz)
-    if backend.bigEnabled:
-        // The BigInt blob carries a few writable runtime words in the code
-        // segment.  Mark that PT_LOAD RWX instead of adding another segment;
-        // user code itself remains the only executable content.
+    elfWriteHeader(buf, ET_EXEC, EM_X86_64, TEXT_BASE + codeOffset(), EHDR_SIZE, 0, 5, 0, 0, ELFOSABI_SYSV, 0, 0)
+    writePhdr(buf, 0, PT_LOAD, PF_RX, 0, TEXT_BASE, TEXT_BASE, totalSz, totalSz, 4096)
+    rodataVaSeg := TEXT_BASE + totalSz
+    writePhdr(buf, 1, PT_LOAD, PF_RW, totalSz, rodataVaSeg, rodataVaSeg, 0, dataMemsz, 4096)
+    writePhdr(buf, 2, PT_NULL, 0, 0, 0, 0, 0, 0, 0)
+    writePhdr(buf, 3, PT_NULL, 0, 0, 0, 0, 0, 0, 0)
+    writePhdr(buf, 4, PT_GNU_STACK, PF_RW, 0, 0, 0, 0, 0, 8)
+    if backend.bigEnabled || backend.codeWritable:
+        // Runtime blobs keep writable state in the code segment. Mark that
+        // PT_LOAD RWX instead of adding another segment.
         e2Imm32(buf, EHDR_SIZE + 4, 7)
     // Override entry point to bss_init (which zeroes heap then jumps to _start)
     encodeField(buf, E_ENTRY, TEXT_BASE + bssInitCp, littleEndianField(8))
@@ -1455,4 +1699,18 @@ fn elfGen(image: OutputImage, table: X86Table, encoding: &mut HitEncoding, layou
     encodeField(buf, dataPhdrBase + P_PADDR, bssVa, littleEndianField(8))
     if backend.allocBlobError:
         return none
-    return elfAppendSections(image, totalSz, hdrTotal, rodataBase, bssVa, checkedAdd(globalsSize, HEAP_RESERVE_BYTES), &backend)
+    symbols: [ElfFunctionSymbol], mut = []
+    symbolIndex: mut = 0
+    while symbolIndex < backend.funcOffCount:
+        nameIndex := funcOffNodeAt(backend, symbolIndex)
+        name := backendStringAt(backend, nameIndex)
+        offset := funcOffPcAt(backend, symbolIndex)
+        symbols = [...symbols, <name: name, offset: offset>]
+        symbolIndex += 1
+    mainTlsVa := bssVa + 16 + globalsSize - 32
+    layout.tlsVa = mainTlsVa
+    heapSize := dataMemsz - 16 - globalsSize
+    appended := elfAppendSections(image, totalSz, hdrTotal, rodataBase, bssVa, globalsSize, heapSize, mainTlsVa, TEXT_BASE, symbols)
+    return match appended:
+        | ElfContainerResult::Completed(<size: size>) => size
+        | ElfContainerResult::OutputBufferTooSmall(<needed: needed, capacity: capacity>) => return Err X86Error::OutputBufferTooSmall(<needed: needed, capacity: capacity>)

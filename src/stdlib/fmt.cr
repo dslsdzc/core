@@ -2,9 +2,8 @@ import seq
 // === fmt.cr ===
 // Text search, numbers and formatting.
 //
-// Nothing here names a machine width or a byte offset: text is read and written through the boundary module's
-// purpose-named functions (`textByteLength`, `textByteAt`, `textPutByte`), which is where the representation
-// lives. A change of representation therefore reaches the boundary and stops there.
+// Text is accessed through this module's semantic text helpers; the underlying
+// representation stays behind those helpers.
 //
 // This module is also the one place a *new* text buffer is asked for: `chr`, `substr`, `concat`, `intStr` and `format`
 // each call the allocator because producing a text requires a buffer, and the buffer is the representation's business.
@@ -15,21 +14,18 @@ import seq
 // layer and the parser use to know how much source text there is. Counting visible characters is a different
 // operation and has no function here.
 
-import byteOps
 
 // ── Representation boundary ──
 
+// This is the only module that indexes a text's bytes directly. `textByte` and
+// `putTextByte` are the representation-level primitives; `byteOps.textByteAt` and the
+// stream reader in `io.cr` delegate here rather than opening a second byte path.
 // The byte at `index` of `text`.
 fn textByte(text: string, index: int) -> int:
-    return textByteAt(text, index)
+    return text[index]
 
 fn putTextByte(text: string, index: int, value: int):
-    textPutByte(text, index, value)
-
-// Length in bytes, excluding the terminator.
-@[!pub]
-fn strlen(text: string) -> int:
-    return textByteLength(text)
+    text[index] = value % 256
 
 // ── Construction ──
 
@@ -62,10 +58,8 @@ fn substr(text: string, start: int, length: int) -> string:
     if actual <= 0:
         return ""
     result := alloc(actual + 1)
-    position: int, mut = 0
-    while position < actual:
+    for position in 0..actual:
         putTextByte(result, position, textByte(text, start + position))
-        position += 1
     putTextByte(result, actual, 0)
     return result
 
@@ -75,14 +69,10 @@ fn concat(left: string, right: string) -> string:
     leftLength := strlen(left)
     rightLength := strlen(right)
     result := alloc(leftLength + rightLength + 1)
-    position: int, mut = 0
-    while position < leftLength:
+    for position in 0..leftLength:
         putTextByte(result, position, textByte(left, position))
-        position += 1
-    position = 0
-    while position < rightLength:
+    for position in 0..rightLength:
         putTextByte(result, leftLength + position, textByte(right, position))
-        position += 1
     putTextByte(result, leftLength + rightLength, 0)
     return result
 
@@ -94,11 +84,9 @@ fn streq(left: string, right: string) -> int:
     leftLength := strlen(left)
     if leftLength != strlen(right):
         return 0
-    position: int, mut = 0
-    while position < leftLength:
+    for position in 0..leftLength:
         if textByte(left, position) != textByte(right, position):
             return 0
-        position += 1
     return 1
 
 // Lexicographic order over bytes: negative when `left` sorts first, positive when it sorts later, zero when equal.
@@ -110,15 +98,13 @@ fn strcmp(left: string, right: string) -> int:
     shared: int, mut = leftLength
     if rightLength < shared:
         shared = rightLength
-    position: int, mut = 0
-    while position < shared:
+    for position in 0..shared:
         leftByte := textByte(left, position)
         rightByte := textByte(right, position)
         if leftByte < rightByte:
             return -1
         if leftByte > rightByte:
             return 1
-        position += 1
     if leftLength < rightLength:
         return -1
     if leftLength > rightLength:
@@ -129,11 +115,9 @@ fn strcmp(left: string, right: string) -> int:
 
 fn matchesAt(text: string, pattern: string, offset: int) -> bool:
     patternLength := strlen(pattern)
-    position: int, mut = 0
-    while position < patternLength:
+    for position in 0..patternLength:
         if textByte(text, offset + position) != textByte(pattern, position):
             return false
-        position += 1
     return true
 
 // Index of the first occurrence of `pattern` at or after `from`, or -1. The empty pattern matches at `from`, and
@@ -214,20 +198,19 @@ fn intStr(value: int) -> string:
 @[!pub]
 fn atoi(text: string) -> int:
     textLength := strlen(text)
-    position: int, mut = 0
+    start: int, mut = 0
     negative: bool, mut = false
     if textLength > 0 && textByte(text, 0) == 45:
         negative = true
-        position = 1
+        start = 1
     result: int, mut = 0
-    while position < textLength:
+    for position in start..textLength:
         digit := textByte(text, position)
         if digit < 48 || digit > 57:
             return match negative:
                 | true => -result
                 | false => result
         result = result * 10 + (digit - 48)
-        position += 1
     return match negative:
         | true => -result
         | false => result
@@ -258,11 +241,9 @@ fn format(template: string, argument: string) -> string:
     while readPosition < templateLength:
         current := textByte(template, readPosition)
         if current == 123 && readPosition + 2 < templateLength && textByte(template, readPosition + 1) == 48 && textByte(template, readPosition + 2) == 125:
-            argumentPosition: int, mut = 0
-            while argumentPosition < argumentLength:
+            for argumentPosition in 0..argumentLength:
                 putTextByte(buffer, writePosition, textByte(argument, argumentPosition))
                 writePosition += 1
-                argumentPosition += 1
             readPosition += 3
         else:
             putTextByte(buffer, writePosition, current)
@@ -286,10 +267,8 @@ fn format_int(template: string, value: int) -> string:
 // 2^exponent by repeated doubling. Callers use small exponents (at most 53).
 fn fpow2i(exponent: int) -> int:
     value: int, mut = 1
-    step: int, mut = 0
-    while step < exponent:
+    for step in 0..exponent:
         value = value * 2
-        step += 1
     return value
 
 // IEEE 754 double bits as decimal text with at most six fractional digits. The seventh fractional digit is
@@ -345,8 +324,7 @@ fn float_str_bits(bits: int) -> string:
     // Long division: each step produces one fractional digit and leaves the remainder for the next.
     fraction: string, mut = ""
     current: int, mut = remainder
-    digit: int, mut = 0
-    while digit < 7:
+    for digit in 0..7:
         current = current * 10
         quotient: int, mut = current / denominator
         if quotient > 9:
@@ -369,7 +347,6 @@ fn float_str_bits(bits: int) -> string:
                     position -= 1
             if carry != 0:
                 integerPart += 1
-        digit += 1
 
     // Drop trailing fractional zeros, which keeps "1.5" from printing as "1.500000".
     length: int, mut = strlen(fraction)
@@ -394,9 +371,7 @@ fn float_str_bits(bits: int) -> string:
 @[!pub]
 fn textHash(text: string) -> int:
     value: int, mut = 2166136261
-    position: int, mut = 0
-    while position < strlen(text):
+    for position in 0..strlen(text):
         value = (value * 16777619) % 4294967296
-        value = (value + textByteAt(text, position)) % 4294967296
-        position += 1
+        value = (value + textByte(text, position)) % 4294967296
     return value

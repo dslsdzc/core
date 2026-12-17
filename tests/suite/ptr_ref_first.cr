@@ -7,6 +7,6 @@ fn main() -> int:
     x: mut = 42
     p := &x
     q := p + 1      // 必须 = &x + 8（一个 int 元素），而非 &x + 1 字节
-    if @raw_int(q) - @raw_int(p) != 8:
+    if runtimeRawInt(q) - runtimeRawInt(p) != 8:
         return 1
     return 0

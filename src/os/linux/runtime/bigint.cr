@@ -56,13 +56,13 @@ fn bi_tag(v: int) -> int:
 fn bi_big_ptr(v: int) -> string:
     p: mut = ""
     unsafe:
-        p = @str_of(v - 1)
+        p = runtimeWordString(v - 1)
     return p
 
 fn bi_tag_ptr(p: string) -> int:
     q: mut = 0
     unsafe:
-        q = @ptr_of(p)
+        q = runtimeStringWord(p)
     return q + 1
 
 // Allocate a BigInt object with n digit slots. Sign, length, and digits are left

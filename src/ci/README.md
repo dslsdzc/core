@@ -8,7 +8,7 @@ not move; `src/ci/selfhost_tests.list` remains the single command list.
 | Layer | Jobs | When | Purpose |
 |---|---|---|---|
 | plan | `plan` | always | Map changed paths to test areas, decide heavy jobs |
-| build | `build` | always | Build `corec/corearch/corelsp` once, upload `core-build` |
+| build | `build` | always | Build `corec/corearch/corearch-test` once, upload `core-build` |
 | static | `static-bootstrap` | always | Bootstrap/harness checks that need no compiler |
 | PR | `compiler-check`, `core-tests`, `area/*` | `pull_request` | Fast, relevant feedback |
 | full | `suite`, `selfhost/*` (含 `kernel`), `canary` | push/merge_group/manual full | Whole corpus |

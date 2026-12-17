@@ -6,6 +6,7 @@ PLT_ENTRY_SIZE : int = 24
 
 type LinkContext = <
     soPaths: string
+    strings: [string]
     soCount: int
     soCap: int
     plts: string
@@ -26,10 +27,13 @@ type LinkContext = <
     soOff: int
     soSz: int
     soAddr: int
+    hasVersions: bool
+    staticImage: string
+    staticWritable: bool
 >
 
 fn linkContextNew() -> LinkContext:
-    return <soPaths: "", soCount: 0, soCap: 0, plts: "", pltCount: 0, pltCap: 0, userCode: "", userSize: 0, textBase: 0, chKind: "", chKindCap: 0, chVaddr: "", chVaddrCap: 0, chFoff: "", chFoffCap: 0, chSize: "", chSizeCap: 0, chCount: 0, soOff: 0, soSz: 0, soAddr: 0>
+    return <soPaths: "", strings: [], soCount: 0, soCap: 0, plts: "", pltCount: 0, pltCap: 0, userCode: "", userSize: 0, textBase: 0, chKind: "", chKindCap: 0, chVaddr: "", chVaddrCap: 0, chFoff: "", chFoffCap: 0, chSize: "", chSizeCap: 0, chCount: 0, soOff: 0, soSz: 0, soAddr: 0, hasVersions: false, staticImage: "", staticWritable: false>
 //
 // Chunks (kind dispatch):
 //   0 = EhdrChunk    : ELF header and program headers
@@ -41,6 +45,9 @@ fn linkContextNew() -> LinkContext:
 //   6 = DynsymChunk  : .dynsym
 //   7 = DynstrChunk  : .dynstr
 //   8 = RelaChunk    : .rela.plt
+//   9 = HashChunk    : .hash / .gnu.hash
+//  10 = VersymChunk  : .gnu.version
+//  11 = VerneedChunk : .gnu.version_r
 //
 // Pipeline:
 //   ctxInit(ctx, )
@@ -48,27 +55,6 @@ fn linkContextNew() -> LinkContext:
 //   ctxAddPlt(ctx, "print", 0)
 //   ctxSetUserCode(ctx, code, size)
 //   ctxEmitDyn(ctx, buf, "output")
-
-// ============================================================
-// Constants
-// ============================================================
-
-
-SHT_DYNAMIC  : int = 6
-SHT_DYNSYM   : int = 11
-STB_GLOBAL   : int = 1
-STT_FUNC     : int = 2
-SHN_UNDEF    : int = 0
-DT_NULL      : int = 0
-DT_NEEDED    : int = 1
-DT_PLTGOT    : int = 3
-DT_STRTAB    : int = 5
-DT_SYMTAB    : int = 6
-DT_STRSZ     : int = 10
-DT_SYMENT    : int = 11
-DT_PLTRELSZ  : int = 2
-DT_PLTREL    : int = 20
-DT_JMPREL    : int = 23
 
 // ============================================================
 // .so tracking
@@ -181,61 +167,27 @@ fn cby(ctx: &mut LinkContext, k: int) -> int?:
 // (st_value) or -1 when the image is not ET_DYN, has no symbol/string table, or
 // the symbol is absent.
 fn soFind(buf: string, name: string) -> int?:
-    if strlen(buf) < 64:
-        return none
-    if readU16(buf, 16) != 3:
-        return none
-    eShoff := decodeField(buf, 40, signedLittleEndianField(8))
-    eShnum := readU16(buf, 60)
-    do: mut = 0
-    ds: mut = 0
-    so: mut = 0
-    ss: mut = 0
-    i: mut = 0
-    while i < eShnum:
-        t := decodeField(buf, eShoff+i*64+4, littleEndianField(4))
-        a := decodeField(buf, eShoff+i*64+16, signedLittleEndianField(8))
-        o := decodeField(buf, eShoff+i*64+24, signedLittleEndianField(8))
-        s := decodeField(buf, eShoff+i*64+32, signedLittleEndianField(8))
-        if t == 11:
-            do = o
-            ds = s
-        if t == 3 && a != 0:
-            so = o
-            ss = s
-        i = i + 1
-    if ds == 0 || ss == 0:
-        return none
-    sc := ds / 24
-    i = 0
-    for i in 0..sc:
-        sn := decodeField(buf, do+i*24, littleEndianField(4))
-        sv := decodeField(buf, do+i*24+8, signedLittleEndianField(8))
-        si: mut = byteLoad(buf, do+i*24+4)
-        sx := readU16(buf, do+i*24+6)
-        if si/16 == 1 && si%16 == 2 && sx != 0:
-            nm: mut = ""
-            k: mut = sn
-            for k in 0..ss:
-                c := byteLoad(buf, so+k)
-                if c == 0:
-                    break
-                sc2 := get_char(" ",0)
-                byteStore(sc2, 0, c)
-                nm = nm + sc2
-            if strlen(nm) > 0 && streq(nm, name) != 0:
-                return sv
-    return none
+    return elfDynamicSymbolValue(buf, name)
 
 // Search the loaded .so paths in order and return the first symbol value for
 // name, or -1 when no file contains it.
-fn linkLayout(ctx: &mut LinkContext):
+fn linkLayout(ctx: &mut LinkContext, layout: &ElfLayout):
     va: mut = ctx.textBase
     for i in 0..ctx.chCount:
         sz: mut = 0
         k := decodeField(ctx.chKind, i * 8, signedLittleEndianField(8))
+        align: mut = 1
+        if k == 2 || k == 3:
+            align = 16
+        if k == 4 || k == 5 || k == 6 || k == 8 || k == 9 || k == 11:
+            align = 8
+        if k == 10:
+            align = 2
+        if k == 1 || k == 4 || k == 5:
+            align = 4096
+        va = (va + align - 1) / align * align
         if k == 0:
-            sz = 344
+            sz = 736
         if k == 1:
             sz = 29
         if k == 2:
@@ -245,19 +197,47 @@ fn linkLayout(ctx: &mut LinkContext):
         if k == 4:
             sz = checkedMul(checkedAdd(3, ctx.pltCount), 8)
         if k == 5:
-            sz = 10 * 16
+            sz = 32 * 16
         if k == 6:
             sz = checkedMul(checkedAdd(1, ctx.pltCount), PLT_ENTRY_SIZE)
         if k == 7:
-            sz = 1 + strlen("core_rt.so") + 1
+            sz = 1
+            for dsi in 0..ctx.soCount:
+                depName := linkSoBaseName(linkSoPath(ctx, dsi))
+                if linkSoNameSeen(ctx, dsi, depName) == false:
+                    sz = checkedAdd(sz, strlen(depName) + 1)
+            for versionName in linkVersionNames(ctx):
+                sz = checkedAdd(sz, strlen(versionName) + 1)
             for j in 0..ctx.pltCount:
-                sz = checkedAdd(checkedAdd(sz, istr_len(decodeField(ctx.plts, j * 16, signedLittleEndianField(8)))), 1)
+                sz = checkedAdd(checkedAdd(sz, linkStringLength(ctx, decodeField(ctx.plts, j * 16, signedLittleEndianField(8)))), 1)
         if k == 8:
             sz = ctx.pltCount * PLT_ENTRY_SIZE
+        if k == 9:
+            sz = checkedAdd(linkSysvHashSize(ctx.pltCount), linkGnuHashSize(ctx.pltCount))
+        if k == 10:
+            sz = 2 * (ctx.pltCount + 1)
+        if k == 11:
+            sz = 0
+            for library in linkVersionLibraries(ctx):
+                sz = checkedAdd(sz, 16 + 16 * linkVersionCountForLibrary(ctx, library))
         encodeField(ctx.chVaddr, i * 8, va, littleEndianField(8))
         encodeField(ctx.chFoff, i * 8, va - ctx.textBase, littleEndianField(8))
         encodeField(ctx.chSize, i * 8, sz, littleEndianField(8))
         va = va + sz
+    // The read-only metadata stays in the R-X/R file image. The .dynamic and
+    // GOT chunks are file-backed writable data; map them after the reserved
+    // heap/BSS region instead of letting a preset BSS page collide with them.
+    dynMeta := cby(ctx, 5)
+    if dynMeta != none:
+        metaIndex := x86RequiredVar(dynMeta)
+        metaFoff := decodeField(ctx.chFoff, metaIndex * 8, signedLittleEndianField(8))
+        metaVa := x86RequiredVar(layout.bssVa) + x86RequiredVar(layout.dataMemsz)
+        delta := metaVa - (ctx.textBase + metaFoff)
+        for i in 0..ctx.chCount:
+            k := decodeField(ctx.chKind, i * 8, signedLittleEndianField(8))
+            if k == 4 || k == 5:
+                v := decodeField(ctx.chVaddr, i * 8, signedLittleEndianField(8))
+                encodeField(ctx.chVaddr, i * 8, v + delta, littleEndianField(8))
 // Result of writing a linked image.
 enum LinkResult:
     | Linked(<size: int>)
@@ -270,7 +250,7 @@ enum LinkResult:
 
 // Write the complete image into buf. The buffer is zeroed first, then each chunk
 // emits its kind-specific contents at its assigned file offset.
-fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
+fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int, layout: &ElfLayout):
     // Zero buffer
     for zi in 0..total:
         byteStore(buf, zi, 0)
@@ -280,79 +260,47 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
         k: mut = decodeField(ctx.chKind, i * 8, signedLittleEndianField(8))
 
 
-        // Ehdr: ELF header + 4 program headers
+        // Ehdr: ELF header + 11 program headers in a twelve-slot header area.
         if k == 0:
-            byteStore(buf,0,127)
-            byteStore(buf,1,69)
-            byteStore(buf,2,76)
-            byteStore(buf,3,70)
-            byteStore(buf,4,2)
-            byteStore(buf,5,1)
-            byteStore(buf,6,1)
-            etype: mut = 2
+            etype: mut = ET_EXEC
             if isSo != 0:
-                etype = 3
-            e2Imm16(buf,16,etype)
-            e2Imm16(buf,18,62)
-            e2Imm32(buf,20,1)
-            uv := x86RequiredVar(cby(ctx, 2))
-            ev := decodeField(ctx.chVaddr, uv * 8, signedLittleEndianField(8))
-            encodeField(buf, 24, ev, littleEndianField(8))
-            encodeField(buf, 32, 64, littleEndianField(8))
-            encodeField(buf, 40, 0, littleEndianField(8))
-            e2Imm16(buf,52,64)
-            e2Imm16(buf,54,56)
-            e2Imm16(buf,56,5)
-            e2Imm16(buf,58,64)
+                etype = ET_DYN
+            ev := ctx.textBase + x86RequiredVar(layout.entryOff)
             pe := decodeField(ctx.chSize, i * 8, signedLittleEndianField(8))  // size of this chunk (EHDR+PHDRs)
-            // PT_PHDR
-            e2Imm32(buf,64,6)
-            e2Imm32(buf,68,4)
-            encodeField(buf, 72, 64, littleEndianField(8))
-            encodeField(buf, 80, tb+64, littleEndianField(8))
-            encodeField(buf, 88, tb+64, littleEndianField(8))
-            encodeField(buf, 96, pe-64, littleEndianField(8))
-            encodeField(buf, 104, pe-64, littleEndianField(8))
-            encodeField(buf, 112, 8, littleEndianField(8))
-            // PT_INTERP
             ic := x86RequiredVar(cby(ctx, 1))
-            e2Imm32(buf,120,3)
-            e2Imm32(buf,124,4)
-            encodeField(buf, 128, decodeField(ctx.chFoff, ic * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 136, decodeField(ctx.chVaddr, ic * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 144, decodeField(ctx.chVaddr, ic * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 152, decodeField(ctx.chSize, ic * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 160, decodeField(ctx.chSize, ic * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 168, 1, littleEndianField(8))
-            // PT_LOAD (RX)
-            fs := decodeField(ctx.chVaddr, (ctx.chCount - 1) * 8, signedLittleEndianField(8)) + decodeField(ctx.chSize, (ctx.chCount - 1) * 8, signedLittleEndianField(8)) - tb
-            e2Imm32(buf,codeOffset(),1)
-            e2Imm32(buf,180,7)
-            encodeField(buf, 184, 0, littleEndianField(8))
-            encodeField(buf, 192, tb, littleEndianField(8))
-            encodeField(buf, 200, tb, littleEndianField(8))
-            encodeField(buf, 208, fs, littleEndianField(8))
-            encodeField(buf, 216, fs, littleEndianField(8))
-            encodeField(buf, 224, 4096, littleEndianField(8))
-            // PT_GNU_STACK
-            e2Imm32(buf,232,1685382481)
-            e2Imm32(buf,236,6)
-            encodeField(buf, 240, 0, littleEndianField(8))
-            encodeField(buf, 248, 0, littleEndianField(8))
-            encodeField(buf, 256, 0, littleEndianField(8))
-            encodeField(buf, 264, 0, littleEndianField(8))
-            encodeField(buf, 272, 0, littleEndianField(8))
-            encodeField(buf, 280, 8, littleEndianField(8))
-            // PT_DYNAMIC
+            gc := x86RequiredVar(cby(ctx, 4))
             dc := x86RequiredVar(cby(ctx, 5))
-            e2Imm32(buf,288,2)
-            e2Imm32(buf,292,4)
-            encodeField(buf, 296, decodeField(ctx.chFoff, dc * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 304, decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 312, decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 320, decodeField(ctx.chSize, dc * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 328, decodeField(ctx.chSize, dc * 8, signedLittleEndianField(8)), littleEndianField(8))
-            encodeField(buf, 336, 8, littleEndianField(8))
+            rStart := decodeField(ctx.chFoff, ic * 8, signedLittleEndianField(8))
+            wStart := decodeField(ctx.chFoff, dc * 8, signedLittleEndianField(8))
+            gotEnd := decodeField(ctx.chFoff, gc * 8, signedLittleEndianField(8)) + decodeField(ctx.chSize, gc * 8, signedLittleEndianField(8))
+            bssVa := x86RequiredVar(layout.bssVa)
+            bssMem := x86RequiredVar(layout.dataMemsz)
+            tlsVa := x86RequiredVar(layout.tlsVa)
+            elfWriteHeader(buf, etype, EM_X86_64, ev, EHDR_SIZE, 0, 11, 0, 0, ELFOSABI_SYSV, 0, 0)
+            // PT_PHDR
+            writePhdr(buf, 0, PT_PHDR, PF_R, EHDR_SIZE, tb + EHDR_SIZE, tb + EHDR_SIZE, 11 * PHDR_SIZE, 11 * PHDR_SIZE, 8)
+            // PT_INTERP
+            writePhdr(buf, 1, PT_INTERP, PF_R, decodeField(ctx.chFoff, ic * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, ic * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, ic * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, ic * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, ic * 8, signedLittleEndianField(8)), 1)
+            // PT_LOAD (R-X): header + code + PLT
+            writePhdr(buf, 2, PT_LOAD, PF_R + PF_X, 0, tb, tb, rStart, rStart, 4096)
+            // PT_LOAD (R): interp + dynamic symbol/string/relocation metadata
+            writePhdr(buf, 3, PT_LOAD, PF_R, rStart, tb + rStart, tb + rStart, wStart - rStart, wStart - rStart, 4096)
+            // PT_LOAD (RW): the reserved BSS/TLS/heap region.
+            writePhdr(buf, 4, PT_LOAD, PF_RW, 0, bssVa, bssVa, 0, bssMem, 4096)
+            // PT_LOAD (RW): file-backed .dynamic + GOT, mapped after the BSS
+            // reservation so its actual size cannot collide with the heap.
+            writePhdr(buf, 5, PT_LOAD, PF_RW, wStart, decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), gotEnd - wStart, gotEnd - wStart, 4096)
+            // PT_GNU_RELRO covers the read-only .dynamic page. The GOT is
+            // placed on the following page so lazy binding keeps a writable GOT.
+            writePhdr(buf, 6, PT_GNU_RELRO, PF_R, wStart, decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), 4096, 4096, 4096)
+            // PT_NOTE is filled in after the notes are emitted.
+            writePhdr(buf, 7, PT_NULL, 0, 0, 0, 0, 0, 0, 0)
+            // PT_TLS — the main TLS block at the end of BSS.
+            writePhdr(buf, 8, PT_TLS, PF_R, 0, tlsVa, tlsVa, 0, 32, 8)
+            // PT_GNU_STACK
+            writePhdr(buf, 9, PT_GNU_STACK, PF_RW, 0, 0, 0, 0, 0, 8)
+            // PT_DYNAMIC
+            writePhdr(buf, 10, PT_DYNAMIC, PF_RW, decodeField(ctx.chFoff, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chVaddr, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, dc * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, dc * 8, signedLittleEndianField(8)), 8)
 
         // Interp
         if k == 1:
@@ -418,28 +366,47 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
 
         // .dynamic (also writes .dynstr)
         if k == 5:
-            // Compute dynstr size: null + "core_rt.so\0" + all plt names
-            dn: mut = 1 + strlen("core_rt.so") + 1
+            // Compute dynstr size: null + unique dependency names + all plt names.
+            dn: mut = 1
+            for dsi in 0..ctx.soCount:
+                depName := linkSoBaseName(linkSoPath(ctx, dsi))
+                if linkSoNameSeen(ctx, dsi, depName) == false:
+                    dn = dn + strlen(depName) + 1
+            for versionName in linkVersionNames(ctx):
+                dn = dn + strlen(versionName) + 1
             for dnp in 0..ctx.pltCount:
-                dn = dn + istr_len(decodeField(ctx.plts, dnp * 16, signedLittleEndianField(8))) + 1
+                dn = dn + linkStringLength(ctx, decodeField(ctx.plts, dnp * 16, signedLittleEndianField(8))) + 1
             // Build dynstr
             db: mut = alloc(dn)
             byteStore(db,0,0)
-            soOff: mut = 1
+            nxt: mut = 1
+            needOffsets: [int], mut = []
             j: mut = 0
-            while j < strlen("core_rt.so"):
-                byteStore(db,soOff+j, byteLoad("core_rt.so", j))
-                j=j+1
-            byteStore(db,soOff+strlen("core_rt.so"),0)
-            nxt: mut = soOff+strlen("core_rt.so")+1
+            for dsi in 0..ctx.soCount:
+                depName := linkSoBaseName(linkSoPath(ctx, dsi))
+                if linkSoNameSeen(ctx, dsi, depName) == false:
+                    needOffsets = [...needOffsets, nxt]
+                    j = 0
+                    while j < strlen(depName):
+                        byteStore(db, nxt + j, byteLoad(depName, j))
+                        j += 1
+                    byteStore(db, nxt + strlen(depName), 0)
+                    nxt = nxt + strlen(depName) + 1
+            for versionName in linkVersionNames(ctx):
+                j = 0
+                while j < strlen(versionName):
+                    byteStore(db, nxt + j, byteLoad(versionName, j))
+                    j += 1
+                byteStore(db, nxt + strlen(versionName), 0)
+                nxt = nxt + strlen(versionName) + 1
             pi: mut = 0
             while pi < ctx.pltCount:
                 j=0
-                while j < istr_len(decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))):
-                    byteStore(db,nxt+j, byteLoad(decodeField(ctx.plts, pi * 16, signedLittleEndianField(8)), j))
+                while j < linkStringLength(ctx, decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))):
+                    byteStore(db,nxt+j, byteLoad(linkStringAt(ctx, decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))), j))
                     j=j+1
-                byteStore(db,nxt+istr_len(decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))),0)
-                nxt=nxt+istr_len(decodeField(ctx.plts, pi * 16, signedLittleEndianField(8)))+1
+                byteStore(db,nxt+linkStringLength(ctx, decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))),0)
+                nxt=nxt+linkStringLength(ctx, decodeField(ctx.plts, pi * 16, signedLittleEndianField(8)))+1
                 pi=pi+1
             // Write dynstr to its chunk
             dsc := cby(ctx, 7)
@@ -453,6 +420,8 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
             gv2 := decodeField(ctx.chVaddr, x86RequiredVar(cby(ctx, 4)) * 8, signedLittleEndianField(8))
             rv := decodeField(ctx.chVaddr, cby(ctx, 8) * 8, signedLittleEndianField(8))
             rs := decodeField(ctx.chSize, cby(ctx, 8) * 8, signedLittleEndianField(8))
+            hc := x86RequiredVar(cby(ctx, 9))
+            hv := decodeField(ctx.chVaddr, hc * 8, signedLittleEndianField(8))
             de: mut = 0
             encodeField(buf, p+de*16, 5, littleEndianField(8))
             encodeField(buf, p+de*16+8, dv2, littleEndianField(8))
@@ -478,9 +447,37 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
             encodeField(buf, p+de*16, 23, littleEndianField(8))
             encodeField(buf, p+de*16+8, rv, littleEndianField(8))
             de=de+1  // DT_JMPREL
-            encodeField(buf, p+de*16, 1, littleEndianField(8))
-            encodeField(buf, p+de*16+8, soOff, littleEndianField(8))
-            de=de+1  // DT_NEEDED
+            encodeField(buf, p+de*16, 4, littleEndianField(8))
+            encodeField(buf, p+de*16+8, hv, littleEndianField(8))
+            de=de+1  // DT_HASH
+            encodeField(buf, p+de*16, 1879047925, littleEndianField(8))
+            encodeField(buf, p+de*16+8, hv + linkSysvHashSize(ctx.pltCount), littleEndianField(8))
+            de=de+1  // DT_GNU_HASH
+            encodeField(buf, p+de*16, 7, littleEndianField(8))
+            encodeField(buf, p+de*16+8, 0, littleEndianField(8))
+            de=de+1  // DT_RELA (empty .rela.dyn)
+            encodeField(buf, p+de*16, 8, littleEndianField(8))
+            encodeField(buf, p+de*16+8, 0, littleEndianField(8))
+            de=de+1  // DT_RELASZ
+            encodeField(buf, p+de*16, 9, littleEndianField(8))
+            encodeField(buf, p+de*16+8, 24, littleEndianField(8))
+            de=de+1  // DT_RELAENT
+            if ctx.hasVersions:
+                versymIndex := x86RequiredVar(cby(ctx, 10))
+                verneedIndex := x86RequiredVar(cby(ctx, 11))
+                encodeField(buf, p+de*16, 1879048176, littleEndianField(8))
+                encodeField(buf, p+de*16+8, decodeField(ctx.chVaddr, versymIndex * 8, signedLittleEndianField(8)), littleEndianField(8))
+                de=de+1  // DT_VERSYM
+                encodeField(buf, p+de*16, 1879048190, littleEndianField(8))
+                encodeField(buf, p+de*16+8, decodeField(ctx.chVaddr, verneedIndex * 8, signedLittleEndianField(8)), littleEndianField(8))
+                de=de+1  // DT_VERNEED
+                encodeField(buf, p+de*16, 1879048191, littleEndianField(8))
+                encodeField(buf, p+de*16+8, sequenceCount(linkVersionLibraries(ctx)), littleEndianField(8))
+                de=de+1  // DT_VERNEEDNUM
+            for needOff in needOffsets:
+                encodeField(buf, p+de*16, 1, littleEndianField(8))
+                encodeField(buf, p+de*16+8, needOff, littleEndianField(8))
+                de=de+1  // DT_NEEDED
             encodeField(buf, p+de*16, 0, littleEndianField(8))
             encodeField(buf, p+de*16+8, 0, littleEndianField(8))
 
@@ -492,8 +489,7 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
             e2Imm16(buf,p+6,0)
             encodeField(buf, p+8, 0, littleEndianField(8))
             encodeField(buf, p+16, 0, littleEndianField(8))
-            soOff2: mut = 1
-            nxt2: mut = 12
+            nxt2: mut = linkDynstrPltStart(ctx)
             pi: mut = 0
             while pi < ctx.pltCount:
                 so2 := p+(pi+1)*24
@@ -503,7 +499,7 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
                 e2Imm16(buf,so2+6,0)
                 encodeField(buf, so2+8, 0, littleEndianField(8))
                 encodeField(buf, so2+16, 0, littleEndianField(8))
-                nxt2 = nxt2 + istr_len(decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))) + 1
+                nxt2 = nxt2 + linkStringLength(ctx, decodeField(ctx.plts, pi * 16, signedLittleEndianField(8))) + 1
                 pi=pi+1
 
         // .rela.plt
@@ -519,30 +515,101 @@ fn linkEmit(ctx: &mut LinkContext, buf: string, total: int, isSo: int):
                 encodeField(buf, ro+8, rinfo, littleEndianField(8))
                 encodeField(buf, ro+16, 0, littleEndianField(8))
                 pi=pi+1
+
+        // .hash (System V) and .gnu.hash
+        if k == 9:
+            n := ctx.pltCount + 1
+            sysvSize := linkSysvHashSize(ctx.pltCount)
+            encodeField(buf, p, 1, littleEndianField(4))
+            encodeField(buf, p + 4, n, littleEndianField(4))
+            bucket: mut = 0
+            if ctx.pltCount > 0:
+                bucket = 1
+            encodeField(buf, p + 8, bucket, littleEndianField(4))
+            chainIndex: mut = 0
+            while chainIndex < n:
+                next: mut = 0
+                if chainIndex > 0 && chainIndex + 1 < n:
+                    next = chainIndex + 1
+                encodeField(buf, p + 12 + chainIndex * 4, next, littleEndianField(4))
+                chainIndex += 1
+            g := p + sysvSize
+            encodeField(buf, g, 1, littleEndianField(4))
+            encodeField(buf, g + 4, 1, littleEndianField(4))
+            encodeField(buf, g + 8, 1, littleEndianField(4))
+            encodeField(buf, g + 12, 0, littleEndianField(4))
+            bloom: mut = 0
+            if ctx.pltCount > 0:
+                bloom = -1
+            encodeField(buf, g + 16, bloom, littleEndianField(8))
+            gbucket: mut = 0
+            if ctx.pltCount > 0:
+                gbucket = 1
+            encodeField(buf, g + 24, gbucket, littleEndianField(4))
+            gi: mut = 0
+            while gi < ctx.pltCount:
+                name := linkStringAt(ctx, decodeField(ctx.plts, gi * 16, signedLittleEndianField(8)))
+                gh := linkGnuHash(name)
+                if gi + 1 == ctx.pltCount:
+                    gh = wordOr(gh, 1, 32)
+                else:
+                    gh = wordAnd(gh, 4294967294, 32)
+                encodeField(buf, g + 28 + gi * 4, gh, littleEndianField(4))
+                gi += 1
+
+        // .gnu.version: one 16-bit version index per .dynsym entry.
+        if k == 10:
+            encodeField(buf, p, 0, littleEndianField(2))
+            vi: mut = 0
+            while vi < ctx.pltCount:
+                name := linkStringAt(ctx, decodeField(ctx.plts, vi * 16, signedLittleEndianField(8)))
+                versionIndex: mut = 1
+                match linkSoVersionForName(ctx, name):
+                    | none => next
+                    | found =>
+                        index := linkVersionNameIndex(ctx, found.name)
+                        if index >= 0:
+                            versionIndex = index + 2
+                encodeField(buf, p + (vi + 1) * 2, versionIndex, littleEndianField(2))
+                vi += 1
+
+        // .gnu.version_r: one verneed entry per dependency that contributes a
+        // versioned symbol, one vernaux per required version.
+        if k == 11:
+            libraries := linkVersionLibraries(ctx)
+            cursor: mut = 0
+            libIndex: mut = 0
+            while libIndex < sequenceCount(libraries):
+                library := libraries[libIndex]
+                count := linkVersionCountForLibrary(ctx, library)
+                groupSize := 16 + 16 * count
+                pos := p + cursor
+                nextOffset: mut = 0
+                if libIndex + 1 < sequenceCount(libraries):
+                    nextOffset = groupSize
+                encodeField(buf, pos, 1, littleEndianField(2))
+                encodeField(buf, pos + 2, count, littleEndianField(2))
+                encodeField(buf, pos + 4, linkDynstrDepOffset(ctx, library), littleEndianField(4))
+                encodeField(buf, pos + 8, 16, littleEndianField(4))
+                encodeField(buf, pos + 12, nextOffset, littleEndianField(4))
+                auxIndex: mut = 0
+                for need in linkVersionNeeds(ctx):
+                    if strcmp(need.library, library) != 0:
+                        next
+                    auxPos := pos + 16 + auxIndex * 16
+                    auxNext: mut = 0
+                    if auxIndex + 1 < count:
+                        auxNext = 16
+                    encodeField(buf, auxPos, linkSysvHash(need.name), littleEndianField(4))
+                    encodeField(buf, auxPos + 4, 0, littleEndianField(2))
+                    encodeField(buf, auxPos + 6, linkVersionNameIndex(ctx, need.name) + 2, littleEndianField(2))
+                    encodeField(buf, auxPos + 8, linkDynstrVersionOffset(ctx, need.name), littleEndianField(4))
+                    encodeField(buf, auxPos + 12, auxNext, littleEndianField(4))
+                    auxIndex += 1
+                cursor = cursor + groupSize
+                libIndex += 1
+
 // ── Section table for the chunk-based dynamic image ──
-fn ldWriteName(buf: string, pos: int, text: string) -> int:
-    cp: mut = pos
-    index: mut = 0
-    while index < strlen(text):
-        byteStore(buf, cp, byteLoad(text, index))
-        cp += 1
-        index += 1
-    byteStore(buf, cp, 0)
-    return cp + 1
-
-fn ldWriteShdr(buf: string, pos: int, name: int, kind: int, flags: int, addr: int, offset: int, size: int, link: int, info: int, align: int, entsize: int):
-    e2Imm32(buf, pos, name)
-    e2Imm32(buf, pos + 4, kind)
-    encodeField(buf, pos + 8, flags, littleEndianField(8))
-    encodeField(buf, pos + 16, addr, littleEndianField(8))
-    encodeField(buf, pos + 24, offset, littleEndianField(8))
-    encodeField(buf, pos + 32, size, littleEndianField(8))
-    e2Imm32(buf, pos + 40, link)
-    e2Imm32(buf, pos + 44, info)
-    encodeField(buf, pos + 48, align, littleEndianField(8))
-    encodeField(buf, pos + 56, entsize, littleEndianField(8))
-    return
-
 fn linkAppendTextSections(buf: string, fileEnd: int, textStart: int) -> int:
     cp: mut = fileEnd
     strtabStart := cp
@@ -556,43 +623,46 @@ fn linkAppendTextSections(buf: string, fileEnd: int, textStart: int) -> int:
         byteStore(buf, cp, 0)
         cp += 1
         zeroIndex += 1
-    byteStore(buf, symtabStart + 24 + 4, 4)      // STB_LOCAL | STT_FILE
-    e2Imm16(buf, symtabStart + 24 + 6, 65521) // SHN_ABS
+    elfWriteSymbol(buf, symtabStart + ELF_SYMBOL_SIZE, 0, elfSymbolInfo(STB_LOCAL, STT_FILE), 0, SHN_ABS, 0, 0)
     shstrStart := cp
     byteStore(buf, cp, 0)
     cp += 1
     nText := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".text")
+    cp = elfWriteName(buf, cp, ".text")
     nRodata := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".rodata")
+    cp = elfWriteName(buf, cp, ".rodata")
     nData := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".data")
+    cp = elfWriteName(buf, cp, ".data")
     nBss := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".bss")
+    cp = elfWriteName(buf, cp, ".bss")
     nSymtab := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".symtab")
+    cp = elfWriteName(buf, cp, ".symtab")
     nStrtab := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".strtab")
+    cp = elfWriteName(buf, cp, ".strtab")
     nShstr := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".shstrtab")
+    cp = elfWriteName(buf, cp, ".shstrtab")
     shstrSize := cp - shstrStart
     cp = (cp + 7) / 8 * 8
     shoff := cp
-    ldWriteShdr(buf, shoff + 0 * 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    ldWriteShdr(buf, shoff + 1 * 64, nText, 1, 6, TEXT_BASE + textStart, textStart, fileEnd - textStart, 0, 0, 16, 0)
-    ldWriteShdr(buf, shoff + 2 * 64, nRodata, 1, 2, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 3 * 64, nData, 1, 3, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 4 * 64, nBss, 8, 3, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 5 * 64, nSymtab, 2, 0, 0, symtabStart, 48, 6, 1, 8, 24)
-    ldWriteShdr(buf, shoff + 6 * 64, nStrtab, 3, 0, 0, strtabStart, strtabSize, 0, 0, 1, 0)
-    ldWriteShdr(buf, shoff + 7 * 64, nShstr, 3, 0, 0, shstrStart, shstrSize, 0, 0, 1, 0)
-    encodeField(buf, 40, shoff, littleEndianField(8))
-    e2Imm16(buf, 58, 64)
-    e2Imm16(buf, 60, 8)
-    e2Imm16(buf, 62, 7)
-    return shoff + 8 * 64
+    sections: [ElfSectionHeader] = [
+        <elfNameOffset: 0, elfSectionType: SHT_NULL, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: 0, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 0, elfSectionEntrySize: 0>,
+        <elfNameOffset: nText, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC + SHF_EXECINSTR, elfSectionAddress: TEXT_BASE + textStart, elfSectionOffset: textStart, elfSectionSize: fileEnd - textStart, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 16, elfSectionEntrySize: 0>,
+        <elfNameOffset: nRodata, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nData, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nBss, elfSectionType: SHT_NOBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nSymtab, elfSectionType: SHT_SYMTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: symtabStart, elfSectionSize: 48, elfSectionLink: 6, elfSectionInfo: 2, elfSectionAlign: 8, elfSectionEntrySize: ELF_SYMBOL_SIZE>,
+        <elfNameOffset: nStrtab, elfSectionType: SHT_STRTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: strtabStart, elfSectionSize: strtabSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: nShstr, elfSectionType: SHT_STRTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: shstrStart, elfSectionSize: shstrSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+    ]
+    elfWriteSectionHeaders(buf, shoff, sections)
+    encodeField(buf, E_SHOFF, shoff, littleEndianField(8))
+    elfWrite16(buf, E_SHENTSIZE, ELF_SHDR_SIZE)
+    elfWriteExtendedSectionZero(buf, shoff, 8, 7, 2)
+    elfWrite16(buf, E_SHNUM, 8)
+    elfWrite16(buf, E_SHSTRNDX, 7)
+    return shoff + 8 * ELF_SHDR_SIZE
 
-fn linkAppendSections(ctx: &mut LinkContext, buf: string, fileEnd: int) -> int:
+fn linkAppendSections(ctx: &mut LinkContext, buf: string, fileEnd: int, layout: &ElfLayout) -> int:
     cp: mut = fileEnd
     // .strtab and .symtab: a null symbol plus a FILE symbol.
     strtabStart := cp
@@ -606,43 +676,73 @@ fn linkAppendSections(ctx: &mut LinkContext, buf: string, fileEnd: int) -> int:
         byteStore(buf, cp, 0)
         cp += 1
         zeroIndex += 1
-    byteStore(buf, symtabStart + 24 + 4, 4)      // STB_LOCAL | STT_FILE
-    e2Imm16(buf, symtabStart + 24 + 6, 65521) // SHN_ABS
+    elfWriteSymbol(buf, symtabStart + ELF_SYMBOL_SIZE, 0, elfSymbolInfo(STB_LOCAL, STT_FILE), 0, SHN_ABS, 0, 0)
     symtabSize := 48
+    // Notes are part of the executable's metadata. The BSS/TLS segment is
+    // already mapped; PT_NOTE points at this range and PT_TLS was emitted by
+    // linkEmit from the same static layout.
+    cp = (cp + 3) / 4 * 4
+    notesStart := cp
+    buildIdDesc := elfBuildIdDesc(buf, fileEnd)
+    cp = elfWriteNote(buf, cp, "GNU", NT_GNU_BUILD_ID, buildIdDesc, 20)
+    buildIdSize := cp - notesStart
+    abiDesc := alloc(16)
+    elfZero(abiDesc, 0, 16)
+    elfWrite32(abiDesc, 4, 3)
+    elfWrite32(abiDesc, 8, 2)
+    cp = elfWriteNote(buf, cp, "GNU", NT_GNU_ABI_TAG, abiDesc, 16)
+    abiTagSize := cp - notesStart - buildIdSize
+    notesSize := cp - notesStart
     // .shstrtab names
     shstrStart := cp
     byteStore(buf, cp, 0)
     cp += 1
     nInterp := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".interp")
+    cp = elfWriteName(buf, cp, ".interp")
     nText := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".text")
+    cp = elfWriteName(buf, cp, ".text")
     nPlt := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".plt")
+    cp = elfWriteName(buf, cp, ".plt")
     nGot := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".got.plt")
+    cp = elfWriteName(buf, cp, ".got.plt")
     nDynamic := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".dynamic")
+    cp = elfWriteName(buf, cp, ".dynamic")
     nDynsym := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".dynsym")
+    cp = elfWriteName(buf, cp, ".dynsym")
     nDynstr := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".dynstr")
+    cp = elfWriteName(buf, cp, ".dynstr")
     nRela := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".rela.plt")
+    cp = elfWriteName(buf, cp, ".rela.plt")
     nRelaDyn := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".rela.dyn")
+    cp = elfWriteName(buf, cp, ".rela.dyn")
     nRodata := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".rodata")
+    cp = elfWriteName(buf, cp, ".rodata")
     nData := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".data")
+    cp = elfWriteName(buf, cp, ".data")
     nBss := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".bss")
+    cp = elfWriteName(buf, cp, ".bss")
     nSymtab := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".symtab")
+    cp = elfWriteName(buf, cp, ".symtab")
     nStrtab := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".strtab")
+    cp = elfWriteName(buf, cp, ".strtab")
     nShstr := cp - shstrStart
-    cp = ldWriteName(buf, cp, ".shstrtab")
+    cp = elfWriteName(buf, cp, ".shstrtab")
+    nTbss := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".tbss")
+    nBuildId := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".note.gnu.build-id")
+    nAbiTag := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".note.ABI-tag")
+    nHash := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".hash")
+    nGnuHash := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".gnu.hash")
+    nHeap := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".heap")
+    nVersym := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".gnu.version")
+    nVerneed := cp - shstrStart
+    cp = elfWriteName(buf, cp, ".gnu.version_r")
     shstrSize := cp - shstrStart
     cp = (cp + 7) / 8 * 8
     shoff := cp
@@ -654,27 +754,53 @@ fn linkAppendSections(ctx: &mut LinkContext, buf: string, fileEnd: int) -> int:
     dynsym := cby(ctx, 6)
     dynstr := cby(ctx, 7)
     rela := cby(ctx, 8)
-    ldWriteShdr(buf, shoff + 0 * 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    ldWriteShdr(buf, shoff + 1 * 64, nInterp, 1, 2, decodeField(ctx.chVaddr, interp * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, interp * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, interp * 8, signedLittleEndianField(8)), 0, 0, 1, 0)
-    ldWriteShdr(buf, shoff + 2 * 64, nText, 1, 6, decodeField(ctx.chVaddr, text * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, text * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, text * 8, signedLittleEndianField(8)), 0, 0, 16, 0)
-    ldWriteShdr(buf, shoff + 3 * 64, nPlt, 1, 6, decodeField(ctx.chVaddr, plt * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, plt * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, plt * 8, signedLittleEndianField(8)), 0, 0, 16, 0)
-    ldWriteShdr(buf, shoff + 4 * 64, nGot, 1, 3, decodeField(ctx.chVaddr, got * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, got * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, got * 8, signedLittleEndianField(8)), 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 5 * 64, nDynamic, 6, 3, decodeField(ctx.chVaddr, dyn * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, dyn * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, dyn * 8, signedLittleEndianField(8)), 7, 0, 8, 16)
-    ldWriteShdr(buf, shoff + 6 * 64, nDynsym, 11, 2, decodeField(ctx.chVaddr, dynsym * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, dynsym * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, dynsym * 8, signedLittleEndianField(8)), 7, 1, 8, 24)
-    ldWriteShdr(buf, shoff + 7 * 64, nDynstr, 3, 2, decodeField(ctx.chVaddr, dynstr * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, dynstr * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, dynstr * 8, signedLittleEndianField(8)), 0, 0, 1, 0)
-    ldWriteShdr(buf, shoff + 8 * 64, nRela, 4, 2, decodeField(ctx.chVaddr, rela * 8, signedLittleEndianField(8)), decodeField(ctx.chFoff, rela * 8, signedLittleEndianField(8)), decodeField(ctx.chSize, rela * 8, signedLittleEndianField(8)), 6, 3, 8, 24)
-    ldWriteShdr(buf, shoff + 9 * 64, nRelaDyn, 4, 2, 0, fileEnd, 0, 6, 0, 8, 24)
-    ldWriteShdr(buf, shoff + 10 * 64, nRodata, 1, 2, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 11 * 64, nData, 1, 3, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 12 * 64, nBss, 8, 3, 0, fileEnd, 0, 0, 0, 8, 0)
-    ldWriteShdr(buf, shoff + 13 * 64, nSymtab, 2, 0, 0, symtabStart, symtabSize, 14, 1, 8, 24)
-    ldWriteShdr(buf, shoff + 14 * 64, nStrtab, 3, 0, 0, strtabStart, strtabSize, 0, 0, 1, 0)
-    ldWriteShdr(buf, shoff + 15 * 64, nShstr, 3, 0, 0, shstrStart, shstrSize, 0, 0, 1, 0)
-    encodeField(buf, 40, shoff, littleEndianField(8))
-    e2Imm16(buf, 58, 64)
-    e2Imm16(buf, 60, 16)
-    e2Imm16(buf, 62, 15)
-    return shoff + 16 * 64
+    hashChunk := x86RequiredVar(cby(ctx, 9))
+    hashAddr := decodeField(ctx.chVaddr, hashChunk * 8, signedLittleEndianField(8))
+    hashOff := decodeField(ctx.chFoff, hashChunk * 8, signedLittleEndianField(8))
+    hashSize := decodeField(ctx.chSize, hashChunk * 8, signedLittleEndianField(8))
+    sysvHashSize := linkSysvHashSize(ctx.pltCount)
+    bssSize := x86RequiredVar(layout.bssSize)
+    heapSize := x86RequiredVar(layout.dataMemsz) - 16 - bssSize
+    sections: [ElfSectionHeader] = [
+        <elfNameOffset: 0, elfSectionType: SHT_NULL, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: 0, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 0, elfSectionEntrySize: 0>,
+        <elfNameOffset: nInterp, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, interp * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, interp * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, interp * 8, signedLittleEndianField(8)), elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: nText, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC + SHF_EXECINSTR, elfSectionAddress: decodeField(ctx.chVaddr, text * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, text * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, text * 8, signedLittleEndianField(8)), elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 16, elfSectionEntrySize: 0>,
+        <elfNameOffset: nPlt, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC + SHF_EXECINSTR, elfSectionAddress: decodeField(ctx.chVaddr, plt * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, plt * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, plt * 8, signedLittleEndianField(8)), elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 16, elfSectionEntrySize: 0>,
+        <elfNameOffset: nGot, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, got * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, got * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, got * 8, signedLittleEndianField(8)), elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nDynamic, elfSectionType: SHT_DYNAMIC, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, dyn * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, dyn * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, dyn * 8, signedLittleEndianField(8)), elfSectionLink: 7, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 16>,
+        <elfNameOffset: nDynsym, elfSectionType: SHT_DYNSYM, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, dynsym * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, dynsym * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, dynsym * 8, signedLittleEndianField(8)), elfSectionLink: 7, elfSectionInfo: 1, elfSectionAlign: 8, elfSectionEntrySize: ELF_SYMBOL_SIZE>,
+        <elfNameOffset: nDynstr, elfSectionType: SHT_STRTAB, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, dynstr * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, dynstr * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, dynstr * 8, signedLittleEndianField(8)), elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: nRela, elfSectionType: SHT_RELA, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, rela * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, rela * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, rela * 8, signedLittleEndianField(8)), elfSectionLink: 6, elfSectionInfo: 3, elfSectionAlign: 8, elfSectionEntrySize: 24>,
+        <elfNameOffset: nRelaDyn, elfSectionType: SHT_RELA, elfSectionFlags: SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 6, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 24>,
+        <elfNameOffset: nRodata, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nData, elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: 0, elfSectionOffset: fileEnd, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nBss, elfSectionType: SHT_NOBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: x86RequiredVar(layout.bssVa) + 16, elfSectionOffset: x86RequiredVar(layout.bssVa) - TEXT_BASE, elfSectionSize: bssSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nSymtab, elfSectionType: SHT_SYMTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: symtabStart, elfSectionSize: symtabSize, elfSectionLink: 14, elfSectionInfo: 2, elfSectionAlign: 8, elfSectionEntrySize: ELF_SYMBOL_SIZE>,
+        <elfNameOffset: nStrtab, elfSectionType: SHT_STRTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: strtabStart, elfSectionSize: strtabSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: nShstr, elfSectionType: SHT_STRTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: shstrStart, elfSectionSize: shstrSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: nTbss, elfSectionType: SHT_NOBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC + SHF_TLS, elfSectionAddress: x86RequiredVar(layout.tlsVa), elfSectionOffset: fileEnd, elfSectionSize: 32, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nBuildId, elfSectionType: SHT_NOTE, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: notesStart, elfSectionSize: buildIdSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 4, elfSectionEntrySize: 0>,
+        <elfNameOffset: nAbiTag, elfSectionType: SHT_NOTE, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: notesStart + buildIdSize, elfSectionSize: abiTagSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 4, elfSectionEntrySize: 0>,
+        <elfNameOffset: nHash, elfSectionType: SHT_HASH, elfSectionFlags: SHF_ALLOC, elfSectionAddress: hashAddr, elfSectionOffset: hashOff, elfSectionSize: sysvHashSize, elfSectionLink: 6, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 4>,
+        <elfNameOffset: nGnuHash, elfSectionType: SHT_GNU_HASH, elfSectionFlags: SHF_ALLOC, elfSectionAddress: hashAddr + sysvHashSize, elfSectionOffset: hashOff + sysvHashSize, elfSectionSize: hashSize - sysvHashSize, elfSectionLink: 6, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+        <elfNameOffset: nHeap, elfSectionType: SHT_NOBITS, elfSectionFlags: SHF_WRITE + SHF_ALLOC, elfSectionAddress: x86RequiredVar(layout.bssVa) + 16 + bssSize, elfSectionOffset: x86RequiredVar(layout.bssVa) - TEXT_BASE, elfSectionSize: heapSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 8, elfSectionEntrySize: 0>,
+    ]
+    if ctx.hasVersions:
+        versymChunk := x86RequiredVar(cby(ctx, 10))
+        verneedChunk := x86RequiredVar(cby(ctx, 11))
+        versymSection: ElfSectionHeader = <elfNameOffset: nVersym, elfSectionType: SHT_GNU_VERSYM, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, versymChunk * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, versymChunk * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, versymChunk * 8, signedLittleEndianField(8)), elfSectionLink: 6, elfSectionInfo: 0, elfSectionAlign: 2, elfSectionEntrySize: 2>
+        verneedSection: ElfSectionHeader = <elfNameOffset: nVerneed, elfSectionType: SHT_GNU_VERNEED, elfSectionFlags: SHF_ALLOC, elfSectionAddress: decodeField(ctx.chVaddr, verneedChunk * 8, signedLittleEndianField(8)), elfSectionOffset: decodeField(ctx.chFoff, verneedChunk * 8, signedLittleEndianField(8)), elfSectionSize: decodeField(ctx.chSize, verneedChunk * 8, signedLittleEndianField(8)), elfSectionLink: 7, elfSectionInfo: sequenceCount(linkVersionLibraries(ctx)), elfSectionAlign: 8, elfSectionEntrySize: 16>
+        sections = [...sections, versymSection]
+        sections = [...sections, verneedSection]
+    sectionCount := sequenceCount(sections)
+    elfWriteSectionHeaders(buf, shoff, sections)
+    encodeField(buf, E_SHOFF, shoff, littleEndianField(8))
+    elfWrite16(buf, E_SHENTSIZE, ELF_SHDR_SIZE)
+    elfWriteExtendedSectionZero(buf, shoff, sectionCount, 15, 11)
+    elfWrite16(buf, E_SHNUM, sectionCount)
+    elfWrite16(buf, E_SHSTRNDX, 15)
+    writePhdr(buf, 7, PT_NOTE, PF_R, notesStart, 0, 0, notesSize, notesSize, 4)
+    return shoff + sectionCount * ELF_SHDR_SIZE
 
 // ============================================================
 // Relocation patching: fix up call offsets to PLT entries
@@ -697,18 +823,17 @@ fn patchRelocs(ctx: &mut LinkContext, relocs: [X86Patch]):
         fnNameNi := patch.name
         fnName: mut = ""
         if fnNameNi >= 0:
-            fnName = istr_get(fnNameNi)
+            fnName = linkStringAt(ctx, fnNameNi)
         pltIdx: mut = -1
         for si in 0..ctx.pltCount:
-            // Same as above: column 0 of ctx.plts stores the PLT name string pointer (the
-            // @ptr_of write side of ctxAddPlt).
-            pltNameStr := unsafe:
-                @str_of(decodeField(ctx.plts, si * 16, signedLittleEndianField(8)))
+            pltNameStr := linkStringAt(ctx, decodeField(ctx.plts, si * 16, signedLittleEndianField(8)))
             if streq(pltNameStr, fnName) != 0:
                 pltIdx = si
                 break
         if pltIdx >= 0:
             callVa := uv + codeOff
+            if byteLoad(ctx.userCode, codeOff) != 232:
+                callVa = callVa - 1
             pltVa2 := pv + 16 + pltIdx * 16
             rel := pltVa2 - callVa - 5
             e2Imm32(ctx.userCode, codeOff, rel)
@@ -727,43 +852,691 @@ fn ctxInit(ctx: &mut LinkContext):
     ctx.textBase = TEXT_BASE
     ctx.userCode = ""
     ctx.userSize = 0
+    ctx.hasVersions = false
+    ctx.staticImage = ""
+    ctx.staticWritable = false
 
 fn ctxSetUserCode(ctx: &mut LinkContext, data: string, sz: int):
     ctx.userCode = data
     ctx.userSize = sz
-// The table stores string pointers as raw words. The write side must take the pointer explicitly (2(a) pattern; @ptr_of must be inside unsafe).
-// 读回对称地还原视图（见 `soFindAny` / `ctxEmitStatic` / 上面的 `ctx.plts` 查找）。
+
+fn linkStringAt(ctx: &LinkContext, index: int) -> string:
+    if index < 0 || index >= sequenceCount(ctx.strings):
+        return ""
+    return ctx.strings[index]
+
+fn linkStringLength(ctx: &LinkContext, index: int) -> int:
+    if index < 0 || index >= sequenceCount(ctx.strings):
+        return 0
+    return strlen(ctx.strings[index])
+
+fn linkStringIntern(ctx: &mut LinkContext, text: string) -> int:
+    index: mut = 0
+    while index < sequenceCount(ctx.strings):
+        if streq(ctx.strings[index], text) != 0:
+            return index
+        index += 1
+    ctx.strings = [...ctx.strings, text]
+    return index
+
+// The shared-object path is stored as a string-table index, not as a raw address.
+fn linkSoPath(ctx: &LinkContext, index: int) -> string:
+    stored := decodeField(ctx.soPaths, index * 8, signedLittleEndianField(8))
+    if stored < 0 || stored >= sequenceCount(ctx.strings):
+        return ""
+    return ctx.strings[stored]
+
+// DT_NEEDED carries the library name, not the filesystem path used to open it.
+fn linkSoBaseName(path: string) -> string:
+    lastSlash: mut = -1
+    for index in 0..strlen(path):
+        if byteLoad(path, index) == 47:
+            lastSlash = index
+    if lastSlash >= 0:
+        return substr(path, lastSlash + 1, strlen(path) - lastSlash - 1)
+    return path
+
+fn linkSoNameSeen(ctx: &LinkContext, upto: int, name: string) -> bool:
+    for index in 0..upto:
+        if strcmp(linkSoBaseName(linkSoPath(ctx, index)), name) == 0:
+            return true
+    return false
+
+// ── GNU symbol versioning ──
+
+type LinkVersionNeed = <
+    library: string
+    name: string
+>
+
+fn linkSoSymbolIndex(buf: string, name: string) -> int?:
+    dynsym := match elfSectionByName(buf, ".dynsym"):
+        | none => return none
+        | found => found
+    dynstr := match elfSectionByName(buf, ".dynstr"):
+        | none => return none
+        | found => found
+    count := dynsym.elfSectionSize / ELF_SYMBOL_SIZE
+    index: mut = 0
+    while index < count:
+        nameOffset := decodeField(buf, dynsym.elfSectionOffset + index * ELF_SYMBOL_SIZE, littleEndianField(4))
+        if nameOffset < dynstr.elfSectionSize:
+            candidate := elfStringAt(buf, dynstr.elfSectionOffset + nameOffset, dynstr.elfSectionSize - nameOffset)
+            if strcmp(candidate, name) == 0:
+                return index
+        index += 1
+    return none
+
+// Read the version name a shared object attaches to one exported symbol.
+// Libraries without .gnu.version / .gnu.version_d are unversioned.
+fn linkSoVersionOfSymbol(buf: string, name: string) -> string?:
+    dynstr := match elfSectionByName(buf, ".dynstr"):
+        | none => return none
+        | found => found
+    versym := match elfSectionByName(buf, ".gnu.version"):
+        | none => return none
+        | found => found
+    verdef := match elfSectionByName(buf, ".gnu.version_d"):
+        | none => return none
+        | found => found
+    symbolIndex := match linkSoSymbolIndex(buf, name):
+        | none => return none
+        | found => found
+    if symbolIndex * 2 + 2 > versym.elfSectionSize:
+        return none
+    rawVersion := readU16(buf, versym.elfSectionOffset + symbolIndex * 2)
+    versionIndex := rawVersion % 32768
+    if versionIndex <= 1:
+        return none
+    pos: mut = verdef.elfSectionOffset
+    limit := verdef.elfSectionOffset + verdef.elfSectionSize
+    while pos + 20 <= limit:
+        ndx := readU16(buf, pos + 4)
+        auxOffset := decodeField(buf, pos + 12, littleEndianField(4))
+        nextOffset := decodeField(buf, pos + 16, littleEndianField(4))
+        if ndx == versionIndex:
+            nameOffset := decodeField(buf, pos + auxOffset, littleEndianField(4))
+            if nameOffset >= dynstr.elfSectionSize:
+                return none
+            return elfStringAt(buf, dynstr.elfSectionOffset + nameOffset, dynstr.elfSectionSize - nameOffset)
+        if nextOffset == 0:
+            break
+        pos = pos + nextOffset
+    return none
+
+fn linkSoVersionForName(ctx: &LinkContext, name: string) -> LinkVersionNeed?:
+    for index in 0..ctx.soCount:
+        path := linkSoPath(ctx, index)
+        buf := readFile(path)
+        if strlen(buf) == 0:
+            next
+        version := match linkSoVersionOfSymbol(buf, name):
+            | none => next
+            | found => found
+        return <library: linkSoBaseName(path), name: version>
+    return none
+
+fn linkVersionNeeds(ctx: &LinkContext) -> [LinkVersionNeed]:
+    needs: [LinkVersionNeed], mut = []
+    for pltIndex in 0..ctx.pltCount:
+        name := linkStringAt(ctx, decodeField(ctx.plts, pltIndex * 16, signedLittleEndianField(8)))
+        version := match linkSoVersionForName(ctx, name):
+            | none => next
+            | found => found
+        seen: mut = false
+        for need in needs:
+            if strcmp(need.library, version.library) == 0 && strcmp(need.name, version.name) == 0:
+                seen = true
+                break
+        if seen == false:
+            needs = [...needs, version]
+    return needs
+
+fn linkVersionNames(ctx: &LinkContext) -> [string]:
+    names: [string], mut = []
+    for need in linkVersionNeeds(ctx):
+        seen: mut = false
+        for existing in names:
+            if strcmp(existing, need.name) == 0:
+                seen = true
+                break
+        if seen == false:
+            names = [...names, need.name]
+    return names
+
+fn linkVersionNameIndex(ctx: &LinkContext, name: string) -> int:
+    index: mut = 0
+    for existing in linkVersionNames(ctx):
+        if strcmp(existing, name) == 0:
+            return index
+        index += 1
+    return -1
+
+fn linkVersionLibraries(ctx: &LinkContext) -> [string]:
+    libraries: [string], mut = []
+    for need in linkVersionNeeds(ctx):
+        seen: mut = false
+        for existing in libraries:
+            if strcmp(existing, need.library) == 0:
+                seen = true
+                break
+        if seen == false:
+            libraries = [...libraries, need.library]
+    return libraries
+
+fn linkVersionCountForLibrary(ctx: &LinkContext, library: string) -> int:
+    count: mut = 0
+    for need in linkVersionNeeds(ctx):
+        if strcmp(need.library, library) == 0:
+            count += 1
+    return count
+
+fn linkDynstrDepOffset(ctx: &LinkContext, name: string) -> int:
+    cp: mut = 1
+    for index in 0..ctx.soCount:
+        depName := linkSoBaseName(linkSoPath(ctx, index))
+        if linkSoNameSeen(ctx, index, depName) == false:
+            if strcmp(depName, name) == 0:
+                return cp
+            cp = cp + strlen(depName) + 1
+    return 0
+
+fn linkDynstrVersionOffset(ctx: &LinkContext, name: string) -> int:
+    cp: mut = 1
+    for index in 0..ctx.soCount:
+        depName := linkSoBaseName(linkSoPath(ctx, index))
+        if linkSoNameSeen(ctx, index, depName) == false:
+            cp = cp + strlen(depName) + 1
+    for existing in linkVersionNames(ctx):
+        if strcmp(existing, name) == 0:
+            return cp
+        cp = cp + strlen(existing) + 1
+    return 0
+
+fn linkDynstrPltStart(ctx: &LinkContext) -> int:
+    cp: mut = 1
+    for index in 0..ctx.soCount:
+        name := linkSoBaseName(linkSoPath(ctx, index))
+        if linkSoNameSeen(ctx, index, name) == false:
+            cp = cp + strlen(name) + 1
+    for versionName in linkVersionNames(ctx):
+        cp = cp + strlen(versionName) + 1
+    return cp
+
+// ── ET_REL / ar static-library reader ──
+
+type LinkObjectSymbolLists = <
+    defined: [string]
+    undefined: [string]
+>
+
+type LinkArchiveMember = <
+    data: string
+    defined: [string]
+    undefined: [string]
+>
+
+fn linkArrayContains(values: [string], needle: string) -> bool:
+    for value in values:
+        if strcmp(value, needle) == 0:
+            return true
+    return false
+
+fn linkParseDecimal(text: string, start: int, count: int) -> int:
+    value: mut = 0
+    index: mut = 0
+    while index < count:
+        code := byteLoad(text, start + index)
+        if code >= 48 && code <= 57:
+            value = value * 10 + (code - 48)
+        else if value > 0:
+            break
+        index += 1
+    return value
+
+fn linkObjectSymbolLists(data: string) -> LinkObjectSymbolLists:
+    symtab := match elfSectionByName(data, ".symtab"):
+        | none => return <defined: [], undefined: []>
+        | found => found
+    strtab := elfSectionHeaderAt(data, symtab.elfSectionLink)
+    count := symtab.elfSectionSize / ELF_SYMBOL_SIZE
+    defined: [string], mut = []
+    undefined: [string], mut = []
+    index: mut = 1
+    while index < count:
+        row := symtab.elfSectionOffset + index * ELF_SYMBOL_SIZE
+        nameOffset := decodeField(data, row, littleEndianField(4))
+        info := byteLoad(data, row + 4)
+        bind := info / 16
+        shndx := readU16(data, row + 6)
+        if bind == STB_GLOBAL || bind == STB_WEAK:
+            if nameOffset < strtab.elfSectionSize:
+                name := elfStringAt(data, strtab.elfSectionOffset + nameOffset, strtab.elfSectionSize - nameOffset)
+                if strlen(name) > 0:
+                    if shndx == SHN_UNDEF:
+                        if strcmp(name, "_GLOBAL_OFFSET_TABLE_") != 0 && linkArrayContains(undefined, name) == false:
+                            undefined = [...undefined, name]
+                    else:
+                        if linkArrayContains(defined, name) == false:
+                            defined = [...defined, name]
+        index += 1
+    return <defined: defined, undefined: undefined>
+
+fn linkObjectIsRelocatable(data: string) -> bool:
+    if strlen(data) < EHDR_SIZE:
+        return false
+    if byteLoad(data, 0) != 127 || byteLoad(data, 1) != 69 || byteLoad(data, 2) != 76 || byteLoad(data, 3) != 70:
+        return false
+    if readU16(data, E_TYPE) != ET_REL:
+        return false
+    return readU16(data, E_MACH) == EM_X86_64
+
+fn linkReadArchiveObjects(path: string) -> [LinkArchiveMember]:
+    raw := readFile(path)
+    if strlen(raw) == 0:
+        return []
+    if strlen(raw) >= 8 && substr(raw, 0, 8) == "!<arch>\n":
+        members: [LinkArchiveMember], mut = []
+        pos: mut = 8
+        while pos + 60 <= strlen(raw):
+            size := linkParseDecimal(raw, pos + 48, 10)
+            dataStart := pos + 60
+            if size > 0 && dataStart + size <= strlen(raw):
+                data := substr(raw, dataStart, size)
+                if linkObjectIsRelocatable(data):
+                    symbols := linkObjectSymbolLists(data)
+                    members = [...members, <data: data, defined: symbols.defined, undefined: symbols.undefined>]
+            pos = dataStart + size
+            if pos % 2 != 0:
+                pos += 1
+        return members
+    if linkObjectIsRelocatable(raw):
+        symbols := linkObjectSymbolLists(raw)
+        return [<data: raw, defined: symbols.defined, undefined: symbols.undefined>]
+    return []
+
+fn linkRequiredNames(ctx: &LinkContext, relocs: [X86Patch], addrRelocs: [X86Patch], addrRipRelocs: [X86Patch]) -> [string]:
+    names: [string], mut = []
+    for patch in relocs:
+        name := linkStringAt(ctx, patch.name)
+        if strlen(name) > 0 && linkArrayContains(names, name) == false:
+            names = [...names, name]
+    for patch in addrRelocs:
+        name := linkStringAt(ctx, patch.name)
+        if strlen(name) > 0 && linkArrayContains(names, name) == false:
+            names = [...names, name]
+    for patch in addrRipRelocs:
+        name := linkStringAt(ctx, patch.name)
+        if strlen(name) > 0 && linkArrayContains(names, name) == false:
+            names = [...names, name]
+    return names
+
+fn linkSelectArchiveMembers(members: [LinkArchiveMember], required: [string]) -> [int]:
+    selected: [int], mut = []
+    needed: [string], mut = [...required]
+    cursor: mut = 0
+    while cursor < sequenceCount(needed):
+        name := needed[cursor]
+        cursor += 1
+        already := false
+        for selectedIndex in selected:
+            if linkArrayContains(members[selectedIndex].defined, name):
+                already = true
+                break
+        if already:
+            next
+        owner: mut = -1
+        memberIndex: mut = 0
+        while memberIndex < sequenceCount(members):
+            if linkArrayContains(members[memberIndex].defined, name):
+                owner = memberIndex
+                break
+            memberIndex += 1
+        if owner < 0:
+            return []
+        selected = [...selected, owner]
+        for undefinedName in members[owner].undefined:
+            if linkArrayContains(needed, undefinedName) == false:
+                needed = [...needed, undefinedName]
+    return selected
+
+type LinkObjectSymbol = <
+    name: string
+    sectionIndex: int
+    value: int
+>
+
+fn linkAlignUp(value: int, alignment: int) -> int:
+    if alignment <= 1:
+        return value
+    return (value + alignment - 1) / alignment * alignment
+
+fn linkObjectSymbolAt(data: string, index: int) -> LinkObjectSymbol:
+    symtab := match elfSectionByName(data, ".symtab"):
+        | none => return <name: "", sectionIndex: 0, value: 0>
+        | found => found
+    strtab := elfSectionHeaderAt(data, symtab.elfSectionLink)
+    row := symtab.elfSectionOffset + index * ELF_SYMBOL_SIZE
+    if row + ELF_SYMBOL_SIZE > strlen(data):
+        return <name: "", sectionIndex: 0, value: 0>
+    nameOffset := decodeField(data, row, littleEndianField(4))
+    name := ""
+    if nameOffset < strtab.elfSectionSize:
+        name = elfStringAt(data, strtab.elfSectionOffset + nameOffset, strtab.elfSectionSize - nameOffset)
+    return <name: name, sectionIndex: readU16(data, row + 6), value: decodeField(data, row + 8, littleEndianField(8))>
+
+// Build the in-memory ELF image that the existing static link path consumes as
+// if it were a shared object's .text. The image has .text, .dynsym and .dynstr;
+// it deliberately has no loadable program headers because it is only a symbol
+// and code container, not an executable itself.
+fn linkBuildStaticImage(blob: string, names: [string], values: [int]) -> string:
+    textSize := strlen(blob)
+    dynstrSize := 1
+    for name in names:
+        dynstrSize += strlen(name) + 1
+    dynsymSize := (sequenceCount(names) + 1) * ELF_SYMBOL_SIZE
+    shstrNames: [string] = [".dynsym", ".dynstr", ".text", ".shstrtab"]
+    shstrSize := 1
+    for name in shstrNames:
+        shstrSize += strlen(name) + 1
+    dynstrStart := EHDR_SIZE
+    dynsymStart := linkAlignUp(dynstrStart + dynstrSize, 8)
+    textStart := linkAlignUp(dynsymStart + dynsymSize, 16)
+    shstrStart := linkAlignUp(textStart + textSize, 8)
+    shoff := linkAlignUp(shstrStart + shstrSize, 8)
+    total := shoff + 5 * ELF_SHDR_SIZE
+    image := alloc(total)
+    for zi in 0..total:
+        byteStore(image, zi, 0)
+    elfWriteHeader(image, ET_DYN, EM_X86_64, 0, 0, shoff, 0, 5, 4, ELFOSABI_SYSV, 0, 0)
+    byteStore(image, dynstrStart, 0)
+    cp: mut = dynstrStart + 1
+    nameOffsets: [int], mut = []
+    for name in names:
+        nameOffsets = [...nameOffsets, cp - dynstrStart]
+        cp = elfWriteName(image, cp, name)
+    for index in 0..textSize:
+        byteStore(image, textStart + index, byteLoad(blob, index))
+    symbolIndex: mut = 0
+    while symbolIndex < sequenceCount(names):
+        elfWriteSymbol(image, dynsymStart + (symbolIndex + 1) * ELF_SYMBOL_SIZE, nameOffsets[symbolIndex], elfSymbolInfo(STB_GLOBAL, STT_FUNC), 0, 3, 4096 + values[symbolIndex], 0)
+        symbolIndex += 1
+    byteStore(image, shstrStart, 0)
+    cp = shstrStart + 1
+    shstrOffsets: [int], mut = []
+    for name in shstrNames:
+        shstrOffsets = [...shstrOffsets, cp - shstrStart]
+        cp = elfWriteName(image, cp, name)
+    sections: [ElfSectionHeader] = [
+        <elfNameOffset: 0, elfSectionType: SHT_NULL, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: 0, elfSectionSize: 0, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 0, elfSectionEntrySize: 0>,
+        <elfNameOffset: shstrOffsets[0], elfSectionType: SHT_DYNSYM, elfSectionFlags: SHF_ALLOC, elfSectionAddress: 12288, elfSectionOffset: dynsymStart, elfSectionSize: dynsymSize, elfSectionLink: 2, elfSectionInfo: 1, elfSectionAlign: 8, elfSectionEntrySize: ELF_SYMBOL_SIZE>,
+        <elfNameOffset: shstrOffsets[1], elfSectionType: SHT_STRTAB, elfSectionFlags: SHF_ALLOC, elfSectionAddress: 8192, elfSectionOffset: dynstrStart, elfSectionSize: dynstrSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+        <elfNameOffset: shstrOffsets[2], elfSectionType: SHT_PROGBITS, elfSectionFlags: SHF_ALLOC + SHF_EXECINSTR, elfSectionAddress: 4096, elfSectionOffset: textStart, elfSectionSize: textSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 16, elfSectionEntrySize: 0>,
+        <elfNameOffset: shstrOffsets[3], elfSectionType: SHT_STRTAB, elfSectionFlags: 0, elfSectionAddress: 0, elfSectionOffset: shstrStart, elfSectionSize: shstrSize, elfSectionLink: 0, elfSectionInfo: 0, elfSectionAlign: 1, elfSectionEntrySize: 0>,
+    ]
+    elfWriteSectionHeaders(image, shoff, sections)
+    return image
+
+fn linkLookupSymbol(names: [string], values: [int], name: string) -> int:
+    index: mut = 0
+    while index < sequenceCount(names):
+        if strcmp(names[index], name) == 0:
+            return values[index]
+        index += 1
+    return -1
+
+fn linkPathIsArchiveOrObject(path: string) -> bool:
+    raw := readFile(path)
+    if strlen(raw) >= 8 && substr(raw, 0, 8) == "!<arch>\n":
+        return true
+    return linkObjectIsRelocatable(raw)
+
+fn linkRelocationEntryCount(selectedData: [string]) -> int:
+    count: mut = 0
+    for data in selectedData:
+        sectionCount := elfSectionCount(data)
+        sectionIndex: mut = 0
+        while sectionIndex < sectionCount:
+            section := elfSectionHeaderAt(data, sectionIndex)
+            if section.elfSectionType == SHT_RELA:
+                count += section.elfSectionSize / 24
+            sectionIndex += 1
+    return count
+
+fn linkStaticArchiveImage(ctx: &mut LinkContext, path: string, loadBase: int, relocs: [X86Patch], addrRelocs: [X86Patch], addrRipRelocs: [X86Patch]) -> string:
+    members := linkReadArchiveObjects(path)
+    if sequenceCount(members) == 0:
+        return ""
+    required := linkRequiredNames(ctx, relocs, addrRelocs, addrRipRelocs)
+    selected := linkSelectArchiveMembers(members, required)
+    if sequenceCount(required) > 0 && sequenceCount(selected) == 0:
+        return ""
+    selectedData: [string], mut = []
+    for memberIndex in selected:
+        selectedData = [...selectedData, members[memberIndex].data]
+    relocationEntryCount := linkRelocationEntryCount(selectedData)
+    bases: [[int]], mut = []
+    blobSize: mut = 0
+    for data in selectedData:
+        sectionCount := elfSectionCount(data)
+        objectBases: [int], mut = []
+        sectionIndex: mut = 0
+        while sectionIndex < sectionCount:
+            section := elfSectionHeaderAt(data, sectionIndex)
+            flags := section.elfSectionFlags
+            alloc := (flags / 2) % 2
+            write := flags % 2
+            baseValue: mut = -1
+            if section.elfSectionSize > 0:
+                tls := (flags / SHF_TLS) % 2
+                if alloc != 0 && tls != 0:
+                    return ""
+                include := false
+                if alloc != 0 && write != 0:
+                    include = true
+                else if alloc != 0 && section.elfSectionType == SHT_PROGBITS:
+                    include = true
+                if include:
+                    alignment := section.elfSectionAlign
+                    if alignment < 1:
+                        alignment = 1
+                    blobSize = linkAlignUp(blobSize, alignment)
+                    baseValue = blobSize
+                    blobSize += section.elfSectionSize
+                    if write != 0:
+                        ctx.staticWritable = true
+            objectBases = [...objectBases, baseValue]
+            sectionIndex += 1
+        bases = [...bases, objectBases]
+    gotOffset := blobSize
+    blobSize += relocationEntryCount * 8
+    blob := alloc(blobSize)
+    for zi in 0..blobSize:
+        byteStore(blob, zi, 0)
+    objectIndex: mut = 0
+    while objectIndex < sequenceCount(selectedData):
+        data := selectedData[objectIndex]
+        objectBases := bases[objectIndex]
+        sectionIndex := 0
+        while sectionIndex < sequenceCount(objectBases):
+            baseValue := objectBases[sectionIndex]
+            if baseValue >= 0:
+                section := elfSectionHeaderAt(data, sectionIndex)
+                if section.elfSectionType != SHT_NOBITS:
+                    offset: mut = 0
+                    while offset < section.elfSectionSize:
+                        byteStore(blob, baseValue + offset, byteLoad(data, section.elfSectionOffset + offset))
+                        offset += 1
+            sectionIndex += 1
+        objectIndex += 1
+    symbolNames: [string], mut = []
+    symbolValues: [int], mut = []
+    objectIndex = 0
+    while objectIndex < sequenceCount(selectedData):
+        data := selectedData[objectIndex]
+        objectBases := bases[objectIndex]
+        symtab := match elfSectionByName(data, ".symtab"):
+            | none => next
+            | found => found
+        strtab := elfSectionHeaderAt(data, symtab.elfSectionLink)
+        count := symtab.elfSectionSize / ELF_SYMBOL_SIZE
+        symbolIndex: mut = 1
+        while symbolIndex < count:
+            row := symtab.elfSectionOffset + symbolIndex * ELF_SYMBOL_SIZE
+            nameOffset := decodeField(data, row, littleEndianField(4))
+            bind := byteLoad(data, row + 4) / 16
+            shndx := readU16(data, row + 6)
+            if (bind == STB_GLOBAL || bind == STB_WEAK) && shndx != SHN_UNDEF && shndx < sequenceCount(objectBases):
+                baseValue := objectBases[shndx]
+                if baseValue >= 0:
+                    name := ""
+                    if nameOffset < strtab.elfSectionSize:
+                        name = elfStringAt(data, strtab.elfSectionOffset + nameOffset, strtab.elfSectionSize - nameOffset)
+                    if strlen(name) > 0 && linkArrayContains(symbolNames, name) == false:
+                        symbolNames = [...symbolNames, name]
+                        symbolValues = [...symbolValues, baseValue + decodeField(data, row + 8, littleEndianField(8))]
+            symbolIndex += 1
+        objectIndex += 1
+    objectIndex = 0
+    gotCursor: mut = gotOffset
+    while objectIndex < sequenceCount(selectedData):
+        data := selectedData[objectIndex]
+        objectBases := bases[objectIndex]
+        sectionCount := elfSectionCount(data)
+        sectionIndex: mut = 0
+        while sectionIndex < sectionCount:
+            relocation := elfSectionHeaderAt(data, sectionIndex)
+            if relocation.elfSectionType == SHT_RELA && relocation.elfSectionInfo < sequenceCount(objectBases):
+                targetBase := objectBases[relocation.elfSectionInfo]
+                if targetBase >= 0:
+                    count := relocation.elfSectionSize / 24
+                    entryIndex: mut = 0
+                    while entryIndex < count:
+                        row := relocation.elfSectionOffset + entryIndex * 24
+                        rOffset := decodeField(data, row, littleEndianField(8))
+                        rInfo := decodeField(data, row + 8, littleEndianField(8))
+                        addend := decodeField(data, row + 16, signedLittleEndianField(8))
+                        symbolIndex := rInfo / 4294967296
+                        relType := rInfo % 4294967296
+                        if relType == 0:
+                            next
+                        symbol := linkObjectSymbolAt(data, symbolIndex)
+                        target: mut = -1
+                        if symbol.sectionIndex == SHN_UNDEF:
+                            target = linkLookupSymbol(symbolNames, symbolValues, symbol.name)
+                        else if symbol.sectionIndex == SHN_ABS:
+                            target = symbol.value
+                        else if symbol.sectionIndex < sequenceCount(objectBases) && objectBases[symbol.sectionIndex] >= 0:
+                            target = objectBases[symbol.sectionIndex] + symbol.value
+                        if target < 0:
+                            return ""
+                        patchOffset := targetBase + rOffset
+                        if relType == 1:
+                            encodeField(blob, patchOffset, loadBase + target + addend, littleEndianField(8))
+                        else if relType == 2 || relType == 4:
+                            encodeField(blob, patchOffset, target + addend - patchOffset, littleEndianField(4))
+                        else if relType == 10 || relType == 11:
+                            encodeField(blob, patchOffset, loadBase + target + addend, littleEndianField(4))
+                        else if relType == 24:
+                            encodeField(blob, patchOffset, target + addend - patchOffset, littleEndianField(8))
+                        else if relType == 9 || relType == 41 || relType == 42:
+                            gotSlot := gotCursor
+                            gotCursor += 8
+                            encodeField(blob, gotSlot, loadBase + target, littleEndianField(8))
+                            encodeField(blob, patchOffset, gotSlot + addend - patchOffset, littleEndianField(4))
+                        else:
+                            return ""
+                        entryIndex += 1
+            sectionIndex += 1
+        objectIndex += 1
+    return linkBuildStaticImage(blob, symbolNames, symbolValues)
+
+fn linkSysvHash(name: string) -> int:
+    h: mut = 0
+    for index in 0..strlen(name):
+        h = wordAdd(wordMul(h, 16, 32), byteLoad(name, index), 32)
+        g := wordAnd(h, 4026531840, 32)
+        if g != 0:
+            h = wordXor(h, wordShr(g, 24, 32), 32)
+            h = wordAnd(h, wordNot(g, 32), 32)
+    return h
+
+fn linkGnuHash(name: string) -> int:
+    h: mut = 5381
+    for index in 0..strlen(name):
+        h = wordAdd(wordMul(h, 33, 32), byteLoad(name, index), 32)
+    return h
+
+fn linkSysvHashSize(pltCount: int) -> int:
+    return 16 + 4 * pltCount
+
+fn linkGnuHashSize(pltCount: int) -> int:
+    return 28 + 4 * pltCount
+// The table stores string-table indices; the string values live in `ctx.strings`.
 fn ctxAddSo(ctx: &mut LinkContext, path: string):
     dynGrowSo(ctx, ctx.soCount + 1)
-    pathPtr := unsafe:
-        @ptr_of(path)
-    encodeField(ctx.soPaths, ctx.soCount * 8, pathPtr, littleEndianField(8))
+    pathIndex := linkStringIntern(ctx, path)
+    encodeField(ctx.soPaths, ctx.soCount * 8, pathIndex, littleEndianField(8))
     ctx.soCount = ctx.soCount + 1
 fn ctxAddPlt(ctx: &mut LinkContext, name: string, soIdx: int):
     dynGrowPlts(ctx, ctx.pltCount + 1)
-    namePtr := unsafe:
-        @ptr_of(name)
-    encodeField(ctx.plts, ctx.pltCount * 16, namePtr, littleEndianField(8))
+    nameIndex := linkStringIntern(ctx, name)
+    encodeField(ctx.plts, ctx.pltCount * 16, nameIndex, littleEndianField(8))
     encodeField(ctx.plts, ctx.pltCount * 16 + 8, soIdx, littleEndianField(8))
     ctx.pltCount = ctx.pltCount + 1
 
+fn ctxAddPltUnique(ctx: &mut LinkContext, name: string, soIdx: int) -> int:
+    for index in 0..ctx.pltCount:
+        if strcmp(linkStringAt(ctx, decodeField(ctx.plts, index * 16, signedLittleEndianField(8))), name) == 0:
+            return index
+    ctxAddPlt(ctx, name, soIdx)
+    return ctx.pltCount - 1
+
+fn linkPltIndexOf(ctx: &LinkContext, name: string) -> int:
+    for index in 0..ctx.pltCount:
+        if strcmp(linkStringAt(ctx, decodeField(ctx.plts, index * 16, signedLittleEndianField(8))), name) == 0:
+            return index
+    return -1
+
 // Produce dynamically-linked ELF executable
-fn ctxEmitDyn(ctx: &mut LinkContext, buf: string, path: string, relocs: [X86Patch]) -> LinkResult:
+fn ctxEmitDyn(ctx: &mut LinkContext, buf: string, path: string, relocs: [X86Patch], addrRelocs: [X86Patch], addrRipRelocs: [X86Patch], layout: &ElfLayout) -> LinkResult:
+    ctx.hasVersions = sequenceCount(linkVersionNeeds(ctx)) > 0
     cnew(ctx, 0)
-    cnew(ctx, 1)
     cnew(ctx, 2)
     cnew(ctx, 3)
-    cnew(ctx, 4)
-    cnew(ctx, 5)
+    cnew(ctx, 1)
     cnew(ctx, 6)
     cnew(ctx, 7)
     cnew(ctx, 8)
-    linkLayout(ctx, )
+    cnew(ctx, 9)
+    if ctx.hasVersions:
+        cnew(ctx, 10)
+        cnew(ctx, 11)
+    cnew(ctx, 5)
+    cnew(ctx, 4)
+    linkLayout(ctx, layout)
     patchRelocs(ctx, relocs)
-    total := decodeField(ctx.chVaddr, (ctx.chCount - 1) * 8, signedLittleEndianField(8)) + decodeField(ctx.chSize, (ctx.chCount - 1) * 8, signedLittleEndianField(8)) - ctx.textBase
+    // Function addresses are linker-resolved externals too. A direct symbol
+    // reference materializes the PLT entry address, so address-of, passing the
+    // function value and indirect calls all share one address representation.
+    pltBase := decodeField(ctx.chVaddr, x86RequiredVar(cby(ctx, 3)) * 8, signedLittleEndianField(8))
+    for patch in addrRelocs:
+        name := linkStringAt(ctx, patch.name)
+        pltIndex := linkPltIndexOf(ctx, name)
+        codeOff := patch.position - codeOffset()
+        if pltIndex >= 0 && codeOff >= 0 && codeOff + 8 <= ctx.userSize:
+            encodeField(ctx.userCode, codeOff, pltBase + 16 + pltIndex * 16, littleEndianField(8))
+    for patch in addrRipRelocs:
+        name := linkStringAt(ctx, patch.name)
+        pltIndex := linkPltIndexOf(ctx, name)
+        codeOff := patch.position - codeOffset()
+        if pltIndex >= 0 && codeOff >= 0 && codeOff + 4 <= ctx.userSize:
+            targetVa := pltBase + 16 + pltIndex * 16
+            e2Imm32(ctx.userCode, codeOff, targetVa - (TEXT_BASE + patch.position + 4))
+    total := decodeField(ctx.chFoff, (ctx.chCount - 1) * 8, signedLittleEndianField(8)) + decodeField(ctx.chSize, (ctx.chCount - 1) * 8, signedLittleEndianField(8))
     println(intStr(total))
-    linkEmit(ctx, buf, total, 0)
-    fileEnd := linkAppendSections(ctx, buf, total)
+    linkEmit(ctx, buf, total, 0, layout)
+    fileEnd := linkAppendSections(ctx, buf, total, layout)
     fd := syscall3(2, path, 577, linuxModeExec())  // 0755: executable ELF output
     if fd < 0:
         return LinkResult::Failed
@@ -773,54 +1546,37 @@ fn ctxEmitDyn(ctx: &mut LinkContext, buf: string, path: string, relocs: [X86Patc
 
 fn soParseText(ctx: &mut LinkContext, buf: string) -> bool:
     // Find the executable PROGBITS section (.text) in the .so
-    if strlen(buf) < 64:
+    if strlen(buf) < EHDR_SIZE:
         return false
-    eShoff := decodeField(buf, 40, signedLittleEndianField(8))
-    eShnum := readU16(buf, 60)
+    eShnum := elfSectionCount(buf)
     // A normal linker may place .init/.plt before .text. The old first-match
     // scan copied one of those stubs and then resolved symbols against the
     // wrong address range. Prefer the exact .text name from shstrtab.
-    eShstrndx := readU16(buf, 62)
+    eShstrndx := elfSectionNameIndex(buf)
     shstrOff: mut = 0
     shstrSz: mut = 0
     if eShstrndx < eShnum:
-        sh := eShoff + eShstrndx * 64
-        shstrOff = decodeField(buf, sh + 24, signedLittleEndianField(8))
-        shstrSz = decodeField(buf, sh + 32, signedLittleEndianField(8))
-    i: mut = 0
+        shstr := elfSectionHeaderAt(buf, eShstrndx)
+        shstrOff = shstr.elfSectionOffset
+        shstrSz = shstr.elfSectionSize
     fallbackOff: mut = -1
     fallbackSz: mut = 0
     fallbackAddr: mut = 0
     for i in 0..eShnum:
-        t := decodeField(buf, eShoff+i*64+4, littleEndianField(4))
-        fl := decodeField(buf, eShoff+i*64+8, signedLittleEndianField(8))
-        a := decodeField(buf, eShoff+i*64+16, signedLittleEndianField(8))
-        o := decodeField(buf, eShoff+i*64+24, signedLittleEndianField(8))
-        s := decodeField(buf, eShoff+i*64+32, signedLittleEndianField(8))
+        section := elfSectionHeaderAt(buf, i)
         // SHT_PROGBITS(1) + SHF_ALLOC|SHF_EXECINSTR(6) = .text
-        if t == 1 && fl == 6 && s > 0:
+        if section.elfSectionType == SHT_PROGBITS && section.elfSectionFlags == SHF_ALLOC + SHF_EXECINSTR && section.elfSectionSize > 0:
             if fallbackOff < 0:
-                fallbackOff = o
-                fallbackSz = s
-                fallbackAddr = a
-            if shstrOff > 0 && shstrSz > 0:
-                nm: mut = ""
-                p := eShoff + i * 64
-                no := decodeField(buf, p, littleEndianField(4))
-                if no < shstrSz:
-                    k: mut = no
-                    for k in 0..shstrSz:
-                        c := byteLoad(buf, shstrOff + k)
-                        if c == 0:
-                            break
-                        one := get_char(" ", 0)
-                        byteStore(one, 0, c)
-                        nm = nm + one
-                    if streq(nm, ".text") != 0:
-                        ctx.soOff = o
-                        ctx.soSz = s
-                        ctx.soAddr = a
-                        return true
+                fallbackOff = section.elfSectionOffset
+                fallbackSz = section.elfSectionSize
+                fallbackAddr = section.elfSectionAddress
+            if shstrOff > 0 && shstrSz > 0 && section.elfNameOffset < shstrSz:
+                nm := elfStringAt(buf, shstrOff + section.elfNameOffset, shstrSz - section.elfNameOffset)
+                if streq(nm, ".text") != 0:
+                    ctx.soOff = section.elfSectionOffset
+                    ctx.soSz = section.elfSectionSize
+                    ctx.soAddr = section.elfSectionAddress
+                    return true
     if fallbackOff >= 0:
         ctx.soOff = fallbackOff
         ctx.soSz = fallbackSz
@@ -832,17 +1588,26 @@ fn soParseText(ctx: &mut LinkContext, buf: string) -> bool:
 // the user code, resolve external calls against its symbols, and write a single
 // RX PT_LOAD plus a RW heap segment at the BSS page. Returns file size, -1 for
 // I/O or layout errors, and -2 for unresolved symbols.
-fn ctxEmitStatic(ctx: &mut LinkContext, buf: string, path: string, layout: &ElfLayout, bigEnabled: bool, relocs: [X86Patch]) -> LinkResult:
+fn ctxEmitStatic(ctx: &mut LinkContext, buf: string, path: string, layout: &ElfLayout, codeWritable: bool, relocs: [X86Patch], addrRelocs: [X86Patch], addrRipRelocs: [X86Patch]) -> LinkResult:
+    if ctx.soCount > 0:
+        firstPath := linkSoPath(ctx, 0)
+        if linkPathIsArchiveOrObject(firstPath):
+            image := linkStaticArchiveImage(ctx, firstPath, TEXT_BASE + codeOffset() + ctx.userSize, relocs, addrRelocs, addrRipRelocs)
+            if strlen(image) == 0:
+                println("error: 静态库中没有找到所需的外部符号")
+                return LinkResult::Failed
+            ctx.staticImage = image
     soBuf: mut = ""
+    if strlen(ctx.staticImage) > 0:
+        soBuf = ctx.staticImage
+        if soParseText(ctx, soBuf) == false:
+            return LinkResult::Failed
     for si in 0..ctx.soCount:
-        sp := decodeField(ctx.soPaths, si * 8, signedLittleEndianField(8))
-        // sp is a raw-word string pointer. Restore the view explicitly before use (2(a) pattern; each use restores it inside unsafe).
-        spStr := unsafe:
-            @str_of(sp)
+        if strlen(ctx.staticImage) > 0:
+            break
+        spStr := linkSoPath(ctx, si)
         if strlen(spStr) > 0:
-            spStr2 := unsafe:
-                @str_of(sp)
-            b := readFile(spStr2)
+            b := readFile(spStr)
             if strlen(b) > 0 && soParseText(ctx, b):
                 soBuf = b
                 break
@@ -896,7 +1661,7 @@ fn ctxEmitStatic(ctx: &mut LinkContext, buf: string, path: string, layout: &ElfL
     unresolved: mut = 0
     for patch in relocs:
         absPos := patch.position
-        fnName := istr_get(patch.name)
+        fnName := linkStringAt(ctx, patch.name)
         if strlen(fnName) > 0:
             symOpt := soFind(soBuf, fnName)
             if symOpt == none:
@@ -926,48 +1691,51 @@ fn ctxEmitStatic(ctx: &mut LinkContext, buf: string, path: string, layout: &ElfL
             targetVa := TEXT_BASE + soOut + funcOff
             rel := targetVa - (TEXT_BASE + callPos + 5)
             e2Imm32(buf, callPos + 1, rel)
+    // Absolute function addresses (address-of, function values, indirect
+    // targets) resolve to the same loaded library code in a static link.
+    for patch in addrRelocs:
+        fnName := linkStringAt(ctx, patch.name)
+        symOpt := soFind(soBuf, fnName)
+        if symOpt == none:
+            println("error: 无法解析外部函数地址（静态链接）：" + fnName)
+            unresolved = unresolved + 1
+            next
+        symAddr := x86RequiredVar(symOpt)
+        if symAddr < ctx.soAddr || symAddr >= ctx.soAddr + ctx.soSz:
+            println("error: 无法解析外部函数地址（静态链接）：" + fnName)
+            unresolved = unresolved + 1
+            next
+        encodeField(buf, patch.position, TEXT_BASE + soOut + (symAddr - ctx.soAddr), littleEndianField(8))
+    for patch in addrRipRelocs:
+        fnName := linkStringAt(ctx, patch.name)
+        symOpt := soFind(soBuf, fnName)
+        if symOpt == none:
+            println("error: 无法解析外部函数地址（静态链接）：" + fnName)
+            unresolved = unresolved + 1
+            next
+        symAddr := x86RequiredVar(symOpt)
+        if symAddr < ctx.soAddr || symAddr >= ctx.soAddr + ctx.soSz:
+            println("error: 无法解析外部函数地址（静态链接）：" + fnName)
+            unresolved = unresolved + 1
+            next
+        targetVa := TEXT_BASE + soOut + (symAddr - ctx.soAddr)
+        e2Imm32(buf, patch.position, targetVa - (TEXT_BASE + patch.position + 4))
     if unresolved > 0:
         return LinkResult::Unresolved
 
-    // ELF header: single PT_LOAD
-    byteStore(buf,0,127)
-    byteStore(buf,1,69)
-    byteStore(buf,2,76)
-    byteStore(buf,3,70)
-    byteStore(buf,4,2)
-    byteStore(buf,5,1)
-    byteStore(buf,6,1)
-    e2Imm16(buf,16,2)
-    e2Imm16(buf,18,62)
-    e2Imm32(buf,20,1)
-    encodeField(buf, 24, TEXT_BASE + entryOff, littleEndianField(8))  // entry = bss_init -> _start
-    encodeField(buf, 32, 64, littleEndianField(8))
-    encodeField(buf, 40, 0, littleEndianField(8))
-    e2Imm16(buf,52,64)
-    e2Imm16(buf,54,56)
-    e2Imm16(buf,56,2)
-    e2Imm16(buf,58,64)
-    e2Imm32(buf,64,1)
-    if bigEnabled:
-        // The BigInt runtime blob carries g_bi_error/g_bi_rem in the code
-        // segment.  Static --link copies the code into a single load segment;
-        // keep those runtime words writable.
-        e2Imm32(buf,68,7)
-    else:
-        e2Imm32(buf,68,5)
-    encodeField(buf, 72, 0, littleEndianField(8))
-    encodeField(buf, 80, TEXT_BASE, littleEndianField(8))
-    encodeField(buf, 88, TEXT_BASE, littleEndianField(8))
-    encodeField(buf, 96, total, littleEndianField(8))
-    encodeField(buf, 104, total, littleEndianField(8))
-    encodeField(buf, 112, 4096, littleEndianField(8))
+    // ELF header: two PT_LOAD segments
+    elfWriteHeader(buf, ET_EXEC, EM_X86_64, TEXT_BASE + entryOff, EHDR_SIZE, 0, 2, 0, 0, ELFOSABI_SYSV, 0, 0)
+    loadFlags: mut = PF_RX
+    if codeWritable || ctx.staticWritable:
+        // Runtime blobs carry writable state in the code segment. Static --link
+        // copies the code into a single load segment; keep it writable.
+        loadFlags = PF_R + PF_W + PF_X
+    writePhdr(buf, 0, PT_LOAD, loadFlags, 0, TEXT_BASE, TEXT_BASE, total, total, 4096)
     // Map the writable anonymous load at the BSS page that elfGen used for
     // the original code image. User code keeps its original offset, so its
     // absolute and RIP-relative global references land here.
-    bssMemsz: mut = HEAP_RESERVE_BYTES + 65536
-    if layout.dataMemsz != none:
-        bssMemsz = x86RequiredVar(layout.dataMemsz)
-    writePhdr(buf, 1, 1, 6, 0, bssPage, bssPage, 0, bssMemsz, 4096)
+    bssMemsz := x86RequiredVar(layout.dataMemsz)
+    writePhdr(buf, 1, PT_LOAD, PF_RW, 0, bssPage, bssPage, 0, bssMemsz, 4096)
 
     fileEnd := linkAppendTextSections(buf, total, codeOffset())
     fd := syscall3(2, path, 577, linuxModeExec())  // 0755: executable ELF output

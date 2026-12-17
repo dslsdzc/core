@@ -133,8 +133,8 @@ fn comptimeExpression(state: &mut CompilerState, scope: ComptimeScope, bindings:
             comptimeOutcome(ComptimeValue::NoneValue)
         | AstNode::Ident(<span: span, name: name>) =>
             match comptimeLookup(bindings, name):
-                | found => comptimeOutcome(found)
                 | none => <value: none, declarations: [], diagnostics: [comptimeDiagnostic("compile-time evaluation cannot resolve '" + internedString(state, name) + "'", span)], returned: false>
+                | found => comptimeOutcome(found)
         | AstNode::Unary(<span: span, operator: operator, operand: operand, mutable: mutable>) =>
             inner := comptimeExpression(state, scope, bindings, operand, run)
             match inner.value:
@@ -158,8 +158,8 @@ fn comptimeExpression(state: &mut CompilerState, scope: ComptimeScope, bindings:
                         | other =>
                             combined := comptimeBinary(operator, actual, other)
                             match combined:
-                                | found => <value: found, declarations: [...leftValue.declarations, ...rightValue.declarations], diagnostics: [...leftValue.diagnostics, ...rightValue.diagnostics], returned: false>
                                 | none => <value: none, declarations: [...leftValue.declarations, ...rightValue.declarations], diagnostics: [...leftValue.diagnostics, ...rightValue.diagnostics, comptimeDiagnostic("unsupported compile-time binary operation", span)], returned: false>
+                                | found => <value: found, declarations: [...leftValue.declarations, ...rightValue.declarations], diagnostics: [...leftValue.diagnostics, ...rightValue.diagnostics], returned: false>
         | AstNode::Block(<span: span, statements: statements>) =>
             comptimeBlock(state, scope, bindings, statements, run)
         | AstNode::If(<span: span, condition: condition, binding: binding, thenBranch: thenBranch, elseBranch: elseBranch>) =>

@@ -32,6 +32,8 @@ a.out
 a.out
 .superpowers/
 .serena/
+# Local compiler cache and crash diagnostics store; never commit generated state.
+.core/
 
 external/
 # runtime assembly is part of the platform layer and must be tracked

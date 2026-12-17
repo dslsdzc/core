@@ -14,14 +14,23 @@ fn mappingDefaultDomain() -> string:
     return "cpu"
 
 fn mappingRegionOwner(hdfg: &Hdfg, regionStart: int) -> int?:
-    index: int, mut = 0
-    for start in hdfg.dataflowFunctionStarts:
-        count := match index < sequenceCount(hdfg.dataflowFunctionCounts):
-            | true => hdfg.dataflowFunctionCounts[index]
-            | false => 0
-        if regionStart >= start && regionStart < start + count:
-            return index
-        index += 1
+    // Function ranges are contiguous and ordered by their start node. A binary
+    // search keeps every variable/region ownership query logarithmic instead of
+    // scanning all ~1200 compiler functions.
+    low: int, mut = 0
+    high: int, mut = sequenceCount(hdfg.dataflowFunctionStarts) - 1
+    while low <= high:
+        middle := (low + high) / 2
+        start := hdfg.dataflowFunctionStarts[middle]
+        size := 0
+        if middle < sequenceCount(hdfg.dataflowFunctionCounts):
+            size = hdfg.dataflowFunctionCounts[middle]
+        if regionStart < start:
+            high = middle - 1
+        else if regionStart >= start + size:
+            low = middle + 1
+        else:
+            return middle
     return none
 
 // Extract execution-domain constraints from function labels. The label forms
@@ -149,7 +158,7 @@ fn mappingChoice(graph: &GraphFacts, target: TargetProfile, functionIndex: int) 
         return <domain: alternative, status: MappingStatus::Automatic, capability: true>
     return <domain: defaultDomain, status: MappingStatus::NonExecutable, capability: false>
 
-fn buildMappingPlan(hdfg: &Hdfg, graph: &GraphFacts, target: TargetProfile) -> MappingPlan:
+fn buildMappingPlan(hdfg: &Hdfg, graph: &GraphFacts, target: TargetProfile, propertyKey: string, existenceKey: string) -> MappingPlan:
     nodes: [MappingPlanNode], mut = []
     region: int, mut = 0
     for subgraph in hdfg.subgraphs:
@@ -157,6 +166,14 @@ fn buildMappingPlan(hdfg: &Hdfg, graph: &GraphFacts, target: TargetProfile) -> M
         choice := match owner:
             | none => mappingDefaultChoice(target)
             | some => mappingChoice(graph, target, some)
+        migrationRequired := false
+        match subgraph.parent:
+            | none => none
+            | found =>
+                if found >= 0 && found < sequenceCount(nodes):
+                    parentDomain := nodes[found].domain
+                    if strcmp(parentDomain, choice.domain) != 0:
+                        migrationRequired = true
         nodes = [...nodes, <
             region: region
             ownerFunction: owner
@@ -164,23 +181,48 @@ fn buildMappingPlan(hdfg: &Hdfg, graph: &GraphFacts, target: TargetProfile) -> M
             parent: subgraph.parent
             domain: choice.domain
             status: choice.status
-            migrationRequired: false
+            migrationRequired: migrationRequired
             capability: choice.capability
         >]
         region += 1
-    return <targetKey: targetProfileKey(target), nodes: nodes>
+    return <targetKey: targetProfileKey(target), propertyKey: propertyKey, existenceKey: existenceKey, nodes: nodes>
 
-fn verifyMappingPlan(plan: MappingPlan, target: TargetProfile) -> MappingReceipt:
+fn verifyMappingPlan(plan: MappingPlan, target: TargetProfile, hdfg: &Hdfg, graph: &GraphFacts, propertyKey: string, existenceKey: string) -> MappingReceipt:
     targetKey := targetProfileKey(target)
     problems: [string], mut = []
     if strcmp(plan.targetKey, targetKey) != 0:
         problems = [...problems, "mapping target identity mismatch"]
+    if strcmp(plan.propertyKey, propertyKey) != 0:
+        problems = [...problems, "mapping property identity mismatch"]
+    if strcmp(plan.existenceKey, existenceKey) != 0:
+        problems = [...problems, "mapping existence identity mismatch"]
+    if sequenceCount(plan.nodes) != sequenceCount(hdfg.subgraphs):
+        problems = [...problems, "mapping region count does not cover the HDFG"]
     region: int, mut = 0
     for node in plan.nodes:
         if node.region != region:
             problems = [...problems, "mapping region coverage is not contiguous"]
         if node.capability == false:
             problems = [...problems, "mapping domain is not available in target"]
+        if region < sequenceCount(hdfg.subgraphs):
+            subgraph := hdfg.subgraphs[region]
+            expectedOwner := mappingRegionOwner(hdfg, subgraph.enter)
+            expectedChoice := match expectedOwner:
+                | none => mappingDefaultChoice(target)
+                | some => mappingChoice(graph, target, some)
+            if node.ownerFunction != expectedOwner || node.regionKind != subgraph.kind || node.parent != subgraph.parent:
+                problems = [...problems, "mapping node does not match its HDFG region"]
+            if strcmp(node.domain, expectedChoice.domain) != 0 || node.status != expectedChoice.status || node.capability != expectedChoice.capability:
+                problems = [...problems, "mapping placement does not satisfy the derived choice"]
+            expectedMigration := false
+            match subgraph.parent:
+                | none => none
+                | found =>
+                    if found >= 0 && found < sequenceCount(plan.nodes):
+                        if strcmp(plan.nodes[found].domain, expectedChoice.domain) != 0:
+                            expectedMigration = true
+            if node.migrationRequired != expectedMigration:
+                problems = [...problems, "mapping migration requirement does not match region placement"]
         region += 1
     verified := sequenceCount(problems) == 0
     return <planKey: mappingPlanValueKey(plan), targetKey: targetKey, verified: verified, problems: problems>

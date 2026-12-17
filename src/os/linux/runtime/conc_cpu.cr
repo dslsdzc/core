@@ -1383,7 +1383,7 @@ fn _conc_raw(s: string) -> int:
     // so it is safe on a zero word from the acts table.
     v: mut = 0
     unsafe:
-        v = @ptr_of(s)
+        v = runtimeStringWord(s)
     return v
 
 fn _conc_word(s: string) -> int:
@@ -1391,7 +1391,7 @@ fn _conc_word(s: string) -> int:
         return 0
     v: mut = 0
     unsafe:
-        v = @ptr_of(s)
+        v = runtimeStringWord(s)
     return v
 
 @[!pub]
@@ -1519,13 +1519,13 @@ fn conc_schedule() -> int:
             _conc_set_cur(-1)
             return 0
         encodeField(a, 64, arena_current_unchecked(), littleEndianField(8))
-        fiber_switch(@ptr_add(a, 16), decodeField(_conc_sched_sp_cell(), 0, signedLittleEndianField(8)))
+        fiber_switch(runtimeStringWord(a) + 16, decodeField(_conc_sched_sp_cell(), 0, signedLittleEndianField(8)))
     return ran
 
 fn _conc_ptr_addr(s: string) -> int:
     v: mut = 0
     unsafe:
-        v = @ptr_of(s)
+        v = runtimeStringWord(s)
     return v
 
 // Cooperative yield: claim the per-M yield word, mark the activation YIELDING,
@@ -1719,7 +1719,7 @@ fn conc_plan_run(plan: int, root: int, channels: string) -> int:
                 if _conc_is_null(handle) != 0:
                     return -1
                 unsafe:
-                    arg = @ptr_of(handle)
+                    arg = runtimeStringWord(handle)
             entry := conc_plan_body_entry(plan, b)
             if entry <= 0:
                 return -1
@@ -1793,7 +1793,7 @@ fn conc_plan_run_all(plan: int, channels: string) -> int:
                 if _conc_is_null(handle) != 0:
                     return -1
                 unsafe:
-                    arg = @ptr_of(handle)
+                    arg = runtimeStringWord(handle)
             entry := conc_plan_body_entry(plan, b)
             if entry <= 0:
                 return -1
@@ -1869,7 +1869,7 @@ fn conc_plan_run_mapped(mapping_id: int, channels: string) -> int:
                 if _conc_is_null(handle) != 0:
                     return -1
                 unsafe:
-                    arg = @ptr_of(handle)
+                    arg = runtimeStringWord(handle)
             entry := conc_plan_body_entry(plan, b)
             if entry <= 0:
                 return -1
@@ -2027,7 +2027,7 @@ fn conc_pipeline_run_token(plan: int, channels: string, token: int) -> int:
             encodeField(ctx, 8, _conc_handle_word(oh), littleEndianField(8))
         arg: mut = 0
         unsafe:
-            arg = @ptr_of(ctx)
+            arg = runtimeStringWord(ctx)
         h := conc_go(entry, arg)
         if _conc_word(h) == 0:
             return -1
@@ -2086,7 +2086,7 @@ fn conc_pipeline_run_timeout(plan: int, channels: string, timeout_ms: int) -> in
             encodeField(ctx, 8, _conc_handle_word(oh), littleEndianField(8))
         arg: mut = 0
         unsafe:
-            arg = @ptr_of(ctx)
+            arg = runtimeStringWord(ctx)
         h := conc_go(entry, arg)
         if _conc_word(h) == 0:
             return -1
@@ -2234,7 +2234,7 @@ fn conc_plan_run_timeout(plan: int, root: int, channels: string, timeout_ms: int
     encodeField(ctx, 24, _conc_handle_word(rch), littleEndianField(8))
     arg: mut = 0
     unsafe:
-        arg = @ptr_of(ctx)
+        arg = runtimeStringWord(ctx)
     h := conc_spawn(fn._conc_plan_timeout_entry, arg, "")
     if h < 0:
         return -1
@@ -2277,7 +2277,7 @@ fn conc_plan_spawn(plan: int, body: int, channels: string) -> string:
         if _conc_is_null(handle) != 0:
             return ""
         unsafe:
-            arg = @ptr_of(handle)
+            arg = runtimeStringWord(handle)
     return conc_go(entry, arg)
 
 @[!pub]
@@ -2363,7 +2363,7 @@ fn conc_pipeline_run(plan: int, channels: string) -> int:
             encodeField(ctx, 8, _conc_handle_word(oh), littleEndianField(8))
         arg: mut = 0
         unsafe:
-            arg = @ptr_of(ctx)
+            arg = runtimeStringWord(ctx)
         h := conc_go(entry, arg)
         if _conc_word(h) == 0:
             return -1
@@ -2930,6 +2930,7 @@ fn conc_sched_send_int(ch: string, val: int) -> int:
         t0 := _conc_now_ms()
         conc_schedule()
         _conc_wait_record(t0)
+    return 0
 
 // Blocking receive. Rendezvous channels take the value from a waiting sender
 // and wake it; buffered channels pop head and wake one sender. A closed channel
@@ -3014,6 +3015,7 @@ fn conc_sched_recv_int(ch: string) -> int:
         t0 := _conc_now_ms()
         conc_schedule()
         _conc_wait_record(t0)
+    return 0
 
 @[!pub]
 fn conc_sched_try_recv_int(ch: string) -> int:
@@ -3204,4 +3206,3 @@ fn _conc_handle_word(handle: string) -> int:
 
 fn _conc_handle_from_word(word: int) -> string:
     return _conc_ptr(word)
-

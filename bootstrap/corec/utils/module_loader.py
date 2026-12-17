@@ -146,7 +146,7 @@ def resolve_imports(ast, source_path=None, search_paths=None, errors=None):
         errors: List to collect error messages
     """
     if search_paths is None:
-        search_paths = ['src/stdlib/', './']
+        search_paths = ['src/stdlib/', 'src/arch/word/', 'src/arch/word/encoding/', 'src/os/linux/runtime/', './']
     if errors is None:
         errors = []
 

@@ -36,6 +36,10 @@ fn declareSymbol(state: &mut CompilerState, name: int, kind: SymKind, scope: int
     match findSymbol(state, name, scope):
         | none =>
             index := sequenceCount(state.bindings.symbols)
+            previous: int, mut = -1
+            match mutableIntMapGet(&state.scopeSymbolHeads, scope):
+                | none => next
+                | found => previous = found
             state.bindings.symbols = [...state.bindings.symbols, <
                 name: name
                 kind: kind
@@ -49,9 +53,12 @@ fn declareSymbol(state: &mut CompilerState, name: int, kind: SymKind, scope: int
             // The typed symbol table keeps one type slot per symbol, in symbol order. Collection knows the name and kind; the type
             // is filled by declaration resolution (signatures for functions, named rows for types and enums).
             state.types.preGraph.symbolType = [...state.types.preGraph.symbolType, none]
-            while sequenceCount(state.bindings.scopeSymbols) <= scope:
-                state.bindings.scopeSymbols = [...state.bindings.scopeSymbols, []]
-            state.bindings.scopeSymbols = replaceItem(state.bindings.scopeSymbols, scope, [...state.bindings.scopeSymbols[scope], index])
+            state.scopeSymbolNext = [...state.scopeSymbolNext, previous]
+            mutableIntMapPut(&mut state.scopeSymbolHeads, scope, index)
+            if kind == SymKind::Fn && mutableIntMapHas(&state.functionSymbolsByName, name) == false:
+                mutableIntMapPut(&mut state.functionSymbolsByName, name, index)
+            if kind == SymKind::Module:
+                mutableIntMapPut(&mut state.moduleSymbolsByName, name, 1)
             return index
         | existing =>
             return none
@@ -66,12 +73,47 @@ fn declareSymbol(state: &mut CompilerState, name: int, kind: SymKind, scope: int
 // quadratic on a file with many declarations.
 @[!pub]
 fn findSymbol(state: &CompilerState, name: int, scope: int) -> int?:
-    if scope < 0 || scope >= sequenceCount(state.bindings.scopeSymbols):
+    if scope < 0:
         return none
-    for index in state.bindings.scopeSymbols[scope]:
-        if state.bindings.symbols[index].name == name:
-            return index
+    head: int, mut = -1
+    match mutableIntMapGet(&state.scopeSymbolHeads, scope):
+        | none => next
+        | found => head = found
+    current: int, mut = head
+    while current >= 0:
+        if current >= sequenceCount(state.bindings.symbols) || current >= sequenceCount(state.scopeSymbolNext):
+            return none
+        if state.bindings.symbols[current].name == name:
+            return current
+        current = state.scopeSymbolNext[current]
     return none
+
+// Turn the construction-time scope chains into the declaration-ordered
+// membership table that BindingFacts exposes. One pass over the symbols and
+// reaches; no per-symbol copy of the whole scope table.
+fn materializeScopeSymbols(state: &mut CompilerState):
+    maxScope: int, mut = -1
+    for symbol in state.bindings.symbols:
+        if symbol.owner > maxScope:
+            maxScope = symbol.owner
+    tables: [[int]], mut = []
+    for scope in 0..maxScope + 1:
+        head: int, mut = -1
+        match mutableIntMapGet(&state.scopeSymbolHeads, scope):
+            | none => next
+            | found => head = found
+        reversedMembers: [int], mut = []
+        current: int, mut = head
+        while current >= 0:
+            reversedMembers = [...reversedMembers, current]
+            current = state.scopeSymbolNext[current]
+        ordered: [int], mut = []
+        position: int, mut = sequenceCount(reversedMembers) - 1
+        while position >= 0:
+            ordered = [...ordered, reversedMembers[position]]
+            position -= 1
+        tables = [...tables, ordered]
+    state.bindings.scopeSymbols = tables
 
 // A name from an outer scope, searched through the scope chain.
 //
@@ -201,6 +243,10 @@ fn collectBindingDeclaration(state: &mut CompilerState, scope: int, declaration:
 fn collectTypeDeclaration(state: &mut CompilerState, declaration: AstNode):
     match declaration:
         | AstNode::TypeAlias(<span: span, name: name, value: value>) =>
+            head := match mutableIntMapGet(&state.typeAliasesByName, name):
+                | none => -1
+                | found => found
+            aliasIndex := sequenceCount(state.types.preGraph.typeAliases)
             state.types.preGraph.typeAliases = [...state.types.preGraph.typeAliases, <
                 name: name
                 project: state.lowering.currentProject
@@ -208,8 +254,23 @@ fn collectTypeDeclaration(state: &mut CompilerState, declaration: AstNode):
                 span: span
                 typeRow: typeIdOfTypeNode(state, value, state.lowering.currentProject)
             >]
+            state.typeAliasNext = [...state.typeAliasNext, head]
+            mutableIntMapPut(&mut state.typeAliasesByName, name, aliasIndex)
         | AstNode::EnumDecl(<span: span, name: name, variants: variants>) =>
+            enumIndex := sequenceCount(state.types.preGraph.enums)
             state.types.preGraph.enums = [...state.types.preGraph.enums, <name: name, variants: variants, genericNames: [], span: span>]
+            mutableIntMapPut(&mut state.enumIndicesByName, name, enumIndex)
+            ordinal: int, mut = 0
+            for variant in variants:
+                if mutableIntMapHas(&state.variantFirstEnumByName, variant.name) == false:
+                    mutableIntMapPut(&mut state.variantFirstEnumByName, variant.name, enumIndex)
+                    mutableIntMapPut(&mut state.variantFirstOrdinalByName, variant.name, ordinal)
+                    mutableIntMapPut(&mut state.variantFirstArityByName, variant.name, sequenceCount(variant.payload))
+                variantName := state.strings[variant.name]
+                if streq(variantName, "none") == 0 || streq(variantName, "None") == 0:
+                    state.noneVariantFacts = [...state.noneVariantFacts, <declaration: name, ordinal: ordinal, payloadArity: sequenceCount(variant.payload)>]
+                ordinal += 1
+            state.noneVariantFactsIndexed = true
         | AstNode::InterfaceDecl(<span: span, name: name, methods: methods>) =>
             state.types.preGraph.interfaces = [...state.types.preGraph.interfaces, <name: name, methods: interfaceMethodsOf(state, methods), genericNames: [], span: span>]
         | AstNode::ImplDecl(<span: span, target: target, contract: contract, methods: methods>) =>
@@ -501,7 +562,7 @@ fn declarePatternBindings(state: &mut CompilerState, scope: int, pattern: Patter
         | PatternNode::Bind(<span: span, name: name>) =>
             appendIfPresent([], declareSymbolProblem(state, name, SymKind::Local, scope, span, false, "binding"))
         | PatternNode::Rest(<span: span, name: name>) =>
-            appendIfPresent([], declareSymbolProblem(state, name, SymKind::Local, scope, span, false, "rest binding"))
+            if name < 0 => [] else => appendIfPresent([], declareSymbolProblem(state, name, SymKind::Local, scope, span, false, "rest binding"))
         | PatternNode::Alias(<span: span, pattern: inner, name: name>) =>
             diagnostics: [Diagnostic], mut = declarePatternBindings(state, scope, inner)
             diagnostics = appendIfPresent(diagnostics, declareSymbolProblem(state, name, SymKind::Local, scope, span, false, "alias binding"))
@@ -510,6 +571,11 @@ fn declarePatternBindings(state: &mut CompilerState, scope: int, pattern: Patter
             declarePatternList(state, scope, elements)
         | PatternNode::Variant(<span: span, qualifier: qualifier, name: name, payload: payload>) =>
             declarePatternList(state, scope, payload)
+        | PatternNode::Sequence(<span: span, elements: elements, rest: rest>) =>
+            diagnostics: [Diagnostic], mut = []
+            diagnostics = [...diagnostics, ...declarePatternList(state, scope, elements)]
+            diagnostics = [...diagnostics, ...declareRestBinding(state, scope, rest)]
+            diagnostics
         | PatternNode::Relation(<span: span, fieldNames: fieldNames, fieldPatterns: fieldPatterns, rest: rest>) =>
             diagnostics: [Diagnostic], mut = []
             for subPattern in fieldPatterns:
@@ -541,7 +607,8 @@ fn declarePatternList(state: &mut CompilerState, scope: int, patterns: [PatternN
 fn declareRestBinding(state: &mut CompilerState, scope: int, rest: RestBinding?) -> [Diagnostic]:
     return match rest:
         | none => []
-        | found => appendIfPresent([], declareSymbolProblem(state, found.name, SymKind::Local, scope, found.span, false, "rest binding"))
+        | found =>
+            if found.name < 0 => [] else => appendIfPresent([], declareSymbolProblem(state, found.name, SymKind::Local, scope, found.span, false, "rest binding"))
 
 // ── Name checks ──
 
@@ -733,7 +800,9 @@ fn recordNamedCall(state: &mut CompilerState, caller: int, name: int, span: Span
 // declaration rather than at a position in the declaration list.
 @[!pub]
 fn resolveFunctionBodies(state: &mut CompilerState, declarations: [AstNode]) -> [Diagnostic]:
-    return resolveModuleFunctionBodies(state, 0, [], declarations)
+    diagnostics := resolveModuleFunctionBodies(state, 0, [], declarations)
+    materializeScopeSymbols(state)
+    return diagnostics
 
 // Resolve the bodies of one module. The module scope is the base of every body's scope chain, so a body sees the module's
 // own declarations and the module names its imports bound — which is what makes `import math` usable as `math::add`.

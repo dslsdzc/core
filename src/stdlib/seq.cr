@@ -23,14 +23,12 @@ fn appendItem(items: [.], item: .) -> [.]:
 // function stays a pure array operation.
 @[!pub]
 fn replaceItem(items: [.], index: int, value: .) -> [.]:
-    replaced: [.], mut = []
-    position: int, mut = 0
-    for item in items:
-        if position == index:
-            replaced = [...replaced, value]
-        else:
-            replaced = [...replaced, item]
-        position += 1
+    // Copy through a concat with an empty leading segment so the result owns a
+    // fresh data buffer; assigning the slot then costs O(1). Appending every
+    // element into a new sequence would allocate one record per element.
+    replaced: [.], mut = [...[], ...items]
+    if index >= 0 && index < sequenceCount(items):
+        replaced[index] = value
     return replaced
 
 // Drop the last element. An empty sequence is returned unchanged.

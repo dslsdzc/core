@@ -219,7 +219,7 @@ def test_apx_print_rounding():
 def test_interp_rejects_apx_dex():
     # The interpreter has no binary64 conversion instructions. Reject the
     # path explicitly instead of returning a stale or silently truncated value.
-    src = "fn main() -> int:\n    x : dex, apx = 0.1\n    return @raw_int(x)\n"
+    src = "fn main() -> int:\n    x : dex, apx = 0.1\n    return runtimeRawInt(x)\n"
     r = subprocess.run(
         [str(COREC), "run", src],
         cwd=BASE,

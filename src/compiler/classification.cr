@@ -1,3 +1,4 @@
+import hashmap
 // === classification.cr ===
 // V6 M1 five-dimension-independent graph classification, now over the typed HDFG.
 //
@@ -40,7 +41,7 @@ fn classificationPhiReadVariables(hdfg: &Hdfg, phiNode: int) -> [int]:
                 variables = [...variables, destination]
     return variables
 
-fn classificationReadVariables(hdfg: &Hdfg, nodeIndex: int) -> [int]:
+fn classificationDirectReadVariables(hdfg: &Hdfg, nodeIndex: int) -> [int]:
     node := hdfg.nodes[nodeIndex]
     arguments := hdfg.nodeArguments[nodeIndex]
     return match node.operation:
@@ -74,8 +75,35 @@ fn classificationReadVariables(hdfg: &Hdfg, nodeIndex: int) -> [int]:
             classificationAppend([], node.operand2)
         | IROp::HotpatchRoute =>
             classificationAppend([], node.operand2)
-        | IROp::Phi => classificationPhiReadVariables(hdfg, nodeIndex)
+        | IROp::Phi => []
         | _ => []
+
+fn classificationReadVariables(hdfg: &Hdfg, nodeIndex: int) -> [int]:
+    if hdfg.nodes[nodeIndex].operation == IROp::Phi:
+        return classificationPhiReadVariables(hdfg, nodeIndex)
+    return classificationDirectReadVariables(hdfg, nodeIndex)
+
+// Precompute every node's read variables once. Phi reads are gathered from the
+// edge list in one pass instead of scanning the entire graph for each Phi.
+fn classificationReadTablesOf(hdfg: &Hdfg) -> [[int]]:
+    tables: [[int]], mut = []
+    for index in 0..sequenceCount(hdfg.nodes):
+        if hdfg.nodes[index].operation == IROp::Phi:
+            tables = [...tables, []]
+        else:
+            tables = [...tables, classificationDirectReadVariables(hdfg, index)]
+    for sourceIndex in 0..sequenceCount(hdfg.nodes):
+        source := hdfg.nodes[sourceIndex]
+        destination := match source.destinationVariable:
+            | none => -1
+            | found => found
+        if destination >= 0:
+            for edge in source.edges:
+                if edge.kind == DFEdgeKind::Data && edge.toNode >= 0 && edge.toNode < sequenceCount(tables) && hdfg.nodes[edge.toNode].operation == IROp::Phi:
+                    current := tables[edge.toNode]
+                    if containsInt(current, destination) == false:
+                        tables[edge.toNode] = [...current, destination]
+    return tables
 
 // Control successors used only by the classification pass. Jump targets already
 // name the target Label node; match cases name their target node indices. Every
@@ -91,12 +119,10 @@ fn classificationControlTargets(hdfg: &Hdfg, nodeIndex: int) -> [int]:
             base := classificationOptionalValue(node.operand2)
             count := classificationOptionalValue(node.operand3)
             targets: [int], mut = []
-            offset: int, mut = 0
-            while offset < count:
+            for offset in 0..count:
                 caseIndex := base + offset
                 if base >= 0 && caseIndex >= 0 && caseIndex < sequenceCount(hdfg.cases):
                     targets = [...targets, hdfg.cases[caseIndex].target]
-                offset += 1
             targets
         | IROp::Return | IROp::Unreachable => []
         | _ => [nodeIndex + 1]
@@ -109,32 +135,31 @@ type ClassificationRegionShape = <
     controlBackEdges: int
 >
 
-fn classificationIncrement(table: &mut IntTable, key: int):
-    current := match intTableGet(table, key):
+fn classificationIncrement(table: &mut MutableIntMap, key: int):
+    current := match mutableIntMapGet(table, key):
         | none => 0
         | found => found
-    intTableSet(table, key, current + 1)
+    mutableIntMapPut(table, key, current + 1)
 
-fn classificationDecrement(table: &mut IntTable, key: int) -> int:
-    current := match intTableGet(table, key):
+fn classificationDecrement(table: &mut MutableIntMap, key: int) -> int:
+    current := match mutableIntMapGet(table, key):
         | none => 0
         | found => found
     next := current - 1
-    intTableSet(table, key, next)
+    mutableIntMapPut(table, key, next)
     return next
 
 fn classificationRegionShape(hdfg: &Hdfg, start: int, end: int) -> ClassificationRegionShape:
     nr := end - start
     if nr <= 0:
         return <cyclic: false, dataEdges: 0, stateEdges: 0, controlEdges: 0, controlBackEdges: 0>
-    indegree: IntTable, mut = newIntTable()
+    indegree: MutableIntMap, mut = mutableIntMap()
     dataEdges: int, mut = 0
     stateEdges: int, mut = 0
     controlEdges: int, mut = 0
     controlBackEdges: int, mut = 0
 
-    index: int, mut = start
-    while index < end:
+    for index in start..end:
         node := hdfg.nodes[index]
         for edge in node.edges:
             target := edge.toNode
@@ -150,17 +175,14 @@ fn classificationRegionShape(hdfg: &Hdfg, start: int, end: int) -> Classificatio
                 if target <= index:
                     controlBackEdges += 1
                 classificationIncrement(&mut indegree, target)
-        index += 1
 
     queue: [int], mut = []
-    index = start
-    while index < end:
-        degree := match intTableGet(&indegree, index):
+    for index in start..end:
+        degree := match mutableIntMapGet(&indegree, index):
             | none => 0
             | found => found
         if degree == 0:
             queue = [...queue, index]
-        index += 1
 
     head: int, mut = 0
     while head < sequenceCount(queue):
@@ -185,31 +207,29 @@ fn classificationRegionShape(hdfg: &Hdfg, start: int, end: int) -> Classificatio
         controlBackEdges: controlBackEdges
     >
 
-fn classificationStoreReadsVariable(hdfg: &Hdfg, start: int, end: int, valueVariable: int, targetVariable: int) -> bool:
+fn classificationStoreReadsVariable(hdfg: &Hdfg, derived: &HdfgDerived, readTables: [[int]], start: int, end: int, valueVariable: int, targetVariable: int) -> bool:
     if valueVariable == targetVariable:
         return true
-    return match intTableGet(&hdfg.varProducers, valueVariable):
+    return match intTableGet(&derived.varProducers, valueVariable):
         | none => false
         | producer =>
             if producer >= start && producer < end:
-                containsInt(classificationReadVariables(hdfg, producer), targetVariable)
+                containsInt(readTables[producer], targetVariable)
             else:
                 false
 
-fn classificationCrossCoupled(hdfg: &Hdfg, start: int, end: int, a: int, b: int) -> bool:
+fn classificationCrossCoupled(hdfg: &Hdfg, derived: &HdfgDerived, readTables: [[int]], start: int, end: int, a: int, b: int) -> bool:
     aReadsB: bool, mut = false
     bReadsA: bool, mut = false
-    index: int, mut = start
-    while index < end:
+    for index in start..end:
         node := hdfg.nodes[index]
         if node.operation == IROp::Store:
             target := classificationOptionalValue(node.operand1)
             value := classificationOptionalValue(node.operand2)
-            if target == a && classificationStoreReadsVariable(hdfg, start, end, value, b):
+            if target == a && classificationStoreReadsVariable(hdfg, derived, readTables, start, end, value, b):
                 aReadsB = true
-            if target == b && classificationStoreReadsVariable(hdfg, start, end, value, a):
+            if target == b && classificationStoreReadsVariable(hdfg, derived, readTables, start, end, value, a):
                 bReadsA = true
-        index += 1
     return aReadsB && bReadsA
 
 type ClassificationFeedback = <
@@ -218,12 +238,11 @@ type ClassificationFeedback = <
     mutualCandidates: int
 >
 
-fn classificationFeedbackOf(hdfg: &Hdfg, start: int, end: int) -> ClassificationFeedback:
+fn classificationFeedbackOf(hdfg: &Hdfg, derived: &HdfgDerived, readTables: [[int]], start: int, end: int) -> ClassificationFeedback:
     readVariables: [int], mut = []
     storedVariables: [int], mut = []
     stores: int, mut = 0
-    index: int, mut = start
-    while index < end:
+    for index in start..end:
         node := hdfg.nodes[index]
         if node.operation == IROp::Store:
             target := classificationOptionalValue(node.operand1)
@@ -231,11 +250,10 @@ fn classificationFeedbackOf(hdfg: &Hdfg, start: int, end: int) -> Classification
                 stores += 1
                 if containsInt(storedVariables, target) == false:
                     storedVariables = [...storedVariables, target]
-        for variable in classificationReadVariables(hdfg, index):
+        for variable in readTables[index]:
             if variable >= 0:
                 if containsInt(readVariables, variable) == false:
                     readVariables = [...readVariables, variable]
-        index += 1
 
     feedback: int, mut = 0
     for variable in storedVariables:
@@ -244,18 +262,14 @@ fn classificationFeedbackOf(hdfg: &Hdfg, start: int, end: int) -> Classification
 
     mutualCandidates: int, mut = 0
     if feedback >= 2:
-        left: int, mut = 0
-        while left < sequenceCount(storedVariables):
+        for left in 0..sequenceCount(storedVariables):
             a := storedVariables[left]
             if containsInt(readVariables, a):
-                right: int, mut = left + 1
-                while right < sequenceCount(storedVariables):
+                for right in left + 1..sequenceCount(storedVariables):
                     b := storedVariables[right]
                     if a != b && containsInt(readVariables, b):
-                        if classificationCrossCoupled(hdfg, start, end, a, b):
+                        if classificationCrossCoupled(hdfg, derived, readTables, start, end, a, b):
                             mutualCandidates = 1
-                    right += 1
-            left += 1
 
     return <stores: stores, feedbackVariables: feedback, mutualCandidates: mutualCandidates>
 
@@ -292,7 +306,7 @@ fn classificationInvalidProfile(regionIndex: int, subgraph: Subgraph, nodeCount:
         controlBackEdges: 0
     >
 
-fn classificationProfileOf(hdfg: &Hdfg, regionIndex: int, subgraph: Subgraph) -> GraphRegionProfile:
+fn classificationProfileOf(hdfg: &Hdfg, derived: &HdfgDerived, readTables: [[int]], regionIndex: int, subgraph: Subgraph) -> GraphRegionProfile:
     nodeCount := sequenceCount(hdfg.nodes)
     start := subgraph.enter
     end := match subgraph.exit:
@@ -302,7 +316,7 @@ fn classificationProfileOf(hdfg: &Hdfg, regionIndex: int, subgraph: Subgraph) ->
         return classificationInvalidProfile(regionIndex, subgraph, nodeCount)
 
     shape := classificationRegionShape(hdfg, start, end)
-    feedback := classificationFeedbackOf(hdfg, start, end)
+    feedback := classificationFeedbackOf(hdfg, derived, readTables, start, end)
     owner := mappingRegionOwner(hdfg, start)
 
     dependency: DependencyStructure, mut = DependencyStructure::Dag
@@ -369,11 +383,12 @@ fn classificationProfileOf(hdfg: &Hdfg, regionIndex: int, subgraph: Subgraph) ->
         controlBackEdges: shape.controlBackEdges
     >
 
-fn classificationProfilesOf(hdfg: &Hdfg) -> [GraphRegionProfile]:
+fn classificationProfilesOf(hdfg: &Hdfg, derived: &HdfgDerived) -> [GraphRegionProfile]:
+    readTables := classificationReadTablesOf(hdfg)
     profiles: [GraphRegionProfile], mut = []
     index: int, mut = 0
     for subgraph in hdfg.subgraphs:
-        profiles = [...profiles, classificationProfileOf(hdfg, index, subgraph)]
+        profiles = [...profiles, classificationProfileOf(hdfg, derived, readTables, index, subgraph)]
         index += 1
     index = sequenceCount(profiles) - 1
     while index >= 0:
@@ -382,7 +397,7 @@ fn classificationProfilesOf(hdfg: &Hdfg) -> [GraphRegionProfile]:
         if parent >= 0 && parent < sequenceCount(profiles):
             parentProfile := profiles[parent]
             if profileKnowledgeRank(profile.knowledge) > profileKnowledgeRank(parentProfile.knowledge):
-                profiles = replaceItem(profiles, parent, parentProfile... { knowledge: profile.knowledge })
+                profiles[parent] = parentProfile... { knowledge: profile.knowledge }
         index -= 1
     return profiles
 

@@ -410,7 +410,7 @@ glue = "extern"       # 保留算法：extern 参数分派/big-int 边界/返回
 # ── 19 fnaddr：函数地址。发射器用 lea rip+rel32 得到代码地址，重定位由
 #    Function 类别回填；步模板为空，编码完全由具名发射器表达。──
 [[event]]
-id = 19
+id = 32
 name = "fnaddr"
 inputs = 1
 outputs = 1
@@ -515,6 +515,43 @@ side_effect = "pure"
 [[event.proj]]
 isa = "x86-64"
 [[event.proj.step]]
+
+
+# ── 28/29 loadIndirect/storeIndirect：经指针变量的内存访问。
+#    操作数是遍历地址值（变量或 scratch），发射器另行装载到基址寄存器。
+[[event]]
+id = 30
+name = "loadIndirect"
+inputs = 1
+outputs = 1
+side_effect = "effect"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_r = 1
+opcode = [0x8B]
+modrm_reg_role = "dst"
+modrm_rm_role = "addr"
+rm_mode = 1
+
+[[event]]
+id = 31
+name = "storeIndirect"
+inputs = 2
+outputs = 0
+side_effect = "effect"
+
+[[event.proj]]
+isa = "x86-64"
+[[event.proj.step]]
+rex_w = 1
+rex_r = 1
+opcode = [0x89]
+modrm_reg_role = "val"
+modrm_rm_role = "addr"
+rm_mode = 1
 
 # [runtime.x86]：运行时条目最小描述（spec §6）。当前消费方式 = 加载期校验：
 # 保留调用序列只实现 SysV 这一档，表声明别的 ABI 会被 x86ValidateRuntimePolicy

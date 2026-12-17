@@ -1,10 +1,22 @@
-// os.cr: operating system interface library.
-// Provides process commands and environment access.
-// Pure Core implementation using Linux system calls through syscall3 and syscall4.
-import io
+// os.cr: generic operating-system interface library.
+// Platform implementations live under src/os/<platform>/stdlib; this file names the portable operations and types.
+import @os osProcess
+import @os osError
+import @os osResult
+import @os osStorage
+import @os osTime
+import @os osDevice
+import @os osProtection
+import @os osCommunication
+import @platform process
+import @platform storage
+import @platform time
+import @platform device
+import @platform protection
+import @platform communication
+import @std fmt
 
-// Structure used to build an execve argv array.
-// Layout: four consecutive 8-byte values. d = 0 is the null terminator.
+// Structure used to build an execve argv array. It remains as a hidden test type; generic code does not build it.
 type Argv4 = <
     a: string
     b: string
@@ -12,116 +24,329 @@ type Argv4 = <
     d: int
 >
 
-// get_cwd() - return the process working directory.
 @[!pub]
-fn get_cwd() -> string:
-    buf := alloc(4096)
-    n := syscall3(79, buf, 4096, 0)
-    if n <= 1:
-        return ""
-    return substr(buf, 0, n - 1)
+fn processProgram() -> string:
+    return platformProcessProgram()
 
-// get_exe_path() - resolve the running executable even when argv[0] came from PATH.
 @[!pub]
-fn get_exe_path() -> string:
-    buf := alloc(4096)
-    n := syscall3(89, "/proc/self/exe", buf, 4095)
-    if n <= 0:
-        return ""
-    return substr(buf, 0, n)
+fn processArguments() -> [string]:
+    return platformProcessArguments()
 
-// system(cmd): fork, run /bin/sh -c cmd in the child, wait4 in the parent, and
-// return the child's exit status. Returns -1 on failure.
 @[!pub]
-fn system(cmd: string) -> int:
-    // Fork.
-    pid := syscall3(57, 0, 0, 0)
-    if pid < 0:
-        return -1
-    if pid > 0:
-        // Parent: wait for the child.
-        status_buf := alloc(16)
-        // wait4 takes four arguments: pid, &status, options, and rusage. syscall3
-        // provides only three non-numbered argument channels, and the fourth
-        // would be clobbered by the syscall instruction. syscall4 passes it in
-        // r10.
-        syscall4(61, pid, status_buf, 0, 0)  // wait4(pid, &status, options=0, rusage=NULL)
-        // Linux wait status stores a normal exit code in bits 8..15.
-        return byteLoad(status_buf, 1) % 256
-    // Child: execute the command.
-    argv := argvTable(["/bin/sh", "-c", cmd])
-    syscall3(59, "/bin/sh", argv, 0)  // execve; it does not return on success
-    syscall3(60, 127, 0, 0)  // _exit(127) when execve fails
-    return -1
+fn workingDirectory() -> string:
+    return platformWorkingDirectory()
 
-// getEnv(name): read an environment variable from /proc/self/environ.
-// Returns the value, or "" when the variable is absent.
-// The array `execve` takes: one word per argument, then a terminating null word.
+@[!pub]
+fn executablePath() -> string:
+    return platformExecutablePath()
+
+@[!pub]
+fn environmentVariable(name: string) -> string?:
+    return platformEnvironmentVariable(name)
+
+@[!pub]
+fn environmentVariables() -> [EnvironmentEntry]:
+    return platformEnvironmentVariables()
+
+@[!pub]
+fn system(command: string) -> int:
+    return platformSystemCommand(command)
+
+@[!pub]
+fn exitCodeOf(status: ExitStatus) -> int:
+    return platformExitCodeOf(status)
+
+@[!pub]
+fn abortProcess(reason: string):
+    platformAbortProcess(reason)
+    return
+
+// ── Time ──
 //
-// A pointer array is a platform representation, so this is the one place in the OS
-// axis that turns handles into words. Every caller passes handles and never builds
-// the array by hand.
-@[!unsafe]
-fn argvTable(items: [string]) -> string:
-    table := alloc((sequenceCount(items) + 1) * 8)
-    index: int, mut = 0
-    for item in items:
-        word: mut = 0
-        unsafe:
-            word = @ptr_of(item)
-        encodeField(table, index * 8, word, littleEndianField(8))
-        index += 1
-    encodeField(table, index * 8, 0, littleEndianField(8))
-    return table
+// Time is a capability, not an assumption. Absence is reported through the
+// optional capability fields; a clock that is declared present but temporarily
+// cannot be read completes with Unavailable.
 
 @[!pub]
-fn getEnv(name: string) -> string:
-    env := readFile("/proc/self/environ")
-    if strlen(env) == 0:
-        return ""
-    elen := strlen(env)
-    i: mut = 0
-    loop:
-        if i >= elen:
-            break
-        eq_pos: mut = -1
-        j: mut = i
-        loop:
-            if j >= elen:
-                break
-            c := byteLoad(env, j)
-            if c == 61:
-                eq_pos = j
-                break
-            // Equal sign.
-            if c == 0:
-                break
-            // Null separator.
-            j = j + 1
-        if eq_pos >= 0:
-            key_len := eq_pos - i
-            nlen := strlen(name)
-            if key_len == nlen:
-                is_match: mut = 1
-                ki: mut = 0
-                loop:
-                    if ki >= key_len:
-                        break
-                    if byteLoad(env, i + ki) != byteLoad(name, ki):
-                        is_match = 0
-                        break
-                    ki = ki + 1
-                if is_match != 0:
-                    val_start := eq_pos + 1
-                    val_end: mut = val_start
-                    loop:
-                        if val_end >= elen:
-                            break
-                        if byteLoad(env, val_end) == 0:
-                            break
-                        val_end = val_end + 1
-                    return substr(env, val_start, val_end - val_start)
-        while i < elen && byteLoad(env, i) != 0:
-            i = i + 1
-        i = i + 1
-    return ""
+fn queryClockCapabilities() -> ClockCapabilities:
+    return platformQueryClockCapabilities()
+
+@[!pub]
+fn monotonicClockCapability() -> ClockCapability?:
+    capabilities := queryClockCapabilities()
+    return capabilities.monotonic
+
+@[!pub]
+fn wallClockCapability() -> ClockCapability?:
+    capabilities := queryClockCapabilities()
+    return capabilities.wall
+
+@[!pub]
+fn monotonicNow() -> MonotonicTimePoint:
+    return platformMonotonicNow()
+
+@[!pub]
+fn wallNow() -> WallTimePoint:
+    return platformWallNow()
+
+@[!pub]
+fn sleepUntil(deadline: ClockDeadline) -> SleepResult:
+    return platformSleepUntil(deadline)
+
+@[!pub]
+fn setWallClock(point: WallTimePoint) -> WallClockUpdateResult:
+    return platformSetWallClock(point)
+
+// ── Device ──
+
+@[!pub]
+fn deviceDiscover() -> DeviceSet:
+    return platformDeviceDiscover()
+
+@[!pub]
+fn deviceOpen(device: Device, access: FileAccess) -> DeviceHandle:
+    return platformDeviceOpen(device, access)
+
+@[!pub]
+fn deviceQueryCapabilities(handle: &DeviceHandle) -> DeviceCapabilitySet:
+    return platformDeviceQueryCapabilities(handle)
+
+@[!pub]
+fn deviceRead(handle: &DeviceHandle, buffer: string, capacity: int) -> DeviceTransferResult:
+    return platformDeviceRead(handle, buffer, capacity)
+
+@[!pub]
+fn deviceWrite(handle: &DeviceHandle, bytes: string) -> DeviceTransferResult:
+    return platformDeviceWrite(handle, bytes)
+
+@[!pub]
+fn deviceControl(handle: &DeviceHandle, code: int, input: string, outputCapacity: int) -> DeviceControlResult:
+    return platformDeviceControl(handle, code, input, outputCapacity)
+
+@[!pub]
+fn deviceReset(handle: &DeviceHandle) -> DeviceResetResult:
+    return platformDeviceReset(handle)
+
+@[!pub]
+fn deviceFlush(handle: &DeviceHandle) -> FlushResult:
+    return platformDeviceFlush(handle)
+
+@[!pub]
+fn deviceClose(handle: &DeviceHandle) -> CloseResult:
+    return platformDeviceClose(handle)
+
+// ── Protection ──
+
+fn protectionOperationsContain(operations: [ProtectionOperation], operation: ProtectionOperation) -> bool:
+    for candidate in operations:
+        if candidate == operation:
+            return true
+    return false
+
+@[!pub]
+fn protectionCurrentSubject() -> ProtectionSubject:
+    return platformProtectionCurrentSubject()
+
+@[!pub]
+fn checkAuthority(subject: ProtectionSubject, resource: ProtectionResource, operation: ProtectionOperation) -> AuthorityCheckResult:
+    match subject.subjectAuthority:
+        | none =>
+            return platformProtectionCheckAuthority(subject, resource, operation)
+        | authority =>
+            if authority.authorityRevoked:
+                return Err OsError::InvalidReference
+            if authority.authorityPrimaryId != subject.subjectPrimaryId || authority.authoritySecondaryId != subject.subjectSecondaryId:
+                return AuthorityCheckResult::Denied
+            if strcmp(authority.authorityResource.resourcePath, resource.resourcePath) != 0:
+                return AuthorityCheckResult::Denied
+            if protectionOperationsContain(authority.authorityOperations, operation):
+                return AuthorityCheckResult::Allowed
+            return AuthorityCheckResult::Denied
+
+@[!pub]
+fn deriveAuthority(subject: ProtectionSubject, resource: ProtectionResource, operations: [ProtectionOperation]) -> AuthorityHandle:
+    if sequenceCount(operations) == 0:
+        return Err OsError::InvalidArgument
+    for operation in operations:
+        result := checkAuthority(subject, resource, operation)
+        catch:
+            | problem => return Err problem
+        match result:
+            | AuthorityCheckResult::Allowed => next
+            | AuthorityCheckResult::Denied => return Err OsError::InsufficientAuthority
+    return <
+        authorityPrimaryId: subject.subjectPrimaryId
+        authoritySecondaryId: subject.subjectSecondaryId
+        authorityResource: resource
+        authorityOperations: operations
+        authorityLifetime: 0
+        authorityRevoked: false
+    >
+
+@[!pub]
+fn delegateAuthority(source: &AuthorityHandle, delegate: ProtectionSubject, operations: [ProtectionOperation], lifetime: int) -> AuthorityDelegationResult:
+    if source.authorityRevoked:
+        return Err OsError::InvalidState
+    for operation in operations:
+        if protectionOperationsContain(source.authorityOperations, operation) == false:
+            return Err OsError::InsufficientAuthority
+    handle: AuthorityHandle = <
+        authorityPrimaryId: delegate.subjectPrimaryId
+        authoritySecondaryId: delegate.subjectSecondaryId
+        authorityResource: source.authorityResource
+        authorityOperations: operations
+        authorityLifetime: lifetime
+        authorityRevoked: false
+    >
+    return AuthorityDelegationResult::Delegated(<handle: handle>)
+
+@[!pub]
+fn revokeAuthority(handle: &mut AuthorityHandle) -> AuthorityRevocationResult:
+    if handle.authorityRevoked:
+        return AuthorityRevocationResult::AlreadyRevoked
+    handle.authorityRevoked = true
+    return AuthorityRevocationResult::Revoked
+
+@[!pub]
+fn inspectProtection(resource: ProtectionResource) -> ProtectionDescriptor:
+    return platformProtectionInspect(resource)
+
+@[!pub]
+fn setProtection(resource: ProtectionResource, descriptor: ProtectionDescriptor) -> ProtectionUpdateResult:
+    return platformProtectionSet(resource, descriptor)
+
+// ── Communication ──
+
+@[!pub]
+fn communicationCreateEndpoint(options: CommunicationEndpointOptions) -> EndpointHandle:
+    return platformCommunicationCreateEndpoint(options)
+
+@[!pub]
+fn communicationBindEndpoint(endpoint: &mut EndpointHandle, address: CommunicationAddress) -> BindResult:
+    return platformCommunicationBindEndpoint(endpoint, address)
+
+@[!pub]
+fn communicationListenEndpoint(endpoint: &mut EndpointHandle, backlog: int) -> ListenResult:
+    return platformCommunicationListenEndpoint(endpoint, backlog)
+
+@[!pub]
+fn communicationConnectEndpoint(endpoint: &mut EndpointHandle, address: CommunicationAddress) -> ConnectResult:
+    return platformCommunicationConnectEndpoint(endpoint, address)
+
+@[!pub]
+fn communicationAcceptEndpoint(endpoint: &EndpointHandle) -> AcceptResult:
+    return platformCommunicationAcceptEndpoint(endpoint)
+
+@[!pub]
+fn communicationSendBytes(endpoint: &EndpointHandle, bytes: string) -> SendBytesResult:
+    return platformCommunicationSendBytes(endpoint, bytes)
+
+@[!pub]
+fn communicationSendMessage(endpoint: &EndpointHandle, message: string) -> SendMessageResult:
+    return platformCommunicationSendMessage(endpoint, message)
+
+@[!pub]
+fn communicationReceiveBytes(endpoint: &EndpointHandle, capacity: int) -> ReceiveBytesResult:
+    return platformCommunicationReceiveBytes(endpoint, capacity)
+
+@[!pub]
+fn communicationReceiveMessage(endpoint: &EndpointHandle, capacity: int) -> ReceiveMessageResult:
+    return platformCommunicationReceiveMessage(endpoint, capacity)
+
+@[!pub]
+fn communicationShutdownEndpoint(endpoint: &EndpointHandle, mode: CommunicationShutdownMode) -> CommunicationShutdownResult:
+    return platformCommunicationShutdownEndpoint(endpoint, mode)
+
+@[!pub]
+fn communicationCloseEndpoint(endpoint: &EndpointHandle) -> CloseResult:
+    return platformCommunicationCloseEndpoint(endpoint)
+
+// ── Generic storage facade ──
+//
+// The platform adapter implements these operations; this file names the portable
+// interface used by the rest of the standard library and compiler. No syscall
+// number, errno, or platform flag appears here.
+
+@[!pub]
+fn openExisting(path: string, access: FileAccess, options: FileOpenOptions) -> FileHandle:
+    return platformOpenExisting(path, access, options)
+
+@[!pub]
+fn openOrCreate(path: string, access: FileAccess, options: FileOpenOptions) -> OpenOrCreateResult:
+    return platformOpenOrCreate(path, access, options)
+
+@[!pub]
+fn createNew(path: string, access: FileAccess, options: FileOpenOptions) -> FileHandle:
+    return platformCreateNew(path, access, options)
+
+@[!pub]
+fn createAlways(path: string, access: FileAccess, options: FileOpenOptions) -> CreateAlwaysResult:
+    return platformCreateAlways(path, access, options)
+
+@[!pub]
+fn readSome(handle: &FileHandle, capacity: int) -> BlockingReadSomeResult:
+    return platformReadSome(handle, capacity)
+
+@[!pub]
+fn readExact(handle: &FileHandle, length: int) -> BlockingReadExactResult:
+    return platformReadExact(handle, length)
+
+@[!pub]
+fn writeSome(handle: &FileHandle, bytes: string) -> WriteSomeResult:
+    return platformWriteSome(handle, bytes)
+
+@[!pub]
+fn writeAll(handle: &FileHandle, bytes: string) -> WriteAllResult:
+    return platformWriteAll(handle, bytes)
+
+@[!pub]
+fn seek(handle: &FileHandle, offset: int) -> SeekResult:
+    return platformSeek(handle, offset)
+
+@[!pub]
+fn size(handle: &FileHandle) -> SizeResult:
+    return platformSize(handle)
+
+@[!pub]
+fn metadata(handle: &FileHandle) -> StorageMetadataResult:
+    return platformMetadata(handle)
+
+@[!pub]
+fn rename(fromPath: string, toPath: string) -> RenameResult:
+    return platformRename(fromPath, toPath)
+
+@[!pub]
+fn remove(path: string) -> RemoveResult:
+    return platformRemove(path)
+
+@[!pub]
+fn flush(handle: &FileHandle) -> FlushResult:
+    return platformFlush(handle)
+
+@[!pub]
+fn close(handle: &FileHandle) -> CloseResult:
+    return platformClose(handle)
+
+@[!pub]
+fn openDirectory(path: string, options: FileOpenOptions) -> DirectoryIterator:
+    return platformOpenDirectory(path, options)
+
+@[!pub]
+fn enumerate(iterator: &mut DirectoryIterator) -> DirEntryResult:
+    return platformEnumerate(iterator)
+
+@[!pub]
+fn closeDirectory(iterator: &mut DirectoryIterator) -> CloseResult:
+    return platformCloseDirectory(iterator)
+
+@[!pub]
+fn standardInput() -> FileHandle:
+    return platformStandardInput()
+
+@[!pub]
+fn standardOutput() -> FileHandle:
+    return platformStandardOutput()
+
+@[!pub]
+fn standardError() -> FileHandle:
+    return platformStandardError()

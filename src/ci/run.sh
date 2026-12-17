@@ -100,6 +100,7 @@ case "$CI_JOB_NAME" in
     python3 tests/bootstrap/test_v6_modules.py
     python3 tests/harness/test_compiler_state_audit.py
     python3 tests/harness/test_state_dependencies.py
+    python3 tests/harness/test_optional_match_order.py
     python3 tests/harness/test_compilation_process_isolation.py
     python3 tests/bootstrap/test_v6_named.py
     python3 tests/bootstrap/test_v6_parser.py
@@ -136,7 +137,6 @@ case "$CI_JOB_NAME" in
     # 双向差集为空；含**真源枚举守卫**（新增注解解析器 ⇒ 必红，防「第三真源」静默失效）+ 四项突变自证。
     # ② `IR_REF` 发射点形状绊线（恒 1 处 + dest 紧邻局部）——**廉价版**：只证形状，语义版（dest 非全局）
     # 需构建 + 新增 dump 通道（`g_x86_is_global` 今日无 dump 打印），见该条。
-    python3 tests/harness/test_lsp_builtin_table.py
     python3 tests/harness/test_ir_ref_sites.py
     # 文档风格审查阶段（2026-09-24）：**受保护面检查的有效性用例**（纯 python、毫秒级、零编译器、零 jj、
     # 零网络 ⇒ 挂本 job）。被验对象 = `tools/doc_protected_surface.py`（文档编辑的「非散文面」

@@ -44,7 +44,9 @@ EX_DIRS = {".git", ".jj", "build", ".superpowers", "__pycache__", "node_modules"
            # **排除是判定中立的**：快照 = 编译产物（二进制），非仓库文本内容；与已排除的 `build/`
            # 同类。**两态对照证据**：排除前后本判定依据 J1=0 残留 / J2=0 悬空 / 标题 103 / J3 PASS 逐项相同
            # （见 `docs/superpowers/specs/2026-09-17-opt-dex-batch-report.md` §9）。
-           ".core"}
+           ".core",
+           # 工具 worktree / 会话元数据目录里保存的是旧检出副本；与 `build/` 同为非仓库文本。
+           ".agents"}
 
 OLD_FORM = re.compile(r"TODO\s*#(\d+)(?![\d-])")          # 旧形态：数字后不接 `-MM-DD-`
 NEW_FORM = re.compile(r"#(\d{4}-\d{2}-\d{2}-\d+)")

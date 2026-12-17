@@ -1,25 +1,20 @@
 python3 tests/selfhost/test_compile.py
-python3 tests/selfhost/test_type_engine.py   # 类型项引擎自测通道（selftest-types **417 例**——P5 收官 404 + R2 P6 Task 2 增 11（`ts_t2_neg_run`：¬ 面同类原子身份判断的邻域覆盖——同身份 / μ 字面 / ⊤ₖ 双向 / 跨枚举同名 / 同枚举异变体 / 令牌字面 / AK_NAMED / 空链与链元素域外 / 参数化面 / REF mut 标记面；三例 `t3.*_over_claim` 为**重新固定**（0→1，不增减）；P0..P6 T2 一路漏挂）+ ccr v11 Task 5 复核 +1（`t4.tk_store_ptr_width8_rejected`：旧宽度码 8 在 IR_STORE_PTR 上仍归辅码面）
+python3 tests/selfhost/test_elf_container.py  # ELF64 container: static/dynamic headers/sections/symbols + .so reader (.text selection)
 python3 tests/selfhost/test_iface_ops.py     # R2 P2b Task 4/5/6：接口查表接线（算术、逻辑、条件三处检查 + 索引兜底检查 + TY 到 TI 单表合一；正控/负控/登记面/站点域 76 例 + R2 P6 Task 4a 增 2（方法调用站点 never 透传 + 泛型方法登记项）＝ 78 例）
 python3 tests/selfhost/test_purity.py          # 效应/纯度阶段的检查项（真纯度 13 例 + 链语义 4 例的自测通道驱动）
-python3 tests/selfhost/test_ccr_v11_format.py  # v11 wire oracle + header/SYM/NOD negative fixtures（Task 1 + final-review Critical 1/2/6）
 python3 tests/selfhost/test_ccr_v11_stream.py  # v11 canonical forward-only loader structure + truncation/order negative fixtures
-python3 tests/selfhost/test_multibranch_v11.py  # v11 MATCH opcode + CASE segment 24B layout/loader domain fixtures
 python3 tests/selfhost/test_bits.py            # stdlib Bits32: raw-word/bit-op boundary + byte order (interp + ELF O0/O2)
 python3 tests/selfhost/test_lib_manager.py     # LibManager: path ownership + dependency direction + export table
 python3 tests/selfhost/test_pub_label.py       # function tail tags: `fn ... -> T, pub:` + unknown-tag rejection
 python3 tests/selfhost/test_pub_visibility.py  # pub exports vs same-library internals vs hidden stdlib internals
-python3 tests/selfhost/test_lsp_visibility.py  # LSP completion follows the same library export table
 python3 tests/selfhost/test_raw_abi_boundary.py # raw ABI (load8/store8/...) absent from user symbols; pub stdlib wrappers still work
 python3 tests/selfhost/test_hash.py           # CRC-32/SHA-256/HMAC/HKDF/PBKDF2 vectors from a second implementation
 python3 tests/selfhost/test_intmap.py         # IntMap: configurable capacity/growth/load/seed/hash-kind + probing
 python3 tests/selfhost/test_ccr_v7.py          # 效应/纯度阶段 Task 3：.ccr 层三条边集语义断言（取代「与旧版逐字节同」）
 python3 tests/selfhost/test_ccr_types.py       # R2 P4 Task 1/2/3/4 + P5 Task 2：段机制（版本 8 + loader 三闸/必备集 + 旧 v7 拒收）8 例 + TYPE 内容面（行表/项 DAG 序列化 + 确定性装填 + corearch 读回对拍 + loader 负分支）10 例 + IFACE 内容面（五小节/条目扩列 16/形状命名化/签名项化/impl 边与方法表/corearch 读回/跨段引用域/确定性）10 例 + DFNode.TK 项槽（逐节点规则 + dex 语料 + NOD 36B/同序 + 冷/暖快照对称 + dump 零产物影响 + .cir 布局未变）6 例 = 34 例 + P5 T2 单槽化 6 例（复合行走辅码 + 互斥不变量 + F1 hotpatch 无面 + 复合行冷/暖对称 + 复合行 NOD 同序 + 快照盘面派生码保真）= 40 例 + R2 P6 Task 3 项索引 8 例（版本闸 v8 拒收 / NOD 40B 字段序 / 项索引落盘读回对拍（非退化）/ 两通道面一致 / 辅码面与复合行保真 / 项索引越界与不一致 ⇒ 拒绝 / 段界检 / D18 纯度静态）= 49 例（**+1 其他阶段新增，本次机械核对同步**：实测 49/49）
-python3 tests/selfhost/test_ccr_v12_existence.py  # M2 .ccr v12：ENT 存在格七字段写入/读回、location 逻辑值、home 不落盘且重载重建、v11 拒收、旧缓存重建（7 例）
-python3 tests/selfhost/test_existence_producers.py  # M2 存在格字段生产者：recipe 外部边界、authority/location/replicability 分析来源、匿名 ENT/identity 尾块（7 例）
 python3 tests/selfhost/test_impl.py
 python3 tests/selfhost/test_enum_impl.py     # enum `|` surface + enum impl/interface/generic + bare-layout compatibility + 具名 payload 拒绝（5 例）
-python3 tests/selfhost/test_cast.py          # `cast` 取代 `as`：int↔dex 真实转换（含负数截断）+ 白名单外 TA09 + `as`/`cast<T>` 已删除（12 例）
+python3 tests/selfhost/test_cast.py          # removed cast/as conversion spellings are rejected by check/ccr (5 例)
 python3 tests/selfhost/test_struct_impl.py   # struct/impl 矩阵：推断字段经方法/接口读取、关联函数不带接收者且可返回 struct、`Self` 类型、`self: T` 与游离 `self` 拒绝、`&mut self`、返回推断字段结构体时省略返回型（14 例）
 python3 tests/selfhost/test_borrow.py
 python3 tests/selfhost/test_pointer_safety.py
@@ -45,7 +40,6 @@ python3 tests/selfhost/test_allocat.py  # M2 allocat + Core.toml [regions.ID]：
 python3 tests/selfhost/test_byte_permission.py  # 字节权限层：字符串字面量/只读全局只读，alloc 缓冲区可读写，unsafe 跳过；B012 两向固定用例
 python3 tests/selfhost/test_region_escape.py  # TODO #2026-09-20-1：RegionCheck 三条逃逸检查的真实触发条件。**两向固定用例**——正向 P1 循环内分配+紧邻解引用（修前 rc=0 静默通过，根因 = 半开区间 [NSTART, EXIT) 被当成闭区间，`ni > EXIT` 漏掉紧邻格）· P2 隔句同形 · P3 返回逃逸=**B10**（修前误用 B11）· P4 存储逃逸（修前判定值被整行丢弃 ⇒ 检查从不触发）· P5 if 内分配按父链归到外层循环 · P6 重赋值清除的负控；反向对照必须 rc=0：if 型（修前误报 rc=1，R2 附 build+run 反证「内存没释放」）· 函数级返回型 · 重赋值型（修前误报 rc=1）· 循环内使用型 · 非指针面 · 存活指针 · 无堆分配。**面 = `ccr`/`build`**（`check` 面在 IR 生成前早退，region_check 根本不跑 ⇒ 旧 test_region_cfg 那条「逃逸」断言靠 `or 'error'` 兜底，不是固定用例）= 14 例
 python3 tests/selfhost/test_params_limit.py   # TODO #2026-09-10-4 形参上限/≥18 形参静默误编译回归
-python3 tests/selfhost/test_at_rename.py      # `@no_bounds_check` → `@NoBoundsCheck` 更名（维护者 2026-09-17）：旧名**响亮失败**（build/check/run 三面 rc=1 + 定位 + 零产物，绝不静默）+ 新名两形态等价 + 两条入仓语料运行 + `.cir` 显示名（括号形态有行/语句形态零 IR = F4 语义保持）+ 分派点四处同步守门 + IR 常量 35 固定 = 14 例
 python3 tests/selfhost/test_global_seams.py   # 全局行 operand seam（2026-09-16 阶段）：B1/B2/B4/B5 全局 vs 局部同形对拍（mut 全局 + 期望值）+ B6(b) 发射字节级（静态无 .so 无运行期路径）+ B7 非回归；配套 suite 语料 tests/suite/global_seam_test.cr
 python3 tests/selfhost/test_tuple_slots.py
 python3 tests/selfhost/test_agg_read_type.py # TODO #2026-09-16-16「聚合读丢型」阶段 2（T3 已修）：路径 A 语义值（LET 中转 / match 载荷 / 局部数组元素 / 写回 apx 槽）· 路径 B 界面见证（`_dxt` 反方向 0 · `_dxdiv` 正方向恰好 1 · extern 调用点前须有转换）· 路径 C 固定用例（Core 实参 / apx 已转正形）。**元组数字下标 = 裁-AGG-3登记未覆盖**（[GAP] 只观测不计判定依据）
@@ -58,7 +52,6 @@ python3 tests/selfhost/test_suite_hygiene.py
 python3 tests/selfhost/test_move_keyword_removed.py  # TODO #2026-09-17-18：move 关键字退役（M1/M2 负控 + M3 名字域 + M4 静态清点）
 python3 tests/selfhost/test_interp_parity.py  # TODO #2026-09-10-7 解释器 callee 内联 ≡ 主循环 ≡ ELF
 python3 tests/selfhost/test_interp_float.py   # 解释器 dex/enum/pointer 回归（含 dex+int 混合运算）
-python3 tests/selfhost/test_cache_identity.py # TODO #2026-09-10-1 cir 缓存编译器身份（跨重建失效）
 python3 tests/selfhost/test_cir_warm_path.py  # R2 P5 Task 1：.cir 暖态 SIGSEGV 根因修复回归——冷/暖 rc 双 0 + ELF 逐字节同 + .ccr 段级契约（STR 冷≠暖为预存规则）+ 暖态真命中（条目 size/mtime 不变）+ 变体（多串/0 串/大串/多函数）+ 可选面零条目 + **累计装载复现例**（400 条目补零至 3MB ⇒ Σ=1.2GB > 1GB 堆，暖态 rc=0 + 峰值 RSS < 512MB；修复前 rc=139 红态实测）= 19 例（COREC_WARM_SELF=1 另开 2 例自源语料，~3 分钟）
 python3 tests/selfhost/test_cir_cache_narrow.py # 缓存膨胀阶段（`CIR_CACHE_VER 19→20`，plans/2026-09-17-cir-cache-bloat.md）：段粒度按函数收窄 + 边端点相对 id + 尾部基线见证 trailer——P1 结构性（大累计图语料里 tiny 条目 956B ≤ 4096B；非空转 = 最大条目 ≥10×，实测 60×）/ P2a·P2b 部分 rebuild（单函数编辑 ⇒ 其后条目 **fail-closed 重写** + 图段与冷跑逐段同）/ P2c 命中恢复保真（同源再跑 41/41 真命中 + 图段同冷——固定装载期链重建）/ P4 截断（**16 种长度** ⇒ rc=0 + 图段同冷 + 条目重建）= **5 例**；实测时长 ~3.5 min（含 41 函数夹具多次编译）
 python3 tests/selfhost/test_cir_str_domain_warm.py # 串域跨进程 id 修复（`CIR_CACHE_VER 20→21`；TODO #2026-09-18-9）：生成期 intern 日志 + 装载期按序重放——A 6 行复现（冷/暖 输出+ELF+`.ccr` 三面同；锚定 `fields=[x,y] len=3`）· B firstintern 判别（解析期已 intern 的 `"x"` 与 gen 期首次 intern 的 `"x,y"` 暖态都必须对）· C var 名路径（`.ccr` 逐字节含合成名 `_cat0/_cat1`）· D 混合命中态（删首/中/末/多条 ⇒ 输出+ELF 同；`.ccr` NOD 项索引差异属**另一类**只上报）· E 突变自证（`--inject-cir-skip-journal` ⇒ 暖态取到 `arena_reset`；含非真空控制 = 无串槽语料上突变不动输出）· F 条目日志段结构（ver=21 · count≥1）= **17 例**
@@ -83,7 +76,6 @@ python3 tests/selfhost/test_v4_generic_enum.py   # V4 泛型 enum：payload `.`�
 python3 tests/selfhost/test_v4_len.py            # V4 `.len`：数组/字符串/切片/数组形参/slice header 形参/运行期长度/数组实参 coercion；7 例
 python3 tests/selfhost/test_v4_ambiguous_constraint.py # V4 同名接口方法：按返回型消歧；正例/错返回型拒绝；2 例
 python3 tests/selfhost/test_collections_v4.py    # collections.cr V4 迁移：推断形参 + `.len` + 序列迭代；rc=42
-python3 tests/selfhost/test_import_graph.py      # import 图：每文件独立 SourceManager 身份（两文件/嵌套/真实文件+局部行诊断/同 line 双文件/清单不产声明/缓存失效/静态构建+LSP 定义跳转）；7 例
 python3 tests/selfhost/test_diag_gate.py      # FC 阶段 T2：fail-closed 检查（默认阻断 + 豁免登记表 **8 条**——TF01 于阶段 8 A₂ 撤条）——正控 8（表内 5 个 build 面码仍放行 + scope=check 3 条 check rc=1 不变）+ **TF01 撤条对：根因正控（chan_test check rc=0 无 TF01 + build 干净）+ 负控（真 TF01 ⇒ rc=1 + 零产物，即「撤条 ≠ 放行」）** + 负控 6（语法面 P21 / 类型面 TA02·R02·TM03·TK05 / 安全检查面 TU03：仍阻断 + **零产物**）+ 零产物 3（前端失败无半成品 / corearch 失败删本次 .ccr [stub 仿真] / 旧哨兵原样仍在）＝ **19 例**
 python3 tests/selfhost/test_chan_handle_model.py
 python3 tests/selfhost/test_warm_cache_gate.py # #2026-09-15-5 阶段 T2+T3：暖缓存两态回归（**CI 暖态最小面**；广度层 = tools/baseline/warm_leg.sh 手工判定依据）——缓存命中跳过 `ir_gen_func` ⇒ ir_gen 期 `alloc_type` 行不重建（T1 实锤：warm 缺 `TYP_PTR extra=1` ⇒ `provenance_verify.cr:66` TU03 静默失效）。修法 = 生成期对「快照不载的共享面」有副作用 ⇒ 该条目**不可写**（下次必 miss 重放副作用）；判定依据 ① `as *int` 解引用 load/store **冷/暖同**（都 rc=1 + TU03）② 机制固定：副作用函数 `::main.cir` **无条目** ③ 正控：普通程序条目在 + 二跑真命中（size/mtime 不变）④ TK01 冷/暖同 ⑤ `ccr` 面同判；**同路径重复编译 = 缺陷真触发场景（定路径是本设计的要点）**＝ **10 例**（**本次机械核对同步**：实测 10/10；注释旧值 6）
@@ -95,7 +87,6 @@ python3 tests/selfhost/test_live_ranges.py    # 中（allowlist:28）：存在�
 python3 tests/selfhost/test_backend_bootstrap.py
 bash tools/baseline/canary_check.sh
 python3 tests/harness/test_canary_carrier.py --require-compiler
-python3 tests/selfhost/test_so_index_repro.py
 python3 tests/selfhost/test_opt_dex.py
 python3 tests/selfhost/test_opt_eq.py
 python3 tests/selfhost/test_extern_opt.py
@@ -106,9 +97,7 @@ python3 tests/m4/run.py
 python3 tests/m4/test_noncausal.py
 python3 tests/selfhost/test_s1p_liveness.py
 python3 tests/selfhost/test_s1p_sentinel_skips.py
-python3 tests/selfhost/test_string_interp.py
 python3 tests/selfhost/test_view_builtins.py
-python3 tests/selfhost/test_raw_int_ptr.py
 python3 tools/gen_alloc_blob.py --check
 python3 tests/selfhost/test_alloc_blob_relocs.py
 python3 tests/selfhost/test_alloc_simple_parity.py
@@ -158,3 +147,6 @@ python3 tests/selfhost/test_source_closure.py
 python3 tests/selfhost/test_ccr_cache.py
 python3 tests/selfhost/test_check_cache.py
 python3 tests/selfhost/test_completeness.py
+# OS/IO platform contract: process arguments/environment, full storage
+# operations, standard streams, and file helpers over the generic frontend.
+python3 tests/selfhost/test_os_io_runtime.py

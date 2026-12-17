@@ -57,7 +57,9 @@ fn sysVClassifyFloating(state: SysVRegisterState) -> SysVClassified:
 
 fn sysVClassifyGeneral(state: SysVRegisterState) -> SysVClassified:
     if state.general < sequenceCount(frameIntegerArgumentRegisters):
-        return <location: SysVArgumentLocation::Gp(<register: frameIntegerArgumentRegisters[state.general]>), state: state... { general: state.general + 1 }>
+        register := frameIntegerArgumentRegisters[state.general]
+        classified := <location: SysVArgumentLocation::Gp(<register: register>), state: state... { general: state.general + 1 }>
+        return classified
     return <location: SysVArgumentLocation::Stack(<offset: state.stackBytes>), state: state... { stackBytes: state.stackBytes + 8 }>
 
 fn sysVClassify(kind: BackendTypeKind, state: SysVRegisterState) -> SysVClassified:
@@ -66,12 +68,13 @@ fn sysVClassify(kind: BackendTypeKind, state: SysVRegisterState) -> SysVClassifi
         | BackendTypeKind::DexS => sysVClassifyFloating(state)
         | BackendTypeKind::Int | BackendTypeKind::Bool | BackendTypeKind::Char | BackendTypeKind::Str | BackendTypeKind::Dyn | BackendTypeKind::Unit | BackendTypeKind::Other => sysVClassifyGeneral(state)
 
-fn sysVArgumentSlots(firstArgument: int, count: int) -> [SysVArgumentLocation]:
+fn sysVArgumentSlots(program: &CorearchProgram, firstArgument: int, count: int) -> [SysVArgumentLocation]:
     #check(count >= 0)
     state: mut = <general: 0, floating: 0, stackBytes: 16>
     locations: [SysVArgumentLocation], mut = []
     for offset in 0..count:
-        classified := sysVClassify(backendVarTypeKind(firstArgument + offset), state)
+        kind := backendVarTypeKind(program, firstArgument + offset)
+        classified := sysVClassify(kind, state)
         locations = [...locations, classified.location]
         state = classified.state
     return locations
@@ -80,7 +83,7 @@ fn sysVArgumentSlots(firstArgument: int, count: int) -> [SysVArgumentLocation]:
 // GPR allocator placed in registers. XMM-class values are stored, never loaded.
 fn sysVEnterFunction(backend: &mut X86Backend, variableStart: int, parameterCount: int, buf: string, pos: int) -> int:
     writePos: mut = pos
-    locations := sysVArgumentSlots(variableStart, parameterCount)
+    locations := sysVArgumentSlots(&backend.program, variableStart, parameterCount)
     parameter: mut = 0
     while parameter < parameterCount:
         slot := -(variableStart + parameter + 1 - backend.varStart) * 8
@@ -93,7 +96,7 @@ fn sysVEnterFunction(backend: &mut X86Backend, variableStart: int, parameterCoun
                 stackOffset: mut = offset
                 if backend.optLevel >= 1:
                     stackOffset = stackOffset + 40
-                kind := backendVarTypeKind(variableStart + parameter)
+                kind := backendVarTypeKind(&backend.program, variableStart + parameter)
                 if kind == BackendTypeKind::Dex || kind == BackendTypeKind::DexS:
                     writePos = writePos + e2SdLoad(buf, writePos, stackOffset)
                     writePos = writePos + e2SdStore(buf, writePos, slot)
@@ -114,8 +117,8 @@ fn sysVEnterFunction(backend: &mut X86Backend, variableStart: int, parameterCoun
     return writePos
 
 // Estimated parameter-save bytes for the dry-run total.
-fn sysVParameterSaveSize(firstArgument: int, count: int) -> int:
-    locations := sysVArgumentSlots(firstArgument, count)
+fn sysVParameterSaveSize(program: &CorearchProgram, firstArgument: int, count: int) -> int:
+    locations := sysVArgumentSlots(program, firstArgument, count)
     size: mut = 0
     for location in locations:
         match location:
@@ -130,7 +133,7 @@ fn sysVParameterSaveSize(firstArgument: int, count: int) -> int:
 // Caller side: load register arguments; stack arguments are pushed by csStackArgs.
 fn csArgsDispatch(backend: &mut X86Backend, buf: string, pos: int, cp: int, firstArgument: int, argumentCount: int) -> int:
     writePos: mut = cp
-    locations := sysVArgumentSlots(firstArgument, argumentCount)
+    locations := sysVArgumentSlots(&backend.program, firstArgument, argumentCount)
     for index in 0..argumentCount:
         match locations[index]:
             | SysVArgumentLocation::Gp(<register: register>) =>
@@ -141,8 +144,8 @@ fn csArgsDispatch(backend: &mut X86Backend, buf: string, pos: int, cp: int, firs
                 next
     return writePos
 
-fn csStackCount(firstArgument: int, argumentCount: int) -> int:
-    locations := sysVArgumentSlots(firstArgument, argumentCount)
+fn csStackCount(program: &CorearchProgram, firstArgument: int, argumentCount: int) -> int:
+    locations := sysVArgumentSlots(program, firstArgument, argumentCount)
     count: mut = 0
     for location in locations:
         match location:
@@ -155,12 +158,12 @@ fn csStackCount(firstArgument: int, argumentCount: int) -> int:
 // argument.
 fn csStackArgs(backend: &mut X86Backend, buf: string, pos: int, cp: int, firstArgument: int, argumentCount: int) -> int:
     writePos: mut = cp
-    locations := sysVArgumentSlots(firstArgument, argumentCount)
+    locations := sysVArgumentSlots(&backend.program, firstArgument, argumentCount)
     for step in 0..argumentCount:
         index := argumentCount - 1 - step
         match locations[index]:
             | SysVArgumentLocation::Stack(<offset: offset>) =>
-                kind := backendVarTypeKind(firstArgument + index)
+                kind := backendVarTypeKind(&backend.program, firstArgument + index)
                 match kind:
                     | BackendTypeKind::Dex =>
                         writePos = writePos + e2SdLdVar(backend, buf, pos + writePos, 0, firstArgument + index)
@@ -198,14 +201,14 @@ fn csRetValue(backend: &mut X86Backend, buf: string, pos: int, cp: int, s1: int)
             // earlier: a global dex return uses xmm0, not rax. Global dex returns
             // are currently unreachable because return sites are scaled and s1 is
             // always a temporary; this ordering is an invariant guard.
-            if backendVarTypeKind(s1) == BackendTypeKind::Dex:
+            if backendVarTypeKind(&backend.program, s1) == BackendTypeKind::Dex:
                 cp = cp + e2SdLdVar(backend, buf, pos+cp, 0, s1)   // movsd xmm0, [rip 槽]
             else:
                 // Global: load via RIP-relative into rax
                 backend.ripPatches = x86PatchAdd(backend.ripPatches, pos + cp + 3, s1)
                 cp = cp + e2Lr(buf, pos+cp, 0)
                 cp = cp + e2LoadR10(buf, pos + cp, 0)
-        else if backendVarTypeKind(s1) == BackendTypeKind::Dex:
+        else if backendVarTypeKind(&backend.program, s1) == BackendTypeKind::Dex:
             // binary64 返回：movsd xmm0, [slot]（SysV 返回值在 XMM0，apx 快路径）
             match g2Slot(backend, s1):
                 | SlotLocation::Frame(<offset: offset>) =>

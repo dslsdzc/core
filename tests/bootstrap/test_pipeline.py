@@ -434,6 +434,30 @@ fn main() -> int:
         | x => x
 """, 0)
 
+test_v6("Optional match result keeps none", """
+fn choose(flag: int) -> int?:
+    if flag == 0:
+        return none
+    return 5
+fn main() -> int:
+    p := match choose(0):
+        | none => choose(0)
+        | found => found
+    return match p:
+        | none => 7
+        | found => found
+""", 7)
+
+test_v6("Function tail match keeps the value of a non-returning arm", """
+fn choose(x: int) -> int:
+    match x:
+        | 0 =>
+            return 10
+        | _ => 20
+fn main() -> int:
+    return choose(2)
+""", 20)
+
 test_v6("Optional none coalesces", """
 fn main() -> int:
     v: int? = none

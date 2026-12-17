@@ -12,7 +12,6 @@
 // Dispatch is on lexical kinds, never on byte values: an escape is matched as `TomlEscapeCode::Newline`, a quote as
 // `TomlCharKind::Quote`. The code points live in the two mapping functions at the bottom of this file and nowhere else.
 
-import byteOps
 import fmt
 import text
 import toml_error
@@ -64,7 +63,7 @@ fn tomlBasicString(cursor: TomlCursor, source: string) -> <value: string, next: 
     next: TomlCursor, mut = tomlAdvance(cursor, source)
     length := strlen(source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         kind := tomlCharKind(current)
         match kind:
             | TomlCharKind::Quote =>
@@ -90,7 +89,7 @@ fn tomlLiteralString(cursor: TomlCursor, source: string) -> <value: string, next
     next: TomlCursor, mut = tomlAdvance(cursor, source)
     length := strlen(source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         match tomlCharKind(current):
             | TomlCharKind::Apostrophe =>
                 return <value: substr(source, start, next.index - start), next: tomlAdvance(next, source)>
@@ -121,7 +120,7 @@ fn decodeTomlEscape(cursor: TomlCursor, source: string) -> TomlEscapeResult:
     if cursor.index >= strlen(source):
         return TomlEscapeResult::Error(tomlError(TomlErrorKind::UnterminatedString, &cursor))
     after := tomlAdvance(cursor, source)
-    return match tomlEscapeCode(textByteAt(source, cursor.index)):
+    return match tomlEscapeCode(textByte(source, cursor.index)):
         | none => TomlEscapeResult::Error(tomlError(TomlErrorKind::InvalidEscape, &cursor))
         | TomlEscapeCode::Backspace => TomlEscapeResult::Piece(<text: chr(TOML_BACKSPACE), next: after>)
         | TomlEscapeCode::Tab => TomlEscapeResult::Piece(<text: chr(TOML_TAB), next: after>)
@@ -149,19 +148,17 @@ fn unicodeEscape(cursor: TomlCursor, source: string, digits: int) -> TomlEscapeR
 fn readHexDigits(cursor: TomlCursor, source: string, digits: int) -> TomlHexResult:
     value: int, mut = 0
     next: TomlCursor, mut = cursor
-    step: int, mut = 0
     length := strlen(source)
-    while step < digits:
+    for step in 0..digits:
         if next.index >= length:
             return TomlHexResult::Error(tomlError(TomlErrorKind::UnterminatedString, &next))
-        digit := tomlHexDigit(textByteAt(source, next.index))
+        digit := tomlHexDigit(textByte(source, next.index))
         match digit:
             | none =>
                 return TomlHexResult::Error(tomlError(TomlErrorKind::InvalidEscape, &next))
             | found =>
                 value = value * 16 + found
                 next = tomlAdvance(next, source)
-                step += 1
     return TomlHexResult::Digits(<value: value, next: next>)
 
 // One hex digit, or `none`. Ranges are written as range patterns so the accepted set is one expression.
@@ -205,7 +202,7 @@ fn tomlQuoteRun(cursor: TomlCursor, source: string, kind: TomlCharKind) -> int:
     next: TomlCursor, mut = cursor
     length := strlen(source)
     while next.index < length:
-        if tomlCharKind(textByteAt(source, next.index)) != kind:
+        if tomlCharKind(textByte(source, next.index)) != kind:
             break
         count += 1
         next = tomlAdvance(next, source)
@@ -217,10 +214,10 @@ fn tomlMultilineBasicString(cursor: TomlCursor, source: string) -> <value: strin
     builder: ChunkedTextBuilder, mut = newChunkedTextBuilder()
     next: TomlCursor, mut = tomlAdvanceBy(cursor, source, 3)
     length := strlen(source)
-    if next.index < length && tomlCharKind(textByteAt(source, next.index)) == TomlCharKind::Newline:
+    if next.index < length && tomlCharKind(textByte(source, next.index)) == TomlCharKind::Newline:
         next = tomlAdvance(next, source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         kind := tomlCharKind(current)
         match kind:
             | TomlCharKind::Quote =>
@@ -250,10 +247,10 @@ fn tomlMultilineLiteralString(cursor: TomlCursor, source: string) -> <value: str
     builder: ChunkedTextBuilder, mut = newChunkedTextBuilder()
     next: TomlCursor, mut = tomlAdvanceBy(cursor, source, 3)
     length := strlen(source)
-    if next.index < length && tomlCharKind(textByteAt(source, next.index)) == TomlCharKind::Newline:
+    if next.index < length && tomlCharKind(textByte(source, next.index)) == TomlCharKind::Newline:
         next = tomlAdvance(next, source)
     while next.index < length:
-        current := textByteAt(source, next.index)
+        current := textByte(source, next.index)
         kind := tomlCharKind(current)
         match kind:
             | TomlCharKind::Apostrophe =>

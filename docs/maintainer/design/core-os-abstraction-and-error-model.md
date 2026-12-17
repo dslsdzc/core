@@ -1018,7 +1018,7 @@ V9 覆盖率声明必须写明平台范围、API 范围、样本总数、已验�
 
 1. 把本节作为新的决策基线，据此编写 Storage、Execution、Communication、Protection、Time 操作契约；
 2. 契约完成后，在标准库中实现 `OsError`、`ExecutionError`、`CommunicationError` 与各操作结果类型；
-   错误词汇与不依赖句柄的结果类型已实现为 `src/stdlib/os/`（`os_error.cr`、`os_result.cr`、`os_storage.cr`）（2026-12-06）；
+   错误词汇与不依赖句柄的结果类型已实现为 `src/stdlib/os/`（`osError.cr`、`osResult.cr`、`osStorage.cr`）（2026-12-06）；
 3. 按 §11.21 的顺序做 Linux 适配器与黄金映射，再扩展其余平台。
 
 ## 12. 证据补充（2026-12-06 研究稿）：Windows 58 条样本与六领域契约

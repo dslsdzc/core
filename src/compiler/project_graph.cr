@@ -30,8 +30,7 @@ type ParsedUnit = <
 @[!pub]
 fn withDeclarations(syntax: &mut SyntaxFacts, unit: ParsedUnit, declarations: [AstNode]) -> ParsedUnit:
     start := sequenceCount(syntax.declarations)
-    for declaration in declarations:
-        syntax.declarations = [...syntax.declarations, declaration]
+    syntax.declarations = [...syntax.declarations, ...declarations]
     return <fileId: unit.fileId, path: unit.path, moduleKey: unit.moduleKey, moduleStart: unit.moduleStart, moduleCount: unit.moduleCount, declStart: start, declCount: sequenceCount(declarations)>
 
 // A unit's declarations, rebuilt as a plain list of nodes for the passes that take
@@ -39,24 +38,20 @@ fn withDeclarations(syntax: &mut SyntaxFacts, unit: ParsedUnit, declarations: [A
 @[!pub]
 fn declarationsOf(syntax: &SyntaxFacts, unit: ParsedUnit) -> [AstNode]:
     nodes: [AstNode], mut = []
-    index: int, mut = 0
-    while index < unit.declCount:
+    for index in 0..unit.declCount:
         position := unit.declStart + index
         if position >= 0 && position < sequenceCount(syntax.declarations):
             nodes = [...nodes, syntax.declarations[position]]
-        index += 1
     return nodes
 
 // A unit's module path segments, rebuilt from the flat table.
 @[!pub]
 fn moduleSegmentsOf(syntax: &SyntaxFacts, unit: ParsedUnit) -> [int]:
     segments: [int], mut = []
-    index: int, mut = 0
-    while index < unit.moduleCount:
+    for index in 0..unit.moduleCount:
         position := unit.moduleStart + index
         if position >= 0 && position < sequenceCount(syntax.moduleSegments):
             segments = [...segments, syntax.moduleSegments[position]]
-        index += 1
     return segments
 
 // One import and where it was resolved, or `none` when nothing provided it.
@@ -76,11 +71,9 @@ fn parsedUnit(state: &mut CompilerState, syntax: &mut SyntaxFacts, path: string,
         | declared => declared
     modulePath := unitModulePath(state, path, declarations)
     moduleStart := sequenceCount(syntax.moduleSegments)
-    for segment in modulePath:
-        syntax.moduleSegments = [...syntax.moduleSegments, segment]
+    syntax.moduleSegments = [...syntax.moduleSegments, ...modulePath]
     declStart := sequenceCount(syntax.declarations)
-    for declaration in declarations:
-        syntax.declarations = [...syntax.declarations, declaration]
+    syntax.declarations = [...syntax.declarations, ...declarations]
     return <
         fileId: identity
         path: path

@@ -5,7 +5,6 @@
 // text, two lowercase digits per byte. Decoding is not provided yet because nothing decodes hex; adding it without
 // a caller would be surface without a reason.
 
-import byteOps
 import fmt
 
 // Two lowercase hex digits per byte. The caller's buffer may contain zero bytes; its length comes from the buffer
@@ -14,12 +13,10 @@ import fmt
 fn hexEncode(bytes: string) -> string:
     length := strlen(bytes)
     text := alloc(length * 2 + 1)
-    position: int, mut = 0
-    while position < length:
-        value := byteLoad(bytes, position)
+    for position in 0..length:
+        value := textByte(bytes, position)
         putTextByte(text, position * 2, hexDigit(value / 16))
         putTextByte(text, position * 2 + 1, hexDigit(value % 16))
-        position += 1
     putTextByte(text, length * 2, 0)
     return text
 

@@ -73,9 +73,11 @@ fn elfGenWithRetry(image: &mut OutputImage, table: X86Table, encoding: &mut HitE
             hitLowerProgram(encoding, &table, bigEnabled)
             x86BackendReset(backend)
             layout.bssVa = none
+            layout.bssSize = none
             layout.entryOff = none
             layout.dataMemsz = none
             layout.imageEnd = none
+            layout.tlsVa = none
             return elfGenWithRetry(image, table, encoding, layout, backend, rtStubs, bigEnabled)
     return szOpt
 
@@ -97,8 +99,6 @@ fn instNeedsVerify(i: int) -> int:
         return 0
     return 1
 
-fn initBackendArrays():
-
 fn splitLinks(linkCtx: &mut LinkContext, val: string):
     sl := strlen(val)
     start: mut = 0
@@ -111,145 +111,6 @@ fn splitLinks(linkCtx: &mut LinkContext, val: string):
             start = i + 1
         i = i + 1
 
-// Debug dispatch for allocation data and checks. The flags are the corearch
-// versions of the old corec hidden flags; they compute from the loaded .ccr.
-// Returns 0 when no flag was requested, 1 when handled successfully, and 2 when a
-// check failed.
-// The --debug check-regalloc order is fixed: force O2, allocate, read
-// meta_reg_assign_total, run the three injection hooks, verify, then print the
-// summary and return.
-fn regallocDebugDispatch(backend: &mut X86Backend, diagnostics: &BackendDiagnostics) -> int:
-    if backendDiagnosticsHas(diagnostics, "existence"):
-        dump_existence_summary()
-        return 1
-    if backendDiagnosticsHas(diagnostics, "entries"):
-        compute_live_ranges()
-        dump_entries_summary()
-        return 1
-    if backendDiagnosticsHas(diagnostics, "inject-coexist-oob"):
-        if backendDevHooksEnabled() == false:
-            println("error: inject-coexist-oob requires build/corearch-test")
-            return 2
-        compute_live_ranges()
-        if backendDevCoexistOob() != 0:
-            return 2
-        return 1
-    if backendDiagnosticsHas(diagnostics, "coexist"):
-        compute_live_ranges()
-        dump_coexist_summary()
-        return 1
-    if backendDiagnosticsHas(diagnostics, "regassign"):
-        // After allocation, print var-to-register pairs. Allocation runs only at O2; O0/O1 produce none.
-        if g_opt_level >= 2:
-            allocRegisters(&mut backend)
-        for mi in 0..backendOptMetaCount():
-            if optMetaKey(mi) == OPT_KEY_REG_ASSIGN:
-                cnt := optMetaCount(mi)
-                di: mut = 0
-                while di < cnt:
-                    println("regassign: ${optMetaPairVar(mi, di)} ${optMetaPairReg(mi, di)}")
-                    di = di + 1
-        return 1
-    if backendDiagnosticsHas(diagnostics, "check-regalloc"):
-        savedOpt := g_opt_level
-        g_opt_level = 2
-        allocRegisters(&mut backend)
-        // Watchdog line: total REG_ASSIGN pairs. A positive count proves real
-        // register allocation. The .ccr no longer carries corec allocation results.
-        println("regalloc-assign: ${metaRegAssignTotal()} pairs")
-        requestedHome := backendDiagnosticsHas(diagnostics, "inject-home-conflict")
-        requestedReg := backendDiagnosticsHas(diagnostics, "inject-reg-conflict")
-        requestedGap := backendDiagnosticsHas(diagnostics, "inject-read-gap")
-        if requestedHome || requestedReg || requestedGap:
-            if backendDevHooksEnabled() == false:
-                println("error: injection channels require build/corearch-test")
-                return 2
-            backendDevRunInjections(&mut backend, requestedHome, requestedReg, requestedGap)
-        nv := regalloc_verify_all()
-        g_opt_level = savedOpt
-        println("regalloc-consistency: funcs ${backendIrFuncCount()} violations ${nv}")
-        if nv != 0:
-            return 2
-        return 1
-    return 0
-
-// --dump-objects: print the loaded object image through the kernel accessors in
-// ent_kernel.cr. Each node prints its semantic fields, adjacency, and outgoing
-// edges. Edge traversal uses nod_inputs. The line format is parsed by
-// tests/selfhost/test_ccr_v7.py:parse_object_dump.
-// --dump-alloc-strides: expose the element-type-driven IR_ALLOC_ARRAY stride.
-// Read-only test channel. It runs after the TYPE segment is rebuilt, before
-// linear reconstruction, and returns without emitting.
-fn dumpAllocStrides():
-    println("alloc-strides: ${g_v7_nod_count}")
-    for ni in 0..g_v7_nod_count:
-        if nod_op(ni) == IR_ALLOC_ARRAY:
-            dv := nod_dest(ni)
-            ti: mut = -1
-            if dv >= 0:
-                ti = irv_type(dv)
-            kind: mut = -1
-            elem: mut = -1
-            if ti >= 0 && ti < g_type_count:
-                kind = get_type_kind(ti)
-                if kind == TYP_ARRAY:
-                    elem = get_type_data(ti)
-            println("alloc ${ni} dest ${dv} ti ${ti} kind ${kind} elem ${elem} stride ${corearchNodAllocStride(ni, dv)}")
-fn dumpObjectSurface():
-    println("objects: ${g_v7_nod_count}")
-    for ni in 0..g_v7_nod_count:
-        println("nod ${ni} op ${nod_op(ni)} dest ${nod_dest(ni)} s1 ${nod_s1(ni)} s2 ${nod_s2(ni)} s3 ${nod_s3(ni)} tk ${nod_tk(ni)} fe ${nod_edge_first(ni)} ec ${nod_edge_count(ni)}")
-        if nod_op(ni) == IR_MATCH:
-            // CASE rows are part of the match node's dumped surface. The range
-            // comes from the MATCH operands; targets are NOD ids of LABEL nodes.
-            mstart := nod_s2(ni)
-            mcount := nod_s3(ni)
-            mi3: mut = 0
-            while mi3 < mcount:
-                cbase := (mstart + mi3) * CCR_V12_CASE_DISK
-                println("case ${mstart + mi3} value ${decodeField(g_ccr_case, cbase + CCR_CASE_VALUE, signedLittleEndianField(8))} kind ${decodeField(g_ccr_case, cbase + CCR_CASE_KIND, littleEndianField(4))} str ${decodeField(g_ccr_case, cbase + CCR_CASE_STR, signedLittleEndianField(4))} target ${decodeField(g_ccr_case, cbase + CCR_CASE_TARGET, signedLittleEndianField(4))} flags ${decodeField(g_ccr_case, cbase + CCR_CASE_FLAGS, littleEndianField(4))}")
-                mi3 = mi3 + 1
-        nod_inputs(ni)   // print outgoing edge records through the kernel helper
-// --dump-match-plan: per IR_MATCH, report the CASE row count, the strategy
-// predicate, and how many MATCH nodes actually entered e2_emit_match_binary.
-// `binary_emits` is the verification channel: it is incremented inside the real
-// emitter, not in the predicate, so a strategy/path mismatch shows up as
-// `strategy binary` with `binary_emits 0`.
-//
-// The read-only guarantee is about artifacts: this runs the real emitter once
-// per MATCH into a throwaway buffer and writes no ELF, no .ccr, and no source.
-// A label table of -1 forces every case hit through pending backpatching, so no
-// absolute target needs to exist yet.
-fn dumpNodTypes():
-    withType: mut = 0
-    for ni in 0..g_v7_nod_count:
-        if nod_type_id(ni) >= 0:
-            withType = withType + 1
-    print("[nod-types] nodes=")
-    print("${g_v7_nod_count}")
-    print(" with_type=")
-    print("${withType}")
-    print(" flags=")
-    fl: mut = 0
-    for ni2 in 0..g_v7_nod_count:
-        if nod_type_flags(ni2) != 0:
-            fl = fl + 1
-    print("${fl}")
-    print(" rows=")
-    print("${g_type_count}")
-    println("")
-    for nj in 0..g_v7_nod_count:
-        print("nodtype ")
-        print("${nj}")
-        print(" op ")
-        print("${nod_op(nj)}")
-        print(" tid ")
-        print("${nod_type_id(nj)}")
-        print(" flags ")
-        print("${nod_type_flags(nj)}")
-        println("")
-// Report one backend failure by variant. The lowering failures carry their own
-// detailed reporter; the rest name the construct that failed.
 fn x86ErrorReport(problem: X86Error):
     match problem:
         | X86Error::NoX86Projection(<event: event>) =>
@@ -288,34 +149,41 @@ fn x86ErrorReport(problem: X86Error):
             println("error: instruction ${instruction} is not covered by the table (rule " + rule + ")")
 
 fn corearchMain() -> int:
-    state: CompilerState, mut = emptyCompilerState()
-    cli_init("corearch", "Core architecture backend")
-    backendFlagsRegister()
+    cliState: CliState, mut = cliInit("corearch", "Core architecture backend")
+    backendFlagsRegister(&mut cliState)
 
-    if cli_parse() != 0:
+    outcome := cliParse(&mut cliState)
+    catch:
+        | problem =>
+            println(cliErrorText(problem))
+            cliHelp(&cliState)
+            return 1
+    helpRequested := match outcome:
+        | CliParseOutcome::HelpRequested => true
+        | CliParseOutcome::Parsed => false
+    if helpRequested:
+        cliHelp(&cliState)
         return 1
-    diagnostics := backendDiagnosticsFromCli()
+    diagnostics := backendDiagnosticsFromCli(&cliState)
     if diagnostics.valid == false:
         return 1
     // Boot: select the instance from the flags, then query its declaration row at
     // each reject, table, and O2 gate.
-    g_opt_level = 0
-    ol: mut = cli_get("opt-level")
-    if strlen(ol) > 0:
-        g_opt_level = atoi(ol)
-        // Clamp the option level to the x86 declaration window 0..3. The table
-        // instance's 0..0 window is enforced by its needs_alloc/needs_verify
-        // fields; the CLI value still reaches emission.
-        if g_opt_level > instOptMax(INST_X86):
-            g_opt_level = instOptMax(INST_X86)
-        if g_opt_level < instOptMin(INST_X86):
-            g_opt_level = instOptMin(INST_X86)
+    optLevel: mut = 0
+    optLevelText := match cliOptionValue(&cliState, "opt-level"):
+        | none => ""
+        | found => found
+    if strlen(optLevelText) > 0:
+        optLevel = atoi(optLevelText)
+        if optLevel > instOptMax(INST_X86):
+            optLevel = instOptMax(INST_X86)
+        if optLevel < instOptMin(INST_X86):
+            optLevel = instOptMin(INST_X86)
     // The HIT table is the backend's own data, embedded at build time. There is
     // one emitter: an instruction the table cannot realize is an error.
-    encoding: HitEncoding, mut = hitEncodingNew()
     table := coreX86Table()
     println("hit table loaded: ${sequenceCount(table.events)} events")
-    if cli_arg_count() < 1:
+    if cliArgumentCount(&cliState) < 1:
         println("usage: corearch <file.ccr> [options]")
         println("  --elf           ELF binary (default: dynamic)")
         println("  --static        static linking (embed runtime)")
@@ -324,10 +192,12 @@ fn corearchMain() -> int:
         println("  -o FILE         output path")
         return 1
 
-    srcPath := cli_arg(0)
+    srcPath := match cliArgument(&cliState, 0):
+        | none => return 1
+        | found => found
     fd := syscall3(2, srcPath, 0, 0)
     if fd < 0:
-        println("error: cannot open ${srcPath}")
+        println("error: cannot open " + srcPath)
         return 1
     fsize := syscall3(8, fd, 0, 2)
     syscall3(8, fd, 0, 0)
@@ -341,77 +211,27 @@ fn corearchMain() -> int:
     if nread != fsize:
         println("error: cannot read")
         return 1
-    r := load_ccr(&mut state, buf, fsize)
-    if r != 0:
-        println("error: invalid .ccr file")
-        return 1
-    bigEnabled := backendBigIntEnabled()
-    backend := x86BackendNew()
-    linkCtx := linkContextNew()
-    initBackendArrays()
-
-    // Hidden channel: dump the TYPE segment after load. It uses the same print path
-    // as corec's --dump-types. It returns before linear reconstruction.
-    if backendDiagnosticsHas(&diagnostics, "types"):
-        ccr_type_surface_dump()
-        return 0
-
-    // Hidden channel: dump the IFACE segment after load, using the same print path
-    // as corec's --dump-ifaces. It returns before linear reconstruction.
-    if backendDiagnosticsHas(&diagnostics, "ifaces"):
-        ccr_iface_surface_dump(&state)
-        return 0
-
-    // Hidden channel: print NOD semantic type ids and feature flags. It runs after
-    // the TYPE segment is rebuilt and before build_linear_schedule, so it does not
-    // trigger emission.
-    if backendDiagnosticsHas(&diagnostics, "nod-types"):
-        dumpNodTypes()
-        return 0
-
-    // Hidden channel: element type and reconstructed stride for each
-    // IR_ALLOC_ARRAY node. It returns before linear reconstruction.
-    if backendDiagnosticsHas(&diagnostics, "alloc-strides"):
-        dumpAllocStrides()
-        return 0
-
-    // The loader produces semantic objects only. The instance rebuilds the linear
-    // g_ir_instrs stream with build_linear_schedule after a successful load and
-    // before dispatch or emission. ELF emission and the allocation dumps all read
-    // the linear stream.
-    buildLinearSchedule()
+    program := corearchProgramFromBytes(buf)
     catch:
-        | problem =>
-            match problem:
-                | X86Error::RuntimeBoundMissing(<node: node>) =>
-                    println("error: .ccr node ${node} has a runtime pointer bound flag with no resolvable allocation")
-                    return 1
-                | _ =>
-                    println("error: invalid .ccr file")
-                    return 1
-
-    // Hidden channel: dump the object image after linear reconstruction and before
-    // emission. It returns without entering the O2 or emission paths.
-    if backendDiagnosticsHas(&diagnostics, "objects"):
-        dumpObjectSurface()
+        | _ =>
+            println("error: invalid v13 .ccr program")
+            return 1
+    if backendDiagnosticsHas(&diagnostics, "program"):
+        println("program v13 flags=${program.program.flags} strings=${sequenceCount(program.program.strings)} typeRows=${sequenceCount(program.program.types.rows)} typeTerms=${sequenceCount(program.program.types.terms)} functions=${sequenceCount(program.program.symbols.functions)} nodes=${sequenceCount(program.program.nodes)} entries=${sequenceCount(program.program.entries)} cases=${sequenceCount(program.program.cases)}")
         return 0
+    bigEnabled := backendBigIntEnabled(&cliState)
+    backend := x86BackendNew(program)
+    backend.optLevel = optLevel
+    linkCtx := linkContextNew()
 
     // O2 allocation and consistency checks run here, not in corec. The .ccr no
     // longer carries REG_ASSIGN or ENT. A violation is a compile error.
     // The instance declaration controls this: x86 has needs_alloc/needs_verify = 1
     // and runs at level >= 2; the table instance has 0/0 and never runs O2.
-    dd := regallocDebugDispatch(&mut backend, &diagnostics)
-    if dd == 1:
-        return 0
-    if dd == 2:
-        return 1
-    if g_opt_level >= 2 && instNeedsAlloc(INST_X86) != 0:
+    if optLevel >= 2 && instNeedsAlloc(INST_X86) != 0:
         allocRegisters(&mut backend)
-        if instNeedsVerify(INST_X86) != 0:
-            // Success is silent; a violation has already printed diagnostics and is
-            // rejected here.
-            if regalloc_verify_all() != 0:
-                return 1
+
+    encoding: HitEncoding, mut = hitEncodingNew(backend.program)
 
     // Table mode lowers the IR to a typed event stream and constant pool, which
     // emit_instr_tabled consumes. An instruction the lowering layer does not
@@ -423,8 +243,12 @@ fn corearchMain() -> int:
             hitLowerErrorReport(problem)
             return 1
 
-    linkVal := cli_get("link")
-    outPath: mut = cli_get("output")
+    linkVal := match cliOptionValue(&cliState, "link"):
+        | none => ""
+        | found => found
+    outPath: mut = match cliOptionValue(&cliState, "output"):
+        | none => ""
+        | found => found
 
     // Pure-static (no --link): the binary must be self-contained, so the backend
     // emits g_set_curg/g_get_curg bridge stubs (rt.s is not linked). With --link,
@@ -438,13 +262,13 @@ fn corearchMain() -> int:
     image: OutputImage = <bytes: alloc(imageCapacity), capacity: imageCapacity>
     elfBuf := image.bytes
 
-    isStatic := cli_has("static")
+    isStatic := cliHas(&cliState, "static")
 
     if strlen(linkVal) > 0:
         ctxInit(&mut linkCtx)
         if streq(linkVal, "auto") != 0:
             // Look for core_rt.so relative to compiler binary
-            sp := cli_prog_name()
+            sp := cliProgramName(&cliState)
             sllen := strlen(sp)
             lastSl: mut = -1
             for sli in 0..sllen:
@@ -472,6 +296,7 @@ fn corearchMain() -> int:
         if szOpt == none:
             println("error: allocator blob relocation failed")
             return 1
+        linkCtx.strings = backend.strings
         sz: mut = x86RequiredVar(szOpt)
         elfBuf = image.bytes
         cs: mut = x86RequiredVar(layout.imageEnd) - codeOffset()
@@ -481,21 +306,10 @@ fn corearchMain() -> int:
         cd := alloc(cs)
         for ci in 0..cs:
             byteStore(cd, ci, byteLoad(elfBuf, codeOffset()+ci))
-        // Clear rip-relative patches in user code (they point to original BSS)
-        // NOP the mov [r10],rXX that follows each lea r10,[rip+...]
-        for patch in backend.ripPatches:
-            ppos := patch.position
-            if ppos >= codeOffset() && ppos - codeOffset() + 4 <= cs:
-                e2Imm32(cd, ppos - codeOffset(), 0)
-                byteStore(cd, ppos + 4 - codeOffset(), 144)
-                byteStore(cd, ppos + 5 - codeOffset(), 144)
-                byteStore(cd, ppos + 6 - codeOffset(), 144)
-
-
-        if isStatic != 0:
+        if isStatic:
             if linkCtx.soCount > 0:
                 ctxSetUserCode(&mut linkCtx, cd, cs)
-                outcome := ctxEmitStatic(&mut linkCtx, elfBuf, outPath, &layout, bigEnabled, backend.extRelocs)
+                outcome := ctxEmitStatic(&mut linkCtx, elfBuf, outPath, &layout, bigEnabled || backend.codeWritable, backend.extRelocs, backend.extAddrPatches, backend.extAddrRelocs)
                 match outcome:
                     | LinkResult::Linked(<size: linkedSize>) => sz = linkedSize
                     | LinkResult::Unresolved =>
@@ -507,25 +321,35 @@ fn corearchMain() -> int:
             else:
                 // A pure static build has no .so to resolve extern symbols. Report
                 // them instead of leaving call rel32=0, which would crash at run time.
-                if sequenceCount(backend.extRelocs) > 0:
+                if sequenceCount(backend.extRelocs) > 0 || sequenceCount(backend.extAddrPatches) > 0 || sequenceCount(backend.extAddrRelocs) > 0:
                     println("error: 无法解析外部符号（静态构建未链接任何运行库）：")
                     for patch in backend.extRelocs:
-                        println("  " + istr_get(patch.name))
+                        println("  " + backendStringAt(&backend, patch.name))
+                    for patch in backend.extAddrPatches:
+                        println("  " + backendStringAt(&backend, patch.name))
+                    for patch in backend.extAddrRelocs:
+                        println("  " + backendStringAt(&backend, patch.name))
                     return 1
                 // Pure static: write directly; the frontend prepends rt.cr. ELF output
                 // is executable (0755); .so output stays 0644.
                 fd := syscall3(2, outPath, 577, linuxModeExec())
                 if fd < 0:
-                    println("error: cannot write ${outPath}")
+                    println("error: cannot write " + outPath)
                     return 1
                 syscall3(1, fd, elfBuf, sz)
                 syscall3(3, fd, 0, 0)
         else:
-            // Dynamic linking: PLT/GOT
+            // Dynamic linking: calls and function addresses share one PLT per
+            // external symbol. The call site uses the PLT entry; a function
+            // value materializes that same entry address.
             for patch in backend.extRelocs:
-                ctxAddPlt(&mut linkCtx, istr_get(patch.name), 0)
+                ctxAddPltUnique(&mut linkCtx, backendStringAt(&backend, patch.name), 0)
+            for patch in backend.extAddrPatches:
+                ctxAddPltUnique(&mut linkCtx, backendStringAt(&backend, patch.name), 0)
+            for patch in backend.extAddrRelocs:
+                ctxAddPltUnique(&mut linkCtx, backendStringAt(&backend, patch.name), 0)
             ctxSetUserCode(&mut linkCtx, cd, cs)
-            outcome := ctxEmitDyn(&mut linkCtx, elfBuf, outPath, backend.extRelocs)
+            outcome := ctxEmitDyn(&mut linkCtx, elfBuf, outPath, backend.extRelocs, backend.extAddrPatches, backend.extAddrRelocs, &layout)
             match outcome:
                 | LinkResult::Linked(<size: linkedSize>) => sz = linkedSize
                 | LinkResult::Unresolved | LinkResult::Failed =>
@@ -546,11 +370,11 @@ fn corearchMain() -> int:
         // 0755: executable output, same as the dynamic path.
         fd := syscall3(2, outPath, 577, linuxModeExec())
         if fd < 0:
-            println("error: cannot write ${outPath}")
+            println("error: cannot write " + outPath)
             return 1
         syscall3(1, fd, elfBuf, sz)
         syscall3(3, fd, 0, 0)
-    println(" -> ${outPath}")
+    println(" -> " + outPath)
     // Table summary: the encoding counts the events actually emitted through
     // table mappings.
     println("hit table: ${encoding.tabledCount} events emitted")

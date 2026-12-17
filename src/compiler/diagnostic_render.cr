@@ -1,5 +1,6 @@
 // === diagnostic_render.cr ===
 // Rust-style diagnostic rendering, independent of the compiler entry point.
+import source
 //
 //   error[P01]: message
 //    --> path:line:column
@@ -25,30 +26,41 @@ type RenderAnnotation = <
     primary: bool
 >
 
+fn joinRenderParts(parts: [string], start: int, end: int) -> string:
+    if start >= end:
+        return ""
+    if end - start == 1:
+        return parts[start]
+    middle := (start + end) / 2
+    return joinRenderParts(parts, start, middle) + joinRenderParts(parts, middle, end)
+
 fn diagnosticLineText(manager: &SourceManager, fileId: int, line: int) -> string:
+    return sourceLineTextOrEmpty(manager, fileId, line)
+
+
+fn diagnosticLineTexts(manager: &SourceManager, fileId: int, firstLine: int, lastLine: int) -> [string]:
+    lines: [string], mut = []
     if fileId < 0 || fileId >= sequenceCount(manager.files):
-        return ""
-    content := manager.files[fileId].text
-    current: int, mut = 1
-    result: string, mut = ""
-    for character in content:
-        if current == line:
-            if character == "\n":
-                break
-            result = result + character
-        else if character == "\n":
-            current += 1
-    if current < line:
-        return ""
-    return result
+        return lines
+    total := lastLine - firstLine + 1
+    if total <= 0:
+        return lines
+    for offset in 0..total:
+        lines = [...lines, diagnosticLineText(manager, fileId, firstLine + offset)]
+    return lines
 
 fn diagnosticPath(source: &SourceManager, file: int) -> string:
-    path := sourceFilePath(source, file)
-    catch:
-        | _ => return "<unknown>"
-    return path
+    if file < 0 || file >= sequenceCount(source.files):
+        return "<unknown>"
+    return source.files[file].path
 
 fn renderDiagnostic(source: &SourceManager, diagnostic: Diagnostic) -> string:
+    prefix := diagnosticSeverityWord(diagnostic.severity) + "[" + errorCodeText(diagnostic.code) + "]"
+    text: string, mut = prefix + ": " + diagnostic.message + "\n"
+    if sequenceCount(diagnostic.labels) == 0:
+        for note in diagnostic.notes:
+            text = text + "  = note: " + note + "\n"
+        return text
     primary := diagnostic.labels[0]
     for label in diagnostic.labels:
         if label.role == LabelRole::Primary:
@@ -57,8 +69,6 @@ fn renderDiagnostic(source: &SourceManager, diagnostic: Diagnostic) -> string:
     position := primary.span.start
     finish := primary.span.end
     path := diagnosticPath(source, position.file)
-    prefix := diagnosticSeverityWord(diagnostic.severity) + "[" + errorCodeText(diagnostic.code) + "]"
-    text: string, mut = prefix + ": " + diagnostic.message + "\n"
     if sequenceCount(source.files) == 0:
         for note in diagnostic.notes:
             text = text + "  = note: " + note + "\n"
@@ -81,11 +91,12 @@ fn renderDiagnostic(source: &SourceManager, diagnostic: Diagnostic) -> string:
     gutter := spacesOf(width + 1) + "|"
     text = text + spacesOf(width) + "--> " + path + ":" + intStr(position.line) + ":" + intStr(position.column) + "\n"
     text = text + gutter + "\n"
-    line := firstLine
-    while line <= lastLine:
-        lineText := diagnosticLineText(source, position.file, line)
-        catch:
-            | _ => return text
+    lineTexts := diagnosticLineTexts(source, position.file, firstLine, lastLine)
+    for line in firstLine..=lastLine:
+        lineText := ""
+        lineOffset := line - firstLine
+        if lineOffset >= 0 && lineOffset < sequenceCount(lineTexts):
+            lineText = lineTexts[lineOffset]
         expanded := expandTabs(lineText)
         lineWidth := displayWidth(expanded)
         markers := annotationMarkers(expanded, line, annotations)
@@ -102,7 +113,6 @@ fn renderDiagnostic(source: &SourceManager, diagnostic: Diagnostic) -> string:
             for annotation in annotations:
                 if annotation.startLine == line && strlen(annotation.message) > 0:
                     text = text + gutter + " " + annotation.message + "\n"
-        line += 1
     for note in diagnostic.notes:
         text = text + "  = note: " + note + "\n"
     return text
@@ -111,6 +121,30 @@ type ClippedLine = <
     text: string
     markers: string
 >
+
+fn renderMarkersInRange(text: string, line: int, annotations: [RenderAnnotation], startColumn: int, endColumn: int) -> string:
+    starts: [int], mut = []
+    finishes: [int], mut = []
+    primaries: [bool], mut = []
+    for annotation in annotations:
+        if line >= annotation.startLine && line <= annotation.endLine:
+            start := if line == annotation.startLine => annotation.startColumn else => 1
+            finish := if line == annotation.endLine => annotation.endColumn else => 1000000
+            starts = [...starts, displayColumnWidth(text, start - 1)]
+            finishes = [...finishes, displayColumnWidth(text, finish)]
+            primaries = [...primaries, annotation.primary]
+    parts: [string], mut = []
+    for column in startColumn..endColumn:
+        display := column - 1
+        marker: string, mut = " "
+        for index in 0..sequenceCount(starts):
+            if display >= starts[index] && display < finishes[index]:
+                if primaries[index]:
+                    marker = "^"
+                else if marker == " ":
+                    marker = "-"
+        parts = [...parts, marker]
+    return joinRenderParts(parts, 0, sequenceCount(parts))
 
 fn clipLine(text: string, line: int, annotations: [RenderAnnotation]) -> ClippedLine:
     width := displayWidth(text)
@@ -140,21 +174,11 @@ fn clipLine(text: string, line: int, annotations: [RenderAnnotation]) -> Clipped
     if windowEnd < width:
         suffix = "..."
     clipped := prefix + sliceByDisplay(text, windowStart - 1, windowEnd) + suffix
-    markers: string, mut = spacesOf(displayWidth(prefix))
-    column: int, mut = windowStart
-    while column < windowEnd:
-        markers = markers + markerAt(text, line, column, annotations)
-        column += 1
+    markers := spacesOf(displayWidth(prefix)) + renderMarkersInRange(text, line, annotations, windowStart, windowEnd)
     return <text: clipped, markers: markers>
 
 fn annotationMarkers(text: string, line: int, annotations: [RenderAnnotation]) -> string:
-    result: string, mut = ""
-    width := displayWidth(text)
-    column: int, mut = 1
-    while column <= width:
-        result = result + markerAt(text, line, column, annotations)
-        column += 1
-    return result
+    return renderMarkersInRange(text, line, annotations, 1, displayWidth(text) + 1)
 
 fn markerAt(text: string, line: int, column: int, annotations: [RenderAnnotation]) -> string:
     secondary: int, mut = 0
@@ -191,28 +215,31 @@ fn digitCount(value: int) -> int:
     return count
 
 fn spacesOf(count: int) -> string:
-    result: string, mut = ""
-    index: int, mut = 0
-    while index < count:
+    if count <= 0:
+        return ""
+    if count == 1:
+        return " "
+    half := spacesOf(count / 2)
+    result := half + half
+    if count % 2 == 1:
         result = result + " "
-        index += 1
     return result
 
 fn padLeft(text: string, width: int) -> string:
     return spacesOf(width - strlen(text)) + text
 
 fn expandTabs(text: string) -> string:
-    result: string, mut = ""
+    parts: [string], mut = []
     column: int, mut = 0
     for character in text:
         if character == "\t":
             count := TAB_WIDTH - column % TAB_WIDTH
-            result = result + spacesOf(count)
+            parts = [...parts, spacesOf(count)]
             column += count
         else:
-            result = result + character
+            parts = [...parts, character]
             column += displayWidth(character)
-    return result
+    return joinRenderParts(parts, 0, sequenceCount(parts))
 
 fn displayWidth(text: string) -> int:
     width: int, mut = 0
@@ -232,15 +259,15 @@ fn firstCodePoint(character: string) -> int:
     length := strlen(character)
     if length == 0:
         return -1
-    first := textByteAt(character, 0)
+    first := textByte(character, 0)
     if first < 128:
         return first
     if length >= 2 && first >= 192 && first <= 223:
-        return (first - 192) * 64 + (textByteAt(character, 1) - 128)
+        return (first - 192) * 64 + (textByte(character, 1) - 128)
     if length >= 3 && first >= 224 && first <= 239:
-        return (first - 224) * 4096 + (textByteAt(character, 1) - 128) * 64 + (textByteAt(character, 2) - 128)
+        return (first - 224) * 4096 + (textByte(character, 1) - 128) * 64 + (textByte(character, 2) - 128)
     if length >= 4 && first >= 240 && first <= 247:
-        return (first - 240) * 262144 + (textByteAt(character, 1) - 128) * 4096 + (textByteAt(character, 2) - 128) * 64 + (textByteAt(character, 3) - 128)
+        return (first - 240) * 262144 + (textByte(character, 1) - 128) * 4096 + (textByte(character, 2) - 128) * 64 + (textByte(character, 3) - 128)
     return first
 
 fn displayColumnWidth(text: string, count: int) -> int:

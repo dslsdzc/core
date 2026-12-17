@@ -14,7 +14,7 @@ is strict V6.
 | full-bootstrap | CI `full bootstrap` green (corec2 == corec3) |
 | syntax docs / grammar | `grammar/core.ebnf` V6 rewrite; `test_v6_syntax.py` 54/54 and `test_m0_strict.py` strict negatives |
 | V6 syntax face | `corec check --v6` over `src/**/*.cr` 127/127, 0 error |
-| source migration | no v4 `struct`/`pub fn`/`&self`/`continue`/`auto`/`cast`/`, pub` code remains in `src/`; `src/stdlib/internal` imports replaced by `byte_ops`/`word_ops`; conc constants exposed through `@[!pub]` accessors |
+| source migration | no v4 `struct`/`pub fn`/`&self`/`continue`/`auto`/`cast`/`, pub` code remains in `src/`; `src/stdlib/internal` imports replaced by `byte_ops`/`wordOps`; conc constants exposed through `@[!pub]` accessors |
 
 ## Migration switch
 

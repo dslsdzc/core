@@ -1,18 +1,19 @@
 // State-isolated workspace I/O layer.
 //
-// This file is the compiler's only door to files, and it goes through the platform's storage contract: `openExisting`,
-// `readSome`, `closeHandle`. It names no syscall, no file descriptor and no errno. A syscall number is machine- and
+// This file is the compiler's only door to files, and it goes through the generic OS facade: `openExisting`,
+// `readSome`, `close`. It names no syscall, no file descriptor and no errno. A syscall number is machine- and
 // platform-bound, so it lives in the platform layer (`src/os/linux/stdlib/` for the implementation, `src/os/linux/` for the
 // target axis that emits calls), never in the compiler.
 //
 // What stays here is what a workspace knows: a path is a path, a source file has a size limit, and a storage failure becomes
 // an `IoError` carrying the path. Optional discovery uses `none`; every real failure uses V6 error completion.
 
-import @os os_error
-import @os os_storage
-import @platform storage
+import @os osError
+import @os osStorage
+import @std os
 import @std text
 import @std toml
+import imports
 
 MAX_SOURCE_BYTES : int = 1073741824      // 1 GiB source file
 MAX_MANIFEST_BYTES : int = 1048576       // 1 MiB Core.toml
@@ -48,7 +49,7 @@ fn ioErrorOf(path: string, problem: OsError) -> IoError:
         | _ => IoError::ReadFailed(path)
 
 fn read_file_result_limited(path: string, max_bytes: int) -> string:
-    handle := openExisting(path, FileAccess::ReadOnly)
+    handle := openExisting(path, FileAccess::ReadOnly, defaultFileOpenOptions())
     catch:
         | problem => return Err ioErrorOf(path, problem)
     builder: ChunkedTextBuilder, mut = newChunkedTextBuilder()
@@ -58,13 +59,13 @@ fn read_file_result_limited(path: string, max_bytes: int) -> string:
         match readSome(&handle, READ_CHUNK_BYTES):
             | BlockingReadSomeResult::Data(<bytes: data>) =>
                 if total + strlen(data) > max_bytes:
-                    closeHandle(&handle)
+                    close(&handle)
                     return Err IoError::TooLarge(path)
                 builder.appendText(data)
                 total += strlen(data)
             | BlockingReadSomeResult::EndOfStream =>
                 reading = false
-    closed := closeHandle(&handle)
+    closed := close(&handle)
     catch:
         | problem => return Err IoError::CloseFailed(path)
     return builder.finish()
@@ -139,11 +140,11 @@ fn config_name(dir: string, entries: [TomlEntry]) -> string:
     name := configText(entries, "name")
     if strlen(name) > 0:
         return name
-    fallback_name: mut = basename(dir)
+    fallback_name: mut = lastPathComponent(dir)
     if fallback_name == ".":
-        cwd := get_cwd()
+        cwd := workingDirectory()
         if strlen(cwd) > 0:
-            fallback_name = basename(cwd)
+            fallback_name = lastPathComponent(cwd)
     if strlen(fallback_name) == 0 || fallback_name == "." || fallback_name == ".." || fallback_name == "/":
         return "a.out"
     return fallback_name
@@ -173,7 +174,7 @@ fn find_project_root(path: string) -> string?:
         manifest := discover_project(current_dir)
         match manifest:
             | none =>
-                parent := dirname(current_dir)
+                parent := directoryOf(current_dir)
                 if strlen(parent) == 0 || parent == current_dir:
                     return none
                 current_dir = parent
@@ -186,11 +187,12 @@ fn load_imports_file(dir: string) -> SourceFile?:
     imports_text := read_file_result(imports_path)
     catch:
         | IoError::NotFound(_) => return none
+        | _ => return none
     return <path: imports_path, text: imports_text>
 
 fn load_project(manifest: ProjectManifest) -> ProjectWorkspace:
     project_dir: mut = manifest.dir
-    if strlen(project_dir) == 0 || get_char(project_dir, strlen(project_dir) - 1) != "/":
+    if strlen(project_dir) == 0 || substr(project_dir, strlen(project_dir) - 1, 1) != "/":
         project_dir = project_dir + "/"
     main_path := project_dir + "main.cr"
     main_text := read_file_result(main_path)
@@ -218,6 +220,19 @@ fn ws_load_auto(path: string) -> WorkspaceLoadResult:
     return match discover_project(path):
         | none => WorkspaceLoadResult::SourceFile(load_source_file(path))
         | found => WorkspaceLoadResult::Project(load_project(found))
+
+// A source file checked on its own still sees the `_import.cr` manifest of
+// its own directory, matching the project loader's shared-import contract.
+fn load_sibling_imports(path: string) -> SourceFile?:
+    directory := directoryOf(path)
+    if strlen(directory) == 0:
+        return none
+    candidate := directory + "_import.cr"
+    text := read_file_result(candidate)
+    catch:
+        | IoError::NotFound(_) => return none
+        | _ => return none
+    return <path: candidate, text: text>
 
 fn ws_load(input: WorkspaceInput) -> WorkspaceLoadResult:
     return match input:

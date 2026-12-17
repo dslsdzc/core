@@ -13,6 +13,28 @@ fn alloc(size: int) -> string
 
 @[!extern]
 @[!pub]
+fn strlen(text: string) -> int
+
+// Representation boundary used by the low-level runtime implementation. The
+// language itself treats strings as text and integers as mathematical values;
+// the backend maps these two calls to the target's word representation.
+@[!extern]
+@[!pub]
+fn runtimeStringWord(value: string) -> int
+
+@[!extern]
+@[!pub]
+fn runtimeWordString(value: int) -> string
+
+// The decimal runtime keeps its exact scaled representation. This boundary is
+// consumed by the standard library's decimal conversion/formatting code; V6
+// source does not expose the representation as an `@` primitive.
+@[!extern]
+@[!pub]
+fn runtimeRawInt(value: dyn) -> int
+
+@[!extern]
+@[!pub]
 fn get_arg(index: int) -> string
 
 @[!extern]

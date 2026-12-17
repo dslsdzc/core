@@ -60,31 +60,45 @@ fn emptyEncodingInput() -> EncodingInput:
     return <
         unit: emptyCcrUnit()
         sourceIdentity: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
-        mapping: <targetKey: "", nodes: []>
+        mapping: <targetKey: "", propertyKey: "", existenceKey: "", nodes: []>
         mappingReceipt: <planKey: "", targetKey: "", verified: false, problems: []>
         encodingKey: ""
+        unitBytes: ""
+        unitDigest: ""
     >
 
-fn encodingInputOf(state: &mut CompilerState, source: &SourceManager, sourceIdentity: SourceClosureIdentity, mapping: MappingPlan, receiptInput: MappingReceipt, existence: ExistenceLattice) -> EncodingInput:
-    encoded := encodeArgumentGraph(state)
+fn encodingInputOf(state: &mut CompilerState, source: &SourceManager, sourceIdentity: SourceClosureIdentity, mapping: MappingPlan, receiptInput: MappingReceipt, existence: ExistenceLattice, postGraph: PostGraphTypeFacts) -> EncodingInput:
+    // Encoding may materialize a type term that the post-graph table added. Do
+    // that work in a workspace so neither the encoding pass nor ccrUnitOf can
+    // rewrite the pre-graph type fact.
+    working: CompilerState, mut = typeWorkspaceState(state, preGraphTypeFactsWithTables(state.types.preGraph, postGraph.typeRows, postGraph.typeTerms, postGraph.typeItems))
+    // Field names and positional payloads are semantic until encoding. Resolve
+    // them to the backend's word positions only in this working copy.
+    resolveFieldSlotsForBackend(&mut working)
+    resolvePayloadAccessesForBackend(&mut working)
+    encoded := encodeArgumentGraph(&mut working, postGraph)
     for problem in verifyEncodedGraphShape(&encoded.graph):
-        state.diagnostics = [...state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "encoded graph verification: " + problem, <start: 0, end: 0>)]
+        state.diagnostics = [...state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "encoded graph verification: " + problem, emptySpan())]
     encodedExistence := encodedExistenceOf(existence, encoded)
-    unit := ccrUnitOf(state, source, encodedExistence, encoded.graph)
-    unitDigest := ccrUnitContentDigest(&unit)
-    if unitDigest == "":
-        unitDigest = "unwritable"
+    unit := ccrUnitOf(&mut working, source, encodedExistence, encoded.graph)
+    serialized := ccrSerializeUnit(&unit)
+    unitDigest := serialized.digest
+    keyDigest := unitDigest
+    if keyDigest == "":
+        keyDigest = "unwritable"
     planKey := mappingPlanValueKey(mapping)
     receipt := receiptInput
     if strcmp(receipt.planKey, planKey) != 0:
         receipt = receipt... { verified: false, problems: [...receipt.problems, "mapping receipt does not match the current plan"] }
-    key := contentDigest(sourceClosureIdentityKey(sourceIdentity) + "|" + planKey + "|" + mappingReceiptValueKey(receipt) + "|" + unitDigest)
+    key := contentDigest(sourceClosureIdentityKey(sourceIdentity) + "|" + planKey + "|" + mappingReceiptValueKey(receipt) + "|" + keyDigest)
     return <
         unit: unit
         sourceIdentity: sourceIdentity
         mapping: mapping
         mappingReceipt: receipt
         encodingKey: key
+        unitBytes: serialized.bytes
+        unitDigest: unitDigest
     >
 
 @[!pub]
@@ -118,25 +132,39 @@ fn ccrUnitOf(state: &mut CompilerState, source: &SourceManager, existence: Exist
 // declarations, which is a different job from loading a graph, and pretending otherwise here would give the state two
 // half-filled homes for the same facts.
 @[!pub]
-fn ccrRestoreUnit(state: &mut CompilerState, unit: &CcrUnit):
+fn ccrRestoreUnit(state: &mut CompilerState, unit: &CcrUnit, postGraph: &mut PostGraphTypeFacts):
     state.strings = unit.strings
     state.hdfg.nodes = unit.nodes
     nodeTypes: [int?], mut = []
     for node in unit.nodes:
         nodeTypes = [...nodeTypes, node.typeTerm]
-    state.types.postGraph.nodeTypes = nodeTypes
+    postGraph.nodeTypes = nodeTypes
+    postGraph.typeRows = unit.typeRows
+    postGraph.typeTerms = unit.typeTerms
+    postGraph.typeItems = []
     state.hdfg.cases = unit.cases
     state.types.preGraph.typeRows = unit.typeRows
     state.types.preGraph.typeTerms = unit.typeTerms
+    state.typeItemCache = mutableIntMap()
+    state.typeRowIndexByHash = mutableIntMap()
+    state.typeRowNext = []
+    state.typeAliasTypeRowCache = mutableIntMap()
+    state.typeAliasTypeRowsReady = false
+    state.typedGraphIndexesReady = false
+    state.pendingStoredVariables = mutableIntMap()
+    state.storeFieldHeadBySubject = mutableIntMap()
+    state.storeFieldNextByNode = mutableIntMap()
+    state.phiInputHeadByPhi = mutableIntMap()
+    state.phiInputVariables = []
+    state.phiInputNext = []
     // The loaded file has no source positions: every node's provenance is unknown until a source map is loaded with it.
     sources: [Span?], mut = []
-    nodeIndex: int, mut = 0
-    while nodeIndex < sequenceCount(unit.nodes):
+    for nodeIndex in 0..sequenceCount(unit.nodes):
         sources = [...sources, none]
-        nodeIndex += 1
-    state.hdfg.nodeSources = sources
+    state.hdfgDerived.nodeSources = sources
     // Call structure is not part of the loaded file, so it must not survive from whatever the state held before.
     state.hdfg.graphCallEdges = []
+    state.hdfg.functionParameters = []
 
 // The string constants a unit would write, without repeats and in first-seen order.
 //
@@ -172,6 +200,12 @@ fn ccrFunctions(state: &CompilerState, existence: ExistenceLattice, hdfg: Hdfg) 
             position += 1
         instructionStart := dataflowStartOf(hdfg, functionIndex)
         instructionCount := dataflowCountOf(hdfg, functionIndex)
+        // An external declaration has no code in this unit. Mark it with a
+        // negative start so the backend does not assign it a local function
+        // offset; calls and address references resolve as symbols instead.
+        if record.bodiless:
+            instructionStart = 4294967295
+            instructionCount = 0
         range := entryRange(existence.entries, instructionStart, instructionCount, parameterEntries)
         functions = [...functions, <
             record: <
@@ -196,8 +230,8 @@ fn signatureAt(state: &CompilerState, functionIndex: int) -> Signature:
         | false => <parameterTypes: [], resultType: 0, genericTypes: []>
 
 fn parametersAt(state: &CompilerState, functionIndex: int) -> [ParameterBinding]:
-    return match functionIndex < sequenceCount(state.types.preGraph.functionParameters):
-        | true => state.types.preGraph.functionParameters[functionIndex]
+    return match functionIndex < sequenceCount(state.hdfg.functionParameters):
+        | true => state.hdfg.functionParameters[functionIndex]
         | false => []
 
 fn typeIdAt(types: [int], position: int) -> int:
@@ -319,10 +353,8 @@ fn ccrInterfaces(state: &mut CompilerState) -> [InterfaceEntry]:
                 | none => typeTermOfRow(state, dynamicTypeRow(state))
                 | found => found
             codes: [int], mut = []
-            position: int, mut = 0
-            while position < parameterCount:
+            for position in 0..parameterCount:
                 codes = [...codes, 0]
-                position += 1
             methods = [...methods, <
                 name: method.name
                 parameterCount: parameterCount
@@ -394,12 +426,16 @@ fn ccrStringConstants(hdfg: Hdfg) -> [int]:
             | found => constants = [...constants, found]
     return ccrDistinctConstants(constants)
 
-fn ccrUnitContentDigest(unit: &CcrUnit) -> string:
+fn ccrSerializeUnit(unit: &CcrUnit) -> <bytes: string, digest: string>:
     writer: CcrWriter, mut = newCcrWriter()
-    wrote := ccrWriteFile(&mut writer, unit)
-    if wrote == false:
-        return ""
-    return contentDigest(ccrFinish(&writer))
+    ccrWriteFile(&mut writer, unit)
+    catch:
+        | _ => return <bytes: "", digest: "">
+    bytes := ccrFinish(&writer)
+    return <bytes: bytes, digest: contentDigest(bytes)>
+
+fn ccrUnitContentDigest(unit: &CcrUnit) -> string:
+    return ccrSerializeUnit(&unit).digest
 
 fn attestationComponentOf(name: string, identity: string) -> AttestationComponent:
     state := match strlen(identity) > 0:
@@ -423,6 +459,7 @@ fn artifactAttestationText(attestation: ArtifactAttestation) -> string:
     text = text + "ccr " + attestation.ccrDigest + "\n"
     text = text + "complete " + attestationBoolText(attestation.complete) + "\n"
     text = text + "verified " + attestationBoolText(attestation.verified) + "\n"
+    text = text + "status " + attestationStatusName(attestation.status) + "\n"
     for component in attestation.components:
         componentState := match component.state:
             | AttestationComponentState::Present => "present"
@@ -439,14 +476,20 @@ fn attestationComponentNamed(attestation: &ArtifactAttestation, name: string) ->
     return none
 
 fn artifactAttestationOf(compilerIdentity: string, closureIdentity: SourceClosureIdentity, target: TargetProfile, mapping: MappingPlan, receipt: MappingReceipt, encoding: EncodingInput, verification: VerificationFacts, obligations: [CsrObligation], hdfgKey: string, cirDigest: string) -> ArtifactAttestation:
+    return artifactAttestationOfWithEvidence(compilerIdentity, closureIdentity, target, mapping, receipt, encoding, verification, obligations, hdfgKey, cirDigest, <targetArtifact: "", translationValidation: "", verificationKernel: "">)
+
+fn artifactAttestationOfWithEvidence(compilerIdentity: string, closureIdentity: SourceClosureIdentity, target: TargetProfile, mapping: MappingPlan, receipt: MappingReceipt, encoding: EncodingInput, verification: VerificationFacts, obligations: [CsrObligation], hdfgKey: string, cirDigest: string, evidence: AttestationEvidence) -> ArtifactAttestation:
     sourceKey := sourceClosureIdentityKey(closureIdentity)
     targetKey := targetProfileKey(target)
     planKey := mappingPlanValueKey(mapping)
     receiptKey := mappingReceiptValueKey(receipt)
-    ccrDigest := ccrUnitContentDigest(&encoding.unit)
+    ccrDigest := encoding.unitDigest
     csrDigest := ""
+    csrValid := false
     if strlen(compilerIdentity) > 0:
-        csrDigest = csrArtifactDigestFor(closureIdentity, hdfgKey, compilerIdentity, obligations)
+        csrBytes := csrArtifactBytesFor(closureIdentity, hdfgKey, compilerIdentity, obligations)
+        csrDigest = sha256Hex(csrBytes)
+        csrValid = csrArtifactEnvelopeValid(csrBytes)
     components: [AttestationComponent] = [
         attestationComponentOf("compiler", compilerIdentity),
         attestationComponentOf("source-closure", sourceKey),
@@ -454,12 +497,13 @@ fn artifactAttestationOf(compilerIdentity: string, closureIdentity: SourceClosur
         attestationComponentOf("mapping-plan", planKey),
         attestationComponentOf("mapping-receipt", receiptKey),
         attestationComponentOf("encoding", encoding.encodingKey),
+        attestationComponentOf("hdfg", hdfgKey),
         attestationComponentOf("ccr", ccrDigest),
         attestationComponentOf(".cir", cirDigest),
         attestationComponentOf(".csr", csrDigest),
-        attestationComponentOf("target-artifact", ""),
-        attestationComponentOf("translation-validation", ""),
-        attestationComponentOf("verification-kernel", "")
+        attestationComponentOf("target-artifact", evidence.targetArtifact),
+        attestationComponentOf("translation-validation", evidence.translationValidation),
+        attestationComponentOf("verification-kernel", evidence.verificationKernel)
     ]
     problems: [string], mut = []
     complete: bool, mut = true
@@ -468,7 +512,25 @@ fn artifactAttestationOf(compilerIdentity: string, closureIdentity: SourceClosur
             incomplete := "missing " + component.name
             problems = [...problems, incomplete]
             complete = false
-    verified := receipt.verified && verification.mappingReceiptVerified && verification.encodingRoundTrip && sequenceCount(verification.problems) == 0 && strlen(ccrDigest) > 0 && strlen(encoding.encodingKey) > 0 && strlen(compilerIdentity) > 0 && strlen(cirDigest) > 0
+    verified := receipt.verified && verification.mappingReceiptVerified && verification.encodingRoundTrip && sequenceCount(verification.problems) == 0 && strlen(ccrDigest) > 0 && strlen(encoding.encodingKey) > 0 && strlen(compilerIdentity) > 0 && strlen(cirDigest) > 0 && csrValid
+    targetArtifactPresent := false
+    translationValidationPresent := false
+    verificationKernelPresent := false
+    for component in components:
+        if component.state == AttestationComponentState::Present:
+            if strcmp(component.name, "target-artifact") == 0:
+                targetArtifactPresent = true
+            else if strcmp(component.name, "translation-validation") == 0:
+                translationValidationPresent = true
+            else if strcmp(component.name, "verification-kernel") == 0:
+                verificationKernelPresent = true
+    status: AttestationStatus, mut = AttestationStatus::Incomplete
+    if verified:
+        status = AttestationStatus::ComponentsVerified
+        if targetArtifactPresent && translationValidationPresent:
+            status = AttestationStatus::TranslationValidated
+            if complete && verificationKernelPresent:
+                status = AttestationStatus::FullyVerified
     return <
         compilerIdentity: compilerIdentity
         sourceClosureKey: sourceKey
@@ -478,8 +540,8 @@ fn artifactAttestationOf(compilerIdentity: string, closureIdentity: SourceClosur
         encodingKey: encoding.encodingKey
         ccrDigest: ccrDigest
         components: components
+        status: status
         complete: complete
         verified: verified
         problems: problems
     >
-

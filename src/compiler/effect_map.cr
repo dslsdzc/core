@@ -18,7 +18,7 @@
 // The row text is the compiler's canonical serialization of the effect row (constructors, payload domains and the row tail). It is
 // a stable spelling within one build, not an ABI: a reader that needs the row's meaning parses it with the same vocabulary.
 
-import output
+import @std io
 import @std toml
 
 // One entry of the effects file: the function record it describes, the spelling it was declared with, whether the graph proves it
@@ -280,14 +280,13 @@ fn effectBoolOf(entries: [TomlEntry], key: string) -> bool?:
 // Write the effects file. The text is verified in memory before anything is created: a document that would not read back is a writer
 // bug, and refusing before touching the filesystem is the only way to leave no half-published artifact.
 @[!pub]
-fn writeEffectMap(path: string, state: &CompilerState, graph: &GraphFacts, property: &PropertyFacts) -> bool:
+fn writeEffectMap(path: string, state: &CompilerState, graph: &GraphFacts, property: &PropertyFacts):
     text := effectMapText(state, graph, property)
     if effectMapMatches(state, graph, property, text) == false:
-        return false
+        return Err ArtifactWriteError::DoesNotReadBack
     output: FileOutput, mut = newFileOutput(path)
     output.writeBytes(text)
     output.finish()
-    return true
 
 // Whether a text is exactly the document this state would write: same entries, same order, same records, same spelling, same purity
 // and same row text.

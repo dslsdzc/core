@@ -10,7 +10,6 @@
 
 被测判定依据（→ TODO 条目 → 审计表 B 编号）：
   M1 事件 1-4 step 模板        → #2026-09-16-22 / B2（test_hit_table.ev14_template_problems）
-  M2 dump 未用字段值域白名单    → #2026-09-16-24 / B3（test_hit_table.dump_sentinel_problems）
   M3 STR 段冷/暖**同态**契约（v21 重定）→ #2026-09-16-25 / B4（test_cir_warm_path.str_contract_equal）
      · v21（2026-09-18 串域阶段）前规则 = 「暖 = 冷**前缀**」且被当预存允许；该预存被证为缺陷本体
        ⇒ 前缀样本由正控改列为**坏实现**，正控改为「冷 = 暖逐条相同」
@@ -21,17 +20,9 @@
 的**最小坏实现**式改写。
 
 判定依据自身失败即 rc=1（CI 挂 bootstrap-tests；见 src/ci/run.sh）。
-
-**阶段 8 追加（2026-09-18 复核 Important）**：M1–M4 为**纯内存**突变；阶段 8 的四条突变是「改编译器源码 ⇒
-重建 ⇒ 探针读数反向」形态，无法内存复刻 ⇒ 此处接机检其可机械验证的两半（**锚点仍唯一命中** + **期望值
-与判定依据常数一致**，见 `main()` 的 M7–M10 段）；**真跑路径**（重建 + 探针）以 `COREC_MUT_SELF=1` 开启。
 """
 
-import os
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[2]
@@ -66,12 +57,6 @@ def old_ev14_prefix_ok(events) -> bool:
     return True
 
 
-def old_dump_blacklist_ok(out: str) -> bool:
-    """#2026-09-16-24 旧形态：4 字面量黑名单。"""
-    bad = [s for s in ("dst=255", "s2=255", "dst=-1", "s2=-1") if s in out]
-    return not bad
-
-
 def old_str_size_only_ok(cold_seg: bytes, warm_seg: bytes) -> bool:
     """#2026-09-16-25 旧形态：STR 段只登记尺寸、**不入判定依据**（恒绿——差异被显式豁免）。"""
     return True
@@ -89,70 +74,6 @@ def old_strip_compare_ok(out_flag: str, out_plain: str) -> bool:
 # ══════════════════════════════════════════════════════════════════════
 # 突变体（内存内）
 # ══════════════════════════════════════════════════════════════════════
-
-def mut_self_item2():
-    """M7 **真跑路径**（`COREC_MUT_SELF=1`；默认关）：在 /tmp 副本上把条目 2 的分派块**失效化** ⇒ 重建
-    ⇒ 六位位码探针须回 **24**（= 修复前读数；2026-09-18 复核重跑实测）；同时**原树正控**同探针须为 **30**。
-    成本 ≈ 1 次重建（~1 min）+ 2 次探针编译。用途：把「突变能命中目标」从文档承诺变成**机检**。"""
-    # 警告：v4 迁移：载荷由 v3 形（`{ … ; }`）改为 v4 形（`:` + layout 缩进 + 无 `;`），
-    #   且可选字面量 `None` → **`none`**（v4 拼音面；`None` 在 v4 是 `error[N01] Undefined name`）。
-    #   语义（六位位码）不变：未突变树 = 30、突变树 = 24（本次 v4 形载荷实核 30）。
-    probe = ("fn b2i(x: bool) -> int:\n"
-             "    if x:\n"
-             "        return 1\n"
-             "    return 0\n"
-             "\n"
-             "fn main() -> int:\n"
-             "    n : int? = none\n    m : int? = none\n    a : int? = 7\n    b : int? = 7\n"
-             "    return b2i(n == Some(7)) + b2i(n == none) * 2 + b2i(n == m) * 4 + b2i(a == b) * 8"
-             " + b2i(a == 7) * 16 + b2i(n == 7) * 32\n")
-    tmp = Path(tempfile.mkdtemp(prefix="mutself_"))
-    try:
-        for item in ("src", "tools", "tests", "bootstrap"):
-            src = BASE / item
-            if src.is_dir():
-                shutil.copytree(src, tmp / item, dirs_exist_ok=True)
-        for item in ("build_selfhost_native.py",):
-            src = BASE / item
-            if src.is_file():
-                shutil.copy2(src, tmp / item)
-        p = tmp / "src" / "compiler" / "ir_gen.cr"
-        s = p.read_text()
-        # v4 形锚点（与 main() 的 M7 同源同处）：去 `{`、去 `;`。
-        old = ("if (op == OP_EQ || op == OP_NE) && g_optrep_on != 0:\n"
-               "            lo := opt_cmp_optish(left, left_var)")
-        new = ("if (op == OP_EQ || op == OP_NE) && g_optrep_on != 0 && g_optrep_on == 999:\n"
-               "            lo := opt_cmp_optish(left, left_var)")
-        if s.count(old) != 1:
-            return False, "突变锚点漂移（副本内未唯一命中）"
-        p.write_text(s.replace(old, new))
-        b = subprocess.run([sys.executable, "build_selfhost_native.py"], cwd=tmp,
-                           capture_output=True, text=True, timeout=1200)
-        if b.returncode != 0:
-            return False, f"副本重建失败 rc={b.returncode}"
-        pf = tmp / "probe6.cr"
-        pf.write_text(probe)
-        r = subprocess.run([str(tmp / "build" / "corec"), "build", str(pf), "--static",
-                            "-o", str(tmp / "p.bin")], cwd=BASE, capture_output=True,
-                           text=True, timeout=300)
-        if r.returncode != 0:
-            return False, f"突变体探针编译失败 rc={r.returncode}"
-        rc = subprocess.run([str(tmp / "p.bin")], capture_output=True, timeout=120).returncode
-        pf2 = BASE / "build" / "_mutself_probe.cr"
-        out2 = BASE / "build" / "_mutself_p.bin"
-        pf2.write_text(probe)
-        r2 = subprocess.run([str(BASE / "build" / "corec"), "build", str(pf2), "--static",
-                             "-o", str(out2)], cwd=BASE, capture_output=True, text=True, timeout=300)
-        rc2 = -1
-        if r2.returncode == 0:
-            rc2 = subprocess.run([str(out2)], capture_output=True, timeout=120).returncode
-        for f in (pf2, out2, Path(str(out2) + ".ccr")):
-            if f.exists():
-                f.unlink()
-        return (rc == 24 and rc2 == 30), f"突变体位码={rc}（期望 24）· 原树正控={rc2}（期望 30）"
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
 
 def main() -> int:
     cases = []
@@ -180,34 +101,6 @@ def main() -> int:
     cases.append(("M1/#2026-09-16-22 正控：真实 core-x86.toml",
                   old_ev14_prefix_ok(events0), HT.ev14_template_problems(events0),
                   {"expect_strong_clean": True}))
-
-    # ── M2（#2026-09-16-24/B3）dump 未用字段白名单：5 个坏实现 ─────────────────────
-    good_dump = ("hit events lowered: 4\n"
-                 "  ev store dst=0 s1=0 s2=0\n"
-                 "  ev load dst=1 s1=3 s2=0\n"
-                 "  ev sub dst=2 s1=1 s2=3\n"
-                 "  ev load dst=3 s1=pool0 s2=0\n"
-                 "hit pool entries: 1\nhit pool: 7\n")
-    assert not HT.dump_sentinel_problems(good_dump)[0], "M2 正控失败（好 dump 被判红）"
-    for label, bad_line in [
-            ("store dst=1", "  ev store dst=1 s1=0 s2=0\n"),
-            ("store dst=254（0xFE 哨兵）", "  ev store dst=254 s1=0 s2=0\n"),
-            ("store dst=4294967295（0xFFFFFFFF 哨兵）", "  ev store dst=4294967295 s1=0 s2=0\n"),
-            ("store dst=00（同值异形）", "  ev store dst=00 s1=0 s2=0\n"),
-            ("load s2=-2", "  ev load dst=1 s1=3 s2=-2\n")]:
-        out = good_dump.replace("  ev store dst=0 s1=0 s2=0\n", bad_line, 1)
-        cases.append((f"M2/#2026-09-16-24 dump 值域：{label}",
-                      old_dump_blacklist_ok(out),
-                      HT.dump_sentinel_problems(out)[0]))
-    # 形态白名单（旧黑名单完全看不到的维度）：行内**多出一个字段/尾随垃圾** ⇒
-    # 整行不匹配 `ev <n> dst=<v> s1=<v> s2=<v>$` ⇒ 红。
-    # 注（规则，勿夸大）：**用于**字段（s1/s2 被该事件消费时）取 255/大值**不是**
-    # 哨兵伪影、本判定依据也不主张覆盖——哨兵契约只针对**未用**字段（store dst /
-    # load s2），故「s1=255」不列入突变样本。
-    out_junk = good_dump.replace("  ev store dst=0 s1=0 s2=0\n",
-                                 "  ev store dst=0 s1=0 s2=0 extra=1\n", 1)
-    cases.append(("M2/#2026-09-16-24 ev 行尾随字段（形态白名单维度）",
-                  old_dump_blacklist_ok(out_junk), HT.dump_sentinel_problems(out_junk)[0]))
 
     # ── M3（#2026-09-16-25/B4）STR 冷/暖前缀契约：3 个坏实现 ───────────────────────
     def mk_str(entries):
@@ -262,63 +155,6 @@ def main() -> int:
                   old_strip_compare_ok(reorder, plain),
                   CT.dump_strip_face_problems(reorder, plain)[0]))
 
-    # ── M7–M10（阶段 8，2026-09-18 复核 Important ②③）：四条阶段级突变的**锚点与期望一致性** ──
-    # 四条突变都是「改编译器源码 ⇒ 重建 ⇒ 探针读数反向」的形态 ⇒ **无法**用本档纯内存体例复刻；
-    # 故接机检其**可机械验证的两半**：① 突变锚点在源码中**仍存在且唯一**（锚漂移 = 突变打空而无人知）；
-    # ② 记录的期望值与被测判定依据（套件常量 / run.sh 注）**一致**（防「文档期望 ≠ 判定依据常数」）。
-    # **真·重建复跑**（可选、默认关）：`COREC_MUT_SELF=1 python3 tests/harness/test_criteria_mutations.py`
-    #   —— 在 /tmp 副本上做 M7 突变（分派块失效化）⇒ 重建 ⇒ 运行六位位码探针 ⇒ 期望 **24**。
-    batch8 = []
-
-    def _once(path, needle):
-        txt = (BASE / path).read_text()
-        return txt.count(needle)
-
-    # M7：条目 2（可选 == 表示透明）——突变 = 分派块失效化 ⇒ 位码回 **24**（2026-09-18 复核重跑实测）
-    # 警告：v4 迁移（layout 缩进）：锚点由 v3 形 `… != 0 {` / `…left_var);` 改为 v4 形 `… != 0:`
-    #   / `…left_var)`（**去 `{`、去 `;`**，语义面同一处代码；见 mut_self_item2 同源锚点）。
-    n1 = _once("src/compiler/ir_gen.cr", "if (op == OP_EQ || op == OP_NE) && g_optrep_on != 0:")
-    n2 = _once("src/compiler/ir_gen.cr", "lo := opt_cmp_optish(left, left_var)")
-    opt_eq = (BASE / "tests/selfhost/test_opt_eq.py").read_text()
-    pre = "BITCODE_PRE = 24" in opt_eq
-    post = "BITCODE_POST = 30" in opt_eq
-    runsh = (BASE / "src/ci/run.sh").read_text()
-    rs = ("修复前 = 24" in runsh and "修复后 = 30" in runsh)
-    batch8.append(("M7/阶段8-条目2 分派块失效化", n1 == 1 and n2 == 1 and pre and post and rs,
-                   f"锚点×2={n1}/{n2}（各自须 =1）· BITCODE_PRE/POST 24/30={pre}/{post} · run.sh 注 24/30={rs}"))
-
-    # M8：条目 3（extern 可选 ⇒ P24）——突变 = 撤 parser 的 extern_opt 检查 ⇒ 4 拒收例回 check=0
-    # 警告：v4 迁移：锚点去 `{` / 去 `;`（同处代码，语义不变）。
-    n1 = _once("src/compiler/parser.cr", "extern_opt: mut = 0")
-    n2 = _once("src/compiler/parser.cr", "if extern_opt != 0:")
-    n3 = _once("src/compiler/ast.cr", "EC_P_EXTERN_OPTIONAL : int = 1024")
-    ext = (BASE / "tests/selfhost/test_extern_opt.py").read_text()
-    batch8.append(("M8/阶段8-条目3 extern 可选 P24", n1 == 1 and n2 == 1 and n3 == 1 and "error[P24]" in ext,
-                   f"锚点={n1}/{n2} · 码 1024={n3} · 套件期望 error[P24]={'error[P24]' in ext}"))
-
-    # M9：条目 4（顶层兜底 ⇒ P25）——突变 = 兜底退回裸 advance_tok() ⇒ 5 拒收例回 check=0
-    # 锚点收紧（2026-09-18）：只用单行 `if tok_k(cur_tok()) != T_EOF {` 会被**无关新代码**撞形
-    # （插值展开阶段的 `interp_parse_holes` 曾加过同形行 ⇒ 本判定依据在 CI 假红）。改为**顶层兜底特有的两行合体**。
-    # 警告：v4 迁移：兜底锚去 `{`（`!= T_EOF:`）、`is_fileid` 锚去 `;`、码锚去 `;`；
-    #   「两行合体」的收紧规则**原样保留**（仍靠特有后继行区分同形行）。
-    n1 = _once("src/compiler/parser.cr", "if tok_k(cur_tok()) != T_EOF:\n        check_error(EC_P_TOPLEVEL_TOKEN,")
-    n2 = _once("src/compiler/parser.cr", "EC_P_TOPLEVEL_TOKEN")
-    n3 = _once("src/compiler/parser.cr", "is_fileid := tk == T_FILEID")
-    n4 = _once("src/compiler/ast.cr", "EC_P_TOPLEVEL_TOKEN  : int = 1025")
-    tlr = (BASE / "tests/selfhost/test_toplevel_reject.py").read_text()
-    batch8.append(("M9/阶段8-条目4 顶层兜底 P25", n1 == 1 and n2 >= 1 and n3 == 1 and n4 == 1
-                   and "error[P25]" in tlr,
-                   f"兜底锚={n1} · 码锚={n2} · import 整句消费锚={n3} · 码 1025={n4} · 套件 error[P25]={'error[P25]' in tlr}"))
-
-    # M10：条目 5（apx 白名单 ⇒ P26）——突变 = 撤白名单检查 ⇒ 5 拒收例回 check=0
-    # 警告：v4 迁移：锚点去 `{` / 去 `;`（同处代码，语义不变）。
-    n1 = _once("src/compiler/parser.cr", "apx_ok: mut = 0")
-    n2 = _once("src/compiler/parser.cr", "if apx_ok == 0:")
-    n3 = _once("src/compiler/ast.cr", "EC_P_APX_TAG         : int = 1026")
-    ats = (BASE / "tests/selfhost/test_apx_tag_scope.py").read_text()
-    batch8.append(("M10/阶段8-条目5 apx 白名单 P26", n1 == 1 and n2 == 1 and n3 == 1 and "error[P26]" in ats,
-                   f"锚点={n1}/{n2} · 码 1026={n3} · 套件 error[P26]={'error[P26]' in ats}"))
-
     # ── 汇总 ───────────────────────────────────────────────────────────
     bad_cases = []
     for c in cases:
@@ -335,21 +171,11 @@ def main() -> int:
         print(f"[{'PASS' if good else 'FAIL'}] {name} —— {why}")
         if not good:
             bad_cases.append(name)
-    for name, ok, detail in batch8:
-        print(f"[{'PASS' if ok else 'FAIL'}] {name} —— {detail}")
-        if not ok:
-            bad_cases.append(name)
-    if os.environ.get("COREC_MUT_SELF") == "1":
-        ok, detail = mut_self_item2()
-        print(f"[{'PASS' if ok else 'FAIL'}] M7/阶段8-条目2 **真跑**（重建 + 探针）—— {detail}")
-        if not ok:
-            bad_cases.append("M7 真跑")
     n_mut = sum(1 for c in cases if not (len(c) > 3 and c[3]))
-    total = len(cases) + len(batch8)
+    total = len(cases)
     print(f"[criteria-mutations] {total - len(bad_cases)}/{total} PASS"
           f"（突变体 {n_mut} 例 + 正控 {len(cases) - n_mut} 例；"
-          f"每例 = 旧形态绿 ∧ 新形态红）· 阶段 8 锚点/期望一致性 {len(batch8)} 例"
-          f"（真跑路径 {'开' if os.environ.get('COREC_MUT_SELF') == '1' else '关（COREC_MUT_SELF=1 开启）'}）")
+          f"每例 = 旧形态绿 ∧ 新形态红）")
     return 0 if not bad_cases else 1
 
 

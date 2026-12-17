@@ -12,30 +12,36 @@
 // Result of one parse run: the state (which holds the collected diagnostics) and where the
 // cursor stopped. Top-level declarations arrive with their own parser.
 type ParseResult = <
-    state: CompilerState
     cursor: ParserCursor
     declarations: [AstNode]
 >
 
+fn concatDeclarationChunks(chunks: [[AstNode]], start: int, end: int) -> [AstNode]:
+    if start >= end:
+        return []
+    if end - start == 1:
+        return chunks[start]
+    middle := (start + end) / 2
+    return [...concatDeclarationChunks(chunks, start, middle), ...concatDeclarationChunks(chunks, middle, end)]
+
 @[!pub]
-fn parseAll(state: CompilerState, cursor: ParserCursor) -> ParseResult:
-    working: CompilerState, mut = state
-    current: ParserCursor, mut = skipNewlines(&working, cursor)
-    declarations: [AstNode], mut = []
+fn parseAll(state: &mut CompilerState, cursor: ParserCursor) -> ParseResult:
+    current: ParserCursor, mut = skipNewlines(state, cursor)
+    chunks: [[AstNode]], mut = []
 
     // The loop condition is the rule: keep parsing while there is a token left.
-    while current.position < sequenceCount(working.tokens) && isEofKind(tokKind(&working, current.position)) == false:
+    while current.position < sequenceCount(state.tokens) && isEofKind(tokKind(state, current.position)) == false:
         started: ParserCursor, mut = current
-        outcome := parseTopLevelDecl(&mut working, started)
+        outcome := parseTopLevelDecl(state, started)
         catch:
-            | failure => recoverDeclaration(&mut working, failure, started)
-        declarations = [...declarations, ...outcome.declarations]
-        current = skipNewlines(&working, outcome.cursor)
+            | failure => recoverDeclaration(state, failure, started)
+        chunks = [...chunks, outcome.declarations]
+        current = skipNewlines(state, outcome.cursor)
         // Progress guarantee: a form that consumed nothing cannot stall the loop.
         if current.position <= started.position:
             current = advanceToken(started)
 
-    return <state: working, cursor: current, declarations>
+    return <cursor: current, declarations: concatDeclarationChunks(chunks, 0, sequenceCount(chunks))>
 
 // A declaration that could not be parsed is recorded and skipped by one token. This is the
 // recovery arm of the `catch:` above.
@@ -219,7 +225,7 @@ type ParameterResult = <
 // inferring it from the body would make the signature depend on the implementation.
 fn parseParameter(state: &mut CompilerState, cursor: ParserCursor) -> ParameterResult:
     nameCursor := cursor
-    if checkKind(state, nameCursor, TokenKind::Ident) == false:
+    if isNameTokenKind(tokKind(state, nameCursor.position)) == false:
         return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a parameter name, found '" + tokLexeme(state, nameCursor.position) + "'", tokenSpan(state, nameCursor))
     nameIndex := internString(state, tokLexeme(state, nameCursor.position))
     afterName := advanceToken(nameCursor)
@@ -352,7 +358,7 @@ fn typeSpanOf(node: TypeNode) -> Span:
         | TypeNode::Tuple(<span: span, elements: elements>) => span
         | TypeNode::Relation(<span: span, fields: fields>) => span
         | TypeNode::Inferred(<span: span>) => span
-        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result>) => span
+        | TypeNode::FunctionType(<span: span, parameters: parameters, result: result, external: external>) => span
         | TypeNode::FixedSequence(<span: span, element: element, length: length>) => span
         | TypeNode::RawPointer(<span: span, target: target, mutable: mutable>) => span
 
@@ -410,6 +416,8 @@ fn parsePrimary(state: &mut CompilerState, cursor: ParserCursor) -> ExprResult:
         | TokenKind::Dot => parseRelativeVariant(state, cursor)
         | TokenKind::Fn => parseFnExpression(state, cursor)
         | _ =>
+            if isNameTokenKind(tokKind(state, cursor.position)):
+                return parseIdentifierExpr(state, cursor)
             return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "unexpected token in expression: '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
 
 fn parseBooleanLiteral(state: &mut CompilerState, cursor: ParserCursor, value: bool) -> ExprResult:
@@ -467,7 +475,7 @@ fn parseIdentifierExpr(state: &mut CompilerState, cursor: ParserCursor) -> ExprR
         current: ParserCursor, mut = afterFirst
         while checkKind(state, current, TokenKind::PathSep):
             nameCursor := advanceToken(current)
-            if checkKind(state, nameCursor, TokenKind::Ident) == false:
+            if isNameTokenKind(tokKind(state, nameCursor.position)) == false:
                 return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a name after '::', found '" + tokLexeme(state, nameCursor.position) + "'", tokenSpan(state, nameCursor))
             segments = [...segments, internString(state, tokLexeme(state, nameCursor.position))]
             current = advanceToken(nameCursor)
@@ -553,74 +561,75 @@ fn formatColonOf(holeText: string) -> int?:
     depth: int, mut = 0
     angleDepth: int, mut = 0
     inString: int, mut = 0
-    previous: int, mut = -1
+    previous: string, mut = ""
     candidate: int?, mut = none
-    while position < length:
-        byteValue := textByteAt(holeText, position)
-        match byteValue:
-            | 34 =>
+    skipNext: bool, mut = false
+    pendingSlash: bool, mut = false
+    inLineComment: bool, mut = false
+    blockDepth: int, mut = 0
+    commentPrevious: string, mut = ""
+    for character in holeText:
+        characterStart := position
+        position += strlen(character)
+        if skipNext:
+            skipNext = false
+            next
+        if inLineComment:
+            if character == "\n":
+                inLineComment = false
+            next
+        if blockDepth > 0:
+            if commentPrevious == "/" && character == "*":
+                blockDepth += 1
+                commentPrevious = ""
+            else if commentPrevious == "*" && character == "/":
+                blockDepth -= 1
+                commentPrevious = ""
+            else:
+                commentPrevious = character
+            next
+        if pendingSlash:
+            pendingSlash = false
+            if character == "/":
+                inLineComment = true
+                previous = "/"
+                next
+            if character == "*":
+                blockDepth = 1
+                commentPrevious = ""
+                previous = "/"
+                next
+            previous = "/"
+        match character:
+            | "\"" =>
                 inString = 1 - inString
-                position += 1
-                previous = byteValue
-            | 92 =>
+                previous = "\""
+            | "\\" =>
                 if inString == 1:
-                    position += 2
-                else:
-                    position += 1
-                previous = byteValue
-            | 47 =>
-                nextByte := byteOfAt(holeText, position + 1)
-                match nextByte:
-                    | 47 =>
-                        position = skipLineComment(holeText, position + 2)
-                    | 42 =>
-                        position = skipBlockComment(holeText, position + 2)
-                    | _ =>
-                        position += 1
-                previous = byteValue
-            | 40 =>
+                    skipNext = true
+                previous = "\\"
+            | "/" => pendingSlash = true
+            | "(" | "[" | "{" =>
                 depth += 1
-                position += 1
-                previous = byteValue
-            | 41 =>
+                previous = character
+            | ")" | "]" | "}" =>
                 depth -= 1
-                position += 1
-                previous = byteValue
-            | 91 =>
-                depth += 1
-                position += 1
-                previous = byteValue
-            | 93 =>
-                depth -= 1
-                position += 1
-                previous = byteValue
-            | 123 =>
-                depth += 1
-                position += 1
-                previous = byteValue
-            | 125 =>
-                depth -= 1
-                position += 1
-                previous = byteValue
-            | 60 =>
+                previous = character
+            | "<" =>
                 if opensAngleGroup(previous):
                     angleDepth += 1
-                position += 1
-                previous = byteValue
-            | 62 =>
+                previous = "<"
+            | ">" =>
                 if angleDepth > 0:
                     angleDepth -= 1
-                position += 1
-                previous = byteValue
-            | 58 =>
+                previous = ">"
+            | ":" =>
                 if depth == 0 && angleDepth == 0 && inString == 0:
-                    candidate = position
-                position += 1
-                previous = byteValue
+                    candidate = characterStart
+                previous = ":"
             | _ =>
-                if isSpaceByte(byteValue) == false:
-                    previous = byteValue
-                position += 1
+                if character != " " && character != "\t" && character != "\n" && character != "\r":
+                    previous = character
     return match candidate:
         | none => none
         | found =>
@@ -631,94 +640,35 @@ fn formatColonOf(holeText: string) -> int?:
 
 // Whether a `<` at this point can open a grouping: it needs the position where an expression may begin, not the position after a
 // value.
-fn opensAngleGroup(previous: int) -> bool:
+fn opensAngleGroup(previous: string) -> bool:
     return match previous:
-        | -1 => true
-        | 40 => true
-        | 44 => true
-        | 91 => true
-        | 123 => true
-        | 58 => true
-        | 61 => true
-        | 43 => true
-        | 45 => true
-        | 42 => true
-        | 47 => true
-        | 37 => true
-        | 38 => true
-        | 124 => true
-        | 33 => true
-        | 60 => true
-        | 62 => true
+        | "" => true
+        | "(" | "," | "[" | "{" | ":" | "=" | "+" | "-" | "*" | "/" | "%" | "&" | "|" | "!" | "<" | ">" => true
         | _ => false
-
-fn isSpaceByte(byteValue: int) -> bool:
-    return match byteValue:
-        | 32 => true
-        | 9 => true
-        | 10 => true
-        | 13 => true
-        | _ => false
-
-fn byteOfAt(text: string, position: int) -> int:
-    if position < 0:
-        return -1
-    if position >= strlen(text):
-        return -1
-    return textByteAt(text, position)
-
-fn skipLineComment(text: string, start: int) -> int:
-    length := strlen(text)
-    position: int, mut = start
-    while position < length:
-        if textByteAt(text, position) == 10:
-            return position
-        position += 1
-    return position
-
-// A block comment may nest (§1.1); the count keeps the end of the outermost one.
-fn skipBlockComment(text: string, start: int) -> int:
-    length := strlen(text)
-    position: int, mut = start
-    nesting: int, mut = 1
-    while position < length:
-        byteValue := textByteAt(text, position)
-        if byteValue == 47 && byteOfAt(text, position + 1) == 42:
-            nesting += 1
-            position += 2
-        else:
-            if byteValue == 42 && byteOfAt(text, position + 1) == 47:
-                nesting -= 1
-                position += 2
-                if nesting == 0:
-                    return position
-            else:
-                position += 1
-    return position
 
 // The §9.9 format specifier grammar. A spelling outside it is not a format, which makes the colon part of the expression.
 fn formatSpecOf(specText: string) -> FormatSpec?:
     length := strlen(specText)
     if length == 0:
         return none
-    first := textByteAt(specText, 0)
+    first := substr(specText, 0, 1)
     return match first:
-        | 100 => singleCharacterSpec(specText, FormatSpec::Decimal)
-        | 120 => singleCharacterSpec(specText, FormatSpec::Hex)
-        | 98 => singleCharacterSpec(specText, FormatSpec::Binary)
-        | 46 =>
+        | "d" => singleCharacterSpec(specText, FormatSpec::Decimal)
+        | "x" => singleCharacterSpec(specText, FormatSpec::Hex)
+        | "b" => singleCharacterSpec(specText, FormatSpec::Binary)
+        | "." =>
             match fixedDigitsOf(specText):
                 | none => none
                 | digits => FormatSpec::Fixed(<digits: digits>)
-        | 60 =>
+        | "<" =>
             match widthOf(specText):
                 | none => none
                 | width => FormatSpec::Left(<width: width>)
-        | 62 =>
+        | ">" =>
             match widthOf(specText):
                 | none => none
                 | width => FormatSpec::Right(<width: width>)
-        | 94 =>
+        | "^" =>
             match widthOf(specText):
                 | none => none
                 | width => FormatSpec::Center(<width: width>)
@@ -734,7 +684,7 @@ fn fixedDigitsOf(specText: string) -> int?:
     length := strlen(specText)
     if length < 3:
         return none
-    if textByteAt(specText, length - 1) != 102:
+    if substr(specText, length - 1, 1) != "f":
         return none
     return positiveDigitsOf(specText, 1, length - 1)
 
@@ -746,13 +696,20 @@ fn positiveDigitsOf(specText: string, start: int, end: int) -> int?:
     if end <= start:
         return none
     value: int, mut = 0
-    position: int, mut = start
-    while position < end:
-        byteValue := textByteAt(specText, position)
-        if byteValue < 48 || byteValue > 57:
-            return none
-        value = value * 10 + (byteValue - 48)
-        position += 1
+    for character in substr(specText, start, end - start):
+        digit := match character:
+            | "0" => 0
+            | "1" => 1
+            | "2" => 2
+            | "3" => 3
+            | "4" => 4
+            | "5" => 5
+            | "6" => 6
+            | "7" => 7
+            | "8" => 8
+            | "9" => 9
+            | _ => return none
+        value = value * 10 + digit
     return value
 
 // Parse a hole's expression text with its own lexer pass and parser position. The fragment's tokens are appended after the main
@@ -764,10 +721,8 @@ fn parseHoleText(state: &mut CompilerState, span: Span, holeText: string) -> Ast
     state.diagnostics = [...state.diagnostics, ...fragment.errors]
     parsed := parseExpression(state, <position: savedCount>)
     truncated: [Token], mut = []
-    tokenIndex: int, mut = 0
-    while tokenIndex < savedCount:
+    for tokenIndex in 0..savedCount:
         truncated = [...truncated, state.tokens[tokenIndex]]
-        tokenIndex += 1
     state.tokens = truncated
     return parsed.node
 
@@ -1376,7 +1331,7 @@ fn parseAtExpression(state: &mut CompilerState, cursor: ParserCursor) -> ExprRes
     name := tokLexeme(state, nameCursor.position)
     kind := match primitiveKind(name):
         | none =>
-            return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "unknown compiler primitive '@" + name + "'", tokenSpan(state, nameCursor))
+            return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "unknown @ builtin: " + name, tokenSpan(state, nameCursor))
         | found => found
 
     afterName := advanceToken(nameCursor)
@@ -1424,18 +1379,26 @@ fn primitiveCall(state: &mut CompilerState, atCursor: ParserCursor, kind: Primit
 // them, and distinguishing builtin from user-defined happens during resolution.
 @[!pub]
 fn parseType(state: &mut CompilerState, cursor: ParserCursor) -> TypeResult:
+    parsed := parseTypeCore(state, cursor)
+    return parseOptionalSuffix(state, parsed.cursor, parsed.node)
+
+fn parseTypeCore(state: &mut CompilerState, cursor: ParserCursor) -> TypeResult:
     if checkKind(state, cursor, TokenKind::Ampersand):
         return parseReferenceType(state, cursor)
     if checkKind(state, cursor, TokenKind::Star):
         return parseRawPointerType(state, cursor)
     if checkKind(state, cursor, TokenKind::LBracket):
         return parseSequenceType(state, cursor)
+    if checkKind(state, cursor, TokenKind::Ident) && strcmp(tokLexeme(state, cursor.position), "extern") == 0:
+        afterExternal := advanceToken(cursor)
+        if checkKind(state, afterExternal, TokenKind::Fn):
+            return parseFunctionType(state, afterExternal, true)
     if checkKind(state, cursor, TokenKind::Ident):
         return parseNamedType(state, cursor)
     if checkKind(state, cursor, TokenKind::Lt):
         return parseRelationType(state, cursor)
     if checkKind(state, cursor, TokenKind::Fn):
-        return parseFunctionType(state, cursor)
+        return parseFunctionType(state, cursor, false)
     if checkKind(state, cursor, TokenKind::LParen):
         return parseTupleType(state, cursor)
     if checkKind(state, cursor, TokenKind::Dot):
@@ -1523,7 +1486,7 @@ fn parseRelationType(state: &mut CompilerState, cursor: ParserCursor) -> TypeRes
         fields = [...fields, first.field]
         current = skipRelationSeparator(state, first.cursor)
         while checkKind(state, current, TokenKind::Gt) == false:
-            if checkKind(state, current, TokenKind::Ident) == false:
+            if isNameTokenKind(tokKind(state, current.position)) == false:
                 break
             following := parseTypeField(state, current)
             fields = [...fields, following.field]
@@ -1569,7 +1532,7 @@ type TypeFieldResult = <
 >
 
 fn parseTypeField(state: &mut CompilerState, cursor: ParserCursor) -> TypeFieldResult:
-    if checkKind(state, cursor, TokenKind::Ident) == false:
+    if isNameTokenKind(tokKind(state, cursor.position)) == false:
         return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a field name, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
     nameIndex := internString(state, tokLexeme(state, cursor.position))
     colon := expectKind(state, advanceToken(cursor), TokenKind::ColonDecl)
@@ -1768,6 +1731,49 @@ fn isNameToken(state: &CompilerState, cursor: ParserCursor, text: string) -> boo
         return false
     return tokLexeme(state, cursor.position) == text
 
+// Names may reuse a keyword lexeme in name positions (§1.3.1, reference parser
+// NAME_KEYWORD_TYPES). The listed kinds are the V6 global and contextual keywords
+// that the Python reference accepts as names; literals and built-in type tokens
+// remain non-names.
+fn isNameTokenKind(kind: TokenKind) -> bool:
+    return match kind:
+        | TokenKind::Ident => true
+        | TokenKind::Fn => true
+        | TokenKind::Struct => true
+        | TokenKind::Enum => true
+        | TokenKind::Interface => true
+        | TokenKind::Impl => true
+        | TokenKind::Type => true
+        | TokenKind::Mut => true
+        | TokenKind::Go => true
+        | TokenKind::Await => true
+        | TokenKind::Flow => true
+        | TokenKind::Yield => true
+        | TokenKind::If => true
+        | TokenKind::Else => true
+        | TokenKind::Match => true
+        | TokenKind::For => true
+        | TokenKind::In => true
+        | TokenKind::Loop => true
+        | TokenKind::While => true
+        | TokenKind::Return => true
+        | TokenKind::Break => true
+        | TokenKind::Continue => true
+        | TokenKind::Pub => true
+        | TokenKind::Mod => true
+        | TokenKind::Import => true
+        | TokenKind::Fileid => true
+        | TokenKind::Cast => true
+        | TokenKind::Auto => true
+        | TokenKind::Unsafe => true
+        | TokenKind::Self => true
+        | TokenKind::Catch => true
+        | TokenKind::Fail => true
+        | TokenKind::Spec => true
+        | TokenKind::Extern => true
+        | TokenKind::Next => true
+        | _ => false
+
 fn parsePatternAtom(state: &mut CompilerState, cursor: ParserCursor) -> PatternResult:
     return match tokKind(state, cursor.position):
         | TokenKind::Underscore =>
@@ -1787,9 +1793,12 @@ fn parsePatternAtom(state: &mut CompilerState, cursor: ParserCursor) -> PatternR
         | TokenKind::String => stringPattern(state, cursor)
         | TokenKind::Ident => namePattern(state, cursor)
         | TokenKind::LParen => tuplePattern(state, cursor)
+        | TokenKind::LBracket => sequencePattern(state, cursor)
         | TokenKind::Lt => relationPattern(state, cursor)
         | TokenKind::LBrace => mappingPattern(state, cursor)
         | _ =>
+            if isNameTokenKind(tokKind(state, cursor.position)):
+                return namePattern(state, cursor)
             return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "unexpected token in pattern: '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
 
 fn boolPattern(state: &mut CompilerState, cursor: ParserCursor, value: bool) -> PatternResult:
@@ -1900,6 +1909,38 @@ fn tuplePattern(state: &mut CompilerState, cursor: ParserCursor) -> PatternResul
     closed := expectKind(state, current, TokenKind::RParen)
     return <cursor: closed, node: PatternNode::Tuple(<span, elements>)>
 
+// `[p1, p2, ..rest]` matches a sequence prefix and optionally binds the rest.
+fn sequencePattern(state: &mut CompilerState, cursor: ParserCursor) -> PatternResult:
+    opened := advanceToken(cursor)
+    elements: [PatternNode], mut = []
+    rest: RestBinding?, mut = none
+    current: ParserCursor, mut = skipDelimitedLayout(state, opened)
+    if checkKind(state, current, TokenKind::RBracket) == false:
+        if checkKind(state, current, TokenKind::DotDot):
+            restParsed := restPattern(state, current)
+            rest = restBinding(state, restParsed.node)
+            current = skipDelimitedLayout(state, restParsed.cursor)
+        else:
+            first := parsePattern(state, current)
+            elements = [...elements, first.node]
+            current = skipDelimitedLayout(state, first.cursor)
+            while checkKind(state, current, TokenKind::Comma):
+                followingStart := skipDelimitedLayout(state, advanceToken(current))
+                if checkKind(state, followingStart, TokenKind::RBracket):
+                    current = followingStart
+                    break
+                if checkKind(state, followingStart, TokenKind::DotDot):
+                    restParsed := restPattern(state, followingStart)
+                    rest = restBinding(state, restParsed.node)
+                    current = skipDelimitedLayout(state, restParsed.cursor)
+                    break
+                following := parsePattern(state, followingStart)
+                elements = [...elements, following.node]
+                current = skipDelimitedLayout(state, following.cursor)
+    span := tokenRange(state, cursor, current)
+    closed := expectKind(state, current, TokenKind::RBracket)
+    return <cursor: closed, node: PatternNode::Sequence(<span: span, elements: elements, rest: rest>)>
+
 // `<name: pattern, ...>` matches a relation by its members.
 fn relationPattern(state: &mut CompilerState, cursor: ParserCursor) -> PatternResult:
     opened := advanceToken(cursor)
@@ -1946,7 +1987,7 @@ type PatternFieldResult = <
 >
 
 fn relationPatternField(state: &mut CompilerState, cursor: ParserCursor) -> PatternFieldResult:
-    if checkKind(state, cursor, TokenKind::Ident) == false:
+    if isNameTokenKind(tokKind(state, cursor.position)) == false:
         return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a member name, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
     nameIndex := internString(state, tokLexeme(state, cursor.position))
     colon := expectKind(state, advanceToken(cursor), TokenKind::ColonDecl)
@@ -1965,6 +2006,7 @@ fn patternSpanOf(state: &CompilerState, node: PatternNode) -> Span:
         | PatternNode::String(<span: span, text: text>) => span
         | PatternNode::Variant(<span: span, qualifier: qualifier, name: name, payload: payload>) => span
         | PatternNode::Tuple(<span: span, elements: elements>) => span
+        | PatternNode::Sequence(<span: span, elements: elements, rest: rest>) => span
         | PatternNode::Relation(<span: span, fieldNames: fieldNames, fieldPatterns: fieldPatterns, rest: rest>) => span
         | PatternNode::Alias(<span: span, pattern: pattern, name: name>) => span
         | PatternNode::Mapping(<span: span, entries: entries, rest: rest>) => span
@@ -2287,7 +2329,7 @@ fn parseImplMethod(state: &mut CompilerState, cursor: ParserCursor) -> ExprResul
 
 // `fn(A, B) -> C` is a function signature used as a type (§8.10): parameters in order, then
 // the result. It describes the contract of a callable value, not its dependencies or captures.
-fn parseFunctionType(state: &mut CompilerState, cursor: ParserCursor) -> TypeResult:
+fn parseFunctionType(state: &mut CompilerState, cursor: ParserCursor, external: bool) -> TypeResult:
     fnCursor := cursor
     opened := expectKind(state, advanceToken(cursor), TokenKind::LParen)
     parameters: [TypeNode], mut = []
@@ -2306,7 +2348,7 @@ fn parseFunctionType(state: &mut CompilerState, cursor: ParserCursor) -> TypeRes
     span := <start: tokenSpan(state, fnCursor).start, end: typeSpanOf(result.node).end>
     return <
         cursor: result.cursor
-        node: TypeNode::FunctionType(<span: span, parameters: parameters, result: result.node>)
+        node: TypeNode::FunctionType(<span: span, parameters: parameters, result: result.node, external: external>)
     >
 
 // `.Variant` and `.Variant(payload)` are the context shorthand for a complete
@@ -2324,8 +2366,7 @@ fn parseRelativeVariant(state: &mut CompilerState, cursor: ParserCursor) -> Expr
         node: AstNode::RelativeVariant(<span: span, name: nameIndex>)
     >
 
-// `fn.name` is the named-function value (§8.11): a first-class function, distinct from
-// `@addr(name)`, which is an integer machine address.
+// `fn.name` is the named-function value (§8.11): a first-class function value.
 fn parseFunctionReference(state: &mut CompilerState, cursor: ParserCursor) -> ExprResult:
     dot := advanceToken(cursor)
     dotCursor := expectKind(state, dot, TokenKind::Dot)
@@ -2365,14 +2406,15 @@ fn parseIfExpression(state: &mut CompilerState, cursor: ParserCursor) -> ExprRes
     condition := parseExpression(state, conditionStart)
     thenBranch := parseIfBranch(state, condition.cursor)
 
-    if checkKind(state, thenBranch.cursor, TokenKind::Else) == false:
+    elseStart := skipNewlines(state, thenBranch.cursor)
+    if checkKind(state, elseStart, TokenKind::Else) == false:
         span := <start: tokenSpan(state, keyword).start, end: astSpanOf(thenBranch.node).end>
         return <
             cursor: thenBranch.cursor
             node: AstNode::If(< span: span, condition: condition.node, binding: binding, thenBranch: thenBranch.node, elseBranch: none >)
         >
 
-    afterElse := advanceToken(thenBranch.cursor)
+    afterElse := advanceToken(elseStart)
     if checkKind(state, afterElse, TokenKind::If):
         // `else if` is a nested `if` in the else position: the shape of `If` already says
         // where the next test lives, so the chain needs no extra node.
@@ -2396,7 +2438,7 @@ fn parseIfExpression(state: &mut CompilerState, cursor: ParserCursor) -> ExprRes
 // a block whose trailing result expression supplies the region value.
 fn parseIfBranch(state: &mut CompilerState, cursor: ParserCursor) -> ExprResult:
     if checkKind(state, cursor, TokenKind::FatArrow):
-        return parseExpression(state, advanceToken(cursor))
+        return parseArrowBody(state, advanceToken(cursor))
     if checkKind(state, cursor, TokenKind::ColonBlock) || checkKind(state, cursor, TokenKind::ColonDecl):
         return parseBody(state, cursor)
     return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected '=>' or ':' after an if condition, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
@@ -2535,7 +2577,7 @@ type UpdateEntryResult = <
 // One member: `name: value`, `"key": value`, or `[expr]: value`.
 fn parseUpdateEntry(state: &mut CompilerState, cursor: ParserCursor, allowFields: bool) -> UpdateEntryResult:
     kind := tokKind(state, cursor.position)
-    if kind == TokenKind::Ident:
+    if isNameTokenKind(kind):
         if allowFields == false:
             return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "a mapping key must be a string or '[expr]', found the name '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
         nameIndex := internString(state, tokLexeme(state, cursor.position))
@@ -2610,7 +2652,7 @@ fn parseRelationValue(state: &mut CompilerState, cursor: ParserCursor) -> ExprRe
         loop:
             if checkKind(state, current, TokenKind::Comma):
                 current = skipDelimitedLayout(state, advanceToken(current))
-            if checkKind(state, current, TokenKind::Ident) == false:
+            if isNameTokenKind(tokKind(state, current.position)) == false:
                 break
             following := parseRelationMember(state, current)
             entries = [...entries, following.entry]
@@ -2623,7 +2665,7 @@ fn parseRelationValue(state: &mut CompilerState, cursor: ParserCursor) -> ExprRe
 // One member of a named relation value: `name: value`. Values are parsed with the stop-at-`>`
 // mode so `>` closes the literal rather than comparing.
 fn parseRelationMember(state: &mut CompilerState, cursor: ParserCursor) -> UpdateEntryResult:
-    if checkKind(state, cursor, TokenKind::Ident) == false:
+    if isNameTokenKind(tokKind(state, cursor.position)) == false:
         return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a member name, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
     nameIndex := internString(state, tokLexeme(state, cursor.position))
     afterName := advanceToken(cursor)
@@ -2712,7 +2754,7 @@ type ProjectionName = <
 >
 
 fn parseProjectionName(state: &mut CompilerState, cursor: ParserCursor) -> ProjectionName:
-    if checkKind(state, cursor, TokenKind::Ident) == false:
+    if isNameTokenKind(tokKind(state, cursor.position)) == false:
         return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a member name in a projection, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
     return <cursor: advanceToken(cursor), name: internString(state, tokLexeme(state, cursor.position))>
 
@@ -2783,7 +2825,7 @@ fn parseCatchArm(state: &mut CompilerState, cursor: ParserCursor) -> CatchArmRes
     piped := expectKind(state, cursor, TokenKind::Pipe)
     pattern := parsePatternOf(state, piped, true)
     afterArrow := expectKind(state, pattern.cursor, TokenKind::FatArrow)
-    handled := parseStatement(state, afterArrow)
+    handled := parseArrowBody(state, afterArrow)
     span := <start: patternSpanOf(state, pattern.node).start, end: astSpanOf(handled.node).end>
     return <
         cursor: handled.cursor
@@ -3032,7 +3074,9 @@ fn implyNode(state: &mut CompilerState, left: AstNode, right: AstNode) -> AstNod
 // to look at which token was written.
 fn parseMemberAccess(state: &mut CompilerState, base: AstNode, dotCursor: ParserCursor, optional: bool) -> ExprResult:
     afterDot := advanceToken(dotCursor)
-    afterName := expectKind(state, afterDot, TokenKind::Ident)
+    if isNameTokenKind(tokKind(state, afterDot.position)) == false:
+        return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a member name, found '" + tokLexeme(state, afterDot.position) + "'", tokenSpan(state, afterDot))
+    afterName := advanceToken(afterDot)
     nameIndex := internString(state, tokLexeme(state, afterDot.position))
     span := spanThrough(state, base, afterDot)
     node := AstNode::Field(<span: span, object: base, name: nameIndex, optional: optional>)
@@ -3119,12 +3163,24 @@ fn parseLambda(state: &mut CompilerState, cursor: ParserCursor) -> ExprResult:
         parsedResult := parseType(state, advanceToken(current))
         result = parsedResult.node
         current = parsedResult.cursor
-    parsedBody := parseBody(state, current)
+    parsedBody := parseLambdaBody(state, current)
     span := <start: tokenSpan(state, keyword).start, end: astSpanOf(parsedBody.node).end>
     return <
         cursor: parsedBody.cursor
         node: AstNode::Lambda(< span: span, parameters: parameters.parameters, result: result, body: parsedBody.node >)
     >
+
+// A lambda is an expression value, so its single-expression body ends at the
+// enclosing expression's boundary, not at the end of the physical line. A
+// block body still uses the normal Layout region.
+fn parseLambdaBody(state: &mut CompilerState, cursor: ParserCursor) -> ExprResult:
+    return match tokKind(state, cursor.position):
+        | TokenKind::ColonBlock => parseBlock(state, cursor)
+        | TokenKind::ColonDecl =>
+            value := parseExpression(state, advanceToken(cursor))
+            <cursor: value.cursor, node: value.node>
+        | _ =>
+            return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected ':' to start a lambda body, found '" + tokLexeme(state, cursor.position) + "'", tokenSpan(state, cursor))
 
 // `{"key": pattern}` matches a dynamic mapping by its keys (§10.8). Keys are key expressions, not
 // field names, for the same reason as in a mapping literal.
@@ -3187,11 +3243,13 @@ fn mappingPatternEntry(state: &mut CompilerState, cursor: ParserCursor) -> Patte
 // `..rest` binds whatever the surrounding tuple, relation or mapping pattern did not list (§10.8).
 fn restPattern(state: &mut CompilerState, cursor: ParserCursor) -> PatternResult:
     afterDots := advanceToken(cursor)
-    if checkKind(state, afterDots, TokenKind::Ident) == false:
-        return Err diagnosticOf(DiagnosticSeverity::Error, ErrorCode::PExpr, "expected a binding name after '..', found '" + tokLexeme(state, afterDots.position) + "'", tokenSpan(state, afterDots))
-    nameIndex := internString(state, tokLexeme(state, afterDots.position))
-    span := tokenRange(state, cursor, afterDots)
-    return <cursor: advanceToken(afterDots), node: PatternNode::Rest(<span, name: nameIndex>)>
+    current: ParserCursor, mut = afterDots
+    nameIndex: int, mut = -1
+    if checkKind(state, afterDots, TokenKind::Ident):
+        nameIndex = internString(state, tokLexeme(state, afterDots.position))
+        current = advanceToken(afterDots)
+    span := tokenRange(state, cursor, current)
+    return <cursor: current, node: PatternNode::Rest(<span, name: nameIndex>)>
 
 fn parseTupleElement(state: &mut CompilerState, cursor: ParserCursor) -> PatternResult:
     if checkKind(state, cursor, TokenKind::DotDot):

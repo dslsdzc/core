@@ -27,7 +27,7 @@ fn four_bare_bits() -> int:
     x : dex? = d
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -36,7 +36,7 @@ fn four_bare_scaled() -> int:
     x : dex? = e
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -45,7 +45,7 @@ fn four_boxed_bits() -> int:
     x : dex? = Some(d)
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -54,7 +54,7 @@ fn four_boxed_scaled() -> int:
     x : dex?, mut = Some(e)
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -64,7 +64,7 @@ fn assign_bits() -> int:
     x = d
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -75,7 +75,7 @@ fn ptr_write_bits() -> int:
     *p = d
     return match *p:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -85,7 +85,7 @@ fn addr_taken_bits() -> int:
     p := &x
     return match *p:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -93,14 +93,14 @@ fn ret_bits() -> int:
     d : dex, apx = 7.0
     x : dex? = d
     y := x?
-    return @raw_int(y) / 1000000
+    return runtimeRawInt(y) / 1000000
 
 fn field_lit_bits() -> int:
     d : dex, apx = 7.0
     s: mut = <f: d>
     return match s.f:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -110,7 +110,7 @@ fn field_assign_bits() -> int:
     s.f = d
     return match s.f:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -119,7 +119,7 @@ fn global_bits() -> int:
     g = d
     return match g:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -130,7 +130,7 @@ fn enum_payload_bits() -> int:
         | V(x):
             return match x:
                 | Some(v):
-                    return @raw_int(v) / 1000000
+                    return runtimeRawInt(v) / 1000000
                 | none:
                     return 0
 
@@ -141,7 +141,7 @@ fn param_scaled_ctl() -> int:
 fn take_opt(x: dex?) -> int:
     return match x:
         | Some(v):
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         | none:
             return 0
 
@@ -150,7 +150,7 @@ fn nonopt_direct_bits() -> int:
     return take_plain(d)
 
 fn take_plain(x: dex) -> int:
-    return @raw_int(x) / 1000000
+    return runtimeRawInt(x) / 1000000
 
 fn main() -> int:
     if four_bare_bits() != 7:

@@ -298,6 +298,26 @@ fn coreX86StepDcmp0() -> X86Step:
     base := coreX86StepBase()
     return base
 
+fn coreX86StepLoadIndirect0() -> X86Step:
+    base := coreX86StepBase()
+    return base... {
+        rex: <wide: true, registerExtension: true, indexExtension: false, baseExtension: false>,
+        opcode: [139],
+        modrmRegRole: X86Operand::Role(<role: X86Role::Destination>),
+        modrmRmRole: X86Operand::Role(<role: X86Role::Address>),
+        rmMode: X86RmMode::BaseDisplacement,
+    }
+
+fn coreX86StepStoreIndirect0() -> X86Step:
+    base := coreX86StepBase()
+    return base... {
+        rex: <wide: true, registerExtension: true, indexExtension: false, baseExtension: false>,
+        opcode: [137],
+        modrmRegRole: X86Operand::Role(<role: X86Role::Value>),
+        modrmRmRole: X86Operand::Role(<role: X86Role::Address>),
+        rmMode: X86RmMode::BaseDisplacement,
+    }
+
 fn coreX86EventSub() -> X86Event:
     return <
         id: 1,
@@ -480,7 +500,7 @@ fn coreX86EventExtern() -> X86Event:
 
 fn coreX86EventFnaddr() -> X86Event:
     return <
-        id: 19,
+        id: 32,
         name: "fnaddr",
         inputs: 1,
         outputs: 1,
@@ -568,6 +588,26 @@ fn coreX86EventDcmp() -> X86Event:
         steps: [coreX86StepDcmp0()],
     >
 
+fn coreX86EventLoadIndirect() -> X86Event:
+    return <
+        id: 30,
+        name: "loadIndirect",
+        inputs: 1,
+        outputs: 1,
+        sideEffect: "effect",
+        steps: [coreX86StepLoadIndirect0()],
+    >
+
+fn coreX86EventStoreIndirect() -> X86Event:
+    return <
+        id: 31,
+        name: "storeIndirect",
+        inputs: 2,
+        outputs: 0,
+        sideEffect: "effect",
+        steps: [coreX86StepStoreIndirect0()],
+    >
+
 fn coreX86Runtime() -> X86Runtime:
     return <
         callMechanism: X86CallMechanism::Stack,
@@ -611,6 +651,8 @@ fn coreX86Table() -> X86Table:
             coreX86EventDmul(),
             coreX86EventDdiv(),
             coreX86EventDcmp(),
+            coreX86EventLoadIndirect(),
+            coreX86EventStoreIndirect(),
         ],
         runtime: coreX86Runtime(),
     >

@@ -9,12 +9,11 @@ import backendView
 import ccrSchema
 import globals
 import bytes
-import dynArr
 import backendContext
 // Target layout helpers: corearch reconstructs NOD access widths/strides from
 // these instead of reading target facts from .ccr.
 import mapping
-import x86Mapping
+import corearchMapping
 import backendSchema
 import backendArrays
 // HIT lowering layer. instr.cr's table encoder consumes the event stream and pool
@@ -27,13 +26,7 @@ import hitLower
 // Monomorphization belongs to the frontend IR generation pass and is deliberately
 // absent here. It depends on checker and parser symbols that this backend project
 // does not include.
-// The type-term layer must precede ccr_io: the load path rebuilds the type-term
-// table and reads ESZ_TYPE_TERM, OFF_TT_*, and TT_* constants. type_engine follows
-// type_terms and precedes ccr_io so the type judgment primitives are available.
-import typeTerms
-import typeEngine
-import ccrIo
-import entKernel
+import ccrProgram
 // The backend rebuilds the linear schedule after loading through
 // build_linear_schedule in regalloc.cr. regalloc.cr constructs its CAG
 // allocator (cag_new/CAG_REG_CALLEE), so the lattice kernel must be imported

@@ -79,11 +79,9 @@ fn any(values: [.], predicate: fn(.) -> bool) -> bool:
 fn equals(left: [.], right: [.]) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if left[position] != right[position]:
             return false
-        position += 1
     return true
 
 // The elements in reverse order, as a new sequence.
@@ -146,10 +144,8 @@ fn sliceSum(values: [int], start: int, end: int) -> int:
     if last > count:
         last = count
     total: int, mut = 0
-    position: int, mut = first
-    while position < last:
+    for position in first..last:
         total += values[position]
-        position += 1
     return total
 
 // Whether two sequences hold equal elements in the same order. A generic comparison cannot assume a notion of equality — a
@@ -159,11 +155,9 @@ fn sliceSum(values: [int], start: int, end: int) -> int:
 fn sequenceEqual(left: [.], right: [.], same: fn(., .) -> bool) -> bool:
     if sequenceCount(left) != sequenceCount(right):
         return false
-    position: int, mut = 0
-    while position < sequenceCount(left):
+    for position in 0..sequenceCount(left):
         if same(left[position], right[position]) == false:
             return false
-        position += 1
     return true
 
 // Whether two optional values are both absent, or both present and equal. The equality of the present values is the caller's:

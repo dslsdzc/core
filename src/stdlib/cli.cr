@@ -2,327 +2,214 @@
 // Command-line argument parsing standard library.
 //
 // Usage:
-//   cli_init("corec", "Core compiler");
-//   cli_cmd("build", "Compile .cr to binary");
-//   cli_flag("output", "o", "Output binary path");
-//   cli_flag_bool("verbose", "v", "Verbose output");
-//   if cli_parse() != 0:
-//       return 1;
-//   cmd := cli_cmd_name();
-//   if cli_eq(cmd, "build"):
-//       src := cli_arg(0);
-//       out := cli_get("output");
+//   state: CliState, mut = cliInit("corec", "Core compiler")
+//   cliCommand(&mut state, "build", "Compile .cr to binary")
+//   cliFlag(&mut state, "output", "o", "Output binary path")
+//   cliFlagBool(&mut state, "verbose", "v", "Verbose output")
+//   outcome := cliParse(&mut state)
+//   catch:
+//       | problem =>
+//           printErr(cliErrorText(problem) + "\n")
+//           return 1
+//   helpRequested := match outcome:
+//       | CliParseOutcome::HelpRequested => true
+//       | CliParseOutcome::Parsed => false
+//   if helpRequested:
+//       cliHelp(&state)
+//       return 0
+//   command := cliCommandName(&state)
+//   source := cliArgument(&state, 0)
+//   output := cliOptionValue(&state, "output")
 //
-// The tables are sequences of records, not byte offsets into a blob. A command
-// is a `CliCmd` value and a flag is a `CliFlag` value; growth is the sequence
-// operation's business, so there is no capacity bookkeeping here and no
-// field is addressed by a hand-kept offset.
+// Arguments come from the process environment through the generic OS facade;
+// help and diagnostics go through the generic IO facade. This file contains no
+// runtime argument lookup, system call, errno, or platform path.
+//
+// This file is the public facade. The data and rendering helpers live in
+// src/stdlib/cli/: cliTypes, cliLookup, and cliHelp.
+//
+// The parser is a process-wide command line: cliInit resets the registered
+// commands/options and the parsed invocation, cliParse fills the invocation,
+// and the query functions return typed optional values instead of sentinels.
 
-// --- Internal structs ---
-type CliCmd = <
-    name: string
-    desc: string
->
+import @std os
+import @std io
+import cliTypes
+import cliLookup
+import cliHelp
+import fmt
+import seq
 
-type CliFlag = <
-    long_name: string
-    short_name: string
-    desc: string
-    value: string
-    has_value: int
-    is_bool: int
-    debug: int
->
+enum CliError:
+    | UnknownOption(<cliErrorOptionText: string>)
+    | MissingOptionValue(<cliErrorOptionText: string>)
 
-// --- Global state ---
-g_cli_prog : string, mut
-g_cli_desc : string, mut
-g_cli_cmds : [CliCmd], mut = []
-g_cli_flags : [CliFlag], mut = []
-g_cli_args : [string], mut = []
-g_cli_matched_cmd : string, mut
+enum CliParseOutcome:
+    | Parsed
+    | HelpRequested
 
-// --- Init ---
+// ── registration ──
 
 @[!pub]
-fn cli_init(prog: string, desc: string):
-    g_cli_prog = prog
-    g_cli_desc = desc
-    g_cli_cmds = []
-    g_cli_flags = []
-    g_cli_args = []
-    g_cli_matched_cmd = ""
-
-// --- Registration ---
+fn cliInit(program: string, description: string) -> CliState:
+    return <
+        cliProgramName: program
+        cliProgramDescription: description
+        cliCommands: []
+        cliOptions: []
+        cliArguments: []
+        cliMatchedCommand: ""
+    >
 
 @[!pub]
-fn cli_cmd(name: string, desc: string):
-    g_cli_cmds = [...g_cli_cmds, CliCmd(<name: name, desc: desc>)]
+fn cliCommand(state: &mut CliState, name: string, description: string):
+    state.cliCommands = [...state.cliCommands, <cliCommandName: name, cliCommandDescription: description>]
 
-// Registration of a flag that takes a value.
-@[!pub]
-fn cli_flag(long_name: string, short_name: string, desc: string):
-    g_cli_flags = [...g_cli_flags, <
-        long_name: long_name
-        short_name: short_name
-        desc: desc
-        value: ""
-        has_value: 0
-        is_bool: 0
-        debug: 0
+fn cliAddOption(state: &mut CliState, longName: string, shortName: string, description: string, requiresValue: bool, debugOnly: bool):
+    state.cliOptions = [...state.cliOptions, <
+        cliOptionLongName: longName
+        cliOptionShortName: shortName
+        cliOptionDescription: description
+        cliOptionRequiresValue: requiresValue
+        cliOptionDebugOnly: debugOnly
+        cliOptionValuePresent: false
+        cliOptionValueText: ""
     >]
 
-// Registration of an on/off flag.
 @[!pub]
-fn cli_flag_bool(long_name: string, short_name: string, desc: string):
-    g_cli_flags = [...g_cli_flags, <
-        long_name: long_name
-        short_name: short_name
-        desc: desc
-        value: ""
-        has_value: 0
-        is_bool: 1
-        debug: 0
-    >]
+fn cliFlag(state: &mut CliState, longName: string, shortName: string, description: string):
+    cliAddOption(state, longName, shortName, description, true, false)
 
-// An on/off flag that is only shown by `--help --debug`.
 @[!pub]
-fn cli_flag_bool_debug(long_name: string, short_name: string, desc: string):
-    g_cli_flags = [...g_cli_flags, <
-        long_name: long_name
-        short_name: short_name
-        desc: desc
-        value: ""
-        has_value: 0
-        is_bool: 1
-        debug: 1
-    >]
+fn cliFlagBool(state: &mut CliState, longName: string, shortName: string, description: string):
+    cliAddOption(state, longName, shortName, description, false, false)
 
-// A value flag that is only shown by `--help --debug`.
 @[!pub]
-fn cli_flag_debug(long_name: string, short_name: string, desc: string):
-    g_cli_flags = [...g_cli_flags, <
-        long_name: long_name
-        short_name: short_name
-        desc: desc
-        value: ""
-        has_value: 0
-        is_bool: 0
-        debug: 1
-    >]
+fn cliFlagDebug(state: &mut CliState, longName: string, shortName: string, description: string):
+    cliAddOption(state, longName, shortName, description, true, true)
 
-// --- Internal helpers ---
+@[!pub]
+fn cliFlagBoolDebug(state: &mut CliState, longName: string, shortName: string, description: string):
+    cliAddOption(state, longName, shortName, description, false, true)
 
-fn _cli_find_flag(name: string) -> int:
-    index: int, mut = 0
-    for flag in g_cli_flags:
-        if strlen(flag.long_name) > 0 && streq(flag.long_name, name) != 0:
-            return index
-        if strlen(flag.short_name) > 0 && streq(flag.short_name, name) != 0:
-            return index
-        index += 1
-    return -1
+// ── parsing helpers ──
 
-fn _cli_is_flag(arg: string) -> int:
-    slen := strlen(arg)
-    if slen < 2:
-        return 0
-    c0 := get_char(arg, 0)
-    if streq(c0, "-") != 0:
-        return 1
-    return 0
-
-fn _cli_strip_dashes(arg: string) -> string:
-    slen := strlen(arg)
-    if slen == 0:
-        return ""
-    start: mut = 0
-    if streq(get_char(arg, 0), "-") != 0:
-        start = 1
-        if slen > 1 && streq(get_char(arg, 1), "-") != 0:
-            start = 2
-    return substr(arg, start, slen - start)
-
-// The matched command, if the first non-flag argument names one.
-fn _cli_match_command(first: string):
-    g_cli_matched_cmd = ""
-    if _cli_is_flag(first) != 0:
+fn cliMatchCommand(state: &mut CliState, first: string):
+    state.cliMatchedCommand = ""
+    if cliIsOptionText(first):
         return
-    for command in g_cli_cmds:
-        if streq(command.name, first) != 0:
-            g_cli_matched_cmd = first
+    for command in state.cliCommands:
+        if strcmp(command.cliCommandName, first) == 0:
+            state.cliMatchedCommand = first
             return
 
-// --- Parse ---
+// ── parse ──
 
 @[!pub]
-fn cli_parse() -> int:
-    argc_int: mut = 0
-    // Count args by scanning until we get empty string
-    loop:
-        a := get_arg(argc_int)
-        if strlen(a) == 0:
-            break
-        argc_int = argc_int + 1
-    if argc_int < 2:
-        return 0
-    // no subcommand
-
-    // Determine subcommand from argv[1]
-    first: mut = get_arg(1)
-    _cli_match_command(first)
-
-    // Parse remaining args (after command name)
-    ai: mut = 2  // start after prog + cmd
-    if strlen(g_cli_matched_cmd) == 0:
-        // No command, start from argv[1]
-        // But also handle --help
-        if streq(first, "--help") != 0 || streq(first, "-h") != 0:
-            cli_help()
-            return -1
-        ai = 1
-
-    loop:
-        if ai >= argc_int:
-            break
-        arg := get_arg(ai)
-        if strlen(arg) == 0:
-            break
-
-        // --help or -h anywhere
-        if streq(arg, "--help") != 0 || streq(arg, "-h") != 0:
-            cli_help()
-            return -1
-
-        if _cli_is_flag(arg) != 0:
-            name := _cli_strip_dashes(arg)
-            fi := _cli_find_flag(name)
-            if fi < 0:
-                printStr("unknown flag: ")
-                printlnStr(arg)
-                cli_help()
-                return -1
-            flag := g_cli_flags[fi]
-            if flag.is_bool != 0:
-                g_cli_flags = replaceItem(g_cli_flags, fi, flag... {has_value: 1, value: "1"})
-            else:
-                ai = ai + 1
-                if ai >= argc_int:
-                    printStr("flag ")
-                    printStr(arg)
-                    printlnStr(" requires a value")
-                    return -1
-                g_cli_flags = replaceItem(g_cli_flags, fi, flag... {has_value: 1, value: get_arg(ai)})
+fn cliParse(state: &mut CliState) -> CliParseOutcome:
+    resetOptions: [CliOption], mut = []
+    for option in state.cliOptions:
+        resetOptions = [...resetOptions, option... {
+            cliOptionValuePresent: false
+            cliOptionValueText: ""
+        }]
+    state.cliOptions = resetOptions
+    state.cliArguments = []
+    state.cliMatchedCommand = ""
+    arguments := processArguments()
+    count := sequenceCount(arguments)
+    if count == 0:
+        return CliParseOutcome::Parsed
+    first := arguments[0]
+    cliMatchCommand(state, first)
+    start: int, mut = 0
+    if strlen(state.cliMatchedCommand) > 0:
+        start = 1
+    else if strcmp(first, "--help") == 0 || strcmp(first, "-h") == 0:
+        return CliParseOutcome::HelpRequested
+    index: int, mut = start
+    while index < count:
+        argument := arguments[index]
+        if strcmp(argument, "--help") == 0 || strcmp(argument, "-h") == 0:
+            return CliParseOutcome::HelpRequested
+        if cliIsOptionText(argument) == false:
+            state.cliArguments = [...state.cliArguments, argument]
+            index += 1
+            next
+        name := cliOptionNameOf(argument)
+        optionIndex := cliFindOption(state.cliOptions, name)
+        if optionIndex < 0:
+            return Err CliError::UnknownOption(<cliErrorOptionText: argument>)
+        option := state.cliOptions[optionIndex]
+        if option.cliOptionRequiresValue:
+            index += 1
+            if index >= count:
+                return Err CliError::MissingOptionValue(<cliErrorOptionText: argument>)
+            updated := option... {
+                cliOptionValuePresent: true
+                cliOptionValueText: arguments[index]
+            }
+            state.cliOptions = replaceItem(state.cliOptions, optionIndex, updated)
         else:
-            // Positional argument
-            g_cli_args = [...g_cli_args, arg]
-        ai = ai + 1
-
-    return 0
-
-// --- Query ---
-
-@[!pub]
-fn cli_cmd_name() -> string:
-    return g_cli_matched_cmd
+            updated := option... {
+                cliOptionValuePresent: true
+                cliOptionValueText: "1"
+            }
+            state.cliOptions = replaceItem(state.cliOptions, optionIndex, updated)
+        index += 1
+    return CliParseOutcome::Parsed
 
 @[!pub]
-fn cli_eq(cmd: string, expected: string) -> bool:
-    return streq(cmd, expected) != 0
+fn cliErrorText(problem: CliError) -> string:
+    return match problem:
+        | CliError::UnknownOption(<cliErrorOptionText: optionText>) => "unknown flag: " + optionText
+        | CliError::MissingOptionValue(<cliErrorOptionText: optionText>) => "flag " + optionText + " requires a value"
+
+// ── queries ──
 
 @[!pub]
-fn cli_get(name: string) -> string:
-    fi := _cli_find_flag(name)
-    if fi < 0:
-        return ""
-    flag := g_cli_flags[fi]
-    if flag.has_value == 0:
-        return ""
-    return flag.value
+fn cliCommandName(state: &CliState) -> string?:
+    if strlen(state.cliMatchedCommand) == 0:
+        return none
+    return state.cliMatchedCommand
 
 @[!pub]
-fn cli_has(name: string) -> int:
-    fi := _cli_find_flag(name)
-    if fi < 0:
-        return 0
-    flag := g_cli_flags[fi]
-    return flag.has_value
+fn cliHas(state: &CliState, name: string) -> bool:
+    index := cliFindOption(state.cliOptions, name)
+    if index < 0:
+        return false
+    return state.cliOptions[index].cliOptionValuePresent
 
 @[!pub]
-fn cli_arg(n: int) -> string:
-    if n < 0 || n >= sequenceCount(g_cli_args):
-        return ""
-    return g_cli_args[n]
+fn cliOptionValue(state: &CliState, name: string) -> string?:
+    index := cliFindOption(state.cliOptions, name)
+    if index < 0:
+        return none
+    option := state.cliOptions[index]
+    if option.cliOptionValuePresent == false:
+        return none
+    return option.cliOptionValueText
 
 @[!pub]
-fn cli_prog_name() -> string:
-    return g_cli_prog
+fn cliArgument(state: &CliState, index: int) -> string?:
+    if index < 0 || index >= sequenceCount(state.cliArguments):
+        return none
+    return state.cliArguments[index]
 
 @[!pub]
-fn cli_arg_count() -> int:
-    return sequenceCount(g_cli_args)
-
-// --- Help ---
-
-fn _cli_print_flag(flag: CliFlag):
-    if strlen(flag.desc) == 0:
-        return
-    printStr("  ")
-    if strlen(flag.short_name) > 0:
-        printStr("-")
-        printStr(flag.short_name)
-        printStr(", ")
-    else:
-        printStr("    ")
-    printStr("--")
-    printStr(flag.long_name)
-    printStr(" ")
-    // Pad to 24 columns total (prefix = "  " + short/"    " + "--" + " ")
-    total: mut = 9
-    total = total + strlen(flag.long_name)
-    loop:
-        if total >= 24:
-            break
-        printStr(" ")
-        total = total + 1
-    printlnStr(flag.desc)
+fn cliArgumentCount(state: &CliState) -> int:
+    return sequenceCount(state.cliArguments)
 
 @[!pub]
-fn cli_print_flags(debug_only: int):
-    for flag in g_cli_flags:
-        if flag.debug == debug_only:
-            _cli_print_flag(flag)
+fn cliProgramName(state: &CliState) -> string:
+    return state.cliProgramName
+
+// ── help ──
 
 @[!pub]
-fn cli_help():
-    printStr("usage: ")
-    printStr(g_cli_prog)
-    printStr(" [-h]")
-    if sequenceCount(g_cli_cmds) > 0:
-        printStr(" {")
-        first: mut = true
-        for command in g_cli_cmds:
-            if first:
-                first = false
-            else:
-                printStr(",")
-            printStr(command.name)
-        printStr("}")
-    printStr(" [options]")
-    printlnStr("")
-    if sequenceCount(g_cli_cmds) > 0:
-        printlnStr("commands:")
-        for command in g_cli_cmds:
-            printStr("  ")
-            printStr(command.name)
-            if strlen(command.desc) > 0:
-                printStr("  ")
-                printlnStr(command.desc)
-            else:
-                printlnStr("")
-    printlnStr("options:")
-    cli_print_flags(0)
-    printStr("  -h, --help              Show this help message")
-    printlnStr("")
-    if sequenceCount(g_cli_cmds) > 0:
-        cli_print_flags(1)
+fn cliPrintOptions(state: &CliState, debugOnly: bool):
+    print(cliOptionsText(state, debugOnly))
+
+@[!pub]
+fn cliHelp(state: &CliState):
+    print(cliHelpText(state))

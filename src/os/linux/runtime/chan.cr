@@ -5,7 +5,7 @@
 // (magic, buf, cap, len, head, esize, owner region, epoch) plus per-channel
 // cooperative wait queues. send/recv block the current activation when the
 // channel is full/empty; close wakes all waiters.
-import conc_cpu
+import conc_chan_api
 
 @[!pub]
 fn chan_make(elemsize: int, cap: int) -> string:

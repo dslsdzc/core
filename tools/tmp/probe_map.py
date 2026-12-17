@@ -10,7 +10,7 @@ from corec.frontend.ir_gen import IRGen
 from corec.backend.x86_64_stack_asm import X86_64StackAsmGen
 
 prefix = "fn hp_load_config():\n    return\n\nfn sched_worker_run():\n    return\n\nfn streq(a: string, b: string) -> int:\n    return 0\n\n"
-for f in ('src/stdlib/word_ops.cr','src/stdlib/seq.cr','src/stdlib/hashmap.cr'):
+for f in ('src/stdlib/wordOps.cr','src/stdlib/seq.cr','src/stdlib/hashmap.cr'):
     body = pathlib.Path(f).read_text(encoding='utf-8')
     body = '\n'.join(l for l in body.splitlines() if not l.strip().startswith('import '))
     prefix += body + "\n" 

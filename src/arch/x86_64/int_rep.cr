@@ -65,7 +65,7 @@ fn e2BigLoadRsp(backend: &mut X86Backend, buf: string, p: int, off: int, reg: in
 fn e2BigConvertStack(backend: &mut X86Backend, buf: string, p: int, off: int) -> int:
     cp: mut = 0
     cp = cp + e2BigLoadRsp(backend, buf, p + cp, off, 7)
-    cp = cp + e2BigCallName(backend, buf, p + cp, str_intern("bi_to_word_checked"))
+    cp = cp + e2BigCallName(backend, buf, p + cp, backendStringIntern(backend, "bi_to_word_checked"))
     cp = cp + e2BigStoreRsp(buf, p + cp, off, 0)
     return cp
 
@@ -73,8 +73,8 @@ fn e2BigBoxRax(backend: &mut X86Backend, buf: string, p: int, unsigned: int) -> 
     cp: mut = 0
     cp = cp + e2Mov(buf, p + cp, 7, 0)
     if unsigned != 0:
-        cp = cp + e2BigCallName(backend, buf, p + cp, str_intern("bi_from_uword"))
+        cp = cp + e2BigCallName(backend, buf, p + cp, backendStringIntern(backend, "bi_from_uword"))
     else:
-        cp = cp + e2BigCallName(backend, buf, p + cp, str_intern("bi_from_word"))
+        cp = cp + e2BigCallName(backend, buf, p + cp, backendStringIntern(backend, "bi_from_word"))
     return cp
 

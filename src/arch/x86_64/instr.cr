@@ -27,20 +27,20 @@ fn getRegForVar(backend: &X86Backend, varIdx: int) -> int?:
         if varIdx >= 0 && varIdx < backend.varRegCount:
             return decodeField(backend.varReg, varIdx * 8, signedLittleEndianField(8))
         return none
-    for recordIndex in 0..backendOptMetaCount():
-        if optMetaKey(recordIndex) == OPT_KEY_REG_ASSIGN:
-            dataLength: mut = optMetaDataLength(recordIndex)
+    for recordIndex in 0..backend.optMetaCount:
+        if optMetaKey(backend, recordIndex) == OPT_KEY_REG_ASSIGN:
+            dataLength: mut = optMetaDataLength(backend, recordIndex)
             if dataLength > OPT_META_DATA_LIMIT:
                 dataLength = OPT_META_DATA_LIMIT
             pair: mut = 0
             while 4 + pair * 8 < dataLength:
-                if optMetaPairVar(recordIndex, pair) == varIdx:
-                    return optMetaPairReg(recordIndex, pair)
+                if optMetaPairVar(backend, recordIndex, pair) == varIdx:
+                    return optMetaPairReg(backend, recordIndex, pair)
                 pair = pair + 1
     return none
 
 fn g2Slot(backend: &X86Backend, v: int) -> SlotLocation:
-    if g_opt_level >= 1 && v >= 0:
+    if backend.optLevel >= 1 && v >= 0:
         allocated := getRegForVar(backend, v)
         if allocated != none:
             return SlotLocation::Register(<register: x86RequiredVar(allocated)>)
@@ -87,7 +87,7 @@ fn g2StrOff(backend: &mut X86Backend, si: int) -> int:
     o := backend.stringDataTotal
     backend.stringOffsets = [...backend.stringOffsets, si]
     dataOff := o + 8
-    total: mut = o + 8 + istr_len(si) + 1
+    total: mut = o + 8 + backendStringLength(backend, si) + 1
     if total % 8 != 0:
         total = total + 8 - (total % 8)
     backend.stringDataTotal = total
@@ -219,6 +219,15 @@ fn e2Je8(buf: string, pos: int, displacement: int) -> int: e2Jcc8(buf, pos, 116,
 fn e2Jge32(buf: string, pos: int, displacement: int) -> int: e2Jcc32(buf, pos, 141, displacement)
 
 // mov [base], source (64-bit), no displacement. Base must not need SIB/disp8.
+fn e2LoadAtReg64(buf: string, pos: int, destination: int, base: int) -> int:
+    #check(base != 4)
+    #check(base != 5)
+    written: mut = emitRex(buf, pos, 1, destination / 8, 0, base / 8)
+    byteStore(buf, pos + written, 139)
+    written += 1
+    written += emitModrm(buf, pos + written, 0, destination % 8, base % 8)
+    return written
+
 fn e2StoreAtReg64(buf: string, pos: int, base: int, source: int) -> int:
     #check(base != 4)
     #check(base != 5)
@@ -241,6 +250,50 @@ fn e2StoreAtRegImm32(buf: string, pos: int, base: int, value: int) -> int:
     return written + e2Imm32(buf, pos + written, value)
 
 // mov [base+disp8], imm32: REX.W + C7 /0 + disp8 + id.
+// mov reg, [base+disp8] (64-bit): REX.W + 8B /r.
+fn e2LoadAtRegDisp8(buf: string, pos: int, destination: int, base: int, displacement: int) -> int:
+    written: mut = emitRex(buf, pos, 1, destination / 8, 0, base / 8)
+    byteStore(buf, pos + written, 139)
+    written += 1
+    if base % 8 == 4:
+        written += emitModrm(buf, pos + written, 1, destination % 8, 4)
+        written += emitSib(buf, pos + written, 0, 4, 4)
+    else:
+        written += emitModrm(buf, pos + written, 1, destination % 8, base % 8)
+    byteStore(buf, pos + written, displacement)
+    return written + 1
+
+// add/sub r64, r64: REX.W + 01/29 /r.
+fn e2AddRegReg64(buf: string, pos: int, destination: int, source: int) -> int:
+    written: mut = emitRex(buf, pos, 1, source / 8, 0, destination / 8)
+    byteStore(buf, pos + written, 1)
+    written += 1
+    written += emitModrm(buf, pos + written, 3, source % 8, destination % 8)
+    return written
+
+fn e2SubRegReg64(buf: string, pos: int, destination: int, source: int) -> int:
+    written: mut = emitRex(buf, pos, 1, source / 8, 0, destination / 8)
+    byteStore(buf, pos + written, 41)
+    written += 1
+    written += emitModrm(buf, pos + written, 3, source % 8, destination % 8)
+    return written
+
+// shl r64, imm8: REX.W + C1 /4 ib.
+fn e2ShlRegImm8(buf: string, pos: int, register: int, amount: int) -> int:
+    written: mut = emitRex(buf, pos, 1, 0, 0, register / 8)
+    byteStore(buf, pos + written, 193)
+    written += 1
+    written += emitModrm(buf, pos + written, 3, 4, register % 8)
+    byteStore(buf, pos + written, amount)
+    return written + 1
+
+// cld; rep movsb: copy rcx bytes from [rsi] to [rdi].
+fn e2CldRepMovsb(buf: string, pos: int) -> int:
+    byteStore(buf, pos, 252)
+    byteStore(buf, pos + 1, 243)
+    byteStore(buf, pos + 2, 164)
+    return 3
+
 fn e2StoreAtRegDisp8Imm32(buf: string, pos: int, base: int, displacement: int, value: int) -> int:
     written: mut = emitRex(buf, pos, 1, 0, 0, base / 8)
     byteStore(buf, pos + written, 199)
@@ -799,20 +852,20 @@ fn e2StVar(backend: &mut X86Backend, buf: string, pos: int, reg: int, varIdx: in
         return cp
     return e2St(buf, pos, reg, g2Slot(backend, varIdx))
 
-fn e2MatchSortCases(s2: int, s3: int, idx: string) -> int:
+fn e2MatchSortCases(program: &CorearchProgram, s2: int, s3: int, idx: string) -> int:
     n: mut = 0
     i: mut = 0
     while i < s3:
-        kind := backendCaseKindAt(s2 + i)
+        kind := backendCaseKindAt(program, s2 + i)
         if kind != BackendCaseKind::Default:
             encodeField(idx, n * 8, i, littleEndianField(8))
             n = n + 1
         i = i + 1
     if n > 1:
-        minv: mut = e2MatchCaseValue(s2, decodeField(idx, 0, signedLittleEndianField(8)))
+        minv: mut = e2MatchCaseValue(program, s2, decodeField(idx, 0, signedLittleEndianField(8)))
         mi: mut = 1
         for mi in 0..n:
-            v := e2MatchCaseValue(s2, decodeField(idx, mi * 8, signedLittleEndianField(8)))
+            v := e2MatchCaseValue(program, s2, decodeField(idx, mi * 8, signedLittleEndianField(8)))
             if v < minv:
                 minv = v
         tmp := alloc(n * 8)
@@ -825,7 +878,7 @@ fn e2MatchSortCases(s2: int, s3: int, idx: string) -> int:
                 b = b + 1
             i = 0
             while i < n:
-                v := e2MatchCaseValue(s2, decodeField(idx, i * 8, signedLittleEndianField(8))) - minv
+                v := e2MatchCaseValue(program, s2, decodeField(idx, i * 8, signedLittleEndianField(8))) - minv
                 d := (v / radix) % 256
                 encodeField(cnt, d * 8, decodeField(cnt, d * 8, signedLittleEndianField(8)) + 1, littleEndianField(8))
                 i = i + 1
@@ -838,7 +891,7 @@ fn e2MatchSortCases(s2: int, s3: int, idx: string) -> int:
                 b = b + 1
             i = 0
             while i < n:
-                v := e2MatchCaseValue(s2, decodeField(idx, i * 8, signedLittleEndianField(8))) - minv
+                v := e2MatchCaseValue(program, s2, decodeField(idx, i * 8, signedLittleEndianField(8))) - minv
                 d := (v / radix) % 256
                 pos := decodeField(cnt, d * 8, signedLittleEndianField(8))
                 encodeField(tmp, pos * 8, decodeField(idx, i * 8, signedLittleEndianField(8)), littleEndianField(8))
@@ -853,55 +906,55 @@ fn e2MatchSortCases(s2: int, s3: int, idx: string) -> int:
         keep: mut = 1
         if uniq > 0:
             prevI := decodeField(idx, (uniq - 1) * 8, signedLittleEndianField(8))
-            if backendCaseValueAt(s2 + ci) == backendCaseValueAt(s2 + prevI):
+            if backendCaseValueAt(program, s2 + ci) == backendCaseValueAt(program, s2 + prevI):
                 keep = 0
         if keep != 0:
             encodeField(idx, uniq * 8, ci, littleEndianField(8))
             uniq = uniq + 1
     return uniq
 
-fn e2MatchCaseLabel(ctarget: int) -> int?:
-    if ctarget >= 0 && ctarget < backendInstructionCount():
-        target := backendInstructionAt(ctarget)
+fn e2MatchCaseLabel(program: &CorearchProgram, ctarget: int) -> int?:
+    if ctarget >= 0 && ctarget < backendInstructionCount(program):
+        target := backendInstructionAt(program, ctarget)
         if target.op == BackendOpKind::Label:
             return target.first
     return none
 
 // Resolve a conditional jump to label_no now when the label is known, else
 // queue a pending patch at the rel32 field (jmp_pos + 2).
-fn e2MatchDefaultLabel(s2: int, s3: int) -> int?:
+fn e2MatchDefaultLabel(program: &CorearchProgram, s2: int, s3: int) -> int?:
     for ci in 0..s3:
-        if backendCaseKindAt(s2 + ci) == BackendCaseKind::Default:
-            lbl := e2MatchCaseLabel(backendCaseTargetAt(s2 + ci))
+        if backendCaseKindAt(program, s2 + ci) == BackendCaseKind::Default:
+            lbl := e2MatchCaseLabel(program, backendCaseTargetAt(program, s2 + ci))
             if lbl != none:
                 return lbl
     return none
 
-fn e2MatchCaseValue(s2: int, ci: int) -> int:
-    return backendCaseValueAt(s2 + ci)
+fn e2MatchCaseValue(program: &CorearchProgram, s2: int, ci: int) -> int:
+    return backendCaseValueAt(program, s2 + ci)
 
 // Return the table width (max-min+1) when the dense predicate holds, else 0.
 // This is the single predicate shared by the plan channel, the emitter, and the
 // rodata table writer. All target labels must resolve: the table stores absolute
 // positions, so a missing label would desync code and data.
-fn e2MatchTableSpan(s2: int, s3: int) -> int:
+fn e2MatchTableSpan(program: &CorearchProgram, s2: int, s3: int) -> int:
     if s3 <= 0:
         return 0
-    if e2MatchDefaultLabel(s2, s3) == none:
+    if e2MatchDefaultLabel(program, s2, s3) == none:
         return 0
     denseMinimum := 8
     idx := alloc((s3 + 1) * 8)
-    n := e2MatchSortCases(s2, s3, idx)
+    n := e2MatchSortCases(program, s2, s3, idx)
     if n < denseMinimum:
         return 0
     for vi in 0..n:
         vci := decodeField(idx, vi * 8, signedLittleEndianField(8))
-        vt := backendCaseTargetAt(s2 + vci)
-        if e2MatchCaseLabel(vt) == none:
+        vt := backendCaseTargetAt(program, s2 + vci)
+        if e2MatchCaseLabel(program, vt) == none:
             return 0
     first := decodeField(idx, 0, signedLittleEndianField(8))
     last := decodeField(idx, (n - 1) * 8, signedLittleEndianField(8))
-    span := e2MatchCaseValue(s2, last) - e2MatchCaseValue(s2, first) + 1
+    span := e2MatchCaseValue(program, s2, last) - e2MatchCaseValue(program, s2, first) + 1
     if span <= 0:
         return 0
     if span > n * 2:
@@ -923,23 +976,23 @@ fn e2MatchWriteTables(backend: &mut X86Backend, buf: string, roTablesStart: int)
     backend.matchTableRoCursor = 0
     tableBytes: mut = 0
     refCursor: mut = 0
-    for fi in 0..backendFunctionCount():
-        ist := backendFunctionInstrStart(fi)
-        ic := backendFunctionInstrCount(fi)
+    for fi in 0..backendFunctionCount(&backend.program):
+        ist := backendFunctionInstrStart(&backend.program, fi)
+        ic := backendFunctionInstrCount(&backend.program, fi)
         ii: mut = 0
         while ii < ic:
             inst := ist + ii
-            matched := backendInstructionAt(inst)
+            matched := backendInstructionAt(&backend.program, inst)
             if matched.op == BackendOpKind::Match:
                 s2 := matched.second
                 s3 := matched.third
-                span := e2MatchTableSpan(s2, s3)
+                span := e2MatchTableSpan(&backend.program, s2, s3)
                 if span > 0:
                     idx := alloc((s3 + 1) * 8)
-                    n := e2MatchSortCases(s2, s3, idx)
+                    n := e2MatchSortCases(&backend.program, s2, s3, idx)
                     first := decodeField(idx, 0, signedLittleEndianField(8))
-                    minv := e2MatchCaseValue(s2, first)
-                    defaultLbl := e2MatchDefaultLabel(s2, s3)
+                    minv := e2MatchCaseValue(&backend.program, s2, first)
+                    defaultLbl := e2MatchDefaultLabel(&backend.program, s2, s3)
                     tableId := backend.matchTableRoCursor
                     tableAbs := roTablesStart + tableBytes
                     defAbs := match e2LabelAbsPos(backend, defaultLbl):
@@ -952,9 +1005,9 @@ fn e2MatchWriteTables(backend: &mut X86Backend, buf: string, roTablesStart: int)
                         targetAbs: mut = defAbs
                         if vi < n:
                             vci := decodeField(idx, vi * 8, signedLittleEndianField(8))
-                            if e2MatchCaseValue(s2, vci) == v:
-                                vt := backendCaseTargetAt(s2 + vci)
-                                taOpt := e2LabelAbsPos(backend, e2MatchCaseLabel(vt))
+                            if e2MatchCaseValue(&backend.program, s2, vci) == v:
+                                vt := backendCaseTargetAt(&backend.program, s2 + vci)
+                                taOpt := e2LabelAbsPos(backend, e2MatchCaseLabel(&backend.program, vt))
                                 if taOpt != none:
                                     targetAbs = x86RequiredVar(taOpt)
                                 vi = vi + 1
@@ -988,7 +1041,7 @@ fn x86RegisterBits(register: int) -> int:
 // Whether a variable can be addressed as [rbp+disp]. A global or a variable
 // outside the current frame cannot: the table's slot form only names frame slots.
 fn x86SlotAddressable(backend: &X86Backend, variable: int) -> bool:
-    if variable < 0 || variable >= backendVarCount():
+    if variable < 0 || variable >= backendVarCount(&backend.program):
         return false
     if e2IsGlob(backend, variable):
         return false
@@ -1109,7 +1162,7 @@ fn x86EmitStepRelative(step: &X86Step, buf: string, pos: int, target: int, kind:
     validKind := match step.relKind:
         | none => false
         | found =>
-            return match found:
+            match found:
                 | X86RelocationKind::Event => true
                 | X86RelocationKind::Function => true
                 | X86RelocationKind::External => true
@@ -1259,16 +1312,16 @@ fn x86EmitCall(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: in
     firstArgument: int, mut = 0
     if event.second != none:
         firstArgument = hitRequiredOperand(event.second, "second", event.instruction).value
-    if linuxSyscallHandled(istr_get(callee.value)):
-        return linuxSyscallEmit(istr_get(callee.value), firstArgument, argumentCount.value, event.destination, buf, pos, backend, encoding)
+    if linuxSyscallHandled(backendStringAt(backend, callee.value)):
+        return linuxSyscallEmit(backendStringAt(backend, callee.value), firstArgument, argumentCount.value, event.destination, buf, pos, backend, encoding)
     written: mut = csArgsDispatch(backend, buf, pos, 0, firstArgument, argumentCount.value)
-    stackTotal := csStackCount(firstArgument, argumentCount.value)
-    written += csStackArgs(backend, buf, pos, written, firstArgument, argumentCount.value)
+    stackTotal := csStackCount(&backend.program, firstArgument, argumentCount.value)
+    written = csStackArgs(backend, buf, pos, written, firstArgument, argumentCount.value)
     written += x86EmitStepBytes(step, buf, pos + written)
     written += x86EmitStepRelative(step, buf, pos + written, callee.value, HitRelocationKind::Function, encoding)
     if event.destination != none:
         written += x86StoreReturn(backend, hitRequiredDestination(event.destination, "destination", event.instruction), buf, pos + written, encoding)
-    written += csStackCleanup(buf, pos, written, stackTotal)
+    written = csStackCleanup(buf, pos, written, stackTotal)
     return written
 
 // fnaddr: the address of a user function, encoded as lea r11,[rip+rel32] and
@@ -1277,7 +1330,7 @@ fn x86EmitFnAddr(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: 
     destination := hitRequiredDestination(event.destination, "destination", event.instruction)
     first := hitRequiredOperand(event.first, "first", event.instruction)
     written := e2LeaR11Rip(buf, pos, 0)
-    hitRelocationAdd(encoding, HitRelocationKind::Function, pos + 3, first.value)
+    hitRelocationAdd(encoding, HitRelocationKind::FunctionAddress, pos + 3, first.value)
     written += x86StoreValue(backend, destination, buf, pos + written, 11, encoding)
     return written
 
@@ -1290,13 +1343,13 @@ fn x86EmitCallInd(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos:
     if event.second != none:
         firstArgument = hitRequiredOperand(event.second, "second", event.instruction).value
     written: mut = csArgsDispatch(backend, buf, pos, 0, firstArgument, argumentCount.value)
-    stackTotal := csStackCount(firstArgument, argumentCount.value)
-    written += csStackArgs(backend, buf, pos, written, firstArgument, argumentCount.value)
+    stackTotal := csStackCount(&backend.program, firstArgument, argumentCount.value)
+    written = csStackArgs(backend, buf, pos, written, firstArgument, argumentCount.value)
     written += e2Ld(buf, pos + written, 11, SlotLocation::Frame(<offset: x86SlotOffset(backend, callee, encoding)>))
     written += e2CallReg64(buf, pos + written, 11)
     if event.destination != none:
         written += x86StoreReturn(backend, hitRequiredDestination(event.destination, "destination", event.instruction), buf, pos + written, encoding)
-    written += csStackCleanup(buf, pos, written, stackTotal)
+    written = csStackCleanup(buf, pos, written, stackTotal)
     return written
 
 // movsd [slot], xmm0 for a variable or scratch destination.
@@ -1430,7 +1483,7 @@ fn x86EmitExtern(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: 
     written += x86EmitStepRelative(step, buf, pos + written, symbol.value, HitRelocationKind::External, encoding)
     if event.destination != none:
         destination := hitRequiredDestination(event.destination, "destination", event.instruction)
-        if backend.bigEnabled && x86SourceId(destination.source) == 0 && backendVarTypeKind(destination.value) == BackendTypeKind::Int:
+        if backend.bigEnabled && x86SourceId(destination.source) == 0 && backendVarTypeKind(&backend.program, destination.value) == BackendTypeKind::Int:
             written += e2BigBoxRax(backend, buf, pos + written, 0)
         written += x86StoreReturn(backend, destination, buf, pos + written, encoding)
     return written
@@ -1444,7 +1497,7 @@ fn x86EmitExternBigIntArguments(backend: &mut X86Backend, buf: string, pos: int,
     written += e2BigStoreRsp(buf, pos + written, 32, 8)
     written += e2BigStoreRsp(buf, pos + written, 40, 9)
     for index in 0..argumentCount:
-        if index < 6 && backendVarTypeKind(firstArgument + index) == BackendTypeKind::Int:
+        if index < 6 && backendVarTypeKind(&backend.program, firstArgument + index) == BackendTypeKind::Int:
             written += e2BigConvertStack(backend, buf, pos + written, index * 8)
     written += e2BigLoadRsp(backend, buf, pos + written, 0, 7)
     written += e2BigLoadRsp(backend, buf, pos + written, 8, 6)
@@ -1478,7 +1531,9 @@ fn x86EmitStringConst(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, 
     destination := hitRequiredDestination(event.destination, "destination", event.instruction)
     offset := g2StrOff(backend, first.value)
     written: mut = e2Lr(buf, pos, 0)
-    backend.rodataRefPatches = x86PatchAdd(backend.rodataRefPatches, pos + 3, offset)
+    // The ELF layer patches the disp32 at patch.position + 3, so the patch
+    // record names the instruction start, not the displacement byte.
+    backend.rodataRefPatches = x86PatchAdd(backend.rodataRefPatches, pos, offset)
     written += x86StoreValue(backend, destination, buf, pos + written, 10, encoding)
     return written
 
@@ -1533,6 +1588,24 @@ fn x86EmitTrap(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: in
     byteStore(buf, pos + 1, 11)      // 0B ud2
     return 2
 
+fn x86EmitIndirectLoad(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: int, encoding: &mut HitEncoding, backend: &mut X86Backend) -> int:
+    x86SingleStep(plan)
+    first := hitRequiredOperand(event.first, "first", event.instruction)
+    destination := hitRequiredDestination(event.destination, "destination", event.instruction)
+    written := x86LoadValue(backend, first, buf, pos, 11, encoding)
+    written += e2LoadAtReg64(buf, pos + written, 0, 11)
+    written += x86StoreValue(backend, destination, buf, pos + written, 0, encoding)
+    return written
+
+fn x86EmitIndirectStore(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: int, encoding: &mut HitEncoding, backend: &mut X86Backend) -> int:
+    x86SingleStep(plan)
+    first := hitRequiredOperand(event.first, "first", event.instruction)
+    second := hitRequiredOperand(event.second, "second", event.instruction)
+    written := x86LoadValue(backend, first, buf, pos, 11, encoding)
+    written += x86LoadValue(backend, second, buf, pos + written, 0, encoding)
+    written += e2StoreAtReg64(buf, pos + written, 11, 0)
+    return written
+
 fn x86EmitEvent(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: int, encoding: &mut HitEncoding, backend: &mut X86Backend) -> int:
     return match plan.class:
         | X86EventClass::Arithmetic => x86EmitArithmetic(event, plan, buf, pos, encoding, backend)
@@ -1542,6 +1615,8 @@ fn x86EmitEvent(event: HitLoweredEvent, plan: &X86EventPlan, buf: string, pos: i
         | X86EventClass::Return => x86EmitReturn(event, plan, buf, pos, encoding, backend)
         | X86EventClass::PoolLoad => x86EmitPoolLoad(event, plan, buf, pos, encoding, backend)
         | X86EventClass::Memory => x86EmitMemory(event, plan, buf, pos, encoding, backend)
+        | X86EventClass::IndirectLoad => x86EmitIndirectLoad(event, plan, buf, pos, encoding, backend)
+        | X86EventClass::IndirectStore => x86EmitIndirectStore(event, plan, buf, pos, encoding, backend)
         | X86EventClass::Jump => x86EmitJump(event, plan, buf, pos, encoding, backend)
         | X86EventClass::Immediate => x86EmitImmediate(event, plan, buf, pos, encoding, backend)
         | X86EventClass::StringConst => x86EmitStringConst(event, plan, buf, pos, encoding, backend)

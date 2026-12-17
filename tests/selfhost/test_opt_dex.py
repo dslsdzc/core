@@ -130,7 +130,7 @@ def build_and_reject(source, tag):
 
 
 MATCH_BODY = """    return match x:
-        Some(v) => @raw_int(v) / 1000000
+        Some(v) => runtimeRawInt(v) / 1000000
         none => 0
 """
 
@@ -161,7 +161,7 @@ fn main() -> int:
     x = d
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "赋值写点（修前 15）"),
@@ -173,7 +173,7 @@ fn main() -> int:
     *p = d
     return match *p:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "指针写（INV-2；修前 15）"),
@@ -184,7 +184,7 @@ fn main() -> int:
     p := &x
     return match *p:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "取址槽（INV-1 交点；`*p` 形态绕开软诊断 B04；修前 15）"),
@@ -196,7 +196,7 @@ fn main() -> int:
     x := f()
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "返回面 `-> dex?`（修前 15）"),
@@ -204,7 +204,7 @@ fn main() -> int:
 fn g(x: dex?) -> int:
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 fn main() -> int:
@@ -215,7 +215,7 @@ fn main() -> int:
 fn g(x: dex?) -> int:
     match x:
         Some(v) =>:
-            return 100 + (@raw_int(v) % 100)
+            return 100 + (runtimeRawInt(v) % 100)
         none =>:
             return 200
     return 55
@@ -231,7 +231,7 @@ fn main() -> int:
     s: mut = S { f = d }
     return match s.f:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "结构体字面量字段（装箱序倒置面；修前 15）"),
@@ -242,7 +242,7 @@ fn main() -> int:
     g = d
     return match g:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "全局槽（必须 `mut`，见头注 ①；修前 15）"),
@@ -256,7 +256,7 @@ fn main() -> int:
         V(x) =>:
             return match x:
                 Some(v) =>:
-                    return @raw_int(v) / 1000000
+                    return runtimeRawInt(v) / 1000000
                 none =>:
                     return 0
 """, 7, "bits", "用户枚举的可选 dex 载荷（修前 15）"),
@@ -270,7 +270,7 @@ fn main() -> int:
     s.f = d
     return match s.f:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "bits", "字段**赋值**面（`:1498` norm→box 的正确序 ⇒ 修前已绿；固定用例）"),
@@ -279,7 +279,7 @@ fn main() -> int:
     d : dex, apx = 7.0
     x : dex? = d
     y := x?
-    return @raw_int(y) / 1000000
+    return runtimeRawInt(y) / 1000000
 """, 7, "bits", "`?` 解包（修前已绿：槽型=bits 自洽；固定槽型声明化后仍绿）"),
     ("try_to_dex_bits", """
 fn main() -> int:
@@ -287,14 +287,14 @@ fn main() -> int:
     x : dex? = d
     y := x?
     z : dex = y
-    return @raw_int(z) / 1000000
+    return runtimeRawInt(z) / 1000000
 """, 7, "bits", "`?` 解包再入 `dex` 槽（修前已绿；固定用例）"),
     ("dexopt_apx_tag", """
 fn main() -> int:
     x : dex?, apx = 7.0
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 0, "reject", "`dex?, apx`：**阶段 8 条目 5（裁定 (B)）后转硬错**（`error[P26]` + 零产物）。"
@@ -304,7 +304,7 @@ fn main() -> int:
 fn g(x: dex?) -> int:
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 fn main() -> int:
@@ -315,7 +315,7 @@ fn main() -> int:
 fn g(x: dex?) -> int:
     match x:
         Some(v) =>:
-            return 100 + (@raw_int(v) % 100)
+            return 100 + (runtimeRawInt(v) % 100)
         none =>:
             return 200
     return 55
@@ -331,7 +331,7 @@ fn main() -> int:
     x := f()
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """, 7, "scaled", "返回面·对照（scaled；修前已绿）"),
@@ -339,7 +339,7 @@ fn main() -> int:
 fn g(x: dex?) -> int:
     return match x:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 fn main() -> int:
@@ -348,7 +348,7 @@ fn main() -> int:
 """, 7, "bits", "形参面 ← `Some(apx)`（修前 ELF 已绿：枚举构造点漏斗覆盖；固定用例）"),
     ("nonopt_direct_bits", """
 fn g(x: dex) -> int:
-    return @raw_int(x) / 1000000
+    return runtimeRawInt(x) / 1000000
 fn main() -> int:
     d : dex, apx = 7.0
     return g(d)
@@ -364,7 +364,7 @@ fn main() -> int:
     x : dex? = e
     return match x:
         Some(v) =>:
-            return @raw_int(v + 1.0) / 1000000
+            return runtimeRawInt(v + 1.0) / 1000000
         none =>:
             return 0
 """, 8, "scaled", "G2 判别判定依据·精确源：match 载荷 + dex 算术（7.0 + 1.0 = 8；改前 193 = 双倍缩放）"),
@@ -374,7 +374,7 @@ fn main() -> int:
     x : dex? = d
     return match x:
         Some(v) =>:
-            return @raw_int(v + 1.0) / 1000000
+            return runtimeRawInt(v + 1.0) / 1000000
         none =>:
             return 0
 """, 8, "bits", "G2 判别判定依据·apx 源（写点归一 + 读点定型两段都得对才 = 8）"),
@@ -393,7 +393,7 @@ fn mw_coexist_bits(e: dex?) -> int:
     s := c
     x : dex? = e
     y := x?
-    r := @raw_int(y) / 1000000
+    r := runtimeRawInt(y) / 1000000
     if r != 7:
         return 1
     if s != 4000000000:
@@ -411,7 +411,7 @@ fn mw_coexist_scaled(e: dex?) -> int:
     s := c
     x : dex? = e
     y := x?
-    r: mut = @raw_int(y) / 1000000
+    r: mut = runtimeRawInt(y) / 1000000
     if r != 7:
         return 1
     if s != 4000000000:
@@ -476,7 +476,7 @@ fn main() -> int:
     a : [dex?; 2] = [d, none]
     return match a[0]:
         Some(v) =>:
-            return @raw_int(v) / 1000000
+            return runtimeRawInt(v) / 1000000
         none =>:
             return 0
 """

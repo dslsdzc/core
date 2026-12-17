@@ -85,6 +85,11 @@ enum FactValue:
     | VerificationValue(<facts: VerificationFacts>)
     | CompleteValue(<value: bool>)
     | AttestationValue(<attestation: ArtifactAttestation>)
+    // Large facts keep only their canonical identity in the scheduler. Their
+    // typed authority lives in the PipelineContext/CompilerState result that
+    // produced it; copying a whole Hdfg/Graph/Property into every scheduler
+    // report was the dominant memory cost of a large source.
+    | DigestValue(<valueKey: string>)
 
 fn factValueKey(value: FactValue) -> string:
     return match value:
@@ -109,6 +114,7 @@ fn factValueKey(value: FactValue) -> string:
             | true => "complete:true"
             | false => "complete:false"
         | FactValue::AttestationValue(<attestation: attestation>) => artifactAttestationValueKey(attestation)
+        | FactValue::DigestValue(<valueKey: key>) => key
 
 type FactEntry = <
     key: FactKey
@@ -134,6 +140,10 @@ type FactProduction = <
     scope: FactScope
 >
 
+enum AnalysisDeterminism:
+    | Deterministic
+    | OrderFree
+
 type AnalysisSpec = <
     name: string
     requirements: [FactRequirement]
@@ -146,6 +156,10 @@ type AnalysisSpec = <
     // Plain analyses converge in one run; a declared coupled unit that runs its
     // members internally to a fixpoint declares the bound the scheduler enforces.
     maxIterations: int
+    // Extra invalidation requirements are coarser than the actual read set. They
+    // are indexed for invalidation but do not block a task from starting.
+    invalidation: [FactRequirement]
+    determinism: AnalysisDeterminism
 >
 
 type FactWrite = <
@@ -255,11 +269,9 @@ fn productionCovers(production: FactProduction, family: FactFamily, scope: FactS
     return factScopeMatches(production.scope, scope)
 
 fn factIndexOf(facts: [FactEntry], key: FactKey) -> int?:
-    index: int, mut = 0
-    while index < sequenceCount(facts):
+    for index in 0..sequenceCount(facts):
         if factKeyEquals(facts[index].key, key):
             return index
-        index += 1
     return none
 
 fn schedulerFactValue(sched: Scheduler, key: FactKey) -> FactValue:
@@ -310,11 +322,9 @@ fn taskReady(sched: Scheduler, task: TaskRecord) -> bool:
     return true
 
 fn scopeVersionIndex(versions: [ScopeVersion], family: FactFamily, scope: FactScope) -> int?:
-    index: int, mut = 0
-    while index < sequenceCount(versions):
+    for index in 0..sequenceCount(versions):
         if versions[index].family == family && factScopeEquals(versions[index].scope, scope):
             return index
-        index += 1
     return none
 
 fn schedulerScopeVersion(sched: Scheduler, family: FactFamily, scope: FactScope) -> int:
@@ -396,53 +406,40 @@ fn memberGraphHasCycle(members: [AnalysisSpec]) -> bool:
     reach: [int], mut = []
     while sequenceCount(reach) < count * count:
         reach = [...reach, 0]
-    index: int, mut = 0
-    while index < count:
-        consumer: int, mut = 0
-        while consumer < count:
+    for index in 0..count:
+        for consumer in 0..count:
             if analysisFeeds(members[index], members[consumer]):
                 reach = replaceItem(reach, index * count + consumer, 1)
-            consumer += 1
-        index += 1
-    middle: int, mut = 0
-    while middle < count:
-        start: int, mut = 0
-        while start < count:
+    for middle in 0..count:
+        for start in 0..count:
             if reach[start * count + middle] == 1:
-                finish: int, mut = 0
-                while finish < count:
+                for finish in 0..count:
                     if reach[middle * count + finish] == 1:
                         reach = replaceItem(reach, start * count + finish, 1)
-                    finish += 1
-            start += 1
-        middle += 1
-    index = 0
-    while index < count:
+    for index in 0..count:
         if reach[index * count + index] == 1:
             return true
-        index += 1
     return false
 
 fn schedulerValidate(specs: [AnalysisSpec]) -> [string]:
     messages: [string], mut = []
     // Two analyses may not both assert the same output scope: a fact has one
     // producer, and overlapping coverage declarations would race on retraction.
-    leftIndex: int, mut = 0
-    while leftIndex < sequenceCount(specs):
-        rightIndex: int, mut = leftIndex + 1
-        while rightIndex < sequenceCount(specs):
+    for leftIndex in 0..sequenceCount(specs):
+        for rightIndex in leftIndex + 1..sequenceCount(specs):
             leftSpec := specs[leftIndex]
             rightSpec := specs[rightIndex]
             for leftProduction in leftSpec.productions:
                 for rightProduction in rightSpec.productions:
                     if productionOverlaps(leftProduction, rightProduction):
                         messages = [...messages, leftSpec.name + " and " + rightSpec.name + ": overlapping production declarations"]
-            rightIndex += 1
-        leftIndex += 1
     for spec in specs:
         for requirement in spec.requirements:
             if hasProducer(specs, requirement.family, requirement.scope) == false:
                 messages = [...messages, spec.name + ": no analysis produces a required fact"]
+        for requirement in spec.invalidation:
+            if hasProducer(specs, requirement.family, requirement.scope) == false:
+                messages = [...messages, spec.name + ": no analysis produces an invalidation fact"]
         for gate in spec.gates:
             if hasProducer(specs, gate.family, gate.scope) == false:
                 messages = [...messages, spec.name + ": no analysis produces a required completeness fact"]
@@ -450,6 +447,9 @@ fn schedulerValidate(specs: [AnalysisSpec]) -> [string]:
             for memberRequirement in member.requirements:
                 if unitMemberRequirementCovered(spec, memberRequirement) == false:
                     messages = [...messages, spec.name + "/" + member.name + ": member requires a fact not produced inside the unit or declared as an input"]
+            for memberRequirement in member.invalidation:
+                if unitMemberRequirementCovered(spec, memberRequirement) == false:
+                    messages = [...messages, spec.name + "/" + member.name + ": member invalidation requires a fact not produced inside the unit or declared as an input"]
             for memberGate in member.gates:
                 if unitMemberGateCovered(spec, memberGate) == false:
                     messages = [...messages, spec.name + "/" + member.name + ": member waits on a completeness fact not produced inside the unit or declared as an input"]
@@ -457,31 +457,19 @@ fn schedulerValidate(specs: [AnalysisSpec]) -> [string]:
     reach: [int], mut = []
     while sequenceCount(reach) < count * count:
         reach = [...reach, 0]
-    producerIndex: int, mut = 0
-    while producerIndex < count:
-        consumerIndex: int, mut = 0
-        while consumerIndex < count:
+    for producerIndex in 0..count:
+        for consumerIndex in 0..count:
             if analysisFeeds(specs[producerIndex], specs[consumerIndex]):
                 reach = replaceItem(reach, producerIndex * count + consumerIndex, 1)
-            consumerIndex += 1
-        producerIndex += 1
-    middle: int, mut = 0
-    while middle < count:
-        start: int, mut = 0
-        while start < count:
+    for middle in 0..count:
+        for start in 0..count:
             if reach[start * count + middle] == 1:
-                finish: int, mut = 0
-                while finish < count:
+                for finish in 0..count:
                     if reach[middle * count + finish] == 1:
                         reach = replaceItem(reach, start * count + finish, 1)
-                    finish += 1
-            start += 1
-        middle += 1
-    index: int, mut = 0
-    while index < count:
+    for index in 0..count:
         if reach[index * count + index] == 1:
             messages = [...messages, specs[index].name + ": analysis dependency cycle"]
-        index += 1
     return messages
 
 // Whether some task that has not terminally failed or been cancelled could still
@@ -515,8 +503,7 @@ fn taskPossible(sched: Scheduler, task: TaskRecord) -> bool:
 
 fn schedulerRefreshed(sched: Scheduler) -> Scheduler:
     tasks: [TaskRecord], mut = sched.tasks
-    index: int, mut = 0
-    while index < sequenceCount(tasks):
+    for index in 0..sequenceCount(tasks):
         task := tasks[index]
         if task.state == TaskState::Ready || task.state == TaskState::Waiting:
             if taskReady(sched, task):
@@ -529,7 +516,6 @@ fn schedulerRefreshed(sched: Scheduler) -> Scheduler:
                     failure: task.spec.name + ": no viable producer for a required fact"
                 }
                 tasks = replaceItem(tasks, index, unsatisfied)
-        index += 1
     return sched... { tasks: tasks }
 
 fn schedulerStaticIndexes(sched: Scheduler) -> Scheduler:
@@ -541,6 +527,8 @@ fn schedulerStaticIndexes(sched: Scheduler) -> Scheduler:
         for production in task.spec.productions:
             producers = [...producers, <production: production, taskIndex: taskIndex>]
         for requirement in task.spec.requirements:
+            requirementDependents = [...requirementDependents, <requirement: requirement, taskIndex: taskIndex>]
+        for requirement in task.spec.invalidation:
             requirementDependents = [...requirementDependents, <requirement: requirement, taskIndex: taskIndex>]
         for gate in task.spec.gates:
             gateDependents = [...gateDependents, <key: gate, taskIndex: taskIndex>]
@@ -604,11 +592,9 @@ fn schedulerCreate(specs: [AnalysisSpec]) -> Scheduler:
     return schedulerRefreshed(schedulerDynamicIndexes(schedulerStaticIndexes(empty)))
 
 fn schedulerNextReady(sched: Scheduler) -> int?:
-    index: int, mut = 0
-    while index < sequenceCount(sched.tasks):
+    for index in 0..sequenceCount(sched.tasks):
         if sched.tasks[index].state == TaskState::Ready:
             return index
-        index += 1
     return none
 
 fn taskDependenciesChanged(sched: Scheduler, task: TaskRecord, changedKeys: [FactKey]) -> bool:
@@ -862,24 +848,24 @@ fn factSchedulerSelftestFailures() -> [string]:
 
     // Validation: a requirement without any producer is reported.
     missingSpecs: [AnalysisSpec] = [
-        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "B", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1>
+        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "B", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     if sequenceCount(schedulerValidate(missingSpecs)) == 0:
         failures = [...failures, "missing producer not reported"]
 
     // Validation: an analysis dependency cycle is reported.
     cycleSpecs: [AnalysisSpec] = [
-        <name: "A", requirements: [fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Binding, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+        <name: "A", requirements: [fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Binding, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     if sequenceCount(schedulerValidate(cycleSpecs)) == 0:
         failures = [...failures, "analysis cycle not reported"]
 
     // Basic run: A produces a fact, B waits for it, B then runs.
     basicSpecs: [AnalysisSpec] = [
-        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     syntaxKey := fsKey(FactFamily::Syntax, ScopeKind::Closure, 0)
     typeKey := fsKey(FactFamily::Type, ScopeKind::Closure, 0)
@@ -980,8 +966,8 @@ fn factSchedulerSelftestFailures() -> [string]:
     // Gate: a task waits for a completeness fact produced by another analysis.
     gateKey := fsKey(FactFamily::Complete, ScopeKind::Named, 7)
     gateSpecs: [AnalysisSpec] = [
-        <name: "G", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [gateKey], members: [], maxIterations: 1>,
-        <name: "P", requirements: [], productions: [fsProduction(FactFamily::Complete, ScopeKind::Named, 7)], gates: [], members: [], maxIterations: 1>
+        <name: "G", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [gateKey], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "P", requirements: [], productions: [fsProduction(FactFamily::Complete, ScopeKind::Named, 7)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     gateSched: Scheduler, mut = schedulerCreate(gateSpecs)
     if gateSched.tasks[0].state != TaskState::Waiting:
@@ -999,8 +985,8 @@ fn factSchedulerSelftestFailures() -> [string]:
 
     // Negative dependency: a scope read is invalidated when that scope changes.
     scopeSpecs: [AnalysisSpec] = [
-        <name: "N", requirements: [], productions: [fsProduction(FactFamily::Property, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "P", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Unit, 5)], gates: [], members: [], maxIterations: 1>
+        <name: "N", requirements: [], productions: [fsProduction(FactFamily::Property, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "P", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Unit, 5)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     scopeSched: Scheduler, mut = schedulerCreate(scopeSpecs)
     negativeReport: FactReport = <
@@ -1027,8 +1013,8 @@ fn factSchedulerSelftestFailures() -> [string]:
     // Convergence failure: a coupled task that reports non-convergence fails with
     // a diagnostic and its outputs are not retained.
     unitSpecs: [AnalysisSpec] = [
-        <name: "U", requirements: [], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 2>,
-        <name: "D", requirements: [fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1>
+        <name: "U", requirements: [], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 2, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "D", requirements: [fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     unitSched: Scheduler, mut = schedulerCreate(unitSpecs)
     unitReport: FactReport = <
@@ -1064,6 +1050,8 @@ fn factSchedulerSelftestFailures() -> [string]:
         gates: []
         members: []
         maxIterations: 1
+        invalidation: []
+        determinism: AnalysisDeterminism::Deterministic
     >
     goodUnit: AnalysisSpec = <
         name: "U"
@@ -1072,6 +1060,8 @@ fn factSchedulerSelftestFailures() -> [string]:
         gates: []
         members: [memberSpec]
         maxIterations: 4
+        invalidation: []
+        determinism: AnalysisDeterminism::Deterministic
     >
     bindingProducer: AnalysisSpec = <
         name: "E"
@@ -1080,6 +1070,8 @@ fn factSchedulerSelftestFailures() -> [string]:
         gates: []
         members: []
         maxIterations: 1
+        invalidation: []
+        determinism: AnalysisDeterminism::Deterministic
     >
     unitSpecsCheck: [AnalysisSpec] = [goodUnit, bindingProducer]
     if sequenceCount(schedulerValidate(unitSpecsCheck)) != 0:
@@ -1091,6 +1083,8 @@ fn factSchedulerSelftestFailures() -> [string]:
         gates: []
         members: []
         maxIterations: 1
+        invalidation: []
+        determinism: AnalysisDeterminism::Deterministic
     >
     badUnit: AnalysisSpec = <
         name: "U"
@@ -1099,14 +1093,16 @@ fn factSchedulerSelftestFailures() -> [string]:
         gates: []
         members: [badMember]
         maxIterations: 4
+        invalidation: []
+        determinism: AnalysisDeterminism::Deterministic
     >
     if sequenceCount(schedulerValidate([badUnit])) == 0:
         failures = [...failures, "undeclared member input not reported"]
 
     // Cancellation: outputs are retracted and the dependent waits.
     cancelSpecs: [AnalysisSpec] = [
-        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1>
+        <name: "A", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "B", requirements: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     cancelSched: Scheduler, mut = schedulerCreate(cancelSpecs)
     cancelReport: FactReport = <
@@ -1130,7 +1126,7 @@ fn factSchedulerSelftestFailures() -> [string]:
     // Declared output scope: a write outside the task's productions fails the
     // task and is not installed.
     undeclaredSpecs: [AnalysisSpec] = [
-        <name: "U", requirements: [], productions: [], gates: [], members: [], maxIterations: 1>
+        <name: "U", requirements: [], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     undeclaredSched: Scheduler, mut = schedulerCreate(undeclaredSpecs)
     undeclaredReport: FactReport = <
@@ -1150,8 +1146,8 @@ fn factSchedulerSelftestFailures() -> [string]:
 
     // Overlapping output scopes are rejected at registration.
     overlapSpecs: [AnalysisSpec] = [
-        <name: "O1", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "O2", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+        <name: "O1", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "O2", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     if sequenceCount(schedulerValidate(overlapSpecs)) == 0:
         failures = [...failures, "overlapping productions not reported"]
@@ -1159,7 +1155,7 @@ fn factSchedulerSelftestFailures() -> [string]:
     // Value-key versioning: the same value does not bump even if the producer
     // says changed; a different value does.
     keyedSpecs: [AnalysisSpec] = [
-        <name: "V", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+        <name: "V", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     keyedSched: Scheduler, mut = schedulerCreate(keyedSpecs)
     keyedKey := fsKey(FactFamily::Type, ScopeKind::Closure, 0)
@@ -1202,20 +1198,20 @@ fn factSchedulerSelftestFailures() -> [string]:
 
     // Coupled units: an acyclic member graph completes in dependency order with
     // one value-stable pass, while a member cycle needs fixpoint iteration.
-    acyclicMemberA: AnalysisSpec = <name: "A", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
-    acyclicMemberB: AnalysisSpec = <name: "B", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+    acyclicMemberA: AnalysisSpec = <name: "A", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
+    acyclicMemberB: AnalysisSpec = <name: "B", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     if memberGraphHasCycle([acyclicMemberA, acyclicMemberB]):
         failures = [...failures, "acyclic coupled members reported as cyclic"]
-    cyclicMemberA: AnalysisSpec = <name: "C1", requirements: [fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
-    cyclicMemberB: AnalysisSpec = <name: "C2", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>
+    cyclicMemberA: AnalysisSpec = <name: "C1", requirements: [fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
+    cyclicMemberB: AnalysisSpec = <name: "C2", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [fsProduction(FactFamily::Graph, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     if memberGraphHasCycle([cyclicMemberA, cyclicMemberB]) == false:
         failures = [...failures, "cyclic coupled members not detected"]
 
     // Dependency index: static producers/requirements are indexed and runtime
     // reads populate the dynamic dependents index.
     indexSpecs: [AnalysisSpec] = [
-        <name: "I1", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1>,
-        <name: "I2", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1>
+        <name: "I1", requirements: [], productions: [fsProduction(FactFamily::Type, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "I2", requirements: [fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
     indexSched: Scheduler, mut = schedulerCreate(indexSpecs)
     if sequenceCount(indexSched.producers) != 1:
@@ -1241,5 +1237,17 @@ fn factSchedulerSelftestFailures() -> [string]:
     indexSched = schedulerReport(indexSched, 1, indexReadReport)
     if sequenceCount(indexSched.factDependents) != 1:
         failures = [...failures, "fact dependent index not built"]
+    invalidationSpecs: [AnalysisSpec] = [
+        <name: "V1", requirements: [], productions: [fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        <name: "V2", requirements: [], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)], determinism: AnalysisDeterminism::Deterministic>
+    ]
+    invalidationSched := schedulerCreate(invalidationSpecs)
+    if sequenceCount(invalidationSched.requirementDependents) != 1:
+        failures = [...failures, "invalidation declaration was not indexed"]
+    missingInvalidationSpecs: [AnalysisSpec] = [
+        <name: "V3", requirements: [], productions: [], gates: [], members: [], maxIterations: 1, invalidation: [fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true)], determinism: AnalysisDeterminism::Deterministic>
+    ]
+    if sequenceCount(schedulerValidate(missingInvalidationSpecs)) == 0:
+        failures = [...failures, "dangling invalidation requirement not reported"]
 
     return failures

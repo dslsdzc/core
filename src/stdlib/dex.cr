@@ -2,7 +2,7 @@
 // Decimal text for `dex`, whose value is a scaled integer.
 //
 // Representation: a dex value is stored as `x * 10^6`, so 3.14 is stored as 3140000. That makes decimal arithmetic
-// exact in the represented range: 0.1 + 0.2 is 0.3, and 3.14 + 2.86 is 6.0. The scale is a property of the
+// exact in the represented range: 0.1 + 0.2 = 0.3, and 3.14 + 2.86 = 6.0. The scale is a property of the
 // representation, not of the type: `dex` is an exact decimal, and any implementation of it must agree on values,
 // while this file only decides how a value is written as text.
 //
@@ -14,7 +14,7 @@
 //   - a variable marked `apx` uses a binary64 fast path and is rounded to six decimal places when it crosses a
 //     function boundary, so `dex_str` only ever sees the exact scaled form.
 //
-// `@raw_int(v)` exposes the scaled integer. It is the only way to see the representation, and it is a primitive,
+// `runtimeRawInt(v)` exposes the scaled integer. It is the only way to see the representation, and it is a primitive,
 // not a field: a caller must go through it on purpose.
 
 import fmt
@@ -29,7 +29,7 @@ DEX_FRACTION_DIGITS : int = 6
 // string once per removed digit.
 @[!pub]
 fn dex_str(value: dex) -> string:
-    scaled: int, mut = @raw_int(value)
+    scaled: int, mut = runtimeRawInt(value)
     negative: bool, mut = false
     if scaled < 0:
         negative = true

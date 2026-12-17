@@ -3,13 +3,15 @@
 //
 // _start sequence: load argc and argv from the initial stack, store them in
 // gv_argc and gv_argv with RIP patches, set g_current_arena = -1, write
-// compile-time constant global initializers (imm32 or imm64), call main, and exit
-// with sys_exit(60).
+// compile-time constant global initializers (imm32 or imm64), call main, and
+// end normally. An unhandled main error aborts at runtime; there is no language
+// exit-code mechanism.
 //
 // Shared globals: gv_argc, gv_argv, and gv_current_arena are declared in
 // elf.cr and assigned by elf_gen. The call-main position and the TLS patch slot
 // live in X86Backend; the elf.cr patch pass reads them. instr.cr get_arg
-// consumes gv_argv.
+// consumes gv_argv. V6 does not define an exit-code mechanism: normal return
+// terminates the process normally, while an unhandled main error aborts.
 //
 // Depends on instr.cr for encoding primitives and sizes.cr for sz_start_body and
 // sz_start_argv_save.
@@ -64,12 +66,12 @@ fn emitStart(backend: &mut X86Backend, buf: string, pos: int) -> int:
         writePos = writePos + e2StoreR10Imm32(buf, writePos, -1)
 
     // Compile-time constant global initializers; BSS is already zero.
-    for globalIndex in 0..backendIrGlobalCount():
-        initValue := backendGlobalInitAt(globalIndex)
-        globalVar := backendGlobalVarAt(globalIndex)
+    for globalIndex in 0..backendIrGlobalCount(&backend.program):
+        initValue := backendGlobalInitAt(&backend.program, globalIndex)
+        globalVar := backendGlobalVarAt(&backend.program, globalIndex)
         if initValue != 0 && globalVar >= 0:
             value: mut = initValue
-            if backend.bigEnabled && backendVarTypeKind(globalVar) == BackendTypeKind::Int:
+            if backend.bigEnabled && backendVarTypeKind(&backend.program, globalVar) == BackendTypeKind::Int:
                 if value >= -4611686018427387904 && value <= 4611686018427387903:
                     value = value * 2
             patchPosition := writePos + 3
@@ -84,12 +86,18 @@ fn emitStart(backend: &mut X86Backend, buf: string, pos: int) -> int:
     backend.callMainPos = writePos
     writePos = writePos + e2Call(buf, writePos, 0)
 
-    if backend.bigEnabled:
-        writePos = writePos + e2Mov(buf, writePos, frameRdi, 0)  // rdi = rax
-        backend.bigExitCallPos = writePos
-        writePos = writePos + e2Call(buf, writePos, 0)           // bi_to_word_checked
+    // V6 does not define a process exit-code mechanism. A normal main return
+    // ends the process normally; an unhandled error aborts at runtime. The
+    // returned Outcome payload is not used as an OS status.
+    // mov rdi, [rax]; test rdi, rdi; je +2; ud2
+    writePos = writePos + e2LoadAtReg64(buf, writePos, frameRdi, 0)
+    writePos = writePos + e2TestReg64Reg64(buf, writePos, frameRdi, frameRdi)
+    writePos = writePos + e2Je8(buf, writePos, 2)
+    byteStore(buf, writePos, 15)
+    byteStore(buf, writePos + 1, 11)
+    writePos = writePos + 2
 
-    writePos = writePos + e2MovRegReg32(buf, writePos, frameRdi, 0)  // mov edi, eax
+    writePos = writePos + e2XorEdiEdi(buf, writePos)                  // xor edi, edi
     writePos = writePos + e2MovRegImm32(buf, writePos, 0, 231)       // sys_exit_group
     writePos = writePos + e2Syscall(buf, writePos)
     return writePos - pos
@@ -105,16 +113,16 @@ fn emitStartSize(backend: &X86Backend, bigEnabled: bool) -> int:
     // current arena init: lea (7) + mov [r10], imm32 (7).
     if backend.currentArenaVar != none:
         size = size + 14
-    if bigEnabled:
-        // mov rdi, rax (3) + call bi_to_word_checked (5).
-        size = size + 8
+    // Check the main Outcome tag: mov [rax] (3), test (3), je (2), ud2 (2).
+    // Normal return uses the fixed normal-termination tail already in szStartBody.
+    size = size + 10
     // Constant global initializers: lea r10 (7) plus a 7-byte or 13-byte store.
-    for globalIndex in 0..backendIrGlobalCount():
-        initValue := backendGlobalInitAt(globalIndex)
-        globalVar := backendGlobalVarAt(globalIndex)
+    for globalIndex in 0..backendIrGlobalCount(&backend.program):
+        initValue := backendGlobalInitAt(&backend.program, globalIndex)
+        globalVar := backendGlobalVarAt(&backend.program, globalIndex)
         if initValue != 0 && globalVar >= 0:
             value: mut = initValue
-            if bigEnabled && backendVarTypeKind(globalVar) == BackendTypeKind::Int:
+            if bigEnabled && backendVarTypeKind(&backend.program, globalVar) == BackendTypeKind::Int:
                 if value >= -4611686018427387904 && value <= 4611686018427387903:
                     value = value * 2
             if value >= -2147483648 && value <= 2147483647:

@@ -3,8 +3,7 @@
 
 Every mutable compiler global must have exactly one logical owner in
 compiler_state_owners.tsv, and the declared result dependency graph must be
-acyclic. `LegacyGlobals` is the explicit migration bucket for the 617 central
-declarations in globals.cr; it is counted and must shrink in S2-S5.
+acyclic.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ GRAPH = HERE / "compiler_state_graph.tsv"
 VALID = {
     "Workspace", "FrontendResult", "HDFG", "DerivationResult",
     "AnalysisResult", "MappingResult", "ValidationResult", "EncodingResult",
-    "CacheFacts", "Diagnostics", "Driver", "LegacyGlobals", "Artifact",
+    "CacheFacts", "Diagnostics", "Driver", "Artifact",
 }
 
 

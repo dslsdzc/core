@@ -19,6 +19,13 @@ fn x86PatchAdd(patches: [X86Patch], position: int, name: int) -> [X86Patch]:
     return [...patches, <position: position, name: name>]
 
 type X86Backend = <
+    program: CorearchProgram
+    optLevel: int
+    optMeta: string
+    optMetaCount: int
+    optMetaCap: int
+    strings: [string]
+    kernelLocations: [int]
     retPatches: [int]
     callPatches: [X86Patch]
     allocPatches: [int]
@@ -38,7 +45,6 @@ type X86Backend = <
     stringOffMapCap: int
     globalOffsets: string
     globalOffsetsCap: int
-    bigExitCallPos: int?
     allocBlobStart: int?
     allocBlobError: bool
     matchTableCursor: int
@@ -56,10 +62,14 @@ type X86Backend = <
     globalVarMap: string
     globalVarMapCap: int
     bigEnabled: bool
+    // A raw runtime blob may carry writable state in the code segment.
+    codeWritable: bool
     isGlobal: string
     isGlobalCap: int
     ripPatches: [X86Patch]
     extRelocs: [X86Patch]
+    extAddrPatches: [X86Patch]
+    extAddrRelocs: [X86Patch]
     varStart: int
     varReg: string
     varRegCap: int
@@ -72,8 +82,15 @@ type X86Backend = <
 
 // Initial backend state for one emission run. This is a constructor, not a
 // reset: each run owns a new record, so patch tables and cursors start empty.
-fn x86BackendNew() -> X86Backend:
+fn x86BackendNew(program: CorearchProgram) -> X86Backend:
     return <
+        program: program,
+        optLevel: 0,
+        optMeta: "",
+        optMetaCount: 0,
+        optMetaCap: 0,
+        strings: program.strings,
+        kernelLocations: [],
         retPatches: [],
         callPatches: [],
         allocPatches: [],
@@ -97,7 +114,6 @@ fn x86BackendNew() -> X86Backend:
         // Global variable offsets.
         globalOffsets: "",
         globalOffsetsCap: 0,
-        bigExitCallPos: none,
         allocBlobStart: none,
         allocBlobError: false,
         // Dense MATCH jump tables.
@@ -120,11 +136,14 @@ fn x86BackendNew() -> X86Backend:
         globalVarMapCap: 0,
         // Integer representation selected at startup.
         bigEnabled: false,
+        codeWritable: false,
         // Is-global markers, indexed by variable id.
         isGlobal: "",
         isGlobalCap: 0,
         ripPatches: [],
         extRelocs: [],
+        extAddrPatches: [],
+        extAddrRelocs: [],
         // Current function window and register allocation table.
         varStart: 0,
         varReg: "",
@@ -140,7 +159,12 @@ fn x86BackendNew() -> X86Backend:
 // buffer estimate was too small and the backend must re-run the emitter after
 // growing the image.
 fn x86BackendReset(backend: &mut X86Backend):
-    fresh := x86BackendNew()
+    fresh := x86BackendNew(backend.program)
+    backend.optMeta = fresh.optMeta
+    backend.optMetaCount = fresh.optMetaCount
+    backend.optMetaCap = fresh.optMetaCap
+    backend.strings = fresh.strings
+    backend.kernelLocations = fresh.kernelLocations
     backend.retPatches = fresh.retPatches
     backend.callPatches = fresh.callPatches
     backend.allocPatches = fresh.allocPatches
@@ -160,7 +184,6 @@ fn x86BackendReset(backend: &mut X86Backend):
     backend.stringOffMapCap = fresh.stringOffMapCap
     backend.globalOffsets = fresh.globalOffsets
     backend.globalOffsetsCap = fresh.globalOffsetsCap
-    backend.bigExitCallPos = fresh.bigExitCallPos
     backend.allocBlobStart = fresh.allocBlobStart
     backend.allocBlobError = fresh.allocBlobError
     backend.matchTableCursor = fresh.matchTableCursor
@@ -178,10 +201,13 @@ fn x86BackendReset(backend: &mut X86Backend):
     backend.globalVarMap = fresh.globalVarMap
     backend.globalVarMapCap = fresh.globalVarMapCap
     backend.bigEnabled = fresh.bigEnabled
+    backend.codeWritable = fresh.codeWritable
     backend.isGlobal = fresh.isGlobal
     backend.isGlobalCap = fresh.isGlobalCap
     backend.ripPatches = fresh.ripPatches
     backend.extRelocs = fresh.extRelocs
+    backend.extAddrPatches = fresh.extAddrPatches
+    backend.extAddrRelocs = fresh.extAddrRelocs
     backend.varStart = fresh.varStart
     backend.varReg = fresh.varReg
     backend.varRegCap = fresh.varRegCap
@@ -190,3 +216,65 @@ fn x86BackendReset(backend: &mut X86Backend):
     backend.funcOffsets = fresh.funcOffsets
     backend.funcOffsetsCap = fresh.funcOffsetsCap
     backend.funcOffCount = fresh.funcOffCount
+
+// The verifier's entry-to-location registry. It is per-run backend state, not a
+// process-wide table; allocation and the test hooks update the same list.
+fn kernelLocationOf(backend: &X86Backend, entry: int) -> int:
+    if entry < 0 || entry >= sequenceCount(backend.kernelLocations):
+        return -1
+    return backend.kernelLocations[entry]
+
+fn kernelLocationAssign(backend: &mut X86Backend, entry: int, location: int):
+    if entry < 0:
+        return
+    updated: [int], mut = []
+    for index in 0..entry:
+        if index < sequenceCount(backend.kernelLocations):
+            updated = [...updated, backend.kernelLocations[index]]
+        else:
+            updated = [...updated, -1]
+    updated = [...updated, location]
+    for index in entry + 1..sequenceCount(backend.kernelLocations):
+        updated = [...updated, backend.kernelLocations[index]]
+    backend.kernelLocations = updated
+
+fn kernelLocationClear(backend: &mut X86Backend, entry: int):
+    if entry < 0 || entry >= sequenceCount(backend.kernelLocations):
+        return
+    updated: [int], mut = []
+    for index in 0..sequenceCount(backend.kernelLocations):
+        if index == entry:
+            updated = [...updated, -1]
+        else:
+            updated = [...updated, backend.kernelLocations[index]]
+    backend.kernelLocations = updated
+
+// String pool for backend-emitted names. It starts with the program's string
+// table so v13 string indices remain valid, then appends names the emitter
+// interns while building runtime and linker tables.
+fn backendStringCount(backend: &X86Backend) -> int:
+    return sequenceCount(backend.strings)
+
+fn backendStringAt(backend: &X86Backend, index: int) -> string:
+    if index < 0 || index >= sequenceCount(backend.strings):
+        return ""
+    return backend.strings[index]
+
+fn backendStringLength(backend: &X86Backend, index: int) -> int:
+    if index < 0 || index >= sequenceCount(backend.strings):
+        return 0
+    return strlen(backend.strings[index])
+
+fn backendStringLookup(backend: &X86Backend, text: string) -> int:
+    for index in 0..sequenceCount(backend.strings):
+        if streq(backend.strings[index], text) != 0:
+            return index
+    return -1
+
+fn backendStringIntern(backend: &mut X86Backend, text: string) -> int:
+    found := backendStringLookup(backend, text)
+    if found >= 0:
+        return found
+    index := sequenceCount(backend.strings)
+    backend.strings = [...backend.strings, text]
+    return index

@@ -9,5 +9,5 @@ fn backendDevHooksEnabled() -> bool:
 fn backendDevRunInjections(backend: &mut X86Backend, home: bool, reg: bool, gap: bool) -> int:
     return 0
 
-fn backendDevCoexistOob() -> int:
+fn backendDevCoexistOob(state: &CorearchProgram) -> int:
     return 0

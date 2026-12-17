@@ -70,9 +70,9 @@ fn growIsGlobal(backend: &mut X86Backend, needed: int):
 // The is-global table is indexed by IR variable id. Reserve one row per variable
 // first, then mark the rows listed in the global table.
 fn x86MarkGlobals(backend: &mut X86Backend):
-    growIsGlobal(backend, backendVarCount())
-    for globalIndex in 0..backendGlobalCount():
-        globalVariable := backendGlobalVarAt(globalIndex)
+    growIsGlobal(backend, backendVarCount(&backend.program))
+    for globalIndex in 0..backendGlobalCount(&backend.program):
+        globalVariable := backendGlobalVarAt(&backend.program, globalIndex)
         if globalVariable >= 0:
             // Defensive: a global id outside the variable count must not write
             // past the table even though the invariant says it cannot happen.
@@ -94,17 +94,22 @@ OPT_META_COUNT_OFF : int = 8
 OPT_META_PAIRS_OFF : int = 12
 OPT_META_PAIR_STRIDE : int = 8
 
+fn growOptMeta(backend: &mut X86Backend, needed: int):
+    grown := growTable(backend.optMeta, backend.optMetaCap, needed, OPT_META_STRIDE, 64)
+    backend.optMeta = grown.bytes
+    backend.optMetaCap = grown.capacity
+
 fn optMetaBlockOffset(block: int) -> int:
     return block * OPT_META_STRIDE
 
-fn optMetaKey(block: int) -> int:
-    return decodeField(g_opt_meta, optMetaBlockOffset(block), littleEndianField(4))
+fn optMetaKey(backend: &X86Backend, block: int) -> int:
+    return decodeField(backend.optMeta, optMetaBlockOffset(block), littleEndianField(4))
 
-fn optMetaDataLength(block: int) -> int:
-    return decodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, littleEndianField(4))
+fn optMetaDataLength(backend: &X86Backend, block: int) -> int:
+    return decodeField(backend.optMeta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, littleEndianField(4))
 
-fn optMetaCount(block: int) -> int:
-    return decodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, littleEndianField(4))
+fn optMetaCount(backend: &X86Backend, block: int) -> int:
+    return decodeField(backend.optMeta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, littleEndianField(4))
 
 fn optMetaPairVarOffset(block: int, pair: int) -> int:
     return optMetaBlockOffset(block) + OPT_META_PAIRS_OFF + pair * OPT_META_PAIR_STRIDE
@@ -112,27 +117,27 @@ fn optMetaPairVarOffset(block: int, pair: int) -> int:
 fn optMetaPairRegOffset(block: int, pair: int) -> int:
     return optMetaPairVarOffset(block, pair) + 4
 
-fn optMetaPairVar(block: int, pair: int) -> int:
-    return decodeField(g_opt_meta, optMetaPairVarOffset(block, pair), littleEndianField(4))
+fn optMetaPairVar(backend: &X86Backend, block: int, pair: int) -> int:
+    return decodeField(backend.optMeta, optMetaPairVarOffset(block, pair), littleEndianField(4))
 
-fn optMetaPairReg(block: int, pair: int) -> int:
-    return decodeField(g_opt_meta, optMetaPairRegOffset(block, pair), littleEndianField(4))
+fn optMetaPairReg(backend: &X86Backend, block: int, pair: int) -> int:
+    return decodeField(backend.optMeta, optMetaPairRegOffset(block, pair), littleEndianField(4))
 
-fn optMetaSetDataLength(block: int, length: int):
-    encodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, length, littleEndianField(4))
+fn optMetaSetDataLength(backend: &mut X86Backend, block: int, length: int):
+    encodeField(backend.optMeta, optMetaBlockOffset(block) + OPT_META_LENGTH_OFF, length, littleEndianField(4))
 
-fn optMetaSetCount(block: int, count: int):
-    encodeField(g_opt_meta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, count, littleEndianField(4))
+fn optMetaSetCount(backend: &mut X86Backend, block: int, count: int):
+    encodeField(backend.optMeta, optMetaBlockOffset(block) + OPT_META_COUNT_OFF, count, littleEndianField(4))
 
-fn optMetaSetPairVar(block: int, pair: int, variable: int):
-    encodeField(g_opt_meta, optMetaPairVarOffset(block, pair), variable, littleEndianField(4))
+fn optMetaSetPairVar(backend: &mut X86Backend, block: int, pair: int, variable: int):
+    encodeField(backend.optMeta, optMetaPairVarOffset(block, pair), variable, littleEndianField(4))
 
-fn optMetaSetPairReg(block: int, pair: int, register: int):
-    encodeField(g_opt_meta, optMetaPairRegOffset(block, pair), register, littleEndianField(4))
+fn optMetaSetPairReg(backend: &mut X86Backend, block: int, pair: int, register: int):
+    encodeField(backend.optMeta, optMetaPairRegOffset(block, pair), register, littleEndianField(4))
 
-fn optMetaCopyBlock(dest: int, source: int):
+fn optMetaCopyBlock(backend: &mut X86Backend, dest: int, source: int):
     for word in 0..OPT_META_STRIDE / 8:
-        encodeField(g_opt_meta, optMetaBlockOffset(dest) + word * 8, decodeField(g_opt_meta, optMetaBlockOffset(source) + word * 8, signedLittleEndianField(8)), littleEndianField(8))
+        encodeField(backend.optMeta, optMetaBlockOffset(dest) + word * 8, decodeField(backend.optMeta, optMetaBlockOffset(source) + word * 8, signedLittleEndianField(8)), littleEndianField(8))
 
 // Function-offset row layout: node id, code offset.
 FUNC_OFFSET_STRIDE : int = 16

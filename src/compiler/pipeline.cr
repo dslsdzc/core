@@ -10,6 +10,9 @@
 // the record, not of the data; returning it keeps the "one owner, no globals" rule that the rest of the frontend uses.
 
 import @std fmt
+import @std os
+import @std clock
+import @os osStorage
 import imports
 import lexer
 import lower
@@ -17,7 +20,6 @@ import parse
 import project_graph
 import resolution
 import source
-import summary
 
 // One source file to compile.
 type ProjectFile = <
@@ -35,6 +37,8 @@ type ProjectBuild = <
     constraints: ConstraintFacts
     // Verification obligations derived from constraints and properties.
     obligations: VerificationObligations
+    // Post-graph type facts; owned by the build, not CompilerState.
+    typePost: PostGraphTypeFacts
     graphs: Graphs
     diagnostics: [Diagnostic]
     // The source closure and its identity (R3 SourceClosure typed result).
@@ -60,10 +64,14 @@ type ProjectBuild = <
     // The independent manifest of the artifacts this build can attest. It is an
     // empty value when the Attestation stage is not part of the plan.
     attestation: ArtifactAttestation
-    // Coupled-unit execution evidence: acyclic member graphs complete in one
-    // value-stable pass; cyclic member graphs run to a value fixpoint.
-    unitConverged: bool
-    unitIterations: int
+    // The canonical .cir text computed once by Attestation; CLI artifact writes
+    // consume this instead of rebuilding the same large text.
+    cirText: string
+>
+
+type MaterializedFact = <
+    key: FactKey
+    valueKey: string
 >
 
 // The mutable pieces shared by the stage tasks: the working state, the projected
@@ -77,6 +85,8 @@ type PipelineContext = <
     constraints: ConstraintFacts
     // Verification obligations derived from constraints and properties.
     obligations: VerificationObligations
+    // Post-graph type facts; owned by the build, not CompilerState.
+    typePost: PostGraphTypeFacts
     projects: [ProjectInput]
     projectUnits: [[ParsedUnit]]
     graphs: Graphs
@@ -86,6 +96,8 @@ type PipelineContext = <
     // File ids of the closure, grouped by project in load order. Syntax parses
     // these after SourceLoad has fixed the closure.
     sourceFileIds: [[int]]
+    // True when the context already carries a completed SourceLoad result.
+    sourceLoaded: bool
     // Driver-provided target input (not part of the source closure).
     target: TargetProfile
     // Mapping-layer authorities; these are stage results, not CompilerState scratch.
@@ -105,34 +117,83 @@ type PipelineContext = <
     verification: VerificationFacts
     // The artifact manifest, when the Attestation stage is part of the plan.
     attestation: ArtifactAttestation
-    // Coupled-unit convergence result from the most recently run unit.
-    unitConverged: bool
-    unitIterations: int
+    // The canonical .cir text computed by Attestation for later artifact writes.
+    cirText: string
+    // Facts actually materialized or directly fetched during the current stage.
+    runtimeReads: [FactRef]
+    // The valueKey each required fact already has in the context. A stage that
+    // reports a fact updates this entry; a later stage with the same key skips
+    // copying the typed value again. The typed Hdfg/Graph/Property values are
+    // large enough that repeated copies dominate memory on large sources.
+    materializedFacts: [MaterializedFact]
+    // Cached canonical identities for the two largest non-HDFG facts; they are
+    // consumed by both mapping construction and verification.
+    propertyKey: string
+    existenceKey: string
 >
 
 // The directory a source file sits in, with its trailing separator: the root an
 // import is resolved against.
 fn sourceDirectoryOf(path: string) -> string:
-    last := -1
-    index: int, mut = 0
-    while index < strlen(path):
-        if byteLoad(path, index) == 47:
-            last = index
-        index += 1
-    if last < 0:
-        return ""
-    return substr(path, 0, last + 1)
+    return directoryOf(path)
 
 // Where a module path `a::b` may live, in the order the module loader tries them
-// (§2.3): the importing file's directory, the standard library, then the current
-// directory. The first candidate that names a non-empty file wins.
+// (§2.3): the importing file's directory, the target's source roots, then the
+// current directory. The first candidate that names a non-empty file wins.
 fn moduleFileCandidates(root: string, stem: string) -> [string]:
-    return [root + stem + ".cr", "src/stdlib/" + stem + ".cr", stem + ".cr"]
+    return [
+        root + stem + ".cr",
+        "src/os/linux/arch/x86_64/" + stem + ".cr",
+        "src/os/linux/stdlib/" + stem + ".cr",
+        "src/stdlib/os/" + stem + ".cr",
+        "src/stdlib/cli/" + stem + ".cr",
+        "src/stdlib/" + stem + ".cr",
+        "src/kernel/" + stem + ".cr",
+        "src/format/elf/" + stem + ".cr",
+        "src/arch/x86_64/" + stem + ".cr",
+        "src/arch/word/" + stem + ".cr",
+        "src/arch/word/encoding/" + stem + ".cr",
+        "src/os/linux/" + stem + ".cr",
+        "src/os/linux/runtime/" + stem + ".cr",
+        "src/compiler/" + stem + ".cr",
+        "src/arch/hit/" + stem + ".cr",
+        "src/lattice/" + stem + ".cr",
+        "src/targets/x86_64/linux/elf/" + stem + ".cr",
+        stem + ".cr",
+    ]
+
+fn pipelineCloseHandle(handle: &FileHandle):
+    result := close(handle)
+    catch:
+        | _ => return
+    return
+
+// Whether a candidate path names a non-empty regular file. This probe must not
+// read the whole file: SourceLoad asks it for every candidate of every import,
+// and reading each candidate into the bump allocator made a whole-project
+// check allocate gigabytes before parsing began.
+fn moduleFileHasText(path: string) -> bool:
+    handle := openExisting(path, FileAccess::ReadOnly, defaultFileOpenOptions())
+    catch:
+        | _ => return false
+    result := metadata(&handle)
+    catch:
+        | _ =>
+            pipelineCloseHandle(&handle)
+            return false
+    info := match result:
+        | StorageMetadataResult::Metadata(<metadata: found>) => found
+    pipelineCloseHandle(&handle)
+    if info.size <= 0:
+        return false
+    return match info.kind:
+        | EntryKind::File => true
+        | _ => false
 
 // The file a module path names, or `none` when no search root has it.
 fn findModuleFile(root: string, stem: string) -> string?:
     for path in moduleFileCandidates(root, stem):
-        if strlen(readFile(path)) > 0:
+        if moduleFileHasText(path):
             return path
     return none
 
@@ -158,15 +219,9 @@ fn scanTokenLexeme(tokens: [Token], position: int) -> string:
 fn scanLineEndKind(kind: TokenKind) -> bool:
     return kind == TokenKind::Newline || kind == TokenKind::Dedent || kind == TokenKind::Eof
 
-fn scanSourceText(path: string, text: string) -> SourceScan:
-    scanned := lexFile(text, 0, Dialect::V6)
-    tokens := scanned.tokens
-    imports: [string], mut = []
-    modulePath: string, mut = fileStem(path)
-    index: int, mut = 0
-    while index < sequenceCount(tokens):
+fn scanHeaderTokens(tokens: [Token], imports: [string], modulePath: string) -> <imports: [string], modulePath: string>:
+    for index in 0..sequenceCount(tokens):
         current := index
-        index += 1
         kind := tokens[current].kind
         if kind == TokenKind::Import:
             cursor := current + 1
@@ -216,6 +271,97 @@ fn scanSourceText(path: string, text: string) -> SourceScan:
                     modulePath = declared
     return <imports: imports, modulePath: modulePath>
 
+fn lineHasBlockClose(line: string) -> bool:
+    previous: string, mut = ""
+    for character in line:
+        if previous == "*" && character == "/":
+            return true
+        previous = character
+    return false
+
+fn lineStartsWithWord(line: string, word: string) -> bool:
+    if strlen(line) < strlen(word):
+        return false
+    if strcmp(substr(line, 0, strlen(word)), word) != 0:
+        return false
+    if strlen(line) == strlen(word):
+        return true
+    following := substr(line, strlen(word), 1)
+    for character in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_":
+        if following == character:
+            return false
+    return true
+
+// One header line and the scanner state it carries to the next line.
+type HeaderScan = <
+    imports: [string]
+    modulePath: string
+    inBlockComment: bool
+    headerDone: bool
+>
+
+fn lineWithoutTrailingCarriageReturn(line: string) -> string:
+    if strlen(line) > 0 && substr(line, strlen(line) - 1, 1) == "\r":
+        return substr(line, 0, strlen(line) - 1)
+    return line
+
+fn scanHeaderLine(line: string, imports: [string], modulePath: string, inBlockComment: bool) -> HeaderScan:
+    text := lineWithoutTrailingCarriageReturn(line)
+    if inBlockComment:
+        return <
+            imports: imports
+            modulePath: modulePath
+            inBlockComment: lineHasBlockClose(text) == false
+            headerDone: false
+        >
+    rest: string, mut = ""
+    started: bool, mut = false
+    for character in text:
+        if started || (character != " " && character != "\t"):
+            started = true
+            rest = rest + character
+    if rest == "":
+        return <imports: imports, modulePath: modulePath, inBlockComment: false, headerDone: false>
+    if strlen(rest) >= 2 && substr(rest, 0, 2) == "//":
+        return <imports: imports, modulePath: modulePath, inBlockComment: false, headerDone: false>
+    if strlen(rest) >= 2 && substr(rest, 0, 2) == "/*":
+        return <imports: imports, modulePath: modulePath, inBlockComment: lineHasBlockClose(rest) == false, headerDone: false>
+    if lineStartsWithWord(rest, "import") || lineStartsWithWord(rest, "mod"):
+        scanned := lexFile(rest, 0, Dialect::V6)
+        updated := scanHeaderTokens(scanned.tokens, imports, modulePath)
+        return <imports: updated.imports, modulePath: updated.modulePath, inBlockComment: false, headerDone: false>
+    if lineStartsWithWord(rest, "fileid") || (strlen(rest) > 0 && substr(rest, 0, 1) == "#"):
+        return <imports: imports, modulePath: modulePath, inBlockComment: false, headerDone: false>
+    return <imports: imports, modulePath: modulePath, inBlockComment: false, headerDone: true>
+
+// SourceLoad only needs the file-header imports and module path. Running the
+// full lexer over every file for that scan allocated a token stream and a fresh
+// scanner-state record per input character, most of it immediately dead. Scan
+// header lines directly and invoke the lexer only for import/mod lines.
+fn scanSourceText(path: string, text: string) -> SourceScan:
+    imports: [string], mut = []
+    modulePath: string, mut = fileStem(path)
+    inBlockComment: bool, mut = false
+    headerDone: bool, mut = false
+    line: string, mut = ""
+    for character in text:
+        if headerDone:
+            break
+        match character:
+            | "\n" =>
+                scanned := scanHeaderLine(line, imports, modulePath, inBlockComment)
+                imports = scanned.imports
+                modulePath = scanned.modulePath
+                inBlockComment = scanned.inBlockComment
+                headerDone = scanned.headerDone
+                line = ""
+            | _ => line = line + character
+    if headerDone == false:
+        scanned := scanHeaderLine(line, imports, modulePath, inBlockComment)
+        imports = scanned.imports
+        modulePath = scanned.modulePath
+    return <imports: imports, modulePath: modulePath>
+
 fn sourcePathLoaded(source: &SourceManager, fileIds: [int], path: string) -> bool:
     for fileId in fileIds:
         if source.files[fileId].path == path:
@@ -242,8 +388,17 @@ type ProjectInput = <
 fn buildProject(state: CompilerState, name: int, files: [ProjectFile], references: [int]) -> ProjectBuild:
     return buildProjects(state, [<name: name, files: files, references: references>])
 
+fn buildProjectFromSourceProbe(state: CompilerState, name: int, files: [ProjectFile], references: [int], probe: SourceProbe) -> ProjectBuild:
+    return buildProjectsWithEncodingTargetProbe(state, [<name: name, files: files, references: references>], false, "", defaultTargetProfile(), probe, true)
+
 fn buildProjectForEncoding(state: CompilerState, name: int, files: [ProjectFile], references: [int], compilerIdentity: string) -> ProjectBuild:
     return buildProjectsWithEncoding(state, [<name: name, files: files, references: references>], true, compilerIdentity)
+
+fn buildProjectWithTarget(state: CompilerState, name: int, files: [ProjectFile], references: [int], target: TargetProfile) -> ProjectBuild:
+    return buildProjectsWithTarget(state, [<name: name, files: files, references: references>], target)
+
+fn buildProjectsWithTarget(state: CompilerState, projects: [ProjectInput], target: TargetProfile) -> ProjectBuild:
+    return buildProjectsWithEncodingTarget(state, projects, false, "", target)
 
 // Compile several graphs in one build.
 //
@@ -257,12 +412,11 @@ fn buildProjectForEncoding(state: CompilerState, name: int, files: [ProjectFile]
 // and produces the ExistenceLattice after the derivation/property gates pass.
 fn typeAnalysisStageSpec() -> AnalysisSpec:
     return <name: "TypeAnalysis", requirements: [
-        fsRequirement(FactFamily::Source, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true)
     ], productions: [
         fsProduction(FactFamily::Type, ScopeKind::Closure, 0)
-    ], gates: [], members: [], maxIterations: 1>
+    ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn hdfgBuilderStageSpec() -> AnalysisSpec:
     return <name: "HDFGBuilder", requirements: [
@@ -272,7 +426,7 @@ fn hdfgBuilderStageSpec() -> AnalysisSpec:
     ], productions: [
         fsProduction(FactFamily::Hdfg, ScopeKind::Closure, 0),
         fsProduction(FactFamily::Complete, ScopeKind::Named, 1)
-    ], gates: [], members: [], maxIterations: 1>
+    ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn graphDerivationStageSpec() -> AnalysisSpec:
     return <name: "GraphDerivation", requirements: [
@@ -283,77 +437,53 @@ fn graphDerivationStageSpec() -> AnalysisSpec:
         fsProduction(FactFamily::Graph, ScopeKind::Closure, 0),
         fsProduction(FactFamily::Type, ScopeKind::Named, 1),
         fsProduction(FactFamily::Complete, ScopeKind::Named, 2)
-    ], gates: [fsKey(FactFamily::Complete, ScopeKind::Named, 1)], members: [], maxIterations: 1>
-
-// TypeAnalysis, HDFGBuilder and GraphDerivation form one explicitly coupled
-// unit: lowering discovers lambda function records and node result types while
-// constructing the HDFG, and GraphDerivation consumes that graph. The unit
-// reports the final TypeFacts, HDFG, GraphFacts and completeness facts after its
-// internal fixed point converges.
-fn typeGraphUnitSpec() -> AnalysisSpec:
-    return <name: "TypeGraphUnit", requirements: [
-        fsRequirement(FactFamily::Source, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true)
-    ], productions: [
-        fsProduction(FactFamily::Type, ScopeKind::Closure, 0),
-        fsProduction(FactFamily::Hdfg, ScopeKind::Closure, 0),
-        fsProduction(FactFamily::Complete, ScopeKind::Named, 1),
-        fsProduction(FactFamily::Graph, ScopeKind::Closure, 0),
-        fsProduction(FactFamily::Type, ScopeKind::Named, 1),
-        fsProduction(FactFamily::Complete, ScopeKind::Named, 2)
-    ], gates: [], members: [
-        typeAnalysisStageSpec(),
-        hdfgBuilderStageSpec(),
-        graphDerivationStageSpec()
-    ], maxIterations: 4>
+    ], gates: [fsKey(FactFamily::Complete, ScopeKind::Named, 1)], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn pipelineStageSpecs() -> [AnalysisSpec]:
     return [
         <name: "TargetLoad", requirements: [], productions: [
             fsProduction(FactFamily::Target, ScopeKind::Closure, 0)
-        ], gates: [], members: [], maxIterations: 1>,
+        ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "SourceLoad", requirements: [], productions: [
             fsProduction(FactFamily::Source, ScopeKind::Closure, 0)
-        ], gates: [], members: [], maxIterations: 1>,
+        ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "Syntax", requirements: [
             fsRequirement(FactFamily::Source, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Syntax, ScopeKind::Closure, 0)
-        ], gates: [], members: [], maxIterations: 1>,
+        ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "Binding", requirements: [
             fsRequirement(FactFamily::Source, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Binding, ScopeKind::Closure, 0)
-        ], gates: [], members: [], maxIterations: 1>,
-        typeGraphUnitSpec(),
+        ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
+        typeAnalysisStageSpec(),
+        hdfgBuilderStageSpec(),
+        graphDerivationStageSpec(),
         <name: "ConstraintExtraction", requirements: [
             fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Constraint, ScopeKind::Closure, 0),
             fsProduction(FactFamily::Complete, ScopeKind::Named, 9)
-        ], gates: [], members: [], maxIterations: 1>,
+        ], gates: [], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "PropertyAnalysis", requirements: [
             fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Type, ScopeKind::Named, 1, true)
+            fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Property, ScopeKind::Closure, 0),
             fsProduction(FactFamily::Complete, ScopeKind::Named, 3)
         ], gates: [
             fsKey(FactFamily::Complete, ScopeKind::Named, 1),
             fsKey(FactFamily::Complete, ScopeKind::Named, 2)
-        ], members: [], maxIterations: 1>,
+        ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "Settlement", requirements: [
             fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Property, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Type, ScopeKind::Named, 1, true)
+            fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Existence, ScopeKind::Closure, 0),
             fsProduction(FactFamily::Complete, ScopeKind::Named, 4)
@@ -361,7 +491,7 @@ fn pipelineStageSpecs() -> [AnalysisSpec]:
             fsKey(FactFamily::Complete, ScopeKind::Named, 1),
             fsKey(FactFamily::Complete, ScopeKind::Named, 2),
             fsKey(FactFamily::Complete, ScopeKind::Named, 3)
-        ], members: [], maxIterations: 1>,
+        ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "Mapping", requirements: [
             fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true),
             fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true),
@@ -376,37 +506,37 @@ fn pipelineStageSpecs() -> [AnalysisSpec]:
             fsKey(FactFamily::Complete, ScopeKind::Named, 2),
             fsKey(FactFamily::Complete, ScopeKind::Named, 3),
             fsKey(FactFamily::Complete, ScopeKind::Named, 4)
-        ], members: [], maxIterations: 1>,
+        ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>,
         <name: "MappingVerification", requirements: [
             fsRequirement(FactFamily::Mapping, ScopeKind::Closure, 0, true),
-            fsRequirement(FactFamily::Target, ScopeKind::Closure, 0, true)
+            fsRequirement(FactFamily::Target, ScopeKind::Closure, 0, true),
+            fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true),
+            fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true),
+            fsRequirement(FactFamily::Property, ScopeKind::Closure, 0, true),
+            fsRequirement(FactFamily::Existence, ScopeKind::Closure, 0, true)
         ], productions: [
             fsProduction(FactFamily::Receipt, ScopeKind::Closure, 0)
         ], gates: [
             fsKey(FactFamily::Complete, ScopeKind::Named, 5)
-        ], members: [], maxIterations: 1>
+        ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
     ]
 
 fn encodingStageSpec() -> AnalysisSpec:
     return <name: "Encoding", requirements: [
         fsRequirement(FactFamily::Source, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Syntax, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Binding, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Type, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Type, ScopeKind::Named, 1, true),
         fsRequirement(FactFamily::Hdfg, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Graph, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Property, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Existence, ScopeKind::Closure, 0, true),
         fsRequirement(FactFamily::Mapping, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Receipt, ScopeKind::Closure, 0, true),
-        fsRequirement(FactFamily::Target, ScopeKind::Closure, 0, true)
+        fsRequirement(FactFamily::Receipt, ScopeKind::Closure, 0, true)
     ], productions: [
         fsProduction(FactFamily::Encoding, ScopeKind::Closure, 0),
         fsProduction(FactFamily::Complete, ScopeKind::Named, 6)
     ], gates: [
         fsKey(FactFamily::Complete, ScopeKind::Named, 5)
-    ], members: [], maxIterations: 1>
+    ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn encodingVerificationStageSpec() -> AnalysisSpec:
     return <name: "EncodingVerification", requirements: [
@@ -418,7 +548,7 @@ fn encodingVerificationStageSpec() -> AnalysisSpec:
     ], gates: [
         fsKey(FactFamily::Complete, ScopeKind::Named, 5),
         fsKey(FactFamily::Complete, ScopeKind::Named, 6)
-    ], members: [], maxIterations: 1>
+    ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn obligationGenerationStageSpec() -> AnalysisSpec:
     return <name: "ObligationGeneration", requirements: [
@@ -430,7 +560,7 @@ fn obligationGenerationStageSpec() -> AnalysisSpec:
     ], gates: [
         fsKey(FactFamily::Complete, ScopeKind::Named, 3),
         fsKey(FactFamily::Complete, ScopeKind::Named, 9)
-    ], members: [], maxIterations: 1>
+    ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn attestationStageSpec() -> AnalysisSpec:
     return <name: "Attestation", requirements: [
@@ -453,7 +583,7 @@ fn attestationStageSpec() -> AnalysisSpec:
         fsKey(FactFamily::Complete, ScopeKind::Named, 6),
         fsKey(FactFamily::Complete, ScopeKind::Named, 8),
         fsKey(FactFamily::Complete, ScopeKind::Named, 10)
-    ], members: [], maxIterations: 1>
+    ], members: [], maxIterations: 1, invalidation: [], determinism: AnalysisDeterminism::Deterministic>
 
 fn pipelineStageSpecsWithEncoding(includeEncoding: bool) -> [AnalysisSpec]:
     specs := pipelineStageSpecs()
@@ -462,29 +592,13 @@ fn pipelineStageSpecsWithEncoding(includeEncoding: bool) -> [AnalysisSpec]:
     return specs
 
 fn runEncodingStage(ctx: &mut PipelineContext, sched: Scheduler):
-    sourceIdentity := match schedulerFactValue(sched, fsKey(FactFamily::Source, ScopeKind::Closure, 0)):
-        | FactValue::SourceValue(<identity: identity>) => identity
-        | _ => ctx.closureIdentity
-    mapping := match schedulerFactValue(sched, fsKey(FactFamily::Mapping, ScopeKind::Closure, 0)):
-        | FactValue::MappingValue(<plan: found>) => found
-        | _ => ctx.mapping
-    receipt := match schedulerFactValue(sched, fsKey(FactFamily::Receipt, ScopeKind::Closure, 0)):
-        | FactValue::ReceiptValue(<receipt: found>) => found
-        | _ => ctx.mappingReceipt
-    existence := match schedulerFactValue(sched, fsKey(FactFamily::Existence, ScopeKind::Closure, 0)):
-        | FactValue::ExistenceValue(<lattice: found>) => found
-        | _ => ctx.existence
-    ctx.encoding = encodingInputOf(&mut ctx.state, &ctx.source, sourceIdentity, mapping, receipt, existence)
+    ctx.encoding = encodingInputOf(&mut ctx.state, &ctx.source, ctx.closureIdentity, ctx.mapping, ctx.mappingReceipt, ctx.existence, ctx.typePost)
     ctx.completeness = ctx.completeness... { encodingComplete: true }
 
 fn runEncodingVerificationStage(ctx: &mut PipelineContext, sched: Scheduler):
-    encoding := match schedulerFactValue(sched, fsKey(FactFamily::Encoding, ScopeKind::Closure, 0)):
-        | FactValue::EncodingValue(<input: found>) => found
-        | _ => ctx.encoding
-    receipt := match schedulerFactValue(sched, fsKey(FactFamily::Receipt, ScopeKind::Closure, 0)):
-        | FactValue::ReceiptValue(<receipt: found>) => found
-        | _ => ctx.mappingReceipt
-    roundTrip := ccrRoundTrip(&encoding.unit)
+    encoding := ctx.encoding
+    receipt := ctx.mappingReceipt
+    roundTrip := ccrRoundTripBytes(&encoding.unit, encoding.unitBytes)
     problems: [string], mut = []
     if receipt.verified == false:
         problems = [...problems, "mapping receipt is not verified"]
@@ -501,30 +615,11 @@ fn runEncodingVerificationStage(ctx: &mut PipelineContext, sched: Scheduler):
     ctx.completeness = ctx.completeness... { verificationComplete: true }
 
 fn runAttestationStage(ctx: &mut PipelineContext, sched: Scheduler):
-    sourceIdentity := match schedulerFactValue(sched, fsKey(FactFamily::Source, ScopeKind::Closure, 0)):
-        | FactValue::SourceValue(<identity: identity>) => identity
-        | _ => ctx.closureIdentity
-    target := match schedulerFactValue(sched, fsKey(FactFamily::Target, ScopeKind::Closure, 0)):
-        | FactValue::TargetValue(<profile: profile>) => profile
-        | _ => ctx.target
-    mapping := match schedulerFactValue(sched, fsKey(FactFamily::Mapping, ScopeKind::Closure, 0)):
-        | FactValue::MappingValue(<plan: found>) => found
-        | _ => ctx.mapping
-    receipt := match schedulerFactValue(sched, fsKey(FactFamily::Receipt, ScopeKind::Closure, 0)):
-        | FactValue::ReceiptValue(<receipt: found>) => found
-        | _ => ctx.mappingReceipt
-    encoding := match schedulerFactValue(sched, fsKey(FactFamily::Encoding, ScopeKind::Closure, 0)):
-        | FactValue::EncodingValue(<input: found>) => found
-        | _ => ctx.encoding
-    verification := match schedulerFactValue(sched, fsKey(FactFamily::Verification, ScopeKind::Closure, 0)):
-        | FactValue::VerificationValue(<facts: found>) => found
-        | _ => ctx.verification
-    obligations := match schedulerFactValue(sched, fsKey(FactFamily::Obligation, ScopeKind::Closure, 0)):
-        | FactValue::ObligationValue(<obligations: found>) => found
-        | _ => ctx.obligations
-    cirDigest := contentDigest(hdfgText(&ctx.state, &ctx.graph, &ctx.property))
+    cirText := hdfgText(&ctx.state, &ctx.graph, &ctx.property)
+    ctx.cirText = cirText
+    cirDigest := contentDigest(cirText)
     hdfgKey := hdfgValueKey(ctx.state.hdfg)
-    ctx.attestation = artifactAttestationOf(ctx.compilerIdentity, sourceIdentity, target, mapping, receipt, encoding, verification, obligations.obligations, hdfgKey, cirDigest)
+    ctx.attestation = artifactAttestationOf(ctx.compilerIdentity, ctx.closureIdentity, ctx.target, ctx.mapping, ctx.mappingReceipt, ctx.encoding, ctx.verification, ctx.obligations.obligations, hdfgKey, cirDigest)
     ctx.completeness = ctx.completeness... { attestationComplete: true }
 
 fn stageFactReport(sched: Scheduler, spec: AnalysisSpec, ctx: &PipelineContext) -> FactReport:
@@ -537,31 +632,31 @@ fn stageFactReport(sched: Scheduler, spec: AnalysisSpec, ctx: &PipelineContext) 
         else if production.family == FactFamily::Target:
             typedValue = FactValue::TargetValue(<profile: ctx.target>)
         else if production.family == FactFamily::Syntax:
-            typedValue = FactValue::SyntaxValue(<facts: ctx.syntax>)
+            typedValue = FactValue::DigestValue(<valueKey: syntaxFactsValueKey(ctx.syntax)>)
         else if production.family == FactFamily::Binding:
-            typedValue = FactValue::BindingValue(<facts: ctx.state.bindings>)
+            typedValue = FactValue::DigestValue(<valueKey: bindingFactsValueKey(&ctx.state.bindings)>)
         else if production.family == FactFamily::Type && production.scope.kind == ScopeKind::Closure:
-            typedValue = FactValue::TypePreValue(<facts: ctx.state.types.preGraph>)
+            typedValue = FactValue::DigestValue(<valueKey: preGraphTypeFactsValueKey(ctx.state.types.preGraph)>)
         else if production.family == FactFamily::Type && production.scope.kind == ScopeKind::Named && production.scope.id == 1:
-            typedValue = FactValue::TypePostValue(<facts: ctx.state.types.postGraph>)
+            typedValue = FactValue::DigestValue(<valueKey: postGraphTypeFactsValueKey(ctx.typePost)>)
         else if production.family == FactFamily::Hdfg:
-            typedValue = FactValue::HdfgValue(<graph: ctx.state.hdfg>)
+            typedValue = FactValue::DigestValue(<valueKey: hdfgValueKey(ctx.state.hdfg)>)
         else if production.family == FactFamily::Graph:
-            typedValue = FactValue::GraphValue(<facts: ctx.graph>)
+            typedValue = FactValue::DigestValue(<valueKey: graphFactsValueKey(ctx.graph)>)
         else if production.family == FactFamily::Constraint:
             typedValue = FactValue::ConstraintValue(<facts: ctx.constraints>)
         else if production.family == FactFamily::Obligation:
             typedValue = FactValue::ObligationValue(<obligations: ctx.obligations>)
         else if production.family == FactFamily::Property:
-            typedValue = FactValue::PropertyValue(<facts: ctx.property>)
+            typedValue = FactValue::DigestValue(<valueKey: ctx.propertyKey>)
         else if production.family == FactFamily::Existence:
-            typedValue = FactValue::ExistenceValue(<lattice: ctx.existence>)
+            typedValue = FactValue::DigestValue(<valueKey: ctx.existenceKey>)
         else if production.family == FactFamily::Mapping:
             typedValue = FactValue::MappingValue(<plan: ctx.mapping>)
         else if production.family == FactFamily::Receipt:
             typedValue = FactValue::ReceiptValue(<receipt: ctx.mappingReceipt>)
         else if production.family == FactFamily::Encoding:
-            typedValue = FactValue::EncodingValue(<input: ctx.encoding>)
+            typedValue = FactValue::DigestValue(<valueKey: ctx.encoding.encodingKey>)
         else if production.family == FactFamily::Verification:
             typedValue = FactValue::VerificationValue(<facts: ctx.verification>)
         else if production.family == FactFamily::Attestation:
@@ -572,43 +667,55 @@ fn stageFactReport(sched: Scheduler, spec: AnalysisSpec, ctx: &PipelineContext) 
             typedValue = FactValue::CompleteValue(<value: holds>)
         key := factValueKey(typedValue)
         writes = [...writes, <key: fsKey(production.family, production.scope.kind, production.scope.id), completeness: FactCompleteness::Complete, changed: true, valueKey: key, value: typedValue>]
-    reads: [FactRef], mut = []
-    for requirement in spec.requirements:
-        for entry in sched.facts:
-            if requirementMatchesKey(requirement, entry.key):
-                reads = [...reads, <key: entry.key, version: entry.version>]
-    for gate in spec.gates:
-        found := schedulerFact(sched, gate)
-        match found:
-            | none => none
-            | entry => reads = [...reads, <key: entry.key, version: entry.version>]
-    return <writes: writes, reads: reads, scopeReads: [], converged: true, iterations: 1>
+    return <writes: writes, reads: ctx.runtimeReads, scopeReads: [], converged: true, iterations: 1>
 
 fn runTargetLoadStage(ctx: &mut PipelineContext):
-    ctx.target = defaultTargetProfile()
+    // TargetProfile is a driver input, not a hard-coded constant. The default
+    // probe/build entry points seed the context with defaultTargetProfile();
+    // callers that need another target pass it through buildProjectsWithTarget.
+    return
+
+fn sourceFileIdByPath(source: &SourceManager, path: string) -> int:
+    index: int, mut = 0
+    for file in source.files:
+        if strcmp(file.path, path) == 0:
+            return index
+        index += 1
+    return -1
+
+fn sourceTextListContains(values: [string], value: string) -> bool:
+    for candidate in values:
+        if strcmp(candidate, value) == 0:
+            return true
+    return false
 
 fn runSourceLoadStage(ctx: &mut PipelineContext):
+    if ctx.sourceLoaded:
+        return
     modules: [string], mut = []
     relations: [SourceClosureRelation], mut = []
-    projectIndex: int, mut = 0
-    while projectIndex < sequenceCount(ctx.projects):
+    for projectIndex in 0..sequenceCount(ctx.projects):
         project := ctx.projects[projectIndex]
         fileIds: [int], mut = []
         fileImports: [[string]], mut = []
         for file in project.files:
             if sourcePathLoaded(&ctx.source, fileIds, file.path):
                 next
-            fileId := sourceAddFile(&mut ctx.source, file.path, file.text, 0)
+            existing := sourceFileIdByPath(&ctx.source, file.path)
+            fileId: int, mut = existing
+            if existing < 0:
+                fileId = sourceAddFile(&mut ctx.source, file.path, file.text, 0)
             fileIds = [...fileIds, fileId]
             scan := scanSourceText(file.path, file.text)
             fileImports = [...fileImports, scan.imports]
-            modules = [...modules, scan.modulePath + "=" + file.path]
+            moduleEntry := scan.modulePath + "=" + file.path
+            if sourceTextListContains(modules, moduleEntry) == false:
+                modules = [...modules, moduleEntry]
         root := ""
         if sequenceCount(project.files) > 0:
             root = sourceDirectoryOf(project.files[0].path)
-        rounds: int, mut = 0
         added: bool, mut = true
-        while added && rounds < 16:
+        while added:
             added = false
             index: int, mut = 0
             while index < sequenceCount(fileIds):
@@ -621,314 +728,162 @@ fn runSourceLoadStage(ctx: &mut PipelineContext):
                             relations = [...relations, <importer: source.path, importName: stem, target: path>]
                             if sourcePathLoaded(&ctx.source, fileIds, path):
                                 next
-                            text := readFile(path)
+                            existingFileId := sourceFileIdByPath(&ctx.source, path)
+                            text: string, mut = ""
+                            newId: int, mut = existingFileId
+                            if existingFileId >= 0:
+                                text = ctx.source.files[existingFileId].text
+                            else:
+                                text = readFile(path)
+                                if strlen(text) > 0:
+                                    libraryFlag: int, mut = 0
+                                    if strcmp(path, "src/stdlib/" + stem + ".cr") == 0 || strcmp(path, "src/arch/word/" + stem + ".cr") == 0 || strcmp(path, "src/arch/word/encoding/" + stem + ".cr") == 0 || strcmp(path, "src/os/linux/runtime/" + stem + ".cr") == 0:
+                                        libraryFlag = 1
+                                    newId = sourceAddFile(&mut ctx.source, path, text, libraryFlag)
                             if strlen(text) == 0:
                                 next
-                            newId := sourceAddFile(&mut ctx.source, path, text, 0)
                             fileIds = [...fileIds, newId]
                             scan := scanSourceText(path, text)
                             fileImports = [...fileImports, scan.imports]
-                            modules = [...modules, scan.modulePath + "=" + path]
+                            moduleEntry := scan.modulePath + "=" + path
+                            if sourceTextListContains(modules, moduleEntry) == false:
+                                modules = [...modules, moduleEntry]
                             added = true
                 index += 1
-            rounds += 1
         // The runtime ABI module is part of the closure when present.
         match findModuleFile(root, "runtime_abi"):
             | none => none
             | path =>
                 if sourcePathLoaded(&ctx.source, fileIds, path) == false:
-                    text := readFile(path)
+                    existingFileId := sourceFileIdByPath(&ctx.source, path)
+                    text: string, mut = ""
+                    newId: int, mut = existingFileId
+                    if existingFileId >= 0:
+                        text = ctx.source.files[existingFileId].text
+                    else:
+                        text = readFile(path)
+                        if strlen(text) > 0:
+                            libraryFlag: int, mut = 0
+                            if strcmp(path, "src/stdlib/runtime_abi.cr") == 0:
+                                libraryFlag = 1
+                            newId = sourceAddFile(&mut ctx.source, path, text, libraryFlag)
                     if strlen(text) > 0:
-                        newId := sourceAddFile(&mut ctx.source, path, text, 0)
                         fileIds = [...fileIds, newId]
                         scan := scanSourceText(path, text)
                         fileImports = [...fileImports, scan.imports]
-                        modules = [...modules, scan.modulePath + "=" + path]
+                        moduleEntry := scan.modulePath + "=" + path
+                        if sourceTextListContains(modules, moduleEntry) == false:
+                            modules = [...modules, moduleEntry]
         ctx.sourceFileIds = [...ctx.sourceFileIds, fileIds]
-        projectIndex += 1
     roots: [string], mut = []
     for project in ctx.projects:
         for file in project.files:
             roots = [...roots, file.path]
-    ctx.closure = sourceClosureOf(&ctx.source, roots, modules, [], relations)
+    closureStarted := pipelineNowMs()
+    ctx.closure = sourceClosureOf(&ctx.source, roots, modules, ["dialect:v6"], relations)
+    closureBuilt := pipelineNowMs()
     ctx.closureIdentity = sourceClosureIdentity(ctx.closure)
+    if ctx.state.timingDiagnostics:
+        writeErr("source closure files " + intStr(sequenceCount(ctx.closure.files)) + " relations " + intStr(sequenceCount(ctx.closure.relations)) + " modules " + intStr(sequenceCount(ctx.closure.modules)) + " build " + intStr(closureBuilt - closureStarted) + "ms identity " + intStr(pipelineNowMs() - closureBuilt) + "ms\n")
 
-fn parseSourceUnit(state: CompilerState, syntax: &mut SyntaxFacts, path: string, text: string, fileId: int) -> <state: CompilerState, unit: ParsedUnit>:
-    working: CompilerState, mut = state
+fn parseSourceUnit(state: &mut CompilerState, syntax: &mut SyntaxFacts, path: string, text: string, fileId: int) -> ParsedUnit:
     scanned := lexFile(text, fileId, Dialect::V6)
-    working.tokens = scanned.tokens
-    working.diagnostics = [...working.diagnostics, ...scanned.errors]
-    parsed := parseAll(working, newParserCursor())
-    after: CompilerState, mut = parsed.state
-    unit := parsedUnit(&mut after, syntax, path, parsed.declarations)
-    return <state: after, unit>
+    state.tokens = scanned.tokens
+    state.diagnostics = [...state.diagnostics, ...scanned.errors]
+    parsed := parseAll(state, newParserCursor())
+    unit := parsedUnit(state, syntax, path, parsed.declarations)
+    return unit
 
 fn runSyntaxStage(ctx: &mut PipelineContext):
     prepareLowering(&mut ctx.state)
     syntax: SyntaxFacts, mut = <declarations: [], moduleSegments: []>
     projectUnits: [[ParsedUnit]], mut = []
-    projectIndex: int, mut = 0
-    while projectIndex < sequenceCount(ctx.projects):
+    for projectIndex in 0..sequenceCount(ctx.projects):
         units: [ParsedUnit], mut = []
         for fileId in ctx.sourceFileIds[projectIndex]:
             source := ctx.source.files[fileId]
-            parsed := parseSourceUnit(ctx.state, &mut syntax, source.path, source.text, fileId)
-            ctx.state = parsed.state
-            units = [...units, parsed.unit]
+            unit := parseSourceUnit(&mut ctx.state, &mut syntax, source.path, source.text, fileId)
+            units = [...units, unit]
         projectUnits = [...projectUnits, units]
-        projectIndex += 1
     ctx.projectUnits = projectUnits
-    projectIndex = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         units: [ParsedUnit], mut = ctx.projectUnits[projectIndex]
-        unitIndex: int, mut = 0
-        while unitIndex < sequenceCount(units):
+        for unitIndex in 0..sequenceCount(units):
             unit := units[unitIndex]
             evaluated := evaluateComptimeDeclarations(&mut ctx.state, declarationsOf(&syntax, unit))
             ctx.state.diagnostics = [...ctx.state.diagnostics, ...evaluated.diagnostics]
             units = replaceItem(units, unitIndex, withDeclarations(&mut syntax, unit, evaluated.declarations))
-            unitIndex += 1
         ctx.projectUnits = replaceItem(ctx.projectUnits, projectIndex, units)
-        projectIndex += 1
     ctx.syntax = syntax
 
 fn runBindingStage(ctx: &mut PipelineContext):
     graphList: [ProjectGraph], mut = []
-    projectIndex: int, mut = 0
-    while projectIndex < sequenceCount(ctx.projects):
+    for projectIndex in 0..sequenceCount(ctx.projects):
         graphList = [...graphList, buildProjectGraph(ctx.projects[projectIndex].name, ctx.projectUnits[projectIndex], ctx.projects[projectIndex].references)]
-        projectIndex += 1
     ctx.graphs = <graphs: graphList>
-    projectIndex = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         ctx.state.diagnostics = [...ctx.state.diagnostics, ...collectProjectBindings(&mut ctx.state, &ctx.syntax, projectIndex, ctx.projectUnits[projectIndex])]
-        projectIndex += 1
-    projectIndex = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         units := ctx.projectUnits[projectIndex]
-        unitIndex: int, mut = 0
-        while unitIndex < sequenceCount(units):
+        for unitIndex in 0..sequenceCount(units):
             unit := units[unitIndex]
             ctx.state.diagnostics = [...ctx.state.diagnostics, ...resolveUnit(&mut ctx.state, &ctx.syntax, &ctx.graphs, projectIndex, units, unitIndex)]
-            unitIndex += 1
-        projectIndex += 1
     // Function-local scopes and parameter bindings belong to BindingFacts, so
     // body name resolution completes here rather than in TypeAnalysis.
-    projectIndex = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         units := ctx.projectUnits[projectIndex]
-        unitIndex: int, mut = 0
-        while unitIndex < sequenceCount(units):
+        for unitIndex in 0..sequenceCount(units):
             unit := units[unitIndex]
             ctx.state.diagnostics = [...ctx.state.diagnostics, ...resolveModuleFunctionBodies(&mut ctx.state, projectIndex, moduleSegmentsOf(&ctx.syntax, unit), declarationsOf(&ctx.syntax, unit))]
-            unitIndex += 1
-        projectIndex += 1
+    materializeScopeSymbols(&mut ctx.state)
 
 fn runTypeAnalysisStage(ctx: &mut PipelineContext):
-    projectIndex: int, mut = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    indexTypeNameProjects(&mut ctx.state)
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         collectProjectTypes(&mut ctx.state, &ctx.syntax, ctx.projectUnits[projectIndex])
-        projectIndex += 1
     unitStarts: [[int]], mut = []
-    projectIndex = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         starts: [int], mut = []
         for unit in ctx.projectUnits[projectIndex]:
             starts = [...starts, sequenceCount(ctx.state.types.preGraph.functions)]
             registerFunctionRecords(&mut ctx.state, declarationsOf(&ctx.syntax, unit))
         unitStarts = [...unitStarts, starts]
-        projectIndex += 1
+    applyPendingSymbolTypes(&mut ctx.state)
+    // TypeAnalysis owns the entire pre-graph type space: it pre-registers lambda
+    // function records/signatures and materialises every type row lowering can
+    // otherwise create on demand.
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
+        ctx.state.lowering.currentProject = projectIndex
+        precomputeLoweringTypeRows(&mut ctx.state)
+        units := ctx.projectUnits[projectIndex]
+        for unit in units:
+            preRegisterLoweringDeclarations(&mut ctx.state, declarationsOf(&ctx.syntax, unit))
+        precomputePostRegistrationTypeRows(&mut ctx.state)
+    ctx.state.typeAliasTypeRowsReady = true
     ctx.unitStarts = unitStarts
 
-fn typeGraphUnitOutputKey(state: &CompilerState, graph: &GraphFacts, completeness: CompletenessFacts) -> string:
-    text: string, mut = preGraphTypeFactsValueKey(state.types.preGraph)
-    text = text + "|" + hdfgValueKey(state.hdfg)
-    text = text + "|" + graphFactsValueKey(graph)
-    text = text + "|" + postGraphTypeFactsValueKey(state.types.postGraph)
-    text = text + "|" + completenessFactValueKey(completeness, 1)
-    text = text + "|" + completenessFactValueKey(completeness, 2)
-    return text
-
-// The coupled unit's members mutate nested records, so a record alias is not an
-// independent snapshot. Capture every field the unit can touch into fresh
-// records; the arrays themselves are immutable values.
-type TypeGraphUnitSnapshot = <
-    types: TypeFacts
-    hdfg: Hdfg
-    diagnostics: [Diagnostic]
-    lowering: LoweringWorkspace
-    sequenceDataName: int
-    sequenceLengthName: int
-    strings: [string]
->
-
-fn snapshotTypeGraphUnit(state: &CompilerState) -> TypeGraphUnitSnapshot:
-    pre := state.types.preGraph
-    hdfg := state.hdfg
-    lowering := state.lowering
-    return <
-        types: <
-            preGraph: <
-                structs: pre.structs
-                enums: pre.enums
-                typeAliases: pre.typeAliases
-                interfaces: pre.interfaces
-                implInfos: pre.implInfos
-                typeRows: pre.typeRows
-                typeTerms: pre.typeTerms
-                typeItems: pre.typeItems
-                signatureOfFunction: pre.signatureOfFunction
-                functionParameters: pre.functionParameters
-                symbolType: pre.symbolType
-                functions: pre.functions
-            >
-            postGraph: <nodeTypes: state.types.postGraph.nodeTypes>
-        >
-        hdfg: <
-            nodes: hdfg.nodes
-            nodeRegions: hdfg.nodeRegions
-            nodeSources: hdfg.nodeSources
-            nodeArguments: hdfg.nodeArguments
-            subgraphs: hdfg.subgraphs
-            graphCallEdges: hdfg.graphCallEdges
-            cases: hdfg.cases
-            varProducers: <values: hdfg.varProducers.values, count: hdfg.varProducers.count>
-            variableCount: hdfg.variableCount
-            variableTypes: hdfg.variableTypes
-            variableMutable: hdfg.variableMutable
-            variableBindingCount: hdfg.variableBindingCount
-            globalVariables: <values: hdfg.globalVariables.values, count: hdfg.globalVariables.count>
-            dataflowFunctionStarts: hdfg.dataflowFunctionStarts
-            dataflowFunctionCounts: hdfg.dataflowFunctionCounts
-        >
-        diagnostics: state.diagnostics
-        lowering: <
-            currentSpan: lowering.currentSpan
-            currentFunction: lowering.currentFunction
-            currentProject: lowering.currentProject
-            subgraphStack: lowering.subgraphStack
-            scopeCounter: lowering.scopeCounter
-            loopStack: lowering.loopStack
-            errorSinks: lowering.errorSinks
-        >
-        sequenceDataName: state.sequenceDataName
-        sequenceLengthName: state.sequenceLengthName
-        strings: state.strings
-    >
-
-fn restoreTypeGraphUnit(state: &mut CompilerState, snapshot: TypeGraphUnitSnapshot):
-    pre := snapshot.types.preGraph
-    hdfg := snapshot.hdfg
-    lowering := snapshot.lowering
-    state.types = <
-        preGraph: <
-            structs: pre.structs
-            enums: pre.enums
-            typeAliases: pre.typeAliases
-            interfaces: pre.interfaces
-            implInfos: pre.implInfos
-            typeRows: pre.typeRows
-            typeTerms: pre.typeTerms
-            typeItems: pre.typeItems
-            signatureOfFunction: pre.signatureOfFunction
-            functionParameters: pre.functionParameters
-            symbolType: pre.symbolType
-            functions: pre.functions
-        >
-        postGraph: <nodeTypes: snapshot.types.postGraph.nodeTypes>
-    >
-    state.hdfg = <
-        nodes: hdfg.nodes
-        nodeRegions: hdfg.nodeRegions
-        nodeSources: hdfg.nodeSources
-        nodeArguments: hdfg.nodeArguments
-        subgraphs: hdfg.subgraphs
-        graphCallEdges: hdfg.graphCallEdges
-        cases: hdfg.cases
-        varProducers: <values: hdfg.varProducers.values, count: hdfg.varProducers.count>
-        variableCount: hdfg.variableCount
-        variableTypes: hdfg.variableTypes
-        variableMutable: hdfg.variableMutable
-        variableBindingCount: hdfg.variableBindingCount
-        globalVariables: <values: hdfg.globalVariables.values, count: hdfg.globalVariables.count>
-        dataflowFunctionStarts: hdfg.dataflowFunctionStarts
-        dataflowFunctionCounts: hdfg.dataflowFunctionCounts
-    >
-    state.diagnostics = snapshot.diagnostics
-    state.lowering = <
-        currentSpan: lowering.currentSpan
-        currentFunction: lowering.currentFunction
-        currentProject: lowering.currentProject
-        subgraphStack: lowering.subgraphStack
-        scopeCounter: lowering.scopeCounter
-        loopStack: lowering.loopStack
-        errorSinks: lowering.errorSinks
-    >
-    state.sequenceDataName = snapshot.sequenceDataName
-    state.sequenceLengthName = snapshot.sequenceLengthName
-    state.strings = snapshot.strings
-
-// Run the coupled members from the same pre-unit snapshot in every round and
-// compare the unit's output values, not versions. A round is only a fixpoint
-// when the outputs equal the previous round's outputs.
-fn runTypeGraphUnitStage(ctx: &mut PipelineContext, spec: AnalysisSpec):
-    if memberGraphHasCycle(spec.members) == false:
-        runTypeAnalysisStage(ctx)
-        runHdfgStage(ctx)
-        runGraphDerivationStage(ctx)
-        ctx.unitConverged = true
-        ctx.unitIterations = 1
-        return
-    base := snapshotTypeGraphUnit(&ctx.state)
-    baseCompleteness := ctx.completeness
-    previous := ""
-    converged: bool, mut = false
-    iterations: int, mut = 0
-    while iterations < spec.maxIterations && converged == false:
-        if iterations > 0:
-            restoreTypeGraphUnit(&mut ctx.state, base)
-            ctx.completeness = <
-                hdfgComplete: baseCompleteness.hdfgComplete
-                graphDerivationComplete: baseCompleteness.graphDerivationComplete
-                propertyAnalysisComplete: baseCompleteness.propertyAnalysisComplete
-                constraintComplete: baseCompleteness.constraintComplete
-                obligationsComplete: baseCompleteness.obligationsComplete
-                existenceSettled: baseCompleteness.existenceSettled
-                mappingComplete: baseCompleteness.mappingComplete
-                encodingComplete: baseCompleteness.encodingComplete
-                attestationComplete: baseCompleteness.attestationComplete
-                verificationComplete: baseCompleteness.verificationComplete
-            >
-        runTypeAnalysisStage(ctx)
-        runHdfgStage(ctx)
-        runGraphDerivationStage(ctx)
-        iterations += 1
-        current := typeGraphUnitOutputKey(&ctx.state, &ctx.graph, ctx.completeness)
-        if iterations > 1 && strcmp(current, previous) == 0:
-            converged = true
-        previous = current
-    ctx.unitConverged = converged
-    ctx.unitIterations = iterations
-
 fn runHdfgStage(ctx: &mut PipelineContext):
-    projectIndex: int, mut = 0
-    while projectIndex < sequenceCount(ctx.projectUnits):
+    preGraphBefore := preGraphTypeFactsValueKey(ctx.state.types.preGraph)
+    for projectIndex in 0..sequenceCount(ctx.projectUnits):
         ctx.state.lowering.currentProject = projectIndex
         units := ctx.projectUnits[projectIndex]
-        unitIndex: int, mut = 0
-        while unitIndex < sequenceCount(units):
+        for unitIndex in 0..sequenceCount(units):
             unit := units[unitIndex]
             firstFunction := ctx.unitStarts[projectIndex][unitIndex]
             lowered := lowerDeclarations(&mut ctx.state, declarationsOf(&ctx.syntax, unit), firstFunction)
             ctx.state.diagnostics = [...ctx.state.diagnostics, ...lowered.diagnostics]
-            unitIndex += 1
-        projectIndex += 1
+    materializeDataflowFunctionRanges(&mut ctx.state)
+    materializeSubgraphExits(&mut ctx.state)
+    materializeCaseUpdates(&mut ctx.state)
+    materializeFunctionParameters(&mut ctx.state)
+    materializeDataflowGraph(&mut ctx.state)
+    materializeVariableTables(&mut ctx.state)
     // The semantic HDFG records argument order on each consuming node and does
     // not allocate contiguous slots. The encoding pass materializes the packed
     // runs and Move copies; the graph itself stays encoding-free.
@@ -940,45 +895,70 @@ fn runHdfgStage(ctx: &mut PipelineContext):
     // Variable type slots belong to the graph value; fill them before the graph is
     // declared complete so GraphDerivation does not rewrite the HDFG.
     fillVariableTypesFromNodes(&mut ctx.state)
+    materializeVariableTables(&mut ctx.state)
+    if strcmp(preGraphBefore, preGraphTypeFactsValueKey(ctx.state.types.preGraph)) != 0:
+        ctx.state.diagnostics = [...ctx.state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "HDFGBuilder mutated TypeFacts[PreGraph]", <start: <file: 0, line: 1, column: 1>, end: <file: 0, line: 1, column: 1>>)]
     ctx.completeness = ctx.completeness... { hdfgComplete: true }
 
 fn runGraphDerivationStage(ctx: &mut PipelineContext):
+    preGraphBefore := preGraphTypeFactsValueKey(ctx.state.types.preGraph)
+    timingOn := ctx.state.timingDiagnostics
+    partStarted := pipelineNowMs()
     // Graph derivation: task origins are rebuilt from the Spawn nodes.
     ctx.graph = ctx.graph... { taskValues: taskOriginsOf(&ctx.state.hdfg) }
     // Post-graph type facts: node result types are derived from the HDFG and the
-    // pre-graph type facts; the HDFG nodes themselves are not rewritten.
-    nodeTypes := assignNodeTypes(&mut ctx.state)
-    ctx.state.types.postGraph.nodeTypes = nodeTypes
+    // pre-graph type facts into a private post-graph type table; the HDFG and
+    // TypeFacts[PreGraph] are not rewritten.
+    ctx.typePost = derivePostGraphTypeFacts(&ctx.state)
+    if timingOn:
+        td := pipelineNowMs()
+        writeErr("graph derivation types " + intStr(td - partStarted) + "ms\n")
+        partStarted = td
     // Dynamic dispatch targets resolve only after types exist, because the receiver's type decides the impl.
     // The resolved call structure is GraphFacts; the HDFG's raw call records stay untouched.
-    ctx.graph = ctx.graph... { graphCallEdges: resolvedCallEdgesOf(&ctx.state), functionDomains: graphFunctionDomainsOf(&ctx.state), regionProfiles: classificationProfilesOf(&ctx.state.hdfg) }
-    ctx.state.diagnostics = [...ctx.state.diagnostics, ...checkImplSatisfaction(&mut ctx.state)]
+    callStarted := pipelineNowMs()
+    resolvedCalls := resolvedCallEdgesOf(&ctx.state)
+    callResolved := pipelineNowMs()
+    domains := graphFunctionDomainsOf(&ctx.state)
+    callDomains := pipelineNowMs()
+    profiles := classificationProfilesOf(&ctx.state.hdfg, &ctx.state.hdfgDerived)
+    ctx.graph = ctx.graph... { graphCallEdges: resolvedCalls, functionDomains: domains, regionProfiles: profiles }
+    if timingOn:
+        callFinished := pipelineNowMs()
+        writeErr("graph derivation calls " + intStr(callFinished - callStarted) + "ms (edges " + intStr(callResolved - callStarted) + "ms domains " + intStr(callDomains - callResolved) + "ms profiles " + intStr(callFinished - callDomains) + "ms)\n")
+        partStarted = callFinished
+    // Interface verification creates type terms while comparing method signatures.
+    // Keep that work in a private workspace: GraphDerivation must not rewrite the
+    // pre-graph type fact.
+    interfaceState: CompilerState, mut = typeWorkspaceState(&ctx.state, copyPreGraphTypeFacts(ctx.state.types.preGraph))
+    ctx.state.diagnostics = [...ctx.state.diagnostics, ...checkImplSatisfaction(&mut interfaceState)]
+    if timingOn:
+        writeErr("graph derivation interfaces " + intStr(pipelineNowMs() - partStarted) + "ms\n")
+    if strcmp(preGraphBefore, preGraphTypeFactsValueKey(ctx.state.types.preGraph)) != 0:
+        ctx.state.diagnostics = [...ctx.state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "GraphDerivation mutated TypeFacts[PreGraph]", <start: <file: 0, line: 1, column: 1>, end: <file: 0, line: 1, column: 1>>)]
     ctx.completeness = ctx.completeness... { graphDerivationComplete: true }
 
 fn constraintFunctionOfNode(state: &CompilerState, nodeIndex: int) -> int?:
     count := sequenceCount(state.hdfg.dataflowFunctionStarts)
-    index: int, mut = 0
-    while index < count:
+    for index in 0..count:
         start := state.hdfg.dataflowFunctionStarts[index]
         if index < sequenceCount(state.hdfg.dataflowFunctionCounts):
             size := state.hdfg.dataflowFunctionCounts[index]
             if nodeIndex >= start && nodeIndex < start + size:
                 return index
-        index += 1
     return none
 
 fn constraintFactsOf(state: &CompilerState) -> ConstraintFacts:
     constraints: [ConstraintFact], mut = []
-    nodeIndex: int, mut = 0
     count := sequenceCount(state.hdfg.nodes)
-    while nodeIndex < count:
+    for nodeIndex in 0..count:
         node := state.hdfg.nodes[nodeIndex]
         if node.operation == IROp::Directive:
             kind := match node.auxiliary:
                 | none => -1
                 | found => found
-            span := match nodeIndex < sequenceCount(state.hdfg.nodeSources):
-                | true => state.hdfg.nodeSources[nodeIndex]
+            span := match nodeIndex < sequenceCount(state.hdfgDerived.nodeSources):
+                | true => state.hdfgDerived.nodeSources[nodeIndex]
                 | false => none
             constraints = [...constraints, <
                 nodeIndex: nodeIndex
@@ -987,7 +967,6 @@ fn constraintFactsOf(state: &CompilerState) -> ConstraintFacts:
                 functionIndex: constraintFunctionOfNode(state, nodeIndex)
                 sourceSpan: span
             >]
-        nodeIndex += 1
     return <constraints: constraints>
 
 fn runConstraintExtractionStage(ctx: &mut PipelineContext):
@@ -996,16 +975,36 @@ fn runConstraintExtractionStage(ctx: &mut PipelineContext):
 
 fn runPropertyAnalysisStage(ctx: &mut PipelineContext):
     // Error sets and purity are graph facts. They run after the final edge set, so dynamic dispatch resolution is part of their input.
+    cache: PointerAnalysisCache, mut = newPreparedPointerAnalysisCache(&ctx.state)
     ctx.property = ctx.property... { graphFunctionEffects: graphEffectRowsOf(&ctx.state, &ctx.graph) }
-    ctx.property = ctx.property... { functionPurity: graphPurityOf(&ctx.state, &ctx.graph) }
-    pointers := propertyPointerFactsOf(&ctx.state, &ctx.graph)
+    functionEffectSchemes: [EffectScheme], mut = []
+    for symbolIndex in 0..sequenceCount(ctx.state.bindings.symbols):
+        row := emptyEffect()
+        functionIndex := propertyFunctionIndexForSymbol(ctx.state, symbolIndex)
+        if functionIndex >= 0 && functionIndex < sequenceCount(ctx.property.graphFunctionEffects):
+            row = ctx.property.graphFunctionEffects[functionIndex]
+        functionEffectSchemes = [...functionEffectSchemes, <row: row, constraints: []>]
+    ctx.property = ctx.property... { functionEffects: functionEffectSchemes }
+    ctx.property = ctx.property... { functionPurity: graphPurityOf(&mut cache, &ctx.state, &ctx.graph) }
+    pointers := propertyPointerFactsOf(&mut cache, &ctx.state, &ctx.graph)
+    solutionSpaces := solutionSpacesOf(&ctx.state, hdfgValueKey(ctx.state.hdfg), &ctx.graph)
+    determinism := propertyDeterminismFactsOf(&mut cache, &ctx.state, &ctx.graph)
+    resources := propertyResourceFactsOf(&mut cache, &ctx.state, &ctx.graph)
+    aliases := propertyPointerAliasFactsOf(&ctx.state, pointers)
+    bytePermission := bytePermissionAnalyze(&mut cache, &ctx.state, pointers)
+    pointerDiagnostics := pointerSemanticsAnalyze(&mut cache, &mut ctx.state, pointers)
+    ctx.state.diagnostics = [...ctx.state.diagnostics, ...bytePermission.diagnostics, ...pointerDiagnostics]
     ctx.property = ctx.property... {
-        solutionSpaces: solutionSpacesOf(&ctx.state, hdfgValueKey(ctx.state.hdfg), &ctx.graph)
-        determinism: propertyDeterminismFactsOf(&ctx.state, &ctx.graph)
-        resources: propertyResourceFactsOf(&ctx.state, &ctx.graph)
+        solutionSpaces: solutionSpaces
+        determinism: determinism
+        resources: resources
         pointers: pointers
-        pointerAliases: propertyPointerAliasFactsOf(&ctx.state, pointers)
+        pointerAliases: aliases
+        bytePermissions: bytePermission.facts
+        bytePermissionSummaries: bytePermission.summaries
+        bytePermissionObligations: bytePermission.obligations
     }
+    ctx.propertyKey = propertyFactsValueKey(ctx.property)
     ctx.completeness = ctx.completeness... { propertyAnalysisComplete: true }
 
 fn runObligationGenerationStage(ctx: &mut PipelineContext):
@@ -1013,39 +1012,19 @@ fn runObligationGenerationStage(ctx: &mut PipelineContext):
     ctx.completeness = ctx.completeness... { obligationsComplete: true }
 
 fn runSettlementStage(ctx: &mut PipelineContext, sched: Scheduler):
-    // Settlement consumes the HDFG and PreGraph type facts, not hidden state
-    // fields. The fallbacks only cover a missing fact in an invalid schedule;
-    // a valid schedule has already installed both records.
-    hdfg := match schedulerFactValue(sched, fsKey(FactFamily::Hdfg, ScopeKind::Closure, 0)):
-        | FactValue::HdfgValue(<graph: graph>) => graph
-        | _ => ctx.state.hdfg
-    parameters := match schedulerFactValue(sched, fsKey(FactFamily::Type, ScopeKind::Closure, 0)):
-        | FactValue::TypePreValue(<facts: pre>) => pre.functionParameters
-        | _ => ctx.state.types.preGraph.functionParameters
-    ctx.existence = existenceLatticeOf(hdfg, parameters)
+    // The stage requirements have already installed the current facts into the
+    // context; read them there instead of copying the typed fact values again.
+    pre := ctx.state.types.preGraph
+    ctx.existence = existenceLatticeOf(&ctx.state.hdfg, &ctx.state.hdfgDerived, ctx.state.hdfg.functionParameters, pre.functions, ctx.property.pointers, &ctx.graph)
+    ctx.existenceKey = existenceLatticeValueKey(ctx.existence)
     ctx.completeness = ctx.completeness... { existenceSettled: true }
 
 fn runMappingStage(ctx: &mut PipelineContext, sched: Scheduler):
-    hdfg := match schedulerFactValue(sched, fsKey(FactFamily::Hdfg, ScopeKind::Closure, 0)):
-        | FactValue::HdfgValue(<graph: graph>) => graph
-        | _ => ctx.state.hdfg
-    graph := match schedulerFactValue(sched, fsKey(FactFamily::Graph, ScopeKind::Closure, 0)):
-        | FactValue::GraphValue(<facts: facts>) => facts
-        | _ => ctx.graph
-    target := match schedulerFactValue(sched, fsKey(FactFamily::Target, ScopeKind::Closure, 0)):
-        | FactValue::TargetValue(<profile: profile>) => profile
-        | _ => ctx.target
-    ctx.mapping = buildMappingPlan(&hdfg, &graph, target)
+    ctx.mapping = buildMappingPlan(&ctx.state.hdfg, &ctx.graph, ctx.target, ctx.propertyKey, ctx.existenceKey)
     ctx.completeness = ctx.completeness... { mappingComplete: true }
 
 fn runMappingVerificationStage(ctx: &mut PipelineContext, sched: Scheduler):
-    plan := match schedulerFactValue(sched, fsKey(FactFamily::Mapping, ScopeKind::Closure, 0)):
-        | FactValue::MappingValue(<plan: found>) => found
-        | _ => ctx.mapping
-    target := match schedulerFactValue(sched, fsKey(FactFamily::Target, ScopeKind::Closure, 0)):
-        | FactValue::TargetValue(<profile: profile>) => profile
-        | _ => ctx.target
-    ctx.mappingReceipt = verifyMappingPlan(plan, target)
+    ctx.mappingReceipt = verifyMappingPlan(ctx.mapping, ctx.target, &ctx.state.hdfg, &ctx.graph, ctx.propertyKey, ctx.existenceKey)
     for problem in ctx.mappingReceipt.problems:
         span: Span = <start: <file: 0, line: 1, column: 1>, end: <file: 0, line: 1, column: 1>>
         ctx.state.diagnostics = [...ctx.state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "mapping verification: " + problem, span)]
@@ -1057,7 +1036,7 @@ fn materializeFactValue(typed: FactValue, ctx: &mut PipelineContext):
         | FactValue::SyntaxValue(<facts: facts>) => ctx.syntax = facts
         | FactValue::BindingValue(<facts: facts>) => ctx.state.bindings = facts
         | FactValue::TypePreValue(<facts: facts>) => ctx.state.types.preGraph = facts
-        | FactValue::TypePostValue(<facts: facts>) => ctx.state.types.postGraph = facts
+        | FactValue::TypePostValue(<facts: facts>) => ctx.typePost = facts
         | FactValue::HdfgValue(<graph: graph>) => ctx.state.hdfg = graph
         | FactValue::GraphValue(<facts: facts>) => ctx.graph = facts
         | FactValue::ConstraintValue(<facts: facts>) => ctx.constraints = facts
@@ -1069,27 +1048,72 @@ fn materializeFactValue(typed: FactValue, ctx: &mut PipelineContext):
         | FactValue::EncodingValue(<input: input>) => ctx.encoding = input
         | FactValue::VerificationValue(<facts: facts>) => ctx.verification = facts
         | FactValue::AttestationValue(<attestation: attestation>) => ctx.attestation = attestation
+        | FactValue::DigestValue => next
         | FactValue::CompleteValue => next
         | FactValue::NoValue => next
 
 // A stage starts from the facts its declaration requires. The typed fact values
 // are the handoff; CompilerState/PipelineContext fields are the working copies
 // the stage mutates while producing its own outputs.
+fn recordStageRead(ctx: &mut PipelineContext, entry: FactEntry):
+    for existing in ctx.runtimeReads:
+        if factKeyEquals(existing.key, entry.key) && existing.version == entry.version:
+            return
+    ctx.runtimeReads = [...ctx.runtimeReads, <key: entry.key, version: entry.version>]
+
+fn stageFactValue(ctx: &mut PipelineContext, sched: Scheduler, key: FactKey) -> FactValue:
+    return match schedulerFact(sched, key):
+        | none => FactValue::NoValue
+        | entry =>
+            recordStageRead(ctx, entry)
+            entry.value
+
+fn materializedFactValueKey(ctx: &PipelineContext, key: FactKey) -> string:
+    for entry in ctx.materializedFacts:
+        if factKeyEquals(entry.key, key):
+            return entry.valueKey
+    return ""
+
+fn rememberMaterializedFact(ctx: &mut PipelineContext, key: FactKey, valueKey: string):
+    for index in 0..sequenceCount(ctx.materializedFacts):
+        if factKeyEquals(ctx.materializedFacts[index].key, key):
+            ctx.materializedFacts = replaceItem(ctx.materializedFacts, index, <key: key, valueKey: valueKey>)
+            return
+    ctx.materializedFacts = [...ctx.materializedFacts, <key: key, valueKey: valueKey>]
+
 fn materializeStageInputs(sched: Scheduler, spec: AnalysisSpec, ctx: &mut PipelineContext):
     for requirement in spec.requirements:
         for entry in sched.facts:
             if requirementMatchesKey(requirement, entry.key):
-                materializeFactValue(entry.value, ctx)
+                recordStageRead(ctx, entry)
+                if strcmp(materializedFactValueKey(ctx, entry.key), entry.valueKey) != 0:
+                    materializeFactValue(entry.value, ctx)
+                    rememberMaterializedFact(ctx, entry.key, entry.valueKey)
+    for gate in spec.gates:
+        found := schedulerFact(sched, gate)
+        match found:
+            | none => next
+            | entry => recordStageRead(ctx, entry)
+
+fn pipelineNowMs() -> int:
+    point := monotonic()
+    catch:
+        | _ => return 0
+    return point.nanoseconds / 1000000
 
 fn runPipelineStage(sched: Scheduler, index: int, ctx: &mut PipelineContext) -> Scheduler:
     spec := sched.tasks[index].spec
+    timingOn := ctx.state.timingDiagnostics
+    stageStarted: int, mut = 0
+    if timingOn:
+        stageStarted = pipelineNowMs()
+    ctx.runtimeReads = []
     materializeStageInputs(sched, spec, ctx)
     match spec.name:
         | "TargetLoad" => runTargetLoadStage(ctx)
         | "SourceLoad" => runSourceLoadStage(ctx)
         | "Syntax" => runSyntaxStage(ctx)
         | "Binding" => runBindingStage(ctx)
-        | "TypeGraphUnit" => runTypeGraphUnitStage(ctx, spec)
         | "TypeAnalysis" => runTypeAnalysisStage(ctx)
         | "HDFGBuilder" => runHdfgStage(ctx)
         | "GraphDerivation" => runGraphDerivationStage(ctx)
@@ -1103,42 +1127,62 @@ fn runPipelineStage(sched: Scheduler, index: int, ctx: &mut PipelineContext) -> 
         | "EncodingVerification" => runEncodingVerificationStage(ctx, sched)
         | "Attestation" => runAttestationStage(ctx, sched)
         | _ => next
+    if timingOn:
+        writeErr("stage " + spec.name + " " + intStr(pipelineNowMs() - stageStarted) + "ms\n")
     report: FactReport, mut = stageFactReport(sched, spec, ctx)
-    if spec.name == "TypeGraphUnit":
-        report = report... { converged: ctx.unitConverged, iterations: ctx.unitIterations }
-    return schedulerReport(sched, index, report)
+    for written in report.writes:
+        rememberMaterializedFact(ctx, written.key, written.valueKey)
+    nextSched := schedulerReport(sched, index, report)
+    return nextSched
 
 @[!pub]
 fn buildProjects(state: CompilerState, projects: [ProjectInput]) -> ProjectBuild:
     return buildProjectsWithEncoding(state, projects, false, "")
 
 fn buildProjectsWithEncoding(state: CompilerState, projects: [ProjectInput], includeEncoding: bool, compilerIdentity: string) -> ProjectBuild:
+    return buildProjectsWithEncodingTarget(state, projects, includeEncoding, compilerIdentity, defaultTargetProfile())
+
+fn buildProjectsWithEncodingTarget(state: CompilerState, projects: [ProjectInput], includeEncoding: bool, compilerIdentity: string, target: TargetProfile) -> ProjectBuild:
+    return buildProjectsWithEncodingTargetProbe(state, projects, includeEncoding, compilerIdentity, target, emptySourceProbe(), true)
+
+fn buildProjectForCheck(state: CompilerState, name: int, files: [ProjectFile], references: [int]) -> ProjectBuild:
+    return buildProjectsWithEncodingTargetProbe(state, [<name: name, files: files, references: references>], false, "", defaultTargetProfile(), emptySourceProbe(), false)
+
+fn buildProjectForCheckFromSourceProbe(state: CompilerState, name: int, files: [ProjectFile], references: [int], probe: SourceProbe) -> ProjectBuild:
+    return buildProjectsWithEncodingTargetProbe(state, [<name: name, files: files, references: references>], false, "", defaultTargetProfile(), probe, false)
+
+fn buildProjectsWithEncodingTargetProbe(state: CompilerState, projects: [ProjectInput], includeEncoding: bool, compilerIdentity: string, target: TargetProfile, sourceProbeData: SourceProbe, retainFull: bool) -> ProjectBuild:
     ctx: PipelineContext, mut = <
         state: state
-        source: <files: [], main: none, prelude: none>
+        source: sourceProbeData.source
         syntax: <declarations: [], moduleSegments: []>
         graph: <graphCallEdges: [], taskValues: [], functionDomains: [], regionProfiles: []>
         constraints: <constraints: []>
         obligations: <obligations: []>
+        typePost: <nodeTypes: [], typeRows: [], typeTerms: [], typeItems: []>
         projects: projects
         projectUnits: []
         graphs: <graphs: []>
         unitStarts: []
-        closure: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
-        closureIdentity: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
-        sourceFileIds: []
-        target: defaultTargetProfile()
-        mapping: <targetKey: "", nodes: []>
+        closure: sourceProbeData.closure
+        closureIdentity: sourceProbeData.closureIdentity
+        sourceFileIds: sourceProbeData.sourceFileIds
+        sourceLoaded: sourceProbeData.loaded
+        target: target
+        mapping: <targetKey: "", propertyKey: "", existenceKey: "", nodes: []>
         mappingReceipt: <planKey: "", targetKey: "", verified: false, problems: []>
         existence: <entries: []>
         completeness: <hdfgComplete: false, graphDerivationComplete: false, propertyAnalysisComplete: false, constraintComplete: false, obligationsComplete: false, existenceSettled: false, mappingComplete: false, encodingComplete: false, attestationComplete: false, verificationComplete: false>
-        property: <functionEffects: [], graphFunctionEffects: [], functionPurity: [], solutionSpaces: [], determinism: [], resources: [], pointers: [], pointerAliases: []>
+        property: <functionEffects: [], graphFunctionEffects: [], functionPurity: [], solutionSpaces: [], determinism: [], resources: [], pointers: [], pointerAliases: [], bytePermissions: [], bytePermissionSummaries: [], bytePermissionObligations: []>
         compilerIdentity: compilerIdentity
         encoding: emptyEncodingInput()
         verification: <mappingReceiptVerified: false, encodingRoundTrip: false, problems: []>
         attestation: emptyArtifactAttestation()
-        unitConverged: true
-        unitIterations: 1
+        cirText: ""
+        runtimeReads: []
+        materializedFacts: []
+        propertyKey: ""
+        existenceKey: ""
     >
     specs := pipelineStageSpecsWithEncoding(includeEncoding)
     for problem in schedulerValidate(specs):
@@ -1156,35 +1200,80 @@ fn buildProjectsWithEncoding(state: CompilerState, projects: [ProjectInput], inc
     for problem in schedulerStuck(sched):
         span: Span = <start: <file: 0, line: 1, column: 1>, end: <file: 0, line: 1, column: 1>>
         ctx.state.diagnostics = [...ctx.state.diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::IceUnexpected, "stage scheduler: " + problem, span)]
+    if retainFull:
+        return <
+            state: ctx.state
+            source: ctx.source
+            syntax: ctx.syntax
+            graph: ctx.graph
+            constraints: ctx.constraints
+            obligations: ctx.obligations
+            typePost: ctx.typePost
+            graphs: ctx.graphs
+            diagnostics: ctx.state.diagnostics
+            closure: ctx.closure
+            closureIdentity: ctx.closureIdentity
+            scheduler: sched
+            targetProfile: ctx.target
+            mapping: ctx.mapping
+            mappingReceipt: ctx.mappingReceipt
+            existence: ctx.existence
+            property: ctx.property
+            completeness: ctx.completeness
+            encodingInput: ctx.encoding
+            verification: ctx.verification
+            attestation: ctx.attestation
+            cirText: ctx.cirText
+        >
+    // Check-only builds consume source, diagnostics and closure identity. Avoid
+    // copying the large graph/property/HDFG records into a temporary result that
+    // the caller immediately discards.
     return <
-        state: ctx.state
+        state: emptyCompilerState()
         source: ctx.source
-        syntax: ctx.syntax
-        graph: ctx.graph
-        constraints: ctx.constraints
-        obligations: ctx.obligations
-        graphs: ctx.graphs
+        syntax: <declarations: [], moduleSegments: []>
+        graph: <graphCallEdges: [], taskValues: [], functionDomains: [], regionProfiles: []>
+        constraints: <constraints: []>
+        obligations: <obligations: []>
+        typePost: <nodeTypes: [], typeRows: [], typeTerms: [], typeItems: []>
+        graphs: <graphs: []>
         diagnostics: ctx.state.diagnostics
-        closure: ctx.closure
+        closure: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
         closureIdentity: ctx.closureIdentity
-        scheduler: sched
-        targetProfile: ctx.target
-        mapping: ctx.mapping
-        mappingReceipt: ctx.mappingReceipt
-        existence: ctx.existence
-        property: ctx.property
+        scheduler: <tasks: [], facts: [], scopeVersions: [], revision: 0, producers: [], factDependents: [], scopeDependents: [], requirementDependents: [], gateDependents: []>
+        targetProfile: defaultTargetProfile()
+        mapping: <targetKey: "", propertyKey: "", existenceKey: "", nodes: []>
+        mappingReceipt: <planKey: "", targetKey: "", verified: false, problems: []>
+        existence: <entries: []>
+        property: <functionEffects: [], graphFunctionEffects: [], functionPurity: [], solutionSpaces: [], determinism: [], resources: [], pointers: [], pointerAliases: [], bytePermissions: [], bytePermissionSummaries: [], bytePermissionObligations: []>
         completeness: ctx.completeness
-        encodingInput: ctx.encoding
-        verification: ctx.verification
-        attestation: ctx.attestation
-        unitConverged: ctx.unitConverged
-        unitIterations: ctx.unitIterations
+        encodingInput: emptyEncodingInput()
+        verification: <mappingReceiptVerified: false, encodingRoundTrip: false, problems: []>
+        attestation: emptyArtifactAttestation()
+        cirText: ""
     >
 
 // Incremental driver pre-check: load the source closure first (without parsing
 // or deriving) and report whether the previous compilation still matches. The
 // derivation is a cache of the identity, not an authority.
-fn sourceClosureProbeIdentity(state: CompilerState, projects: [ProjectInput]) -> SourceClosureIdentity:
+type SourceProbe = <
+    source: SourceManager
+    closure: SourceClosure
+    closureIdentity: SourceClosureIdentity
+    sourceFileIds: [[int]]
+    loaded: bool
+>
+
+fn emptySourceProbe() -> SourceProbe:
+    return <
+        source: <files: [], main: none, prelude: none>
+        closure: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
+        closureIdentity: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
+        sourceFileIds: []
+        loaded: false
+    >
+
+fn sourceProbe(state: CompilerState, projects: [ProjectInput]) -> SourceProbe:
     probe: PipelineContext, mut = <
         state: state
         source: <files: [], main: none, prelude: none>
@@ -1192,6 +1281,7 @@ fn sourceClosureProbeIdentity(state: CompilerState, projects: [ProjectInput]) ->
         graph: <graphCallEdges: [], taskValues: [], functionDomains: [], regionProfiles: []>
         constraints: <constraints: []>
         obligations: <obligations: []>
+        typePost: <nodeTypes: [], typeRows: [], typeTerms: [], typeItems: []>
         projects: projects
         projectUnits: []
         graphs: <graphs: []>
@@ -1199,21 +1289,34 @@ fn sourceClosureProbeIdentity(state: CompilerState, projects: [ProjectInput]) ->
         closure: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
         closureIdentity: <roots: [], modules: [], relations: [], files: [], semanticOptions: []>
         sourceFileIds: []
+        sourceLoaded: false
         target: defaultTargetProfile()
-        mapping: <targetKey: "", nodes: []>
+        mapping: <targetKey: "", propertyKey: "", existenceKey: "", nodes: []>
         mappingReceipt: <planKey: "", targetKey: "", verified: false, problems: []>
         existence: <entries: []>
         completeness: <hdfgComplete: false, graphDerivationComplete: false, propertyAnalysisComplete: false, constraintComplete: false, obligationsComplete: false, existenceSettled: false, mappingComplete: false, encodingComplete: false, attestationComplete: false, verificationComplete: false>
-        property: <functionEffects: [], graphFunctionEffects: [], functionPurity: [], solutionSpaces: [], determinism: [], resources: [], pointers: [], pointerAliases: []>
+        property: <functionEffects: [], graphFunctionEffects: [], functionPurity: [], solutionSpaces: [], determinism: [], resources: [], pointers: [], pointerAliases: [], bytePermissions: [], bytePermissionSummaries: [], bytePermissionObligations: []>
         compilerIdentity: ""
         encoding: emptyEncodingInput()
         verification: <mappingReceiptVerified: false, encodingRoundTrip: false, problems: []>
         attestation: emptyArtifactAttestation()
-        unitConverged: true
-        unitIterations: 1
+        cirText: ""
+        runtimeReads: []
+        materializedFacts: []
+        propertyKey: ""
+        existenceKey: ""
     >
     runSourceLoadStage(&mut probe)
-    return probe.closureIdentity
+    return <
+        source: probe.source
+        closure: probe.closure
+        closureIdentity: probe.closureIdentity
+        sourceFileIds: probe.sourceFileIds
+        loaded: true
+    >
+
+fn sourceClosureProbeIdentity(state: CompilerState, projects: [ProjectInput]) -> SourceClosureIdentity:
+    return sourceProbe(state, projects).closureIdentity
 
 // Project display names do not participate in the closure identity; the probe
 // only loads roots, imports and module paths from the project file lists.
@@ -1226,17 +1329,15 @@ fn sourceClosureUnchanged(previousIdentity: SourceClosureIdentity, projects: [Pr
 // graph-integrity error rather than a later backend failure.
 fn verifyEncodedControlFlow(state: &mut CompilerState) -> [Diagnostic]:
     diagnostics: [Diagnostic], mut = []
-    index: int, mut = 0
     count := sequenceCount(state.hdfg.nodes)
-    while index < count:
+    for index in 0..count:
         node := state.hdfg.nodes[index]
         if node.operation == IROp::Jump:
             target := match node.operand1:
                 | none => -1
                 | found => found
             if target < 0 || target >= count:
-                diagnostics = [...diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::TaAssign, "jump at node " + intStr(index) + " has no target label", <start: 0, end: 0>)]
+                diagnostics = [...diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::TaAssign, "jump at node " + intStr(index) + " has no target label", emptySpan())]
             else if state.hdfg.nodes[target].operation != IROp::Label:
-                diagnostics = [...diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::TaAssign, "jump at node " + intStr(index) + " targets a non-label node", <start: 0, end: 0>)]
-        index += 1
+                diagnostics = [...diagnostics, diagnosticOf(DiagnosticSeverity::Error, ErrorCode::TaAssign, "jump at node " + intStr(index) + " targets a non-label node", emptySpan())]
     return diagnostics

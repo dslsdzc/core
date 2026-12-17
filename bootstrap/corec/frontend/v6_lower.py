@@ -43,6 +43,18 @@ from corec.syntax.ast import (
 _INT_FIELDS = {'tabledCount', 'count', 'length', 'size', 'stride', 'offset', 'kind', 'tag', 'id', 'pos'}
 
 
+_FIELDS_CACHE = {}
+
+
+def _node_fields(node):
+    cls = type(node)
+    cached = _FIELDS_CACHE.get(cls)
+    if cached is None:
+        cached = fields(cls) if is_dataclass(cls) else ()
+        _FIELDS_CACHE[cls] = cached
+    return cached
+
+
 def _type_name(t):
     if t is None:
         return None
@@ -147,10 +159,10 @@ def _walk(node, env, returns):
         return [_walk(x, env, returns) for x in node]
     if isinstance(node, tuple):
         return tuple(_walk(x, env, returns) for x in node)
-    if is_dataclass(node):
-        for f in fields(node):
-            setattr(node, f.name, _walk(getattr(node, f.name), env, returns))
-        return node
+    node_fields = _node_fields(node)
+    for f in node_fields:
+        setattr(node, f.name, _walk(getattr(node, f.name), env, returns))
+    return node
     return node
 
 
@@ -282,9 +294,9 @@ def _synthesize_relation_types(decl, synthesized_names):
             return [walk(x) for x in node]
         if isinstance(node, tuple):
             return tuple(walk(x) for x in node)
-        if is_dataclass(node):
-            for f in fields(node):
-                setattr(node, f.name, walk(getattr(node, f.name)))
+        node_fields = _node_fields(node)
+        for f in node_fields:
+            setattr(node, f.name, walk(getattr(node, f.name)))
         return node
 
     return walk(decl), synthesized
@@ -643,7 +655,8 @@ def _transform(node, context):
     if isinstance(node, InferredType):
         # v4 管线用 None 表示「由初始化式推断」（`x : auto` / `x : .`）。
         return None
-    if not is_dataclass(node):
+    node_fields = _node_fields(node)
+    if not node_fields:
         return node
     if isinstance(node, Ident) and node.name == 'this':
         return Ident('self')
@@ -733,8 +746,11 @@ def _transform(node, context):
         fields_lowered = [(name, _transform(value, context)) for name, value in node.fields]
         return StructLit([record], fields_lowered)
     if isinstance(node, FunctionRef):
-        # 与 v4 parser 同降级：`fn.name` -> 内部地址内建（运行时 ABI 入口）。
-        return Builtin('addr', [Ident(node.name)])
+        # `fn.name` is a source-level function value. The legacy pipeline has no
+        # function-value ABI, so mark it with an internal-only builtin name that
+        # user source cannot spell; the type checker/IRGen map it to the function
+        # address. This is not the retired `@addr` language form.
+        return Builtin('$fnaddr', [Ident(node.name)])
     if isinstance(node, While):
         # v4 管线没有 While 节点：与 v4 parser 同一降级
         # `while cond:` -> `loop: if !cond: break; body`。
@@ -742,7 +758,7 @@ def _transform(node, context):
         body = _transform(node.block, context)
         guard = ExprStmt(If(UnaryOp('!', cond), Block([BreakStmt()], None), None))
         return Loop(Block([guard] + list(body.stmts), body.expr))
-    for f in fields(node):
+    for f in node_fields:
         setattr(node, f.name, _transform(getattr(node, f.name), context))
     return node
 
