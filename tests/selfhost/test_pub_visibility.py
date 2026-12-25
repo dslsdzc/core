@@ -60,7 +60,7 @@ fn main() -> int:
     x : Bits32 = bits32(7)
     if x.toInt() != 7:
         return 1
-    if BITS32_MASK != 4294967295:
+    if bits32Mask() != 4294967295:
         return 2
     m := intMap()
     m.put(1, 10)

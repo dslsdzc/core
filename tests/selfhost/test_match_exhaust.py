@@ -9,7 +9,7 @@
       修复前实测：缺臂产物照出，未匹配值静默得 0）；无臂 ⇒ 同上；`check` 子命令同拒
   字面量域：int/string/char 无 `_`/绑定臂 ⇒ rc=1 + `error[TM03]` + 无产物（Task 5a）；
       枚举匹配里混字面量臂同样按字面量域判（不再静默放行）
-  软面：重复臂 ⇒ `error[TM04]` **非硬门**（rc=0 + 产物照出）——诊断面登记，非 rc 面收紧
+  软面：重复臂 ⇒ `warning[TM04]` **非硬门**（rc=0 + 产物照出）——诊断面登记，非 rc 面收紧
 
 背景（Task 3 前实测，本套件即其回归）：`EC_TM_*`（9001-9009）此前仅定义零 raise，match
 **零检查**；`match c { Red => 1, Green => 2 }`（缺 Blue）check/build rc=0、产物可跑，
@@ -204,7 +204,7 @@ def main():
         # 软面：重复臂 ⇒ TM04 非硬门（rc=0 + 产物照出）
         case_soft("redundant_arm_soft",
                   COLOR + "fn main() -> int:\n    c := Red()\n    return match c:\n        Red => 1, Red => 2, Green => 3, Blue => 4,\n",
-                  "error[TM04]"),
+                  "warning[TM04]"),
     ]
     passed = sum(1 for x in ok if x is True)
     print(f"{passed}/{len(ok)} passed")

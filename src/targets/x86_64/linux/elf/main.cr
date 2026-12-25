@@ -51,6 +51,8 @@ fn backend_has_extended_flags() -> int:
         return 1
     if cli_has("dump-entries") != 0:
         return 1
+    if cli_has("dump-existence") != 0:
+        return 1
     if cli_has("dump-coexist") != 0:
         return 1
     if cli_has("dump-regassign") != 0:

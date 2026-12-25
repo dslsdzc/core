@@ -20,9 +20,9 @@ Core 的路径：语义保留。IR（HDFG）保留全部语义信息，与执行
 
 现状问题：形式化验证（Coq/Lean 系）学习成本极高，五十年来只在少数专家中使用，正确性证明无法进入主流软件开发流程。
 
-Core 的路径：规约用 Core 语言本身书写（`#check`/`#ensure`/`spec fn`，不需要学数理逻辑），编译器经翻译桥自动编译进 CIC 项，健全性由 CIC 内核 + SMT 证书保证。用户写意图，证明由编译器完成。
+Core 的路径：规约用 Core 语言本身书写（`#check`/`#ensure`/`#invariant`/`#variant`），编译器把可译子集翻译成 McTT 项，健全性由 McTT 内核独立检查；SMT 只搜索候选证书，不是信任根。用户写意图，证明由内核判定。
 
-状态：设计完成（spec-design v2），0 实现。requires/ensures 语法已入 `.cr`（独立 `.corespec` 格式 2026-09 退役，见 `docs/maintainer/adr/adr-0001`），`.csr`、翻译桥、内核绑定待推进。
+状态：设计定稿，M3 实施中。规约语法与 VC 提取已入 `.cr`；CSR1 二进制 sidecar 与闭 Nat 证书通道已接入 `corec` + `build/kernel`；开放/不可译 VC 保持 unproven/unsupported，未冒充已验证。
 
 ## 目标三：一门语言覆盖从零基础到系统编程的完整路径
 

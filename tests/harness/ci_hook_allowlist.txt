@@ -67,3 +67,4 @@ tests/bootstrap/test_modules.py	未挂（历史缺口）：bootstrap import alia
 #   tools/baseline/rebuild.sh	同上（冻结基线重建）
 #   tools/baseline/warm_leg.sh / warm_run.sh	未挂（手工暖态广度路径；CI 暖态最小面 = test_warm_cache_gate.py 已挂）
 #   tools/pseudocode_check.py	未挂（文档质量守卫；可选挂）
+tests/m1/run.py	未挂（M1 独立语料基线）：30 档按规范判定，当前 M1 语义未实现 ⇒ 基线按设计为红；不挂 selfhost-tests 以免 CI 长期红。M1 语义落地并转绿后移出本白名单，改挂 src/ci/selfhost_tests.list

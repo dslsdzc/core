@@ -1,8 +1,13 @@
 # Core Spec IR Schema：规约约束层（`.csr`）
 
-> 定位：受众 = 维护者（规约约束层实现者）；状态 = 设计态（未实现）；出处 =（拟）`src/compiler/ccr_io.cr`（.csr 读写，当前零实现）+ `maintainer/design/spec-design.md`。
+> 定位：受众 = 维护者；状态 = **历史设计稿（TagNode/CIC 草案），已被 CSR1/1.0 取代**。
+> 出处 = 旧 `maintainer/design/spec-design.md` 草案。现行唯一规范是
+> [`docs/verifier/csr-format.md`](../../verifier/csr-format.md)（CSR1/1.0）；现行实现是
+> `src/compiler/dump.cr` 的 CSR1 writer + `tests/kernel/csr_check.py` 严格
+> loader；编译器 VC 管线与 CERT 内核检查已接入（A/B/C claim=none）。
 >
-> 本文件是纯设计规格：在 `src/` 的 `.cr` 文件中搜索 `.csr`、`CSR1` 和 `TagNode`，命中数均为 0；`ccr_io.cr` 也没有读写代码。实现前需要先确定 `.csr` 与 `.ccr` 的关系（见 spec-design 第四节注记和 ADR-0001：规约使用 `.cr` 内联并编译进图）。
+> 下方 TagNode/`target_node` 布局只作历史对照，不是实现或兼容依据；`.csr`
+> 不再使用该草案，旧草案不提供迁移读取路径。
 
 ## 概述
 

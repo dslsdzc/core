@@ -1,0 +1,9 @@
+name = "exec_alias"
+
+[execution]
+default = "cpu"
+
+[execution.domain.gpu]
+backend = "cpu"
+device = "0"
+alias = "fast"

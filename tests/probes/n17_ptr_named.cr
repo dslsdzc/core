@@ -1,7 +1,9 @@
-struct NA:
+type NA = <
     x: int
-struct NB:
+>
+type NB = <
     x: int
+>
 fn g(a: *NA, b: *NB) -> int:
     a = b
     return 0

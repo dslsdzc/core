@@ -131,29 +131,47 @@ fn provenance_verify_func(nstart: int, ncount: int):
         op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
         s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
 
+        // Pointer formation bound. A pointer may name an element of its source
+        // object or the one-past position, never anything further. Only a known
+        // non-negative offset is checked; unknown/dynamic offsets keep the
+        // runtime access checks. Dereference has its own span check below.
+        dform := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
+        if dform >= 0:
+            dtform := irv_type(dform)
+            if dtform >= 0 && get_type_kind(dtform) == TYP_PTR:
+                off_form := cell_load(g_offsets, dform * 8)
+                if off_form >= 0:
+                    bf : ., mut = 0
+                    loop:
+                        if bf >= g_pa_alloc_count:
+                            break
+                        if pa_pts_has(dform, bf) != 0:
+                            ext_form := get_alloc_extent(bf)
+                            if ext_form >= 0 && off_form > ext_form:
+                                check_error(EC_TK_INDEX, "pointer arithmetic beyond one-past: offset " + int_str(off_form) + " > extent " + int_str(ext_form) + " (IR cells)", 0, 0)
+                        bf = bf + 1
+
         if (op == IR_DEREF || op == IR_STORE_PTR) && s1 >= 0:
             // Skip checks in unsafe blocks
             if pv_is_in_unsafe(ni) != 0:
                 ni = ni + 1
-                continue
+                next
 
             // Access span in IR cells, from the pointee semantic type. -1 means
             // the type row is unavailable: keep the runtime bounds check.
             span := pv_access_span(s1)
 
             ptr_ti := irv_type(s1)
-            // This check applies only to TYP_PTR values with a non-zero extra field,
-            // which marks an external address space. It does not apply to TYP_REF:
-            // REF extra is the mut flag, so treating it as an address space would
+            // This check applies only to TYP_PTR values whose address-space bit
+            // marks an external address. It does not apply to TYP_REF: REF extra
+            // is the mut flag, so treating it as an address space would
             // reject every &mut dereference. The four EC_TU_DEREF cases in
             // tests/selfhost/test_pointer_safety.py all use `as *T` casts; none use
             // `&x`. Extending the check to REF would create false positives.
-            if ptr_ti >= 0 && get_type_kind(ptr_ti) == TYP_PTR && get_type_extra(ptr_ti) != 0:
-                check_error(EC_TU_DEREF,
-                    "external pointer dereference requires unsafe",
-                    0, 0)
+            if ptr_ti >= 0 && get_type_kind(ptr_ti) == TYP_PTR && ptr_asp(get_type_extra(ptr_ti)) != 0:
+                check_error(EC_TU_DEREF, "external pointer dereference requires unsafe", 0, 0)
                 ni = ni + 1
-                continue
+                next
 
             off := cell_load(g_offsets, s1 * 8)
             runtime_targets : ., mut = 0
@@ -169,19 +187,10 @@ fn provenance_verify_func(nstart: int, ncount: int):
                     alloc_extent := get_alloc_extent(bi)
                     if alloc_extent >= 0 && off >= 0 && span > 0:
                         if span > alloc_extent || off > alloc_extent - span:
-                            check_error(EC_TK_INDEX,
-                                "pointer out of bounds: index " + int_str(off) +
-                                " + span " + int_str(span) +
-                                " > extent " + int_str(alloc_extent) +
-                                " (IR cells)",
-                                0, 0)
+                            check_error(EC_TK_INDEX, "pointer out of bounds: index " + int_str(off) + " + span " + int_str(span) + " > extent " + int_str(alloc_extent) + " (IR cells)", 0, 0)
                     else if alloc_extent >= 0:
                         if span > 0 && span > alloc_extent:
-                            check_error(EC_TK_INDEX,
-                                "pointer access span " + int_str(span) +
-                                " exceeds allocation extent " + int_str(alloc_extent) +
-                                " (IR cells)",
-                                0, 0)
+                            check_error(EC_TK_INDEX, "pointer access span " + int_str(span) + " exceeds allocation extent " + int_str(alloc_extent) + " (IR cells)", 0, 0)
                         else:
                             runtime_targets = runtime_targets + 1
                             runtime_size = alloc_extent
@@ -210,9 +219,7 @@ fn provenance_verify_func(nstart: int, ncount: int):
                     // IR_STORE_PTR has no result, so dest carries the runtime base.
                     cell_store(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST, runtime_base)
             else if needs_runtime != 0 && runtime_targets > 1:
-                check_error(EC_TK_INDEX,
-                    "runtime pointer bounds check has multiple allocation targets",
-                    0, 0)
+                check_error(EC_TK_INDEX, "runtime pointer bounds check has multiple allocation targets", 0, 0)
         ni = ni + 1
 
 fn provenance_verify_all():
@@ -223,7 +230,7 @@ fn provenance_verify_all():
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         provenance_verify_func(nstart, ncount)

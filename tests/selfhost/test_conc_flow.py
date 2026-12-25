@@ -110,7 +110,7 @@ fn main() -> int:
         return 2
     conc_cancel_token(g_t1)
     r1 := chan_recv(g_r1)
-    if r1 != CONC_RESULT_CANCELLED:
+    if r1 != concResultCancelled():
         return r1
     if conc_cancelled(g_t1) == 0:
         return 3
@@ -133,7 +133,7 @@ fn main() -> int:
     g_ch = chan_make(8, 0)
     out := alloc(64)
     r := conc_flow_run_timeout(fn.stuck, 0, out, 20)
-    if r != CONC_RESULT_TIMEOUT:
+    if r != concResultTimeout():
         return r
     conc_flow_reset()
     return 0
@@ -167,7 +167,7 @@ fn main() -> int:
     c := go canceler(0)
     out := alloc(8192)
     r := conc_flow_run(fn.gen, 0, out)
-    if r != CONC_RESULT_CANCELLED:
+    if r != concResultCancelled():
         return r
     if conc_flow_cancelled() == 0:
         return 2
@@ -206,6 +206,168 @@ fn main() -> int:
     return 0
 """
 
+
+MULTI = """\
+import sched
+import chan
+
+flow fn gen(x: int) -> int:
+    yield 7
+    yield 8
+    yield 9
+    return 0
+
+fn main() -> int:
+    sched_init()
+    out := alloc(16 * 8)
+    n := conc_flow_run(fn.gen, 0, out)
+    if n != 3:
+        return 10 + n
+    if cell_load(out, 0) != 7:
+        return 20
+    if cell_load(out, 8) != 8:
+        return 30
+    if cell_load(out, 16) != 9:
+        return 40
+    return 0
+"""
+
+TOKEN_INTERLEAVE = """\
+import sched
+import chan
+
+g_t1 : int, mut = 0
+g_t2 : int, mut = 0
+g_r1 : string, mut
+g_r2 : string, mut
+
+flow fn seq(base: int) -> int:
+    yield base
+    yield base + 1
+    yield base + 2
+    return 0
+
+fn drive(base: int, token: int, ch: string) -> int:
+    out := alloc(64)
+    n := conc_flow_run_token(fn.seq, base, out, token)
+    chan_send(ch, n)
+    chan_send(ch, cell_load(out, 0))
+    chan_send(ch, cell_load(out, 8))
+    chan_send(ch, cell_load(out, 16))
+    return 0
+
+fn main() -> int:
+    sched_init_n(2)
+    g_t1 = conc_cancel_new()
+    g_t2 = conc_cancel_new()
+    if g_t1 < 0 || g_t2 < 0:
+        return 1
+    g_r1 = chan_make(8, 8)
+    g_r2 = chan_make(8, 8)
+    c1 := go drive(10, g_t1, g_r1)
+    c2 := go drive(100, g_t2, g_r2)
+    n1 := chan_recv(g_r1)
+    a0 := chan_recv(g_r1)
+    a1 := chan_recv(g_r1)
+    a2 := chan_recv(g_r1)
+    n2 := chan_recv(g_r2)
+    b0 := chan_recv(g_r2)
+    b1 := chan_recv(g_r2)
+    b2 := chan_recv(g_r2)
+    if n1 != 3 || n2 != 3:
+        return 10 + n1 * 10 + n2
+    if a0 != 10 || a1 != 11 || a2 != 12:
+        return 20 + a0 * 100 + a1 * 10 + a2
+    if b0 != 100 || b1 != 101 || b2 != 102:
+        return 30 + b0 * 100 + b1 * 10 + b2
+    return 0
+"""
+
+CANCEL_AFTER_YIELD = """\
+import sched
+import chan
+
+g_tok : int, mut = 0
+g_sig : string, mut
+g_done : string, mut
+g_out : string, mut
+
+flow fn yielder(x: int) -> int:
+    yield 1
+    conc_yield()
+    chan_send(g_sig, 1)
+    loop:
+        if conc_cancelled(g_tok) != 0:
+            break
+        conc_yield()
+    return 0
+
+fn driver(x: int) -> int:
+    g_out = alloc(64)
+    n := conc_flow_run_token(fn.yielder, 0, g_out, g_tok)
+    chan_send(g_done, n)
+    return 0
+
+fn main() -> int:
+    sched_init_n(2)
+    g_tok = conc_cancel_new()
+    if g_tok < 0:
+        return 1
+    g_sig = chan_make(8, 1)
+    g_done = chan_make(8, 1)
+    c := go driver(0)
+    sig := chan_recv(g_sig)
+    if sig != 1:
+        return 2
+    i : ., mut = 0
+    loop:
+        if i >= 1000000:
+            break
+        if cell_load(g_out, 0) == 1:
+            break
+        syscall3(24, 0, 0, 0)
+        i = i + 1
+    conc_cancel_token(g_tok)
+    r := chan_recv(g_done)
+    if r != concResultCancelled():
+        return 10 + r
+    if cell_load(g_out, 0) != 1:
+        return 20
+    conc_cancel_free(g_tok)
+    return 0
+"""
+
+NESTED_FLOW = """\
+import sched
+import chan
+
+flow fn inner(x: int) -> int:
+    yield x
+    yield x + 1
+    return 0
+
+flow fn outer(x: int) -> int:
+    yield 0
+    inner(x)
+    yield 3
+    return 0
+
+fn main() -> int:
+    sched_init()
+    out := alloc(32 * 8)
+    n := conc_flow_run(fn.outer, 10, out)
+    if n != 4:
+        return 10 + n
+    if cell_load(out, 0) != 0:
+        return 20
+    if cell_load(out, 8) != 10:
+        return 30
+    if cell_load(out, 16) != 11:
+        return 40
+    if cell_load(out, 24) != 3:
+        return 50
+    return 0
+"""
 
 def run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, cwd=BASE, capture_output=True, text=True,
@@ -249,6 +411,10 @@ def main() -> int:
         ("flow_cancel", CANCEL),
         ("flow_timeout", TIMEOUT),
         ("flow_token_isolation", TOKEN),
+        ("flow_multi_yield", MULTI),
+        ("flow_token_interleave", TOKEN_INTERLEAVE),
+        ("flow_cancel_after_yield", CANCEL_AFTER_YIELD),
+        ("flow_nested_call", NESTED_FLOW),
     ]
     ok = True
     for name, source in cases:

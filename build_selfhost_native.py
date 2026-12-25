@@ -28,6 +28,9 @@ sys.path.insert(0, 'bootstrap')
 from compiler_manifest import COREC_FILES
 
 BASE = os.path.dirname(__file__)
+# Per-process runtime object: concurrent builds must not overwrite the object
+# another invocation is about to link (see emit()).
+RUNTIME_OBJ = f'build/runtime.{os.getpid()}.o'
 
 
 # ── 清单分段（按三轴组织——concat = 按确定顺序组合）────────────────────
@@ -236,20 +239,27 @@ class _LogTee:
 
 
 def emit(asm, out_name):
-    """Assemble + link the generated assembly into build/{out_name}."""
+    """Assemble + link the generated assembly into build/{out_name}.
+
+    Intermediate `.s`/`.o` names carry the PID: two concurrent builds otherwise
+    overwrite/delete each other's intermediates between `as` and `ld`, which
+    surfaces as a bogus "cannot find build/<name>.o" or a truncated assembly.
+    """
     os.makedirs('build', exist_ok=True)
-    asm_path = f'build/{out_name}.s'
+    tag = f'.{os.getpid()}'
+    asm_path = f'build/{out_name}{tag}.s'
+    obj_path = f'build/{out_name}{tag}.o'
     with open(asm_path, 'w', encoding='utf-8') as f:
         f.write(asm)
 
-    result = subprocess.run(['as', '-o', f'build/{out_name}.o', asm_path],
+    result = subprocess.run(['as', '-o', obj_path, asm_path],
                             capture_output=True, text=True)
     if result.returncode != 0:
         print(f"  Assembly failed: {result.stderr}")
         sys.exit(1)
 
     result = subprocess.run(['ld', '-o', f'build/{out_name}',
-                             f'build/{out_name}.o', 'build/runtime.o'],
+                             obj_path, RUNTIME_OBJ],
                             capture_output=True, text=True)
     if result.returncode != 0:
         print(f"  Link failed: {result.stderr}")
@@ -267,6 +277,7 @@ def compile_and_assemble(src, label, out_name):
     from corec.frontend.desugar import MatchDesugarer
     from corec.frontend.type_checker import TypeChecker
     from corec.frontend.ir_gen import IRGen
+    from corec.frontend.v6_lower import lower_compilation_unit
     from corec.backend.x86_64_stack_asm import X86_64StackAsmGen
     from corec.utils.module_loader import resolve_imports
 
@@ -274,10 +285,13 @@ def compile_and_assemble(src, label, out_name):
 
     log = io.StringIO()
     with contextlib.redirect_stdout(_LogTee(sys.__stdout__, log)):
-        lex = Lexer(src)
+        # Λ0：自举源已是 V6 文本；bootstrap 默认前端切到 V6（S12/E1）。
+        # v6_lower 只做 V6 AST -> 既有管线形状的适配（Param/具名关系/this）。
+        lex = Lexer(src, v6=True)
         tokens = lex.tokenize()
         print(f"  Tokens: {len(tokens)}")
-        ast = Parser(tokens).parse_compilation_unit()
+        ast = Parser(tokens, v6=True).parse_compilation_unit()
+        ast = lower_compilation_unit(ast)
         resolve_imports(ast)
         resolver = NameResolver()
         resolver.resolve(ast)
@@ -309,12 +323,16 @@ def compile_and_assemble(src, label, out_name):
 def build_runtime():
     """Build the shared runtime .o once."""
     print("--- Runtime (rt.s) ---")
-    result = subprocess.run(['as', '-o', 'build/runtime.o', 'src/runtime/rt.s'],
+    result = subprocess.run(['as', '-o', RUNTIME_OBJ, 'src/runtime/rt.s'],
                             capture_output=True, text=True)
     if result.returncode != 0:
         print(f"  Assembly failed: {result.stderr}")
         sys.exit(1)
-    print("  -> build/runtime.o\n")
+    print(f"  -> {RUNTIME_OBJ}\n")
+    # Stable alias for CI artifact packaging (single build job); linking still
+    # uses the per-process object to avoid concurrent-build races.
+    import shutil
+    shutil.copyfile(RUNTIME_OBJ, 'build/runtime.o')
 
 
 def main():
@@ -402,6 +420,9 @@ def main():
         'src/compiler/ty_shadow.cr',
         'src/compiler/diag.cr',
         'src/compiler/module.cr',
+        # Platform configuration (Core.toml [regions.<ID>]) is referenced by
+        # checker.cr's allocat resolution, so the LSP unit links the same file.
+        'src/compiler/project.cr',
         'src/lsp/_import.cr',
         'src/lsp/json.cr',
         'src/lsp/rpc.cr',

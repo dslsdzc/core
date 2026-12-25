@@ -213,8 +213,10 @@ def main():
                           "fn main() -> int:\n    x : ., mut = 5\n    p := &x\n    c := p[0]\n    return 0\n", "TK01"))
     ok.append(case_reject("t5_neg_index_named",
                           S5 + "fn main() -> int:\n    s := S { a= 1 }\n    c := s[0]\n    return 0\n", "TK01"))
-    ok.append(case_reject("t5_neg_index_tuple",
-                          "fn main() -> int:\n    t := (1,2)\n    c := t[0]\n    return 0\n", "TK01"))
+    # Tuple indexing with a literal subscript is now supported (parity A/B);
+    # a dynamic subscript on a tuple remains rejected.
+    ok.append(case_reject("t5_neg_index_tuple_dynamic",
+                          "fn main() -> int:\n    t := (1,2)\n    i := 0\n    c := t[i]\n    return 0\n", "TK01"))
     ok.append(case_reject("t5_neg_index_dyn",
                           "fn main() -> int:\n    d : dyn = 5\n    c := d[0]\n    return 0\n", "TK01"))
     # 登记面（现状静默；本次断言「不动」= P3 收紧面）：

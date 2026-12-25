@@ -223,12 +223,12 @@ fn main() -> int:
     ch := chan_make(8, 0)
     out := alloc(8)
     chan_close(ch)
-    if conc_sched_send_int_status(ch, 1) != CONC_CHAN_CLOSED:
+    if conc_sched_send_int_status(ch, 1) != concChanClosed():
         return 1
-    if conc_sched_recv_int_status(ch, out) != CONC_CHAN_CLOSED:
+    if conc_sched_recv_int_status(ch, out) != concChanClosed():
         return 2
     bad := alloc(8)
-    if conc_sched_send_int_status(bad, 1) != CONC_CHAN_INVALID:
+    if conc_sched_send_int_status(bad, 1) != concChanInvalid():
         return 3
     return 0
 """

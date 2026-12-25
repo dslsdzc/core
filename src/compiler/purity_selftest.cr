@@ -39,17 +39,20 @@ fn ps_check_b(name: string, got: bool, want: bool) -> int:
 // Run one full frontend pass and IR generation. The order matches main.cr run, without the file cache.
 fn ps_compile(src: string) -> int:
     reset_frontend_state()
+    // Λ0: the imported stdlib units are V6 text; the selftest pipeline must read
+    // them with the same frontend as every other build face.
+    g_v6_mode = 1
     g_source = src
-    g_error_count = 0
+    d := parse_diag_new()
     g_source_dir = ""
     sm_reset()
     g_source_path = "<purity_selftest>"
     source_file := sm_add_virtual("<purity_selftest>", src)
-    tokenize(source_file, 0)
-    res_imports()
-    parse_all_files()
-    if g_error_count > 0:
-        print_parse_errors()
+    tokenize(d, source_file, 0)
+    res_imports(d)
+    parse_all_files(d)
+    if parse_diag_count(d) > 0:
+        print_parse_errors(d)
         return 1
     if g_diag_count > 0:
         print_diagnostics()
@@ -316,22 +319,18 @@ fn purity_selftest_run() -> int:
     fails = fails + ps_check("chain.loop_exit_termination", ps_has_label_state_target(irf_cl), 1)
     // Negative control: a function without a loop must not have a state edge to a label.
     total = total + 1
-    fails = fails + ps_check("chain.no_label_edge_without_loop",
-        ps_has_label_state_target(irf_cp), 0)
+    fails = fails + ps_check("chain.no_label_edge_without_loop", ps_has_label_state_target(irf_cp), 0)
 
     // Effect opcode coverage. purity_op_effect is the single source of truth.
     // Two calls to effect must both take part in the state dependency; a pure
     // call with the same shape counts 0.
     irf_tw := ps_ir_index_of("chain_two")
     total = total + 1
-    fails = fails + ps_check("chain.two_calls_exist",
-        ps_count_call_nodes(irf_tw, "effect"), 2)          // non-empty assertion
+    fails = fails + ps_check("chain.two_calls_exist", ps_count_call_nodes(irf_tw, "effect"), 2)          // non-empty assertion
     total = total + 1
-    fails = fails + ps_check("chain.two_impure_calls_in_chain",
-        ps_calls_in_chain(irf_tw, "effect"), 2)
+    fails = fails + ps_check("chain.two_impure_calls_in_chain", ps_calls_in_chain(irf_tw, "effect"), 2)
     total = total + 1
-    fails = fails + ps_check("chain.two_pure_call_untouched",
-        ps_calls_in_chain(irf_tw, "pure_add"), 0)
+    fails = fails + ps_check("chain.two_pure_call_untouched", ps_calls_in_chain(irf_tw, "pure_add"), 0)
     // IR_CALL_EXTERN takes part in the state dependency; stores before and after
     // give touch 3.
     irf_ex := ps_ir_index_of("chain_extern_op")

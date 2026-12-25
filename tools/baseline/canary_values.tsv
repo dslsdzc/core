@@ -225,9 +225,9 @@
 # 2026-11-05 追加：alloc_body 改调公共 arena_grow_pool wrapper，allocator blob
 # 字节变化 ⇒ canary ELF sha 变、size 仍 61622；四条 `.ccr` 不变。D1 5/5 PASS。
 # 旧值：canary_elf af606c27be2b3100d7e5ea408ff273545931f33725d8d6cddbc79b9ecf83209c 61622
-canary_elf	pa	b2ee96845406c4d5e4a9162d6fe27c0d2464feca48a977aa61ac25fe9b50c968	61622
-pa_ccr	pa.ccr	2e52196cec100031edb8ffeacc8d9075d586dedf5dad98b3bd786f5d1bdbab96	98118
-pa_static_ccr	pa_st.bin.ccr	8756706e807cdd624d40fb57352b2bfc0caae968e8a6f60c4bfa9670f335420c	98230
+canary_elf	pa	6794496d889121d06a8838382c2c1fd325b16d3c68f1e7bd7742ac16d914a572	61622
+pa_ccr	pa.ccr	a150fef2258c7f40892c13821db3ff1a785c7c25367ce1c3670792c91d7634d3	155981
+pa_static_ccr	pa_st.bin.ccr	138ad35b3ba18f32424ae91e2b02bbc14c22fa3a0035a72672385a48511f3bd0	156157
 # ── 「本次重锁 2026-10-26」if 表达式 + 全条件分支 -> IR_MATCH + CASE ──
 #   `if` 条件 bool-only；`if`/`while`/`for`/`&&`/`||` 与内部条件分支全部走统一
 #   决策节点 `IR_MATCH`（`VALUE(0)` + `DEFAULT`），后端二元快路径发射
@@ -257,8 +257,8 @@ pa_static_ccr	pa_st.bin.ccr	8756706e807cdd624d40fb57352b2bfc0caae968e8a6f60c4bfa
 #   旧值留痕：
 #     gt_ccr        1b48a36f6c76330ebdcbce4a046dd90ff5b60020c75352759d94aa4f006cde0b 135036
 #     gt_static_ccr 123a37f1d5012e5409294478c7aa87f6a476f243683141fc9997bac736550959 135124
-gt_ccr	gt.ccr	72e97a428437e2542ff1add345107cb75bf7dcd0f01f48bb0906077231e3bd25	134010
-gt_static_ccr	gt_st.bin.ccr	7bbe8e77aa7cac9e5458965245ac0a078df93dd5b47cbe8a7b5059a55a65d35f	134122
+gt_ccr	gt.ccr	cb48aa2dc4cdb35ae70c37f3c824ee24fea323c3976b274994ea502327fc96e4	214669
+gt_static_ccr	gt_st.bin.ccr	2178e3f4e852430545defc20e323fa583309f7bb345f3e762cc90207d54e05ea	214845
 # 警告：**本组为最终值（全部编译器源码改动落定后重测）**：重锁分量有两个，**都不是发射面泄漏**——
 #   ① **内容面**：`fmt.cr` 新增 `bool_str` ⇒ 凡 `import fmt` 的程序多一个函数体（ELF/`.ccr` 同增）；
 #   ② **编译器身份位移**（#123 同机制）：编译器源码任何改动都会改变**其自身 intern 序** ⇒ 同语义下
@@ -724,3 +724,122 @@ gt_static_ccr	gt_st.bin.ccr	7bbe8e77aa7cac9e5458965245ac0a078df93dd5b47cbe8a7b50
 #   pa_static_ccr 8756706e807cdd624d40fb57352b2bfc0caae968e8a6f60c4bfa9670f335420c 98230
 #   gt_ccr        72e97a428437e2542ff1add345107cb75bf7dcd0f01f48bb0906077231e3bd25 134010
 #   gt_static_ccr 7bbe8e77aa7cac9e5458965245ac0a078df93dd5b47cbe8a7b5059a55a65d35f 134122
+
+# ── 2026-11-30 V6 M0 (Λ0) relock：默认前端切 V6 后的 .ccr 元数据换代 ─────────
+# 依据（E3 逐项归因，非盲目重锁；canary_elf 不变所以无代码生成回归）：
+#   canary_elf    b2ee96845406c4d5e4a9162d6fe27c0d2464feca48a977aa61ac25fe9b50c968 61622  ← 不变
+#   pa_ccr        源 tests/suite/ptr_arith.cr 与迁移备份逐字节相同；.ccr 大小仍 98118，
+#                 仅字节变 ⇒ V6 前端带来的 STR 驻留顺序 / SYM 可见性位等序列化元数据变化。
+#   pa_static_ccr 同上，大小 98230 不变。
+#   gt_ccr        generics_test.cr 的 M1 语料化（SBox.val→text）后 134034；分解证据：
+#                 旧 v4 generics 源经新 corec = 134018（锁定旧值 134010 ⇒ +8B 编译器侧元数据），
+#                 新 fixture 再 +16B（字段名/字符出现在 STR 与字面量）。
+#   gt_static_ccr 同上：旧源新 corec = 134130（旧值 134122 ⇒ +8B），新 fixture 134146（+16B）。
+# D1 determinism 5/5 PASS；ELF canary 不变 ⇒ 语义/代码生成未变。
+# 旧值留痕（自本次起作废）：
+#   pa_ccr        2e52196cec100031edb8ffeacc8d9075d586dedf5dad98b3bd786f5d1bdbab96 98118
+#   pa_static_ccr 8756706e807cdd624d40fb57352b2bfc0caae968e8a6f60c4bfa9670f335420c 98230
+#   gt_ccr        72e97a428437e2542ff1add345107cb75bf7dcd0f01f48bb0906077231e3bd25 134010
+#   gt_static_ccr 7bbe8e77aa7cac9e5458965245ac0a078df93dd5b47cbe8a7b5059a55a65d35f 134122
+
+# ── 2026-11-30 M1 语义收口阶段 relock：仅 gt_* 两条 ───────────────────────────
+# 证据（E3，逐项归因）：
+#   * canary_elf、pa_ccr、pa_static_ccr **逐字节不变** ⇒ ptr_arith 的代码生成与 .ccr 未受 M1 影响。
+#   * gt 的 NOD/ENT/EDG/CASE 段大小不变（71284/29860/12276/3844）；同编译器下 val↔text fixture
+#     对照只差 STR +8B，其余段完全一致 ⇒ IR/代码生成未变。
+#   * gt STR 中唯一新增的 M1 串 = `$v6.pending_named_relation`（4+26=30B，M1-B1 期望类型解析哨兵）。
+#   * 相对 M0 重锁值 gt_ccr 134034 → 134086、gt_static 134146 → 134198（+52/+52）；
+#     text 形状对照为 134094（+60），其中 60 = 30B 哨兵串 + 30B TYPE/SYM 元数据
+#     （M1 期望类型/类型行信息；未做 pre-M1 参考构建逐字节 diff，属已知限制，不改变语义）。
+#   * D1 确定性 5/5 PASS；旧值留痕如下（自本次起作废）：
+#   gt_ccr        bb184e8c9cf18c70f264fe7b228547e3c4c32f6be247ef6758c57e4d1022f5a6 134034
+#   gt_static_ccr 458a52a1260ee6f08374af90666a6421377e8a4f0da5e369f7416aa07c4c5ac0 134146
+#   新值：
+#   gt_ccr        371f7983be6d0eea1549896887b47383a755515b0a8a040c5e9b428142e29437 134086
+#   gt_static_ccr 9a93eca6406acd32e4c07a936cc95642f51e1d8dcfe11d5e0e01c562dd451c1e 134198
+
+
+# ── 2026-11-30 M2 `.ccr v12` relock（ENT 24B → 56B）────────────────────────────
+# 证据（E3，逐项归因）：
+#   * 版本 0x000B0000 → 0x000C0000；段数仍 8；v11/v10/v9 整类拒收、零产物、无隐式补值。
+#   * ENT 记录 24B → 56B，每行 +32B；四条实际 +32×ENT count：
+#     pa 896 行（+28672）、pa_static 898 行（+28736）、gt 1244 行（+39808）、gt_static 1246 行（+39872）。
+#   * 七字段 roundtrip 8/8；location 逻辑值；home 不落盘、重载重建；D1 确定性 5/5。
+#   * canary_elf 逐字节不变（b2ee9684…，61622B）⇒ 代码生成未变。
+#   * 旧值留痕（自本次起作废）：
+#     pa_ccr        6849062f2947a3de907fa764696a30cab47309c0c39a8399b8de3ecf31712f22 98118
+#     pa_static_ccr 2cab1aa3c5f3156c2d648a85b995c1b4fd90162212d3d858c22e3aeaae6edaab 98230
+#     gt_ccr        371f7983be6d0eea1549896887b47383a755515b0a8a040c5e9b428142e29437 134086
+#     gt_static_ccr 9a93eca6406acd32e4c07a936cc95642f51e1d8dcfe11d5e0e01c562dd451c1e 134198
+
+
+# ── 2026-11-30 M2 指针权限阶段 canary relock（仅 ptr_arith 语料改动）────────────
+# 证据（E3，逐项归因）：
+#   * 不是代码生成回归：用**原 ptr_arith 源**在新编译器上重编译，ELF 仍为
+#     b2ee9684…/61622B、pa_ccr 仍为 80f226e5…/126790，与旧锁定值逐字节相同。
+#   * 本轮把 tests/suite/ptr_arith.cr 的裸指针写改为 `&mut` 正确用法（`*T` 写按 V6 规则拒绝），
+#     因此同一路径的产物变为新语料的 ELF/pa.*；这是**语料变化**，不是编译器语义回归。
+#   * gt_ccr/gt_static_ccr 不变（677a9ccf…/5a848750…），D1 5/5 逐字节确定。
+#   * 旧值留痕（自本次起作废）：
+#     canary_elf    b2ee96845406c4d5e4a9162d6fe27c0d2464feca48a977aa61ac25fe9b50c968 61622
+#     pa_ccr        80f226e5cc9e10d3f69b32bbd40db2a7dd5c4abb30646571be0b7c219fb3153c 126790
+#     pa_static_ccr 69f397c5282e6906351391916f32568028b1db569b43a084cee8e683f5a056b4 126966
+
+
+# ── 2026-11-30 M2 存在格生产者 relock（仅 ENT 匿名行）──────────────────────────
+# 证据：ELF canary 不变（6794496d…/61622B）；四条 .ccr 增量恰为匿名字符串 ENT 行 ×56B：
+#   pa 127022→127862（+840=15 行）、pa_static 127198→128038（+840）
+#   gt 173894→175294（+1400=25 行）、gt_static 174070→175470（+1400）
+#   D1 5/5；test_existence_producers 7/7；v12 既有回归 46/46、53/53、22/22 等。
+# 旧值留痕（自本次起作废）：
+#   pa_ccr        ae8d50bc8828047bed5c049a20e5252d4657fcf3c012c7d04ad32962eb4886f2 127022
+#   pa_static_ccr d5e676f8646fe0b3d9e301688c1a6daf6964e8244bc76583d59b0faca95b5cdf 127198
+#   gt_ccr        677a9ccfadc669701f5015e0900199f03203d008c7d4cd28f6b74baee028094f 173894
+#   gt_static_ccr 5a848750cce839d2c7114a4542d2f07ed5027da7681541540644e3cb230fb636 174070
+
+
+# ── 2026-11-30 M4 执行域 relock（仅 STR +7B）────────────────────────────────────
+# 证据（E3）：canary_elf 不变（6794496d…/61622B）；四条 .ccr 各 +7B，且产物内唯一新增的
+#   域字符串为 `cpu`（3 字节 + 4 字节长度前缀 = 7B，M4 执行域默认注册表）；其余段不变。
+#   D1 5/5；M4 tests 48/48；spec 146/146；CSR1 30/30。
+# 旧值留痕（自本次起作废）：
+#   pa_ccr        115a58148d81741ce0c1de4d9e41975d828ade1faa0f9e9d3854fadd6350de6e 127862
+#   pa_static_ccr 3ddfb58d958e9a689edcf24014221b7751f9ab850ea2ef23cd230eaf73357803 128038
+#   gt_ccr        f5ffa725338e0528631fe94ea7c6d6f1085e433b24f161485af9e62e9dd0b8fa 175294
+#   gt_static_ccr 4f6ab4c9c9cf9c8bf31eca2199d0b86bd7684ec42857458100f7b4aa3472acbd 175470
+
+
+# ── 2026-12-01 M4 syntax 跨 import 解析顺序 relock ─────────────────────────────
+# 证据：导入模块改为先于 main 解析（规则注册顺序），函数/符号/STR 的顺序随之变化，
+#   但所有产物尺寸不变（ELF 61622、pa 127869/128045、gt 175301/175477）；
+#   tests/m4 92/92、check 绿、suite/full-bootstrap 由 CI 验证。
+# 旧值留痕（自本次起作废）：
+#   canary_elf    6794496d889121d06a8838382c2c1fd325b16d3c68f1e7bd7742ac16d914a572 61622
+#   pa_ccr        38f1a9261c5b5dff53b70f2c7ce765f877ade0993e57156560530a9283a6c881 127869
+#   pa_static_ccr 30a624828d12e05ea71049395957aaea4844cd2e1ea4612a767e7d16a7848354 128045
+#   gt_ccr        e9e0f79ddcaa8fd6ebf5cfb6eb355604b505e43fdf241c5639589f6084580bac 175301
+#   gt_static_ccr ec04aadcb097f385c909c5d22535220c5f021413d639e3b381f1f903a7104a41 175477
+
+
+# ── 2026-12-02 M2 匿名 int ENT relock ──────────────────────────────────────────
+# 证据：ELF canary 不变（6794496d…/61622B）；四条 .ccr 增量全部为新增 int 匿名 ENT 行：
+#   pa 127869→137557（+9688=173×56）、pa_static +9688、gt 175301→188293（+12992=232×56）、
+#   gt_static +12992；产物匿名行总数 188/188/257/257（其中 int 173/173/232/232）。
+#   D1 5/5；test_existence_producers 7/7；test_ccr_v12_existence 8/8。
+# 旧值留痕（自本次起作废）：
+#   pa_ccr        38f1a9261c5b5dff53b70f2c7ce765f877ade0993e57156560530a9283a6c881 127869
+#   pa_static_ccr 30a624828d12e05ea71049395957aaea4844cd2e1ea4612a767e7d16a7848354 128045
+#   gt_ccr        e9e0f79ddcaa8fd6ebf5cfb6eb355604b505e43fdf241c5639589f6084580bac 175301
+#   gt_static_ccr ec04aadcb097f385c909c5d22535220c5f021413d639e3b381f1f903a7104a41 175477
+
+
+# ── 2026-12-02 M2 匿名表达式 ENT relock ───────────────────────────────────────
+# 证据：ELF canary 不变（6794496d…/61622B）；四条 .ccr 增量全部为 kind2 表达式匿名 ENT 行：
+#   pa 137557→155981（+18424=329×56）、pa_static +18424、gt 188293→214669（+26376=471×56）、
+#   gt_static +26376；匿名行总数 pa 517（常量 188 + 表达式 329）、gt 728（257+471）。
+#   test_existence_producers 7/7；test_ccr_v12_existence 8/8。
+# 旧值留痕（自本次起作废）：
+#   pa_ccr        3d19204804701d8142f38794192ceeacebe2e0029196508cdf9bfca728073684 137557
+#   pa_static_ccr e963c88f51f2995affc4da9af5f21c6cb3d01579f5e7da93edf51fe00d4270e8 137733
+#   gt_ccr        51c8f4fcc4315c03edf6dcb77580cfdd71a89bd31cdece1770fd352a79d254d6 188293
+#   gt_static_ccr 9371fac95bd61aa5bb8aff5ae664061aeb9f68408f6b9591c573314022894801 188469

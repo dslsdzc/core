@@ -126,8 +126,8 @@ SPACE_TRANSFER = """\
 import conc
 
 fn main() -> int:
-    h := conc_space_create(CONC_SPACE_HOST, 1048576)
-    d := conc_space_create(CONC_SPACE_DEVICE, 1048576)
+    h := conc_space_create(concSpaceHost(), 1048576)
+    d := conc_space_create(concSpaceDevice(), 1048576)
     if h < 0 || d < 0:
         return 1
     conc_layout_declare(7, 16, 4660)
@@ -219,8 +219,8 @@ SHARED_MAP = """\
 import conc
 
 fn main() -> int:
-    h := conc_space_create(CONC_SPACE_HOST, 4096)
-    d := conc_space_create(CONC_SPACE_DEVICE, 4096)
+    h := conc_space_create(concSpaceHost(), 4096)
+    d := conc_space_create(concSpaceDevice(), 4096)
     conc_layout_declare(7, 16, 0)
     r := conc_ref_alloc_space(h, 16, 7)
     if conc_ref_ok(r) == 0:
@@ -279,7 +279,7 @@ SPACE_EXHAUST = """\
 import conc
 
 fn main() -> int:
-    h := conc_space_create(CONC_SPACE_HOST, 1024)
+    h := conc_space_create(concSpaceHost(), 1024)
     if h < 0:
         return 1
     conc_layout_declare(7, 512, 0)

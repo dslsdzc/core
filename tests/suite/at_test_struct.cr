@@ -1,5 +1,7 @@
-struct Point:
-    x: int, y: int
+type Point = <
+    x: int
+    y: int
+>
 
 fn test_sizeof_int() -> int:
     if @sizeOf(int) != 8:

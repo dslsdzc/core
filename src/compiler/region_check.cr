@@ -524,8 +524,7 @@ fn rc_ctl_prepare(nstart: int, ncount: int):
         if ni >= nstart + ncount:
             break
         if cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE) == IR_LABEL:
-            cell_store(g_rc_ctl_label_ids, i * 8,
-                cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1))
+            cell_store(g_rc_ctl_label_ids, i * 8, cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1))
             cell_store(g_rc_ctl_label_nodes, i * 8, ni)
             i = i + 1
         ni = ni + 1
@@ -554,8 +553,7 @@ fn rc_ctl_succ_at(ni: int, k: int) -> int:
         base := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S2)
         if base < 0 || k < 0 || base + k >= g_lat_case_count:
             return -1
-        label := cell_load_i32(g_lat_case,
-            (base + k) * CCR_V11_CASE_DISK + CCR_CASE_TARGET)
+        label := cell_load_i32(g_lat_case, (base + k) * CCR_V12_CASE_DISK + CCR_CASE_TARGET)
         return rc_ctl_label_node(label)
     if ni + 1 < g_rc_ctl_nstart + g_rc_ctl_ncount:
         return ni + 1
@@ -636,8 +634,7 @@ fn rc_rd_compute(var: int):
             loop:
                 if w >= words:
                     break
-                cell_store(g_rc_rd_out, w * 8,
-                    cell_load(g_rc_rd_in, (idx * words + w) * 8))
+                cell_store(g_rc_rd_out, w * 8, cell_load(g_rc_rd_in, (idx * words + w) * 8))
                 w = w + 1
         sc := rc_ctl_succ_count(g_rc_ctl_nstart + idx)
         k : ., mut = 0
@@ -653,8 +650,7 @@ fn rc_rd_compute(var: int):
                     loop:
                         if w >= words:
                             break
-                        if pa_cell_merge(g_rc_rd_in, sidx * words + w,
-                                         g_rc_rd_out, w) != 0:
+                        if pa_cell_merge(g_rc_rd_in, sidx * words + w, g_rc_rd_out, w) != 0:
                             changed = 1
                         w = w + 1
                     need : ., mut = changed
@@ -702,8 +698,7 @@ fn rc_rd_collect(var: int, use_ni: int, depth: int) -> int:
                 if lane >= 63:
                     break
                 if (word / mask) % 2 == 1:
-                    cell_store(g_rc_rd_defs, (base + count) * 8,
-                               g_rc_ctl_nstart + w * 63 + lane)
+                    cell_store(g_rc_rd_defs, (base + count) * 8, g_rc_ctl_nstart + w * 63 + lane)
                     count = count + 1
                 mask = mask * 2
                 lane = lane + 1
@@ -712,8 +707,7 @@ fn rc_rd_collect(var: int, use_ni: int, depth: int) -> int:
     return base
 
 // Does one reaching definition of `var` hold an escaping value at use_ni?
-fn rc_scalar_def_escapes(var: int, def_node: int, escape_ni: int, lo: int,
-                         mode: int, depth: int) -> int:
+fn rc_scalar_def_escapes(var: int, def_node: int, escape_ni: int, lo: int, mode: int, depth: int) -> int:
     if depth > RC_MAX_DEPTH:
         return 0
     op := cell_load(g_df_nodes, def_node * ESZ_DFNODE + OFF_DF_OPCODE)
@@ -767,8 +761,7 @@ fn rc_lazy_source(val: int) -> int:
         return -1
     return s1
 
-fn rc_scalar_value_escapes(val: int, at_node: int, escape_ni: int, lo: int,
-                           mode: int, depth: int) -> int:
+fn rc_scalar_value_escapes(val: int, at_node: int, escape_ni: int, lo: int, mode: int, depth: int) -> int:
     if val < 0 || depth > RC_MAX_DEPTH:
         return 0
     lazy := rc_lazy_source(val)
@@ -798,14 +791,12 @@ fn rc_rd_defs_escape(var: int, query_ni: int, escape_ni: int, lo: int, mode: int
         if i >= dc:
             return 0
         dn := cell_load(g_rc_rd_defs, (base + i) * 8)
-        if rc_scalar_def_escapes(var, dn, escape_ni,
-                                  lo, mode, depth + 1) != 0:
+        if rc_scalar_def_escapes(var, dn, escape_ni, lo, mode, depth + 1) != 0:
             return 1
         i = i + 1
     return 0
 
-fn rc_scalar_value_outlives_rd(val: int, at_node: int, dest: int, lo: int,
-                               depth: int) -> int:
+fn rc_scalar_value_outlives_rd(val: int, at_node: int, dest: int, lo: int, depth: int) -> int:
     if val < 0 || depth > RC_MAX_DEPTH:
         return 0
     lazy := rc_lazy_source(val)
@@ -1012,7 +1003,7 @@ fn rc_func_map_sync():
         if ni >= g_rc_func_cap:
             rc_func_map_alloc(ni + 1)
             i = 0
-            continue
+            next
         if cell_load(g_rc_func_map, ni * 8) < 0:
             cell_store(g_rc_func_map, ni * 8, i)
         i = i + 1
@@ -1083,8 +1074,7 @@ fn rc_mask_nonempty(buf: string, base: int) -> int:
 // lifetime is resolved at the call site. If the destination is a parameter,
 // record the (source, destination) pair; a global or unknown destination is an
 // immediate escape.
-fn rc_summary_store(fi: int, out: string, dest_var: int, val_var: int,
-                    ni: int, nstart: int):
+fn rc_summary_store(fi: int, out: string, dest_var: int, val_var: int, ni: int, nstart: int):
     if dest_var < 0 || val_var < 0 || val_var >= g_ir_var_count:
         return
     if rc_dest_is_local(dest_var, ni, nstart, fi) != 0:
@@ -1094,8 +1084,7 @@ fn rc_summary_store(fi: int, out: string, dest_var: int, val_var: int,
             return
     if rc_mask_nonempty(g_rc_param_alias, dest_var * 2) == 0:
         rc_mask_or_from(out, 0, g_rc_param_alias, val_var * 2)
-        rc_mask_or_from(g_rc_param_content_escape, fi * 2,
-                        g_rc_param_content_alias, val_var * 2)
+        rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_content_alias, val_var * 2)
         return
     j : ., mut = 0
     loop:
@@ -1157,7 +1146,7 @@ fn rc_alias_compute(fi: int):
                 break
             if is_in_unsafe(ni) != 0:
                 ni = ni + 1
-                continue
+                next
             op := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_OPCODE)
             d  := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_DEST)
             s1 := cell_load(g_df_nodes, ni * ESZ_DFNODE + OFF_DF_S1)
@@ -1188,8 +1177,7 @@ fn rc_alias_compute(fi: int):
                         changed = 1
             if op == IR_DEREF && d >= 0 && s1 >= 0:
                 if d < g_ir_var_count && s1 < g_ir_var_count:
-                    if rc_mask_or_from(g_rc_param_content_alias, d * 2,
-                                       g_rc_param_alias, s1 * 2) != 0:
+                    if rc_mask_or_from(g_rc_param_content_alias, d * 2, g_rc_param_alias, s1 * 2) != 0:
                         changed = 1
             if op == IR_CALL && d >= 0 && d < g_ir_var_count && s2 > 0:
                 callee := rc_func_by_name(s3)
@@ -1321,8 +1309,7 @@ fn rc_rd_dest_local(var: int, use_ni: int, lo: int, fi: int, depth: int) -> int:
 
 fn rc_dest_is_local(ptr_var: int, use_ni: int, lo: int, fi: int) -> int:
     if fi >= 0 && fi < g_ir_func_count:
-        rc_ctl_prepare(cell_load(g_df_func_node_start, fi * 8),
-                       cell_load(g_df_func_node_count, fi * 8))
+        rc_ctl_prepare(cell_load(g_df_func_node_start, fi * 8), cell_load(g_df_func_node_count, fi * 8))
     if rc_rd_any(ptr_var, use_ni) != 0:
         return rc_rd_dest_local(ptr_var, use_ni, lo, fi, 0)
     return rc_dest_is_local_rec(ptr_var, use_ni, lo, fi, 0)
@@ -1334,8 +1321,7 @@ fn rc_summary_content_escape(fi: int, arg: int, ni: int, nstart: int):
     if arg < 0 || arg >= g_ir_var_count:
         return
     if rc_is_param_var(fi, arg) != 0:
-        rc_mask_set(g_rc_param_content_escape, fi * 2,
-                    arg - cell_load(g_ir_func_var_start, fi * 8))
+        rc_mask_set(g_rc_param_content_escape, fi * 2, arg - cell_load(g_ir_func_var_start, fi * 8))
         return
     prod := cell_load(g_df_var_producer, arg * 8)
     if prod < 0:
@@ -1358,10 +1344,8 @@ fn rc_summary_content_escape(fi: int, arg: int, ni: int, nstart: int):
                 ds2 := cell_load(g_df_nodes, dn * ESZ_DFNODE + OFF_DF_S2)
                 if dop == IR_STORE && ds1 == s1:
                     if ds2 >= 0 && ds2 < g_ir_var_count:
-                        rc_mask_or_from(g_rc_param_content_escape, fi * 2,
-                                        g_rc_param_alias, ds2 * 2)
-                        rc_mask_or_from(g_rc_param_content_escape, fi * 2,
-                                        g_rc_param_content_alias, ds2 * 2)
+                        rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_alias, ds2 * 2)
+                        rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_content_alias, ds2 * 2)
                 i = i + 1
         return
     rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_alias, arg * 2)
@@ -1369,8 +1353,7 @@ fn rc_summary_content_escape(fi: int, arg: int, ni: int, nstart: int):
 // Update one function's summary. Returns 1 when the summary grew.
 // Propagate a callee content pair (source pointee -> destination parameter)
 // through the current function's own parameters.
-fn rc_summary_content_pair(fi: int, src_arg: int, dst_arg: int,
-                           ni: int, nstart: int):
+fn rc_summary_content_pair(fi: int, src_arg: int, dst_arg: int, ni: int, nstart: int):
     if src_arg < 0 || dst_arg < 0:
         return
     if rc_mask_nonempty(g_rc_param_alias, dst_arg * 2) == 0:
@@ -1462,12 +1445,11 @@ fn rc_summary_func(fi: int) -> int:
                 cell_store(g_rc_last_store, d * 8, ni)
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
-            continue
+            next
         if op == IR_STORE && s1 >= 0 && s2 >= 0:
             if s2 < g_ir_var_count && rc_is_global_var(s1) != 0:
                 rc_mask_or_from(out, 0, g_rc_param_alias, s2 * 2)
-                rc_mask_or_from(g_rc_param_content_escape, fi * 2,
-                                g_rc_param_content_alias, s2 * 2)
+                rc_mask_or_from(g_rc_param_content_escape, fi * 2, g_rc_param_content_alias, s2 * 2)
         if op == IR_STORE_PTR && s1 >= 0 && s2 >= 0:
             rc_summary_store(fi, out, s1, s2, ni, nstart)
         if op == IR_STORE_INDEX && s1 >= 0 && s2 >= 0:
@@ -1483,8 +1465,7 @@ fn rc_summary_func(fi: int) -> int:
                     break
                 arg := s2 + j
                 if arg >= 0 && arg < g_ir_var_count:
-                    rc_mask_or_from(g_rc_param_ffi, fi * 2,
-                                    g_rc_param_alias, arg * 2)
+                    rc_mask_or_from(g_rc_param_ffi, fi * 2, g_rc_param_alias, arg * 2)
                 j = j + 1
         if op == IR_RETURN && s1 >= 0 && s1 < g_ir_var_count:
             rc_mask_or_from(ret, 0, g_rc_param_alias, s1 * 2)
@@ -1507,8 +1488,7 @@ fn rc_summary_func(fi: int) -> int:
                     if rc_mask_has(g_rc_param_ffi, callee * 2, j) != 0:
                         arg := s1 + j
                         if arg >= 0 && arg < g_ir_var_count:
-                            rc_mask_or_from(g_rc_param_ffi, fi * 2,
-                                            g_rc_param_alias, arg * 2)
+                            rc_mask_or_from(g_rc_param_ffi, fi * 2, g_rc_param_alias, arg * 2)
                     if rc_mask_nonempty(g_rc_content_out_pairs, callee * 128 + j * 2) != 0:
                         src := s1 + j
                         if src >= 0 && src < g_ir_var_count:
@@ -1693,8 +1673,7 @@ fn rc_rd_defs_release(var: int, use_ni: int, lo: int, depth: int) -> int:
 
 // Inspect the value held in a local slot that a `&slot` argument points to.
 // `dest` is the destination lifetime; -1 = program/function-level.
-fn rc_slot_content_outlives(slot: int, dest: int, at_node: int, nstart: int,
-                            fi: int, depth: int) -> int:
+fn rc_slot_content_outlives(slot: int, dest: int, at_node: int, nstart: int, fi: int, depth: int) -> int:
     if slot < 0 || depth > RC_MAX_DEPTH:
         return 0
     if rc_is_param_var(fi, slot) != 0 || rc_is_global_var(slot) != 0:
@@ -1725,8 +1704,7 @@ fn rc_slot_content_outlives(slot: int, dest: int, at_node: int, nstart: int,
 
 // Does the pointee content of `ptr_var` outlive `dest`? Used for `gp = *pp`
 // (dest = -1) and for content passed through out-parameters.
-fn rc_pointee_content_outlives(ptr_var: int, dest: int, at_node: int,
-                               nstart: int, fi: int, depth: int) -> int:
+fn rc_pointee_content_outlives(ptr_var: int, dest: int, at_node: int, nstart: int, fi: int, depth: int) -> int:
     if ptr_var < 0 || depth > RC_MAX_DEPTH:
         return 0
     if rc_is_global_var(ptr_var) != 0:
@@ -1778,12 +1756,10 @@ fn rc_pointee_content_outlives(ptr_var: int, dest: int, at_node: int,
                 return rc_pointee_content_outlives(s1, dest, prod, nstart, fi, depth + 1)
     return 0
 
-fn rc_pointee_content_escapes(ptr_var: int, at_node: int, nstart: int,
-                              fi: int, depth: int) -> int:
+fn rc_pointee_content_escapes(ptr_var: int, at_node: int, nstart: int, fi: int, depth: int) -> int:
     return rc_pointee_content_outlives(ptr_var, -1, at_node, nstart, fi, depth)
 
-fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int,
-                 nstart: int, fi: int):
+fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi: int):
     callee := rc_func_by_name(fn_ni)
     if callee < 0:
         return
@@ -1796,21 +1772,15 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int,
         if rc_mask_has(g_rc_param_escape, callee * 2, j) != 0:
             if arg >= 0 && arg < g_ir_var_count:
                 if rc_value_has_release(arg, ni, nstart, 0) != 0:
-                    check_error(EC_B_LIFETIME,
-                        "parameter escape: callee stores a region-local pointer",
-                        0, 0)
+                    check_error(EC_B_LIFETIME, "parameter escape: callee stores a region-local pointer", 0, 0)
         if is_in_unsafe(ni) == 0 && rc_mask_has(g_rc_param_ffi, callee * 2, j) != 0:
             if arg >= 0 && arg < g_ir_var_count:
                 if rc_value_has_release(arg, ni, nstart, 0) != 0:
-                    check_error(EC_B_LIFETIME,
-                        "extern call: region-local pointer argument requires unsafe",
-                        0, 0)
+                    check_error(EC_B_LIFETIME, "extern call: region-local pointer argument requires unsafe", 0, 0)
         if rc_mask_has(g_rc_param_content_escape, callee * 2, j) != 0:
             if arg >= 0 && arg < g_ir_var_count:
                 if rc_pointee_content_escapes(arg, ni, nstart, fi, 0) != 0:
-                    check_error(EC_B_LIFETIME,
-                        "parameter escape: callee leaks the pointee into a global",
-                        0, 0)
+                    check_error(EC_B_LIFETIME, "parameter escape: callee leaks the pointee into a global", 0, 0)
         if rc_mask_nonempty(g_rc_out_pairs, callee * 128 + j * 2) != 0:
             i : ., mut = 0
             loop:
@@ -1823,9 +1793,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int,
                         // at the next call site, not here.
                         if rc_is_param_var(fi, di) == 0:
                             if rc_store_outlives(di, arg, ni, nstart) != 0:
-                                check_error(EC_B_LIFETIME,
-                                    "parameter escape: callee stores a region-local pointer",
-                                    0, 0)
+                                check_error(EC_B_LIFETIME, "parameter escape: callee stores a region-local pointer", 0, 0)
                 i = i + 1
         if rc_mask_nonempty(g_rc_content_out_pairs, callee * 128 + j * 2) != 0:
             i : ., mut = 0
@@ -1840,9 +1808,7 @@ fn rc_call_check(ni: int, first_arg: int, argc: int, fn_ni: int,
                             if dest == -2:
                                 dest = -1
                             if rc_pointee_content_outlives(arg, dest, ni, nstart, fi, 0) != 0:
-                                check_error(EC_B_LIFETIME,
-                                    "parameter escape: callee leaks the pointee into an out-parameter",
-                                    0, 0)
+                                check_error(EC_B_LIFETIME, "parameter escape: callee leaks the pointee into an out-parameter", 0, 0)
                 i = i + 1
         j = j + 1
 
@@ -1909,9 +1875,7 @@ fn rc_var_dead(ptr_var: int, ni: int) -> int:
 // rc_releasing_region finds no releasing region for them.
 fn rc_return_escape(ni: int, s1: int):
     if rc_var_escapes(s1, ni, 1) != 0:
-        check_error(EC_B_ESCAPE,
-            "region escape: returning pointer to exited subgraph allocation",
-            0, 0)
+        check_error(EC_B_ESCAPE, "region escape: returning pointer to exited subgraph allocation", 0, 0)
 
 // The destination's lifetime. -1 = function-level (never released before
 // return), -2 = unknown, >=0 = the nearest releasing region's EXIT. A non-empty
@@ -2104,7 +2068,7 @@ fn rc_store_value_is_pointer(val: int) -> int:
         if lazy >= 0:
             cur = lazy
             depth = depth + 1
-            continue
+            next
         ti := irv_type(cur)
         if ti >= 0 && (get_type_kind(ti) == TYP_PTR || get_type_kind(ti) == TYP_REF):
             return 1
@@ -2133,13 +2097,9 @@ fn rc_store_value_is_pointer(val: int) -> int:
 
 fn rc_store_escape(ni: int, ptr_var: int, val_var: int, nstart: int):
     if rc_var_dead(val_var, ni) != 0:
-        check_error(EC_B_LIFETIME,
-            "store escape: storing pointer to exited subgraph allocation",
-            0, 0)
+        check_error(EC_B_LIFETIME, "store escape: storing pointer to exited subgraph allocation", 0, 0)
     else if rc_store_outlives(ptr_var, val_var, ni, nstart) != 0:
-        check_error(EC_B_LIFETIME,
-            "store escape: destination outlives the stored allocation",
-            0, 0)
+        check_error(EC_B_LIFETIME, "store escape: destination outlives the stored allocation", 0, 0)
 
 fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int):
     rc_ctl_prepare(nstart, ncount)
@@ -2172,13 +2132,11 @@ fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int
 
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
-            continue
+            next
 
         if op == IR_DEREF && d >= 0 && s1 >= 0:
             if rc_var_dead(s1, ni) != 0:
-                check_error(EC_B_LIFETIME,
-                    "dangling pointer: allocation subgraph exited before deref",
-                    0, 0)
+                check_error(EC_B_LIFETIME, "dangling pointer: allocation subgraph exited before deref", 0, 0)
 
         // Interprocedural escape through a return.
         if op == IR_RETURN && s1 >= 0:
@@ -2194,36 +2152,28 @@ fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int
         if op == IR_STORE && s1 >= 0 && s2 >= 0 && rc_is_global_var(s1) != 0:
             if rc_store_value_is_pointer(s2) != 0:
                 if rc_value_has_release(s2, ni, nstart, 0) != 0:
-                    check_error(EC_B_LIFETIME,
-                        "store escape: global outlives the stored allocation",
-                        0, 0)
+                    check_error(EC_B_LIFETIME, "store escape: global outlives the stored allocation", 0, 0)
 
         // Element/field stores go through a base object instead of IR_STORE_PTR.
         if op == IR_STORE_INDEX && s1 >= 0 && s2 >= 0:
             if rc_store_value_is_pointer(s2) != 0:
                 if rc_is_global_var(s1) != 0:
                     if rc_value_has_release(s2, ni, nstart, 0) != 0:
-                        check_error(EC_B_LIFETIME,
-                            "store escape: global outlives the stored allocation",
-                            0, 0)
+                        check_error(EC_B_LIFETIME, "store escape: global outlives the stored allocation", 0, 0)
                 else:
                     rc_store_escape(ni, s1, s2, nstart)
         if op == IR_STORE_INDEX_VAR && s1 >= 0 && d >= 0:
             if rc_store_value_is_pointer(d) != 0:
                 if rc_is_global_var(s1) != 0:
                     if rc_value_has_release(d, ni, nstart, 0) != 0:
-                        check_error(EC_B_LIFETIME,
-                            "store escape: global outlives the stored allocation",
-                            0, 0)
+                        check_error(EC_B_LIFETIME, "store escape: global outlives the stored allocation", 0, 0)
                 else:
                     rc_store_escape(ni, s1, d, nstart)
         if op == IR_STORE_FIELD && s1 >= 0 && s2 >= 0:
             if rc_store_value_is_pointer(s2) != 0:
                 if rc_is_global_var(s1) != 0:
                     if rc_value_has_release(s2, ni, nstart, 0) != 0:
-                        check_error(EC_B_LIFETIME,
-                            "store escape: global outlives the stored allocation",
-                            0, 0)
+                        check_error(EC_B_LIFETIME, "store escape: global outlives the stored allocation", 0, 0)
                 else:
                     rc_store_escape(ni, s1, s2, nstart)
 
@@ -2237,9 +2187,7 @@ fn region_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int
                 if arg >= 0 && arg < g_ir_var_count:
                     if rc_store_value_is_pointer(arg) != 0:
                         if rc_value_has_release(arg, ni, nstart, 0) != 0:
-                            check_error(EC_B_LIFETIME,
-                                "extern call: region-local pointer argument requires unsafe",
-                                0, 0)
+                            check_error(EC_B_LIFETIME, "extern call: region-local pointer argument requires unsafe", 0, 0)
                 j = j + 1
 
         if op == IR_CALL:
@@ -2267,7 +2215,7 @@ fn region_check_all():
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         vstart := cell_load(g_ir_func_var_start, fi * 8)

@@ -23,7 +23,8 @@ fn _panic_writeln(s: string):
 // Core panic entry point — prints message + location to stderr, then aborts.
 // Mirrors Rust's default_hook output format:
 //   panicked at FILE:LINE:COL:\nMESSAGE
-fn panic_at(msg: string, file: string, line: int, col: int), pub:
+@[!pub]
+fn panic_at(msg: string, file: string, line: int, col: int):
     // Build: "panicked at FILE:LINE:COL:\nMESSAGE\n"
     _panic_write("panicked at ")
     _panic_write(file)
@@ -39,7 +40,8 @@ fn panic_at(msg: string, file: string, line: int, col: int), pub:
 
 // Convenience — panic without location info
 // Prints: "panicked at:\nMESSAGE\n"
-fn panic(msg: string), pub:
+@[!pub]
+fn panic(msg: string):
     _panic_writeln("panicked at:")
     _panic_writeln(msg)
     r1 := syscall3(231, 1, 0, 0)

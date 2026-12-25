@@ -15,6 +15,8 @@ python3 tests/selfhost/test_hash.py           # CRC-32/SHA-256/HMAC/HKDF/PBKDF2 
 python3 tests/selfhost/test_intmap.py         # IntMap: configurable capacity/growth/load/seed/hash-kind + probing
 python3 tests/selfhost/test_ccr_v7.py          # 效应/纯度阶段 Task 3：.ccr 层三条边集语义断言（取代「与旧版逐字节同」）
 python3 tests/selfhost/test_ccr_types.py       # R2 P4 Task 1/2/3/4 + P5 Task 2：段机制（版本 8 + loader 三闸/必备集 + 旧 v7 拒收）8 例 + TYPE 内容面（行表/项 DAG 序列化 + 确定性装填 + corearch 读回对拍 + loader 负分支）10 例 + IFACE 内容面（五小节/条目扩列 16/形状命名化/签名项化/impl 边与方法表/corearch 读回/跨段引用域/确定性）10 例 + DFNode.TK 项槽（逐节点规则 + dex 语料 + NOD 36B/同序 + 冷/暖快照对称 + dump 零产物影响 + .cir 布局未变）6 例 = 34 例 + P5 T2 单槽化 6 例（复合行走辅码 + 互斥不变量 + F1 hotpatch 无面 + 复合行冷/暖对称 + 复合行 NOD 同序 + 快照盘面派生码保真）= 40 例 + R2 P6 Task 3 项索引 8 例（版本闸 v8 拒收 / NOD 40B 字段序 / 项索引落盘读回对拍（非退化）/ 两通道面一致 / 辅码面与复合行保真 / 项索引越界与不一致 ⇒ 拒绝 / 段界检 / D18 纯度静态）= 49 例（**+1 其他阶段新增，本次机械核对同步**：实测 49/49）
+python3 tests/selfhost/test_ccr_v12_existence.py  # M2 .ccr v12：ENT 存在格七字段写入/读回、location 逻辑值、home 不落盘且重载重建、v11 拒收、旧缓存重建（7 例）
+python3 tests/selfhost/test_existence_producers.py  # M2 存在格字段生产者：recipe 外部边界、authority/location/replicability 分析来源、匿名 ENT/identity 尾块（7 例）
 python3 tests/selfhost/test_impl.py
 python3 tests/selfhost/test_enum_impl.py     # enum `|` surface + enum impl/interface/generic + bare-layout compatibility + 具名 payload 拒绝（5 例）
 python3 tests/selfhost/test_cast.py          # `cast` 取代 `as`：int↔dex 真实转换（含负数截断）+ 白名单外 TA09 + `as`/`cast<T>` 已删除（12 例）
@@ -38,6 +40,8 @@ python3 tests/selfhost/test_merge_copy.py  # V2.2 merge copy：单标量数组�
 python3 tests/selfhost/test_share.py  # V2.3 read-only share：顶层 IF 标量数组由消费者循环只读共享，reset 在最后消费者退出后；写/调用/窗口分配/g_current_arena 保持 v1
 python3 tests/selfhost/test_go_arena.py  # per-G arena save/restore across go/chan_recv (raw-int scheduler build)
 python3 tests/selfhost/test_alloc_at.py  # ALLOC_AT 声明式固定地址放置：编译期地址/大小/对齐、IR 节点、静态边界、静态 ELF、固定地址程序寿命
+python3 tests/selfhost/test_pointer_permissions.py  # M2 指针权限：*mut 写权限、只降级、自由指针 extern+unsafe、one-past 形成/解引用/越界
+python3 tests/selfhost/test_allocat.py  # M2 allocat + Core.toml [regions.ID]：base/capacity/access 无默认、只读/读写、缺项/坏值、配置哈希进缓存身份
 python3 tests/selfhost/test_byte_permission.py  # 字节权限层：字符串字面量/只读全局只读，alloc 缓冲区可读写，unsafe 跳过；B012 两向固定用例
 python3 tests/selfhost/test_region_escape.py  # TODO #2026-09-20-1：RegionCheck 三条逃逸检查的真实触发条件。**两向固定用例**——正向 P1 循环内分配+紧邻解引用（修前 rc=0 静默通过，根因 = 半开区间 [NSTART, EXIT) 被当成闭区间，`ni > EXIT` 漏掉紧邻格）· P2 隔句同形 · P3 返回逃逸=**B10**（修前误用 B11）· P4 存储逃逸（修前判定值被整行丢弃 ⇒ 检查从不触发）· P5 if 内分配按父链归到外层循环 · P6 重赋值清除的负控；反向对照必须 rc=0：if 型（修前误报 rc=1，R2 附 build+run 反证「内存没释放」）· 函数级返回型 · 重赋值型（修前误报 rc=1）· 循环内使用型 · 非指针面 · 存活指针 · 无堆分配。**面 = `ccr`/`build`**（`check` 面在 IR 生成前早退，region_check 根本不跑 ⇒ 旧 test_region_cfg 那条「逃逸」断言靠 `or 'error'` 兜底，不是固定用例）= 14 例
 python3 tests/selfhost/test_params_limit.py   # TODO #2026-09-10-4 形参上限/≥18 形参静默误编译回归
@@ -98,6 +102,8 @@ python3 tests/selfhost/test_extern_opt.py
 python3 tests/selfhost/test_toplevel_reject.py
 python3 tests/selfhost/test_apx_tag_scope.py
 python3 tests/selfhost/test_spec_grammar.py
+python3 tests/m4/run.py
+python3 tests/m4/test_noncausal.py
 python3 tests/selfhost/test_s1p_liveness.py
 python3 tests/selfhost/test_s1p_sentinel_skips.py
 python3 tests/selfhost/test_string_interp.py
@@ -118,3 +124,32 @@ python3 tests/selfhost/test_bigint_boundaries.py
 python3 tests/selfhost/test_generic_constraints.py
 python3 tests/selfhost/test_generic_modules.py
 python3 tests/selfhost/test_graph_compose.py
+# V6 M0 前端（2026-11-29，feature/v6-m0-frontend）：自举前端 v6 语法面。`corec parse-v6`
+# 接受 V6 源并 dump 扁平 AST（结构证据），`corec check --v6` 只判语法。判定出处 =
+# docs/developer/syntax.md §1-§12；M0 只建 AST，类型/关系/执行语义属 M1+（不以语义未实现
+# 拒收语法）。同时断言 v4 默认路径不变（`corec check` 仍接受 v4 源）。
+python3 tests/selfhost/test_v6_syntax.py
+# V6 M0（2026-12-01 扩展）：两前端一致性面 35 例 = 25 正例（三面接受 + build/run）+
+# 1 acceptance-only 正例（动态映射：三面接受，ELF 运行表示属后续）+
+# 0 build-acceptance 正例（更新已升级 build+run）+
+# 9 负例（两面 rc=1、主错误码与首个 `-->` 位置相同）+ 0 known-divergence。
+# 不比对逐字节 AST（两实现形态不同，V6 面暂无归一化 dump）；范围与 C 运行期边界见
+# 2026-11-29-v6-gap-register.md M0-5/M0-6。
+python3 tests/selfhost/test_v6_frontend_parity.py
+# V6 M1（HDFG 四维分类框架，只覆盖 M1 图事实子集）：`corec cir --dump-classification`
+# 的稳定 profile 通道。范围 = §17.7.1/§17.7.2 与架构文档“图分类的维度”+ S16/S23：
+# DAG / ITER 候选 / 相互约束候选 / UNKNOWN 最小样例，FIXPT 与 MUTUAL 在 M1 不得作为结论
+# 出现，父子区域不互相覆盖，UNKNOWN 不当否定；另查无标志时通道零输出 + 冷/暖缓存稳定。
+python3 tests/selfhost/test_v6_classification.py
+# SMT 阶段 0（task-54）：`corec vc-stats` 只读分类 spec VC 的 theory
+# （Prop/EUF/LIA/LRA/BV/array/quantifier/unsupported）；不改检查/状态/产物。
+python3 tests/selfhost/test_vc_stats.py
+# SMT 阶段 1（task-55）：`corec vc-smt` 导出 Prop/EUF/LIA/quantifier 的
+# SMT-LIB 2.7；LRA/BV/array/非线性显式注释为 unsupported；不调用 solver。
+python3 tests/selfhost/test_vc_smt.py
+bash src/ci/kernel_tests.sh
+python3 tests/selfhost/test_m0_strict.py
+# M2 closure env materialization: eliminated/local/long decisions, capture
+# relation, deterministic CORE_M2_ESCAPE=1 [materialize] lines; ABI unchanged.
+python3 tests/selfhost/test_closure_materialize.py
+python3 tests/selfhost/test_parse_diag_isolation.py

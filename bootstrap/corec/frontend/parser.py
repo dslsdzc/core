@@ -33,10 +33,16 @@ def _str_to_scaled(s: str) -> int:
     return -v if neg else v
 
 class Parser:
-    def __init__(self, tokens: list):
+    def __init__(self, tokens: list, filename: str = "<unknown>", v6: bool = False):
         self.tokens = tokens
         self.pos = 0
+        self.filename = filename
+        # v6=True 时把整份语法交给 `parser_v6.V6Parser`（docs/developer/syntax.md 的
+        # V6 M0 语法面）。默认 False = v4 路径，行为与本次改动前完全一致。
+        self.v6 = bool(v6)
         self.const_values = {}
+        # 具名关系成员值的顶层 `>`/`>=` 是关系结束符；括号内恢复普通比较。
+        self._stop_gt = False
         # `want_value` = **位置语义**标志（v4 权威依据 `docs/developer/syntax.md`
         # §7.4「函数没有 implicit tail return」+ §4.1「region 作声明右值取尾值」）。
         #
@@ -253,6 +259,9 @@ class Parser:
 
     # ─── 顶层 ───
     def parse_compilation_unit(self) -> CompilationUnit:
+        if self.v6:
+            from corec.frontend.parser_v6 import V6Parser
+            return V6Parser(self.tokens, filename=self.filename).parse_compilation_unit()
         self._scan_constants()
         fileid = self._parse_fileid()
         modules, imports = self._parse_module_and_imports()
@@ -263,21 +272,46 @@ class Parser:
                 break
             if self.check(TokenType.DEDENT):
                 self.error("unexpected dedent at top level")
+            if self.check(TokenType.FILEID) or self.check(TokenType.MOD) or self.check(TokenType.IMPORT):
+                self.error("fileid/mod/import must appear in the file header before declarations")
             declarations.append(self.parse_top_level_decl())
         return CompilationUnit(modules, imports, declarations, fileid)
+
+    @staticmethod
+    def _is_v6_identifier(name: str) -> bool:
+        if not name:
+            return False
+        first = name[0]
+        if not (first.isalpha() or first == '_'):
+            return False
+        return all(c.isalnum() or c in "_'" for c in name)
 
     def _parse_fileid(self):
         if self.check(TokenType.FILEID):
             self.advance()
             name = self.expect(TokenType.STRING_LIT).lexeme
+            if not self._is_v6_identifier(name):
+                self.error(f"fileid must be a valid identifier, got '{name}'")
             self._end_decl()
             return name
+        # S12：缺省 fileid 取文件名去 .cr。只有调用方给了文件名才生成默认值；
+        # 既有 module_loader 仍按自己的文本扫描路径处理，不受影响。
+        if self.filename not in ("<unknown>", "", None):
+            base = self.filename.replace('\\', '/').rsplit('/', 1)[-1]
+            if base.endswith('.cr'):
+                base = base[:-3]
+            if base:
+                return base
         return None
 
     def _parse_module_and_imports(self):
         modules, imports = [], []
+        seen_mod = False
         while self.check(TokenType.MOD) or self.check(TokenType.IMPORT):
             if self.check(TokenType.MOD):
+                if seen_mod:
+                    self.error("duplicate 'mod' declaration")
+                seen_mod = True
                 modules.append(self.parse_module_decl())
             else:
                 imports.append(self.parse_import_decl())
@@ -321,17 +355,96 @@ class Parser:
     # 走 parse_stmt→parse_expr）⇒ **不入白名单**（在声明前导位出现即响亮报错）。
     _LEAD_AT_NAMES = ('hotpatch', 'ffi', 'preferredDomain', 'executionDomain')
 
-    def _skip_leading_at_annotations(self):
-        """消费顶层声明的**前导 `@` 注解链**（一至多条，各自独占一行；v4 §13 的声明前导形）。
+    # V6 函数标签名（@[] 的标签命名空间）。bootstrap M0 只落实 pub/flow 的语义，
+    # 其余标签接受语法但不产生语义（语义由自举前端实现）。
+    _V6_LABELS = (
+        'pub', 'extern', 'flow', 'comptime', 'lazy', 'apx', 'ffi',
+        'hotpatch', 'executionDomain', 'syntax', 'spec', 'unsafe',
+    )
+    # 标签名与关键字共用一个 token 的情形（V6：标签名不占全局关键字，但 v4
+    # 前端里这些词仍是关键字 token）。
+    _V6_LABEL_KEYWORDS = {
+        TokenType.PUB: 'pub',
+        TokenType.EXTERN: 'extern',
+        TokenType.FLOW: 'flow',
+        TokenType.SPEC: 'spec',
+        TokenType.UNSAFE: 'unsafe',
+    }
 
-        **语义面 = 接受并跳过**：bootstrap 侧没有 hotpatch 版本表 / FFI 语言槽 / 执行域数据面
-        （自源侧的 `@hotpatch` 版本进 `EXPR_FN` 的 iv 槽、`@ffi` 进 `ffi_lang_ni`）⇒ 本侧只保证
-        「能词法化、不报错、不影响产物」，与既有 `_skip_spec_annotations` 同规则。
-        **不知名名字**与**未闭合括号**一律响亮报错 —— 「放宽 = 吞错」是静默面
-        （`@hotpach(ver=1)` 的笔误若不报，注解就被静默丢弃）。
+    def _parse_label_group(self, public: bool, flow: bool):
+        """解析 V6 函数标签组 `@[TagItem, ...]`。
+
+        形式：`@` `[` `[!][-]` IDENT `[(args)]` (`,` ...)* `]`。
+        标签组必须位于单行；组后要求行边界。当前只把 pub/flow 映射到既有声明字段，
+        其它 V6 标签接受语法、暂不实现语义（自举前端负责）。
         """
+        at = self.cur()
+        self.advance()                      # '@'
+        self.expect(TokenType.LBRACK)
+        group_line = at.line
+        if not self.check(TokenType.RBRACK):
+            while True:
+                force = False
+                negative = False
+                if self.check(TokenType.BANG):
+                    force = True
+                    self.advance()
+                if self.check(TokenType.MINUS):
+                    negative = True
+                    self.advance()
+                tok = self.cur()
+                if tok.type == TokenType.IDENT:
+                    name = tok.lexeme
+                    self.advance()
+                elif tok.type in self._V6_LABEL_KEYWORDS:
+                    name = self._V6_LABEL_KEYWORDS[tok.type]
+                    self.advance()
+                else:
+                    self.error(f"expected function label name, got '{tok.lexeme}'")
+                if name not in self._V6_LABELS:
+                    self.error(f"unknown function label '{name}'")
+                if self.check(TokenType.LPAREN):
+                    depth = 1
+                    self.advance()
+                    while depth > 0:
+                        if self.check(TokenType.EOF):
+                            self.error("unterminated function label arguments")
+                        if self.check(TokenType.LPAREN):
+                            depth += 1
+                        elif self.check(TokenType.RPAREN):
+                            depth -= 1
+                        self.advance()
+                # 方向与强度：`!` 在 `-` 之前；`!-X` 是强制禁用。
+                # 语义实现见下（只在 pub/flow 上落；其它标签留给自举前端）。
+                if name == 'pub':
+                    if negative:
+                        self.error("label 'pub' does not support a negative form")
+                    public = True
+                elif name == 'flow':
+                    flow = not negative
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        rbr = self.expect(TokenType.RBRACK)
+        if rbr.line != group_line:
+            self.error("function label group must be on a single line")
+        self._end_decl()
+        return public, flow
+
+    def _skip_leading_at_annotations(self):
+        """消费顶层声明前导 `@` 注解。
+
+        V6 的 `@[...]` 标签组映射到 (public, flow)；v4 的 `@hotpatch(...)` 等旧形继续
+        接受并跳过。返回值只覆盖本次调用读到的标签组。
+        """
+        public = False
+        flow = False
         while self.check(TokenType.AT):
-            self.advance()                      # '@'
+            if self.peek().type == TokenType.LBRACK:
+                public, flow = self._parse_label_group(public, flow)
+                continue
+            self.advance()                      # legacy '@'
             if not self.check(TokenType.IDENT):
                 self.error("expected annotation name after '@'")
             name = self.advance().lexeme
@@ -349,24 +462,31 @@ class Parser:
                     elif self.check(TokenType.RPAREN):
                         depth -= 1
                     self.advance()
-            self._consume_newlines()            # 注解之间可换行（文档形）
+            self._consume_newlines()
+        return public, flow
 
     def parse_top_level_decl(self):
-        self._skip_leading_at_annotations()
+        label_public, label_flow = self._skip_leading_at_annotations()
         is_pub = False
         if self.check(TokenType.PUB):
             is_pub = True
             self.advance()
         if self.check(TokenType.FN):
-            return self.parse_function_decl(is_pub)
+            return self.parse_function_decl(is_pub or label_public, is_flow=label_flow)
         elif self.check(TokenType.FLOW):
             self.advance()
-            return self.parse_function_decl(is_pub, is_flow=True)
+            return self.parse_function_decl(is_pub or label_public, is_flow=True)
         elif self.check(TokenType.STRUCT):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_struct_decl(is_pub)
         elif self.check(TokenType.ENUM):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_enum_decl(is_pub)
         elif self.check(TokenType.INTERFACE):
+            if label_public or label_flow:
+                self.error("function label groups only apply to functions")
             return self.parse_interface_decl(is_pub)
         elif self.check(TokenType.IMPL):
             return self.parse_impl_decl()
@@ -547,6 +667,8 @@ class Parser:
         return (name, typ)
 
     def parse_type(self):
+        if self.check(TokenType.LT):
+            return self.parse_named_relation_type()
         if self.check(TokenType.LBRACK):
             self.advance()
             inner = self.parse_type()
@@ -657,11 +779,24 @@ class Parser:
     def parse_assignment(self):
         # `move` 已退役（计划 §一.5：bootstrap − v4 差集含 `move`）⇒ 原 MOVE 分支删除。
         # v4 下 `move x = e` 会响亮报错（`move` 落 T_IDENT ⇒ 变成两条语句/未知名），不静默。
-        left = self.parse_logical_or()
+        left = self.parse_pipeline()
         if self.check(TokenType.EQ):
             self.advance()
             right = self._want_value_expr()   # 赋值右值 = 表达式位（规则 ②）
             return BinaryOp(left, "=", right)
+        return left
+
+    def parse_pipeline(self):
+        """V6 `|>` 数据流管线：`a |> f` 降低为 `f(a)`，左结合。
+
+        优先级位于赋值之下、`||` 之上（V6 §9.1）。M0 只做语法降低；HDFG 阶段的
+        pipeline 关系与动态目标由自举前端/M1 处理。
+        """
+        left = self.parse_logical_or()
+        while self.check(TokenType.PIPE_GT):
+            self.advance()
+            right = self.parse_logical_or()
+            left = Call(right, [left])
         return left
 
     def parse_logical_or(self):
@@ -701,7 +836,8 @@ class Parser:
 
     def parse_comparison(self):
         left = self.parse_addition()
-        while self.check(TokenType.LT) or self.check(TokenType.GT) or self.check(TokenType.LT_EQ) or self.check(TokenType.GT_EQ):
+        while (self.check(TokenType.LT) or self.check(TokenType.LT_EQ) or
+               (not self._stop_gt and (self.check(TokenType.GT) or self.check(TokenType.GT_EQ)))):
             op = self.advance().lexeme
             left = BinaryOp(left, op, self.parse_addition())
         return left
@@ -786,6 +922,49 @@ class Parser:
                 break
         return node
 
+    def parse_named_relation_expr(self) -> Expr:
+        """V6 具名关系字面量 `<name: value, ...>` / `<>` / `<name>`。
+
+        仅出现在表达式 primary 位置；已有表达式之后的 `<` 仍走比较运算符。
+        成员值用 parse_pipeline（不含比较），因为顶层裸 `>` 结束关系，
+        比较必须写括号。Layout 多行成员留到后续切片。
+        """
+        self.expect(TokenType.LT)
+        fields = []
+        if not self.check(TokenType.GT):
+            while True:
+                name = self.expect(TokenType.IDENT).lexeme
+                if self.check(TokenType.COLON_DECL):
+                    self.advance()
+                    saved = self._stop_gt
+                    self._stop_gt = True
+                    value = self.parse_pipeline()
+                    self._stop_gt = saved
+                else:
+                    value = Ident(name)
+                fields.append((name, value))
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        self.expect(TokenType.GT)
+        return NamedRelationLit(fields)
+
+    def parse_named_relation_type(self):
+        self.expect(TokenType.LT)
+        fields = []
+        if not self.check(TokenType.GT):
+            while True:
+                name = self.expect(TokenType.IDENT).lexeme
+                self.expect(TokenType.COLON_DECL)
+                fields.append((name, self.parse_type()))
+                if self.check(TokenType.COMMA):
+                    self.advance()
+                    continue
+                break
+        self.expect(TokenType.GT)
+        return NamedRelationType(fields)
+
     def parse_primary(self) -> Expr:
         if self.check(TokenType.FN):
             # `fn.name` is a subgraph reference in the self-hosted frontend.
@@ -831,6 +1010,8 @@ class Parser:
             return EnumConstructor(['None'], [])
         if self.check(TokenType.SELF):
             return Ident(self.advance().lexeme)
+        if self.check(TokenType.LT):
+            return self.parse_named_relation_expr()
         if self.check(TokenType.INT_LIT):
             return Literal(int(self.advance().lexeme), 'int')
         if self.check(TokenType.FLOAT_LIT):
@@ -889,7 +1070,10 @@ class Parser:
             return ArrayLit(elements)
         if self.check(TokenType.LPAREN):
             self.advance()
+            saved_stop_gt = self._stop_gt
+            self._stop_gt = False
             e = self._want_value_expr()   # 括号内 = 表达式位（规则 ②）
+            self._stop_gt = saved_stop_gt
             self.expect(TokenType.RPAREN)
             return e
         if self.check(TokenType.LBRACE):

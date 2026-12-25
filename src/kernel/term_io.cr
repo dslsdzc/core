@@ -49,10 +49,10 @@ S_WEAKEN : int = 1
 S_COMPOSE : int = 2
 S_EXTEND : int = 3
 
-KERNEL_SLOTS : int = 8192
+KERNEL_SLOTS : int = 262144
 // Global constant initializers must be literals. An expression such as 8192*8
 // reads as 0 in a BSS slot and would allocate zero bytes.
-KERNEL_SLOT_BYTES : int = 65536
+KERNEL_SLOT_BYTES : int = 2097152
 
 // Flat arena.
 g_kernel_nodes : string, mut          // 64 KiB byte buffer with 8192 int slots, allocated lazily

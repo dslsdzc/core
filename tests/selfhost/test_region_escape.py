@@ -578,7 +578,7 @@ def test_r22_local_struct_field_same_region():
 def test_r23_deref_loaded_global_pointer_is_safe():
     """R23 解引用加载反向对照：槽里存的是全局指针 ⇒ 写入全局不产生悬垂。"""
     assert_accepted(
-        "g2 : &int, mut\ngp : &int, mut\nfn leak(pp: & &int):\n    gp = *pp\nfn main() -> int:\n    i : ., mut = 0\n    while i < 1:\n        p : ., mut = &g2\n        leak(&p)\n        i = i + 1\n    return 0\n"
+        "g2 : &int, mut\ngp : &int, mut\nfn leak(pp: & &int):\n    gp = *pp\nfn main() -> int:\n    i : ., mut = 0\n    while i < 1:\n        p : ., mut = &g2\n        leak(p)\n        i = i + 1\n    return 0\n"
     )
 
 

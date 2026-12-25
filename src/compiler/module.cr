@@ -238,10 +238,10 @@ fn reg_so_funcs(index_content: string, so_name: string):
 
         // Skip empty lines and comments
         if str_len(line) == 0:
-            continue
+            next
         c0 := cell_load_byte(line, 0)
         if c0 == 35 || c0 == 10 || c0 == 13:
-            continue
+            next
         // #, \n, \r
 
         // Parse: func_name: rest
@@ -256,11 +256,11 @@ fn reg_so_funcs(index_content: string, so_name: string):
             // :
             ci = ci + 1
         if colon_pos < 0:
-            continue
+            next
         func_name := str_sub(line, 0, colon_pos)
         rest := str_sub(line, colon_pos + 1, str_len(line) - colon_pos - 1)
         if str_len(func_name) == 0:
-            continue
+            next
 
         // Parse rest into params and tags (comma-separated)
         param_types : ., mut = ""
@@ -471,6 +471,11 @@ fn so_materialize(side_i: int) -> int:
     return si
 
 fn import_push(sm_id: int):
+    if g_import_scan_sm >= 0 && g_import_scan_sm != sm_id:
+        grow_import_edges(g_import_edge_count + 1)
+        cell_store(g_import_from_sm, g_import_edge_count * 8, g_import_scan_sm)
+        cell_store(g_import_to_sm, g_import_edge_count * 8, sm_id)
+        g_import_edge_count = g_import_edge_count + 1
     grow_import_sms(g_import_count + 1)
     cell_store(g_import_sm, g_import_count * 8, sm_id)
     g_import_count = g_import_count + 1
@@ -483,15 +488,35 @@ fn import_known_fid(fni: int) -> int:
         if cell_load(g_mods, i * 24 + 8) == fni:
             return 1
         i = i + 1
+
+// Same source path registered under a different fileid (self-import, or a
+// manifest importing the main unit) must not be parsed twice: the second parse
+// would append a duplicate declaration set. The main unit's path is registered
+// when res_imports starts, so this also covers `import <main>`.
+fn import_known_path(path: string) -> int:
+    plen := str_len(path)
+    if plen == 0:
+        return 0
+    i : ., mut = 0
+    loop:
+        if i >= g_file_count:
+            return 0
+        p := cell_load_str(g_files, i * 24 + 8)
+        if str_len(p) == plen && str_eq(p, path) != 0:
+            return 1
+        i = i + 1
+    return 0
     return 0
 
 // Register one imported file and queue it for scanning. Returns -1 when the
 // fileid is the main file or already loaded, otherwise the SourceManager id.
-fn import_add(path: string, fid_str: string, content: string, alias_str: string) -> int:
+fn import_add(path: string, fid_str: string, content: string, alias_str: string)-> int:
     fni := str_intern(fid_str)
     if fni == g_main_fni:
         return -1
     if import_known_fid(fni) != 0:
+        return -1
+    if import_known_path(path) != 0:
         return -1
     sm := sm_add_file(path, content)
     reg_fileid_sm(fid_str, path, sm)
@@ -508,7 +533,7 @@ fn import_add(path: string, fid_str: string, content: string, alias_str: string)
 
 // Scan the token stream most recently produced by tokenize() for import edges.
 // Resolution paths keep the historical base (main source dir + target roots).
-fn import_scan_tokens():
+fn import_scan_tokens(pdiag: string):
     i : ., mut = 0
     loop:
         if i >= g_token_count:
@@ -544,7 +569,7 @@ fn import_scan_tokens():
             content : ., mut = ""
             if str_len(import_fileid) > 0 && str_eq(import_fileid, istr_get(g_main_fni)) != 0:
                 i = pos
-                continue
+                next
             if str_len(import_fileid) > 0:
                 if is_project != 0:
                     proj_toml : ., mut = "src/" + project_name + "/Core.toml"
@@ -600,9 +625,28 @@ fn import_scan_tokens():
                     // interned fileid: a file without a `fileid` declaration
                     // falls back to the import lexeme, so a cycle back to the
                     // entry would otherwise load a second copy of main.
+                    // Direct self-reference from the entry itself (e.g.
+                    // `_import.cr` listing `main`) is a no-op because the
+                    // entry's declarations are already in this unit. Reaching
+                    // the entry from another file (A -> B -> A) is a real
+                    // cycle and must be diagnosed.
                     if str_len(g_source_name) > 0 && str_eq(path, g_source_name) != 0:
-                        add_error("import cycle: '" + import_fileid + "' resolves to the entry file")
-                        content = ""
+                        self_ctx : ., mut = 0
+                        if g_source_file >= 0:
+                            scan_path := sm_file_path(g_source_file)
+                            if str_eq(scan_path, g_source_name) != 0:
+                                self_ctx = 1
+                            // A directory manifest lists every file, including
+                            // its own directory's entry unit; that is a shared
+                            // import list, not a dependency cycle.
+                            spl := str_len(scan_path)
+                            if spl >= 10 && str_eq(str_sub(scan_path, spl - 10, 10), "_import.cr") != 0:
+                                self_ctx = 1
+                        if self_ctx != 0:
+                            content = ""
+                        else:
+                            add_error(pdiag, "import cycle: '" + import_fileid + "' resolves to the entry file")
+                            content = ""
                 if str_len(content) > 0:
                     // Dependency direction is a property of the import edge, not
                     // only of symbol lookup: reject the load itself so a library
@@ -610,7 +654,7 @@ fn import_scan_tokens():
                     from_lib := sm_file_lib(g_source_file)
                     to_lib := lib_for_path(path)
                     if lib_can_import(from_lib, to_lib) == 0:
-                        add_error("cannot import '" + import_fileid + "' (" + lib_name(from_lib) + " -> " + lib_name(to_lib) + "): library dependency direction")
+                        add_error(pdiag, "cannot import '" + import_fileid + "' (" + lib_name(from_lib) + " -> " + lib_name(to_lib) + "): library dependency direction")
                         content = ""
                 if str_len(content) > 0:
                     loaded_fid : ., mut = get_fileid(content)
@@ -622,38 +666,41 @@ fn import_scan_tokens():
                             println(path)
                         import_add(path, loaded_fid, content, alias_str)
             i = pos
-            continue
+            next
         i = i + 1
 
-fn import_scan_text(path: string, text: string):
+fn import_scan_text(pdiag: string, path: string, text: string):
     // Manifests occupy SourceManager lines only. They never enter g_import_sm,
     // so they are never parsed as declarations, and they get no g_files row
     // because fileids are program-visible identifiers. Diagnostics fall back to
     // SourceManager line ranges when a line has no fileid (sm_for_line).
     sm := sm_add_virtual(path, text)
-    tokenize(sm, 0)
-    import_scan_tokens()
+    tokenize(pdiag, sm, 0)
+    import_scan_tokens(pdiag)
 
 // Walk ancestors root-first so the resulting import order matches the old
 // prepended manifest order (outermost ancestor, ..., source dir, stdlib).
-fn import_scan_ancestors(dir: string):
+fn import_scan_ancestors(pdiag: string, dir: string):
     pd := parent_dir(dir)
     if str_len(pd) > 0 && str_eq(pd, dir) == 0:
-        import_scan_ancestors(pd)
+        import_scan_ancestors(pdiag, pd)
     ic := load_imports(dir)
     if str_len(ic) > 0:
-        import_scan_text(dir + "_import.cr", ic)
+        import_scan_text(pdiag, dir + "_import.cr", ic)
 
 // Resolve the import graph for a fresh compilation: reset module/file state,
 // register the main file, scan ancestor manifests, the stdlib manifest, the
 // prelude, and the main file, then scan queued imports in order. Finishes by
 // rebinding the globals to the main file's SourceManager record.
-fn res_imports():
+fn res_imports(pdiag: string):
     lib_export_reset()
     g_mod_count = 0
     g_mod_cap = 0
     g_import_count = 0
     g_import_cap = 0
+    g_import_edge_count = 0
+    g_import_edge_cap = 0
+    g_import_scan_sm = -1
     g_file_count = 0
     g_file_cap = 0
     g_line_count = 0
@@ -667,7 +714,7 @@ fn res_imports():
     import_push(g_main_sm)
 
     // Manifests contribute import edges only; they are never parsed as code.
-    import_scan_ancestors(g_source_dir)
+    import_scan_ancestors(pdiag, g_source_dir)
     // CORE_SELF_HOST builds compile build/corec_self.cr, a concatenation that
     // already embeds src/stdlib/fmt.cr. Importing the stdlib manifest here
     // would register a second copy of fmt under @std, mangle every colliding
@@ -682,24 +729,28 @@ fn res_imports():
     if src_is_selfhost_concat == 0:
         sic := load_imports("src/stdlib/")
         if str_len(sic) > 0:
-            import_scan_text("src/stdlib/_import.cr", sic)
+            import_scan_text(pdiag, "src/stdlib/_import.cr", sic)
 
     // The static runtime is a real file but not an import module. Scan its
     // edges before the main file, matching the old prepended order.
+    g_import_scan_sm = -1
     if g_prelude_sm >= 0:
-        tokenize(g_prelude_sm, 0)
-        import_scan_tokens()
+        tokenize(pdiag, g_prelude_sm, 0)
+        import_scan_tokens(pdiag)
     // Main file edges next, then the recursive BFS.
-    tokenize(g_main_sm, 0)
-    import_scan_tokens()
+    g_import_scan_sm = g_main_sm
+    tokenize(pdiag, g_main_sm, 0)
+    import_scan_tokens(pdiag)
     idx : ., mut = 1
     loop:
         if idx >= g_import_count:
             break
         sm := cell_load(g_import_sm, idx * 8)
-        tokenize(sm, 0)
-        import_scan_tokens()
+        g_import_scan_sm = sm
+        tokenize(pdiag, sm, 0)
+        import_scan_tokens(pdiag)
         idx = idx + 1
+    g_import_scan_sm = -1
 
     g_source = sm_file_text(g_main_sm)
     g_source_len = str_len(g_source)

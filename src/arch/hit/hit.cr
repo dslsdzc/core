@@ -307,7 +307,7 @@ fn hit_has_key(text: string, key: string) -> int:
             e = e + 1
         if s < e && load8(text, s) == 35:
             p = e + 1
-            continue
+            next
         // '#' 注释行
         t : int, mut = s
         loop:
@@ -654,7 +654,7 @@ fn hit_parse_step(text: string, ev_id: int, step_no: int, isa_ok: int) -> int:
         println("bad rex bit")
         return 1
     if (rwp == 1 && rw == 1) || (rrp == 1 && rr == 1) || (rxp == 1 && rx == 1) || (rbp == 1 && rb == 1):
-        rex_byte = 0x40
+        rex_byte = 64
         if rwp == 1 && rw == 1:
             rex_byte = rex_byte + 8
         if rrp == 1 && rr == 1:
@@ -1115,12 +1115,9 @@ fn hit_parse_event_chunk(chunk: string) -> int:
     hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_PROJ_COUNT, pcount)
     // Mirror projection 0: ISA, step count, and first-step byte offset.
     p0 := first_proj * HIT_PROJ_REC
-    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_ISA,
-        hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_ISA))
-    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_STEP_COUNT,
-        hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_STEP_COUNT))
-    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_STEP_OFF,
-        hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_STEP_OFF))
+    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_ISA, hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_ISA))
+    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_STEP_COUNT, hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_STEP_COUNT))
+    hit_w32(g_hit_events, slot * HIT_EVENT_REC + HIT_EV_OFF_STEP_OFF, hit_r32(g_hit_projs, p0 + HIT_PJ_OFF_STEP_OFF))
     return 0
 
 // ------------------------------------------------------------------

@@ -1,5 +1,7 @@
 # ADR-0009: 规约系统 v2：CIC 内核 + SMT 证书架构
 
+> **历史决策（已被取代）**：CIC 信任根与 CIC 证明项路线已由 McTT 决策取代，见 `docs/verifier/csr-format.md` 与 S18；本 ADR 仅作历史记录。
+
 > 定位：受众 = 维护者；状态 = accepted；出处 = 本页。
 
 - 日期：2026-08-11（v2 定稿）

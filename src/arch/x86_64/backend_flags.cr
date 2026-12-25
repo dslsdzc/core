@@ -15,6 +15,7 @@ fn register_backend_flags():
     cli_flag_bool("dump-events", "", "Dump lowered HIT event stream + const pool")
     cli_flag_bool_debug("dump-table", "", "Debug: dump loaded HIT table state")
     cli_flag_bool_debug("dump-entries", "", "Debug: dump versioned entries summary")
+    cli_flag_bool_debug("dump-existence", "", "Debug: dump ENT existence-structure fields")
     cli_flag_bool_debug("dump-coexist", "", "Debug: dump coexistence summary")
     cli_flag_bool_debug("dump-regassign", "", "Debug: dump var-to-reg after O2")
     cli_flag_bool_debug("check-regalloc", "", "Debug: O2 regalloc consistency check")

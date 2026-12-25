@@ -4,12 +4,14 @@
 // V4 form: element, length and element type are inferred from the call site.
 // No `[T; N]` type positions; length comes from `.len`.
 
-fn swap(arr, i, j), pub:
+@[!pub]
+fn swap(arr, i, j):
     tmp := arr[i]
     arr[i] = arr[j]
     arr[j] = tmp
 
-fn reverse(arr), pub:
+@[!pub]
+fn reverse(arr):
     i : ., mut = 0
     j : ., mut = arr.len - 1
     loop:
@@ -21,13 +23,15 @@ fn reverse(arr), pub:
         i = i + 1
         j = j - 1
 
-fn contains(arr, val) -> bool, pub:
+@[!pub]
+fn contains(arr, val) -> bool:
     for x in arr:
         if x == val:
             return true
     return false
 
-fn index_of(arr, val) -> int, pub:
+@[!pub]
+fn index_of(arr, val) -> int:
     for i in 0..arr.len:
         if arr[i] == val:
             return i
@@ -35,7 +39,8 @@ fn index_of(arr, val) -> int, pub:
 
 // min_element and max_element return 0 for an empty array; callers must check
 // arr.len when 0 is a valid element.
-fn min_element(arr) -> int, pub:
+@[!pub]
+fn min_element(arr) -> int:
     if arr.len == 0:
         return 0
     m : ., mut = arr[0]
@@ -44,7 +49,8 @@ fn min_element(arr) -> int, pub:
             m = x
     return m
 
-fn max_element(arr) -> int, pub:
+@[!pub]
+fn max_element(arr) -> int:
     if arr.len == 0:
         return 0
     m : ., mut = arr[0]
@@ -53,23 +59,27 @@ fn max_element(arr) -> int, pub:
             m = x
     return m
 
-fn fill(arr, val), pub:
+@[!pub]
+fn fill(arr, val):
     for i in 0..arr.len:
         arr[i] = val
 
-fn sum(arr) -> int, pub:
+@[!pub]
+fn sum(arr) -> int:
     s : ., mut = 0
     for x in arr:
         s = s + x
     return s
 
-fn product(arr) -> int, pub:
+@[!pub]
+fn product(arr) -> int:
     p : ., mut = 1
     for x in arr:
         p = p * x
     return p
 
-fn count(arr, val) -> int, pub:
+@[!pub]
+fn count(arr, val) -> int:
     c : ., mut = 0
     for x in arr:
         if x == val:
@@ -77,14 +87,16 @@ fn count(arr, val) -> int, pub:
     return c
 
 // Alias of index_of: return the first matching index, or -1 when absent.
-fn find(arr, val) -> int, pub:
+@[!pub]
+fn find(arr, val) -> int:
     for i in 0..arr.len:
         if arr[i] == val:
             return i
     return -1
 
 // Copy src.len elements into dst; dst must have at least src.len slots.
-fn copy(src, dst), pub:
+@[!pub]
+fn copy(src, dst):
     i : ., mut = 0
     loop:
         if i >= src.len:
@@ -92,7 +104,8 @@ fn copy(src, dst), pub:
         dst[i] = src[i]
         i = i + 1
 
-fn equals(a, b) -> bool, pub:
+@[!pub]
+fn equals(a, b) -> bool:
     if a.len != b.len:
         return false
     for i in 0..a.len:
@@ -101,7 +114,8 @@ fn equals(a, b) -> bool, pub:
     return true
 
 // Sum arr[start..end), stopping when i reaches arr.len.
-fn slice_sum(arr, start, end) -> int, pub:
+@[!pub]
+fn slice_sum(arr, start, end) -> int:
     s : ., mut = 0
     for i in start..end:
         if i >= arr.len:

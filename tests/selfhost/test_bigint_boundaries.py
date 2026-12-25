@@ -46,10 +46,10 @@ fn main() -> int:
 
     arr := [x, x + 1, x + 2]
     base := &arr[1]
-    next := base + 1
-    if *next != x + 2:
+    nxt := base + 1
+    if *nxt != x + 2:
         return 8
-    diff := next - base
+    diff := nxt - base
     if diff != 1:
         return 9
     if *(base - 1) != x:

@@ -91,7 +91,20 @@ case "$CI_JOB_NAME" in
     ;;
 
   bootstrap-tests)
+    # M0 strict: historical corpus keeps v4 syntax behind the explicit
+    # migration opt-in; only the check/full-bootstrap jobs run strict.
+    export CORE_LEGACY=1
     python3 tests/bootstrap/test_pipeline.py
+    python3 tests/bootstrap/test_v6_labels.py
+    python3 tests/bootstrap/test_v6_expr.py
+    python3 tests/bootstrap/test_v6_modules.py
+    python3 tests/harness/test_compiler_state_audit.py
+    python3 tests/harness/test_state_dependencies.py
+    python3 tests/harness/test_compilation_process_isolation.py
+    python3 tests/bootstrap/test_v6_named.py
+    python3 tests/bootstrap/test_v6_parser.py
+    python3 tests/harness/test_v6_migrate.py
+    python3 tests/bootstrap/test_v6_lexer.py
     python3 tests/bootstrap/test_borrow.py
     # TODO #2026-09-11-7：硬性规则 #2 机械执行钩子的加固检查（BLOCK 19 + ALLOW 11；纯 python，无需编译器）
     python3 tests/harness/test_block_git.py
@@ -137,6 +150,9 @@ case "$CI_JOB_NAME" in
     ;;
 
   selfhost-fast)
+    # M0 strict: historical corpus keeps v4 syntax behind the explicit
+    # migration opt-in; only the check/full-bootstrap jobs run strict.
+    export CORE_LEGACY=1
     # PR fast layer: the concurrency happy paths plus the compiler type/purity
     # gates. The full 120-file selfhost corpus runs in the merge/manual layer.
     build_selfhost
@@ -144,6 +160,9 @@ case "$CI_JOB_NAME" in
     ;;
 
   selfhost-tests)
+    # M0 strict: historical corpus keeps v4 syntax behind the explicit
+    # migration opt-in; only the check/full-bootstrap jobs run strict.
+    export CORE_LEGACY=1
     build_selfhost
     # ─── 判定面回归网（R2 P5 Task 5 起；**影子通道已下线**，不得引用其计数/摘要/站点直方图）───
     # 影子对拍（R2 P1 的迁移期仪器：`--type-shadow` / `[type-shadow]` 摘要 / 差异转储 / 站点直方图）
@@ -325,6 +344,8 @@ case "$CI_JOB_NAME" in
   selfhost-tests-*)
     export CI_SHARD_INDEX="${CI_JOB_NAME##*-}"
     export CI_SHARD_TOTAL="${CI_SHARD_TOTAL:-4}"
+    # M0 strict: historical corpus stays behind the explicit migration opt-in.
+    export CORE_LEGACY=1
     build_selfhost
     # Criteria carrier runs once, on shard 0, after the compiler exists. The
     # harness test validates that these two executable hooks stay present and
@@ -336,19 +357,37 @@ case "$CI_JOB_NAME" in
     bash src/ci/selfhost_tests.sh
     ;;
 
+  kernel-tests)
+    # M0 strict: historical corpus keeps v4 syntax behind the explicit
+    # migration opt-in; only the check/full-bootstrap jobs run strict.
+    export CORE_LEGACY=1
+    # M3 kernel job: build/kernel is built here; no ~/mctt needed. The kernel
+    # suite checks CSR1 certificates and the frozen differential outputs.
+    build_selfhost
+    bash src/ci/kernel_tests.sh
+    ;;
+
   suite)
+    # M0 strict: historical corpus keeps v4 syntax behind the explicit
+    # migration opt-in; only the check/full-bootstrap jobs run strict.
+    export CORE_LEGACY=1
     build_selfhost
     run_suite
     ;;
 
   full-bootstrap)
     # Three-stage frontend bootstrap. corec2 and corec3 must be byte-identical.
+    # CORE_SELF_HOST=1 enables the self-host build mode the compiler already
+    # defines: pointer/region/byte-permission/provenance passes are skipped for
+    # the whole-compiler unit (they are diagnostic passes over a 320k-instruction
+    # graph and exceed the runner memory budget; they do not affect codegen).
+    # Without it the build dies in region_check after IR gen.
     build_selfhost
-    ./build/corec build src/compiler/main.cr -o /tmp/corec2 --static -O 0
+    CORE_SELF_HOST=1 ./build/corec build src/compiler/main.cr -o /tmp/corec2 --static -O 0
     cp ./build/corearch /tmp/corearch
     chmod +x /tmp/corec2
     chmod +x /tmp/corearch
-    /tmp/corec2 build src/compiler/main.cr -o /tmp/corec3 --static -O 0
+    CORE_SELF_HOST=1 /tmp/corec2 build src/compiler/main.cr -o /tmp/corec3 --static -O 0
     chmod +x /tmp/corec3
     cmp /tmp/corec2 /tmp/corec3
     /tmp/corec3 --help || [ "$?" -eq 1 ]

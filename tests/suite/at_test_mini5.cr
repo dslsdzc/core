@@ -4,7 +4,9 @@ fn add(a: int, b: int) -> int:
     return a + b
 
 fn test_inline_hint() -> int:
-    result := @inline(add)(3, 4)
+    // V6 removed the @inline annotation; the call itself is the behavior
+    // under test now.
+    result := add(3, 4)
     if result != 7:
         return 1
     return 0

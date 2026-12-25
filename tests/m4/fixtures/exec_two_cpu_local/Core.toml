@@ -1,0 +1,8 @@
+name = "exec_two_cpu_local"
+
+[execution]
+default = "cpu"
+
+[execution.domain.cpu2]
+backend = "cpu"
+device = "0"

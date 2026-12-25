@@ -1,0 +1,9 @@
+pc-spec 1
+graph bad-onesided
+region 12
+kind MUTUAL
+carrier 0 1
+leq 0 0
+leq 0 1
+leq 1 1
+joint 0 0

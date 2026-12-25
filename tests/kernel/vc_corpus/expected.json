@@ -1,0 +1,39 @@
+{
+  "schema": "core-m3-ab-v1",
+  "closed_nat_eq.cr": {
+    "counts": {
+      "vcs": 7,
+      "proved": 7,
+      "failed": 0,
+      "unproven": 0,
+      "unsupported": 0,
+      "certificates": 7,
+      "trust": 0
+    },
+    "note": "all closed Nat equalities are translated to Leibniz EqNat and kernel-checked"
+  },
+  "boundary.cr": {
+    "counts": {
+      "vcs": 6,
+      "proved": 0,
+      "failed": 0,
+      "unproven": 0,
+      "unsupported": 6,
+      "certificates": 0,
+      "trust": 0
+    },
+    "note": "open/comparison/sub/div/quantifier shapes stay unsupported; no certificate"
+  },
+  "closed_bool.cr": {
+    "counts": {
+      "vcs": 11,
+      "proved": 11,
+      "failed": 0,
+      "unproven": 0,
+      "unsupported": 0,
+      "certificates": 11,
+      "trust": 0
+    },
+    "note": "closed bool/comparison/logical propositions encoded as Nat 0/1 and kernel-checked"
+  }
+}

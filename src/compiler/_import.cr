@@ -5,6 +5,7 @@ import cli
 import ast
 import ccr_schema
 import globals
+import existence_fields
 import bytes
 import dyn_arr
 import source
@@ -47,6 +48,16 @@ import diag
 import ir_gen
 import conc_plan_emit
 import dataflow
+// HDFG four-dimensional classification (V6 M1 graph-fact subset). Corec-only:
+// it reads the DF/SG/IR tables and has no backend consumer.
+import classify
+// V6 M4 non-causal skeleton (SolutionSpace, mapping-plan tree, special
+// semantics registry). Corec-only, analysis state only, no backend consumer.
+import noncausal
+// V6 M4-PC proof-carrying constraint input (receipt gate + CSR1 interface).
+import proof_carrying
+import pc_spec
+import pc_source
 import ccr_lower
 import ccr_io
 import ent_kernel

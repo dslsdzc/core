@@ -5,20 +5,20 @@
 
 // Printable is the printf-family constraint. Implementations are selected
 // during monomorphization, so print/println stay static and tag-free.
-interface Printable, pub:
-    fn render(self) -> string
+interface Printable:
+    fn render(this) -> string
 
 impl Printable for int:
-    fn render(self) -> string:
-        return int_str(self)
+    fn render(this) -> string:
+        return int_str(this)
 
 impl Printable for string:
-    fn render(self) -> string:
-        return self
+    fn render(this) -> string:
+        return this
 
 impl Printable for bool:
-    fn render(self) -> string:
-        return bool_str(self)
+    fn render(this) -> string:
+        return bool_str(this)
 
 // Private syscall sink. Keeping it separate from the generic entry points
 // prevents print/println from recursing into themselves.
@@ -30,20 +30,24 @@ fn write_str(s: string):
 // Non-generic string sinks. Stdlib internals use these so their diagnostic
 // sites do not instantiate the generic print family (which would force every
 // importer into monomorphized IR and disable region planning).
-fn print_str(s: string), pub:
+@[!pub]
+fn print_str(s: string):
     write_str(s)
     return
 
-fn println_str(s: string), pub:
+@[!pub]
+fn println_str(s: string):
     write_str(s)
     r2 := syscall3(1, 1, "\n", 1)  // write(1, "\n", 1)
     return
 
-fn print(v: .), pub:
+@[!pub]
+fn print(v: .):
     print_str(v.render())
     return
 
-fn println(v: .), pub:
+@[!pub]
+fn println(v: .):
     println_str(v.render())
     return
 
@@ -54,13 +58,16 @@ fn println(v: .), pub:
 fn render(v: string) -> string:
     return v
 
-fn print_i(n: int), pub:
+@[!pub]
+fn print_i(n: int):
     print_str(int_str(n))
 
-fn println_i(n: int), pub:
+@[!pub]
+fn println_i(n: int):
     println_str(int_str(n))
 
-fn read_file(path: string) -> string, pub:
+@[!pub]
+fn read_file(path: string) -> string:
     fd := syscall3(2, path, 0, 0)  // open(path, O_RDONLY, 0)
     if fd < 0:
         return ""
@@ -113,7 +120,8 @@ fn read_file(path: string) -> string, pub:
         store8(buf, nread, 0)
     return buf
 
-fn write_file(path: string, content: string) -> int, pub:
+@[!pub]
+fn write_file(path: string, content: string) -> int:
     fd := syscall3(2, path, 577, 420)  // open O_WRONLY|O_CREAT|O_TRUNC, 0644
     if fd < 0:
         return -1

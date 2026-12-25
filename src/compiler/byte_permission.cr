@@ -525,7 +525,7 @@ fn bp_summary_func(fi: int) -> int:
         bp_note_def(ni, op, d, s1)
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
-            continue
+            next
         if op == IR_CALL:
             if bp_is_write_builtin(s3) != 0:
                 val := bp_arg_value(s1, ni, nstart, 0)
@@ -557,8 +557,7 @@ fn bp_summary_func(fi: int) -> int:
 // Check each argument passed to a callee parameter that the summary marks as
 // written. The argument is resolved through its preparing store before the
 // permission test.
-fn bp_check_call(ni: int, first_arg: int, argc: int, fn_ni: int,
-                 nstart: int, fi: int):
+fn bp_check_call(ni: int, first_arg: int, argc: int, fn_ni: int, nstart: int, fi: int):
     callee := rc_func_by_name(fn_ni)
     if callee < 0:
         return
@@ -570,9 +569,7 @@ fn bp_check_call(ni: int, first_arg: int, argc: int, fn_ni: int,
         if rc_mask_has(g_bp_param_write, callee * 2, j) != 0:
             arg := first_arg + j
             if bp_can_write(bp_arg_state(arg, ni, nstart, 0)) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: read-only string passed to a writing parameter",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: read-only string passed to a writing parameter", 0, 0)
         j = j + 1
 
 // Walk one function's nodes in order and report byte-permission violations.
@@ -596,63 +593,41 @@ fn bp_check_func(nstart: int, ncount: int, vstart: int, vcount: int, fi: int):
         bp_note_def(ni, op, d, s1)
         if is_in_unsafe(ni) != 0:
             ni = ni + 1
-            continue
+            next
 
         if op == IR_DEREF && s1 >= 0:
             if bp_pts_can_read(s1) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: read from a write-only allocation",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: read from a write-only allocation", 0, 0)
 
         if op == IR_STORE_PTR && s1 >= 0:
             if bp_pointer_is_readonly(s1, ni, nstart, 0) != 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write through a read-only pointer",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write through a read-only pointer", 0, 0)
             else if bp_pts_can_write(s1) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write to a read-only allocation",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write to a read-only allocation", 0, 0)
 
         if op == IR_STORE_INDEX && s1 >= 0:
             if bp_pointer_is_readonly(s1, ni, nstart, 0) != 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write through a read-only object",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write through a read-only object", 0, 0)
             else if bp_pts_can_write(s1) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write to a read-only allocation",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write to a read-only allocation", 0, 0)
         if op == IR_STORE_INDEX_VAR && s1 >= 0:
             if bp_pointer_is_readonly(s1, ni, nstart, 0) != 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write through a read-only object",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write through a read-only object", 0, 0)
             else if bp_pts_can_write(s1) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write to a read-only allocation",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write to a read-only allocation", 0, 0)
         if op == IR_STORE_FIELD && s1 >= 0:
             if bp_pointer_is_readonly(s1, ni, nstart, 0) != 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write through a read-only object",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write through a read-only object", 0, 0)
             else if bp_pts_can_write(s1) == 0:
-                check_error(EC_B_PERMISSION,
-                    "byte permission: write to a read-only allocation",
-                    0, 0)
+                check_error(EC_B_PERMISSION, "byte permission: write to a read-only allocation", 0, 0)
 
         if op == IR_CALL:
             if bp_is_write_builtin(s3) != 0:
                 if bp_can_write(bp_arg_state(s1, ni, nstart, 0)) == 0:
-                    check_error(EC_B_PERMISSION,
-                        "byte permission: write to a read-only string",
-                        0, 0)
+                    check_error(EC_B_PERMISSION, "byte permission: write to a read-only string", 0, 0)
             else if bp_is_read_builtin(s3) != 0:
                 if bp_can_read(bp_arg_state(s1, ni, nstart, 0)) == 0:
-                    check_error(EC_B_PERMISSION,
-                        "byte permission: read from a write-only string",
-                        0, 0)
+                    check_error(EC_B_PERMISSION, "byte permission: read from a write-only string", 0, 0)
             else:
                 bp_check_call(ni, s1, s2, s3, nstart, fi)
 
@@ -734,7 +709,7 @@ fn byte_permission_all():
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         vstart := cell_load(g_ir_func_var_start, fi * 8)
@@ -779,7 +754,7 @@ fn byte_permission_all():
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         vstart := cell_load(g_ir_func_var_start, fi * 8)

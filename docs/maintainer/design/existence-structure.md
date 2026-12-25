@@ -1,10 +1,13 @@
-# 存在结构：格形态 IR 的语义表示（ENT/NOD；v11 起 REG 不落盘）
+# 存在结构：格形态 IR 的语义表示（ENT/NOD；v12 起 ENT 落存在格七字段）
 
 > 定位：受众 = 维护者（ccr_io/分配器/验证器实现者）；状态 = active（设计定稿，实现推进中）。
 > 本文件从语义角度说明 v6 存在结构，以及规则 1–7（权威 = docs/academic/cache-semantics.md）如何在 `.ccr` 中定义为 IR 一等结构。字节级布局（段表/字段宽/对齐）的最终规格在 docs/ir-schema/coreir-schema.md（实现期并入）；格式设计草案与实施状态以 docs/archive/2026-09-05-lattice-ir-v6-format.md 与实施计划为准。
 > 2026-09-20 层定义修订（ADR-0021）：规则所属的层本体 = 存在格 / Materialization Space（层定义与七字段模型 = docs/maintainer/design/materialization-space.md），本文件的表示结构不变，变的只是规则的层归属称谓。
 > 决策：adr/adr-0002（.ccr v6 段表架构）。
 > 2026-11-07 v11：`.ccr` 删除 REG 段，函数 NOD 范围由 SYM 的 `instr_start/instr_count` 承载；`g_sgs` 仍是前端 region 表。
+> 2026-11-30 v12（S26/E2）：ENT 记录从 24B 扩到 56B，持久化存在格七字段；
+> `location` 存逻辑物化位置描述（不存目标机器物理地址），物理 `home` 仍是运行期
+> 映射状态，不落盘、载入后由分配器重建。v11 及更早版本拒收，无隐式补值。
 
 ---
 
@@ -47,8 +50,14 @@ ENT 记录字段与规则 1–7 的对应：
 | version | 该变量第几版（1-based；每次定值 +1） | 规则 5（赋值 = 版本化） |
 | def_nod | 定值节点 id（-1 = 函数参数/全局） | 规则 1/4（无方法） |
 | live_start / live_end | 存在区间（NOD id）；live_end 开区间（最后使用点 +1） | 规则 2 的量化基础 |
-| home | 槽位（分配器回填；-1 = 未分配/寄存器候选） | 规则 4b + 规则 7 的接口 |
-| flags | bit0 无方法 / bit1 参数 / bit2 全局 / bit3 驱逐候选（v6.1） | 规则 4b / 规则 2 |
+| home | 槽位（分配器回填；-1 = 未分配/寄存器候选）。v12 起不落盘，运行期重建 | 规则 4b + 规则 7 的接口 |
+| flags | bit1 参数 / bit2 全局 / bit3 驱逐候选（v6.1）；bit0 在 v12 退役（改用 recipe） | 规则 4b / 规则 2 |
+| identity_kind / identity_id | 条目身份：变量身份（kind=0，id=var_id）；常量产生节点身份（kind=1，id=def_nod）；非恒定表达式结果产生节点身份（kind=2，id=def_nod） | 规则 6 |
+| recipe | 能否由图内方法重新导出等价状态（recomputable / unrecomputable） | 规则 1 / 4 |
+| authority | 多份物化时哪一份在语义上算数（single / shared-readonly / unresolved） | 规则 7 |
+| location_kind / location_ref | 逻辑物化位置描述（位置域 + 域内逻辑描述子；不是物理地址/寄存器号） | 规则 7 |
+| persistence | 物化消失前状态是否必须转移（free / transfer-required / externally-owned） | 规则 4b / 2′ |
+| replicability | 是否允许多份物化（free / readonly-share / forbidden） | 规则 7 |
 
 ### 版本化切分（规则 5 的写入规则）
 
@@ -62,16 +71,49 @@ Core IR 非 SSA，变量每次定值切分一个新版本条目，相邻版本�
 
 ### 无方法条目（规则 4/4b）
 
-ENT flags bit0 = 无方法（`recipe = unrecomputable`，图内不可重算），需要 home。
+v12 起 `recipe = unrecomputable` 是一等字段（ENT 槽 32）。生产者
+`src/compiler/existence_fields.cr` 在安全 pass 之后、`save_ccr` 之前运行：
 
-> 注意：实现状态（2026-09-20 核对）：该位已按此语义预留，但尚未实现，两个写侧
-> 硬编码 0（`src/lattice/ent_kernel.cr:295`、`:318`），读侧纯直通/回环
-> （`src/compiler/ccr_io.cr:473`，`:811`/`:820`，`:1431`/`:1447`），全仓零语义消费者；
-> 源码自述 `src/compiler/ccr_io.cr:85`“flags 恒 0（…零实例，位语义保留）”，
-> 记录见 TODO.md:2159。位已预留不等于语义已实现：`recipe=unrecomputable` 的生产者
-> （边界/执行标注）与判定目前都不存在。详见 materialization-space.md 第 7.1 节。
+- `def_nod = -1`（参数/全局/无定值但有引用的变量）没有函数内生成方法；
+- 定值节点是外部边界时也没有可重放来源：`IR_CALL_EXTERN`、`IR_CALL_IND`、
+  `IR_HOTPATCH_ROUTE`、`IR_YIELD`/`IR_AWAIT`、自由指针（extern asp 或无 pts）
+  上的 `IR_DEREF`、以及从 `allocat` 平台区域读出的值。
 
-匿名常量条目（var_id = -1）只在被判定逻辑消费时物化，未被消费时常量内联于 NOD src1，避免条目数量增长。该形态尚未实现，在 `src/` 下没有命中。
+这些条目写 `unrecomputable`；其余（普通图内定值、字符串常量）写
+`recomputable`。`flags` bit0 在 v12 退役并必须为 0：语义由 `recipe` 承载，
+不再双写。
+
+字段的生产规则（同一 pass）：
+
+| 字段 | 来源 |
+|---|---|
+| `persistence` | 可重算 → free；全局/外部输入/平台区域 → externally-owned；函数内输入/调度接收 → transfer-required |
+| `authority` | 只读平台区域与字符串常量 → shared-readonly；其余（图内单一权威） → single |
+| `location` | 全局/常量 → shared-cell；函数局部/参数 → frame-local；平台区域来源 → device-endpoint；自由指针/外部调用 → external-endpoint；`location_ref` 是逻辑序数（局部槽序/全局行/region 行/产生节点），不是物理地址或栈偏移 |
+| `replicability` | 普通值 → free；只读平台区域/字符串常量 → readonly-share；可写平台区域 → forbidden（失败关闭，禁止额外物化） |
+
+物理 `home` 仍归 mapper：v12 不落盘，载入后由分配器重建。生产者只写逻辑类。
+
+匿名条目（var_id = -1）只在被判定消费时物化，未被消费时常量内联于 NOD
+src1。当前生产者覆盖三类：
+
+- **字符串常量 / int 常量**：`IR_CONST` 的值有物化事实但没有变量身份，pass
+  在 ENT 尾部追加 `identity_kind = 1`（`identity_id = def_nod`）的匿名行。
+  身份按产生节点，**相等字面值不合并**：两个 `12345` 生成两条 identity 不同
+  的行。字符串常量属 read-only shared（`authority = shared-readonly`、
+  `location = shared-cell`、`replicability = readonly-share`）；int 常量属
+  可重物化的 register-class（`authority = single`、`location =
+  register-class`、`replicability = free`）。
+- **非恒定表达式结果节点**：值产生 op（binary/unary/call/load/deref/slice/
+  alloc 等，见 `existence_fields.cr` 的 `ef_is_expr_result`）追加
+  `identity_kind = 2` 的匿名行，身份同样是产生节点；`recipe = recomputable`、
+  `location = register-class`、`authority = single`、
+  `replicability = free`。这是附加的存在事实，不替代变量条目，也不改变
+  recipe 判定。
+
+loader 校验匿名尾块（var=-1、identity_id==def_nod、kind 与 NOD op 一致：
+kind1 必须是常量、kind2 必须不是常量、必须在所有函数块之后），不属于任何
+函数条目范围。
 
 ---
 
@@ -109,7 +151,7 @@ v11 删除该段：函数 NOD 范围改由 SYM 的 `instr_start/instr_count` 给
 | 组织 | 定序段 | Header + 段表（tag/offset/size） |
 | 指令 | instrs 线性数组（主干） | NOD 图事件 + 显式边表（与 ENT 并列） |
 | 坐标 | 指令序 | NOD id（图坐标） |
-| 变量 | vars 表 | ENT（变量 × 版本，含区间/home/flags） |
+| 变量 | vars 表 | ENT（变量 × 版本，含区间/flags/存在格七字段；home 运行期重建） |
 | region | sgs（enter/exit 指令号） | REG（enter/exit NOD id + 区内条目范围） |
 | 共存 | 无 | 不写入文件，sweep 推导 |
 | 兼容 | — | v6-only，无转换工具 |

@@ -13,6 +13,7 @@ import os, re
 from corec.syntax.ast import *
 from corec.frontend.lexer import Lexer
 from corec.frontend.parser import Parser
+from corec.frontend.v6_lower import lower_compilation_unit
 
 
 # Regex to quickly extract fileid from source without full parse
@@ -90,9 +91,10 @@ def _parse_imports_from_file(filepath):
     """
     with open(filepath, encoding='utf-8') as f:
         src = f.read()
-    lex = Lexer(src)
+    # Λ0：默认前端即 V6（S12/E1）；`_import.cr` 只有 import 行，语法同形。
+    lex = Lexer(src, v6=True)
     tokens = lex.tokenize()
-    parser = Parser(tokens)
+    parser = Parser(tokens, filename=filepath, v6=True)
     cu = parser.parse_compilation_unit()
     return [(imp.path[0], imp.alias, imp.project) for imp in cu.imports]
 
@@ -226,9 +228,10 @@ def resolve_imports(ast, source_path=None, search_paths=None, errors=None):
         # Parse the imported file
         with open(abs_path, encoding='utf-8') as f:
             src = f.read()
-        lex = Lexer(src)
+        lex = Lexer(src, filename=abs_path, v6=True)
         tokens = lex.tokenize()
-        mod_ast = Parser(tokens).parse_compilation_unit()
+        mod_ast = lower_compilation_unit(
+            Parser(tokens, filename=abs_path, v6=True).parse_compilation_unit())
 
         # Recursively resolve the module's own imports
         resolve_imports(mod_ast, source_path=abs_path,

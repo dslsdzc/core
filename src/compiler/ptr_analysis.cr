@@ -275,7 +275,7 @@ fn ptr_analysis_func(nstart: int, ncount: int, vstart: int, vcount: int):
             // Suppress pointer tracking inside unsafe blocks.
             if pa_in_unsafe(ni) != 0:
                 ni = ni + 1
-                continue
+                next
 
             if d >= 0:
                 // Addr: ALLOC, REF, and ADDR_INDEX create a self-pointer.
@@ -413,7 +413,7 @@ fn pa_count_allocs() -> int:
             break
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         ni : ., mut = nstart
@@ -473,7 +473,7 @@ fn ptr_analysis_all():
         // never reach them.
         if ir_func_analyze(fi) == 0:
             fi = fi + 1
-            continue
+            next
         nstart := cell_load(g_df_func_node_start, fi * 8)
         ncount := cell_load(g_df_func_node_count, fi * 8)
         vstart := cell_load(g_ir_func_var_start, fi * 8)

@@ -620,8 +620,7 @@ fn patch_alloc_blob_globals(buf: string, bss_va: int):
 // Emit the selected allocator body with its heap-start and heap-end immediates.
 // The blob is 16-byte aligned after a short jump; body_off selects the simple
 // or arena variant. Returns bytes written and records g_alloc_blob_start.
-fn emit_alloc_blob_body(buf: string, pos: int, bss_va: int,
-                        globals_size: int, body_off: int) -> int:
+fn emit_alloc_blob_body(buf: string, pos: int, bss_va: int, globals_size: int, body_off: int) -> int:
     cp : ., mut = 0
     rsi_pos := cp
     cp = cp + ea_mov_imm64(buf, pos + cp, 6, 0)
@@ -1524,9 +1523,7 @@ P_ALIGN : int = 48         // 8B: alignment
 PHDR_SIZE : int = 56       // sizeof(Elf64_Phdr)
 
 // Write one ELF64 program header entry
-fn write_phdr(buf: string, idx: int, p_type: int, p_flags: int,
-    p_offset: int, p_vaddr: int, p_paddr: int,
-    p_filesz: int, p_memsz: int, p_align: int):
+fn write_phdr(buf: string, idx: int, p_type: int, p_flags: int, p_offset: int, p_vaddr: int, p_paddr: int, p_filesz: int, p_memsz: int, p_align: int):
     base : ., mut = EHDR_SIZE + idx * PHDR_SIZE
     w32(buf, base + P_TYPE, p_type)
     w32(buf, base + P_FLAGS, p_flags)
@@ -1561,30 +1558,19 @@ fn elf2_hdr(buf: string, code_end: int, total_sz: int):
     w16(buf, E_TYPE, 2)    // ET_EXEC
     w16(buf, E_MACH, 62)   // EM_X86_64
     w32(buf, E_VERSION, 1) // EV_CURRENT
-    cell_store(buf, E_ENTRY, 0x400000 + EHDR_SIZE + 2 * PHDR_SIZE)  // entry = text_base + 176
+    cell_store(buf, E_ENTRY, 4194304 + EHDR_SIZE + 2 * PHDR_SIZE)  // entry = text_base + 176
     cell_store(buf, E_PHOFF, EHDR_SIZE)              // phdrs start right after ehdr
     w16(buf, E_EHSIZE, EHDR_SIZE)             // sizeof(Elf64_Ehdr) = 64
     w16(buf, E_PHENTSIZE, PHDR_SIZE)          // sizeof(Elf64_Phdr) = 56
     w16(buf, E_PHNUM, 2)                      // 2 program headers
 
     // PHDR[0]: code segment (RX, file offset 0, VA = TEXT_BASE)
-    write_phdr(buf, 0,
-        1,     // PT_LOAD
-        5,     // PF_R | PF_X
-        0,                               // file offset
-        4194304,                         // TEXT_BASE
-        4194304,                         // phys addr = TEXT_BASE
-        code_end, code_end, 4096)
+    write_phdr(buf, 0, 1,     /* PT_LOAD */ 5,     /* PF_R | PF_X */ 0,                               /* file offset */ 4194304,                         /* TEXT_BASE */ 4194304,                         /* phys addr = TEXT_BASE */ code_end, code_end, 4096)
 
     // PHDR[1]: rodata+BSS (RW, starts at page after code)
     rodata_va : ., mut = 4194304 + code_end
     data_sz : ., mut = total_sz - code_end
-    write_phdr(buf, 1,
-        1,     // PT_LOAD
-        6,     // PF_R | PF_W
-        code_end,
-        rodata_va, rodata_va,
-        data_sz, 1073741824, 4096)  // memsz = 1 GiB virtual bump heap
+    write_phdr(buf, 1, 1,     /* PT_LOAD */ 6,     /* PF_R | PF_W */ code_end, rodata_va, rodata_va, data_sz, 1073741824, 4096)  // memsz = 1 GiB virtual bump heap
 
 // ── _start 共享状态（发射序本体 = OS 轴 src/os/linux/entry.cr）──
 g_call_main_pos : int, mut  // set by emit_start (OS 轴 entry.cr), used for patching call main
@@ -2275,10 +2261,8 @@ fn elf_gen(buf: string) -> int:
             sym_off := bigint_blob_symbol(sym_name)
             if sym_off >= 0:
                 grow_func_offsets(g_x86_func_off_count * 2 + 2)
-                cell_store(g_x86_func_offsets, g_x86_func_off_count * 16,
-                    str_intern(sym_name))
-                cell_store(g_x86_func_offsets, g_x86_func_off_count * 16 + 8,
-                    blob_start + sym_off - 176)
+                cell_store(g_x86_func_offsets, g_x86_func_off_count * 16, str_intern(sym_name))
+                cell_store(g_x86_func_offsets, g_x86_func_off_count * 16 + 8, blob_start + sym_off - 176)
                 g_x86_func_off_count = g_x86_func_off_count + 1
             sci = sci + 1
 
@@ -2301,12 +2285,10 @@ fn elf_gen(buf: string) -> int:
             loop:
                 if exi >= g_x86_func_off_count:
                     break
-                if str_eq(istr_get(cell_load(g_x86_func_offsets, exi * 16)),
-                    "bi_to_word_checked") != 0:
+                if str_eq(istr_get(cell_load(g_x86_func_offsets, exi * 16)), "bi_to_word_checked") != 0:
                     ex_off := cell_load(g_x86_func_offsets, exi * 16 + 8)
                     ex_target := 176 + ex_off
-                    w32(buf, g_x86_big_exit_call_pos + 1,
-                        ex_target - (g_x86_big_exit_call_pos + 5))
+                    w32(buf, g_x86_big_exit_call_pos + 1, ex_target - (g_x86_big_exit_call_pos + 5))
                     break
                 exi = exi + 1
 
@@ -2327,6 +2309,10 @@ fn elf_gen(buf: string) -> int:
         fp_pos := cell_load(g_x86_fnaddr_patch_pos, fpi * 8)
         fn_ni := cell_load(g_x86_fnaddr_patch_name, fpi * 8)
         fn_va : ., mut = 0
+        dbg_fn : ., mut = 0
+        if fn_ni >= 0 && str_len(istr_get(fn_ni)) > 8:
+            if str_eq(str_sub(istr_get(fn_ni), 0, 8), "__fnval$") != 0:
+                dbg_fn = 1
         fcfi : ., mut = 0
         loop:
             if fcfi >= g_ir_func_count:
@@ -2336,6 +2322,8 @@ fn elf_gen(buf: string) -> int:
                 func_cp := cell_load(g_x86_func_cp, fcfi * 8)
                 if func_cp > 0:
                     fn_va = TEXT_BASE + func_cp
+                if dbg_fn != 0:
+                    println("[fnaddr] name=" + istr_get(fn_ni) + " fcfi=" + int_str(fcfi) + " cp=" + int_str(func_cp) + " va=" + int_str(fn_va))
                 break
             fcfi = fcfi + 1
         // Fallback: search g_x86_func_offsets for builtins
@@ -2353,6 +2341,8 @@ fn elf_gen(buf: string) -> int:
                 bfi3 = bfi3 + 1
         if fn_va > 0:
             cell_store(buf, fp_pos + 2, fn_va)
+        else if dbg_fn != 0:
+            println("[fnaddr] UNMATCHED name=" + istr_get(fn_ni) + " funcs=" + int_str(g_ir_func_count))
         // imm64 placeholder starts after the 49 BB opcode
         fpi = fpi + 1
     g_x86_fnaddr_patch_count = 0
@@ -2443,8 +2433,7 @@ fn elf_gen(buf: string) -> int:
     // Fill the main TLS block VA now that the final BSS base is known.
     if g_start_tls_patch_pos >= 0:
         tls_va := bss_va + 16 + globals_size - 32
-        w32(buf, g_start_tls_patch_pos,
-            tls_va - (TEXT_BASE + g_start_tls_patch_pos + 4))
+        w32(buf, g_start_tls_patch_pos, tls_va - (TEXT_BASE + g_start_tls_patch_pos + 4))
 
     // The allocator was emitted earlier with a provisional BSS address.
     // Re-emit it in place now that the final data-segment VA is known.

@@ -174,34 +174,28 @@ VC
 
 ## 八、`.csr`
 
-`.csr` 是规约约束 sidecar。
+`.csr` 是验证义务与证据 sidecar；**唯一格式规范**是
+[`docs/verifier/csr-format.md`](../../verifier/csr-format.md)（CSR1 / 1.0，
+2026-11-30 定稿）。本节只保留口径，不复制线格式。
 
-```text
-.csr = Header
-     + VC records
-     + TagNode metadata
-     + symbol refs
-     + string table
-```
-
-VC 状态：
-
-| 状态 | 含义 |
-|---|---|
-| `proved` | 已有 McTT/外部证书检查通过的证明 |
-| `unproven` | 未证明 |
-| `failed` | 反例或证明失败 |
-| `unsupported` | 当前不能编码/验证 |
-
-规则：
-
-- `.csr` 版本化。
-- `.csr` 不改变 `.ccr`。
-- 缓存键包含函数体、规约、编译器版本、内核版本。
-- `#check(常量假)` 硬错。
-- 默认 `unproven` 不阻断编译；strict 模式阻断。
-- 不把 `unproven`/`unsupported` 写成 `proved`。
-- 证明状态是优化器使用该性质的唯一依据。
+- 容器：80 字节 header + 32 字节 section 目录 + 必需 section
+  `META/STRS/SYMB/TYPE/TERM/CTXT/OBLG/DEPS/PROV/TRST/CERT`（`DIAG` 可选）；
+  `body_digest` 覆盖 `[directory_offset, file_size)`。旧的 32 字节
+  header / 40 字节 `TagNode` 草案已废弃，不提供兼容读取。
+- VC 数据模型：命题、有序上下文、假设、依赖、来源、图身份、验证结果、
+  独立可计算性结论、执行策略（`advisory`/`required`）与证据引用。
+  验证结果为四态 `proved`/`unproven`/`failed`/`unsupported`；可计算性
+  `not_applicable`/`computable`/`noncomputable`/`unknown` 与验证结果正交。
+- 信任：`Axiom`/`External`/`DelegatedProvider` 只作为 `TRST` 显式信任记录，
+  不是 VC 结果；`Axiom`/`External` 依赖使产物状态只能是 `TrustDeclared`。
+- 证书：`CERT` 保存 McTT 项；`proved` 必须由 McTT 内核检查通过，`failed`
+  必须有可检查的反例项。求解器 `unsat`/`sat` 都不是证明。
+- 规则：`.csr` 不改变 `.ccr` 字节与运行期语义；源码行列号不进入 VC 身份；
+  默认 `unproven` 不阻断编译（`required` 例外，fail-closed）；不把
+  `unproven`/`unsupported` 写成 `proved`。
+- 实现状态：CSR1 二进制 writer/loader 已接入 `corec`；CSR1 套件 40/40，
+  证明项子集限于闭 Nat/闭 bool，其余 VC 为 `unsupported`；A/B/C 证据脚本
+  claim=none，不得写成已完成/已验证。
 
 ## 九、FFI / IO
 
@@ -251,17 +245,21 @@ verify file.csr
 
 已实现：
 
-- `#` 词法/语法/部分 VC dump 切片；
-- `#check`/`#ensure` 最小表达式子集。
+- `#` 词法/语法与规约表达式（量词、蕴含、`old`/`result`）检查，规约语法套件
+  230/230；
+- `#check`/`#ensure`/`#invariant`/`#variant` 的 VC 提取、loop 义务拆分与路径条件；
+- CSR1/1.0 二进制 writer/loader（80B header、section 目录、身份/摘要/拒收）与
+  CSR1 套件 40/40；
+- 闭 Nat/闭 bool 子集的 SpecTerm→McTT 翻译与内核 CERT 检查；`#cases(bool)` 2/2、
+  `#cases(enum)` 2/2、`#simp` 闭合 bool 1/1 kernel-certified；
+- A/B/C 证据脚本（claim=none；A 12 项、B 指定语料、C1–C4 通过）。
 
 未实现：
 
-- `.csr`；
-- `#invariant`/`#variant` 完整语义；
-- 量词/`old`/`result` 完整检查；
-- 纯检查函数验证；
-- McTT 翻译层；
-- SMT 证书通道；
+- SpecTerm 全集（只覆盖闭 Nat/闭 bool 等可译子集）；
+- SMT 候选证明/反例通道；
+- 增量失效、严格门禁、Artifact Attestation；
+- 一般证明重写战术与完整 A/B/C 验收（当前 claim=none，开放义务未证）；
 - FFI/IO 契约验证；
 - 证明驱动的优化回读。
 

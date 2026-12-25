@@ -5,6 +5,7 @@ sys.path.insert(0, 'bootstrap')
 
 from corec.frontend.lexer import Lexer
 from corec.frontend.parser import Parser
+from corec.frontend.v6_lower import lower_compilation_unit
 from corec.frontend.name_resolver import NameResolver
 from corec.frontend.desugar import MatchDesugarer
 from corec.frontend.type_checker import TypeChecker
@@ -26,12 +27,23 @@ def concat_sources():
     return concat(COREC_FILES)
 
 
+def parse_v6(src):
+    """Parse V6 text and lower it into the legacy pipeline shapes.
+
+    Mirrors build_selfhost_native.py: the native builder reads every compiler
+    unit through the V6 parser, so this bootstrap-side test must use the same
+    frontend instead of the v4 default.
+    """
+    lex = Lexer(src, v6=True)
+    tokens = lex.tokenize()
+    ast = Parser(tokens, v6=True).parse_compilation_unit()
+    return lower_compilation_unit(ast), len(tokens)
+
+
 def compile_selfhost():
     """Load self-hosted compiler source and compile through bootstrap pipeline. Returns Interpreter."""
     src = concat_sources()
-    lex = Lexer(src)
-    tokens = lex.tokenize()
-    ast = Parser(tokens).parse_compilation_unit()
+    ast, tok_count = parse_v6(src)
     resolver = NameResolver()
     resolver.resolve(ast)
     desugarer = MatchDesugarer(resolver.symtab)
@@ -45,7 +57,7 @@ def compile_selfhost():
         print(f"  Checker warnings (non-fatal): {len(checker.errors)}")
     ir_gen = IRGen(resolver.symtab)
     mod = ir_gen.gen_module(ast)
-    return Interpreter(mod), len(tokens)
+    return Interpreter(mod), tok_count
 
 
 # ── Test 1: Basic interpreter run ──
@@ -57,8 +69,7 @@ fn add(a: int, b: int) -> int:
 fn main() -> int:
     return add(3, 4)
 '''
-lex = Lexer(src1)
-ast = Parser(lex.tokenize()).parse_compilation_unit()
+ast, _ = parse_v6(src1)
 resolver = NameResolver()
 resolver.resolve(ast)
 desugarer = MatchDesugarer(resolver.symtab)
@@ -101,16 +112,17 @@ for p in [test_src, test_bin, test_bin + '.ccr']:
         os.remove(p)
 
 with open(test_src, 'w') as f:
-    f.write("""struct Point:
+    f.write("""type Point = <
     x: int
     y: int
+>
 
 impl Point:
-    fn sum(&self) -> int:
-        return self.x + self.y
+    fn sum(this) -> int:
+        return this.x + this.y
 
 fn main() -> int:
-    point := Point { x = 20, y = 22 }
+    point := <x: 20, y: 22>
     return point.sum()
 """)
 

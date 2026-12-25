@@ -59,8 +59,7 @@ fn zero_alloc(p: string, n: int):
 // heap_expand is called once; if the window still cannot fit, alloc_fail records
 // the request and exits. The size header is stored at the block start and the
 // payload begins at +8.
-fn alloc_global(size: int, aligned: int, heap_start: string,
-                heap_end: string) -> string:
+fn alloc_global(size: int, aligned: int, heap_start: string, heap_end: string) -> string:
     need : ., mut = aligned
     if aligned >= 4096:
         need = ((aligned + 4095) / 4096) * 4096
@@ -197,8 +196,7 @@ fn alloc_arena_extent(size: int, aligned: int, ai: int) -> string:
     cell_store(base, 8, total)
     cell_store(base, 16, size)
     store_str_ptr(g_arena_large_head, ai * 8, base)
-    cell_store(g_arena_large_count, ai * 8,
-               cell_load(g_arena_large_count, ai * 8) + 1)
+    cell_store(g_arena_large_count, ai * 8, cell_load(g_arena_large_count, ai * 8) + 1)
     return alloc_ptr(alloc_uword(base) + 24)
 
 // Arena allocator. Negative sizes and requests over 1 TiB go to alloc_fail.
@@ -271,8 +269,7 @@ fn alloc_arena(size: int, heap_start: string, heap_end: string) -> string:
                     // to a different slot while this chunk is still live.
                     base = alloc_uword(slot_base) + slot_cur
                     cell_store(g_class_base, idx * 8, base)
-                    cell_store(g_class_limit, idx * 8,
-                               alloc_uword(slot_base) + max_size)
+                    cell_store(g_class_limit, idx * 8, alloc_uword(slot_base) + max_size)
                     cell_store(g_class_cursor, idx * 8, 0)
                     cell_store(g_arena_slot_cursor, ai * 8, max_size)
             else:
@@ -285,8 +282,7 @@ fn alloc_arena(size: int, heap_start: string, heap_end: string) -> string:
                     base = alloc_uword(slot_base) + slot_cur
                     cell_store(g_arena_slot_cursor, ai * 8, newcur)
                     cell_store(g_class_base, idx * 8, base)
-                    cell_store(g_class_limit, idx * 8,
-                               alloc_uword(slot_base) + newcur)
+                    cell_store(g_class_limit, idx * 8, alloc_uword(slot_base) + newcur)
                     cell_store(g_class_cursor, idx * 8, 0)
         base = cell_load(g_class_base, idx * 8)
         cur := cell_load(g_class_cursor, idx * 8)

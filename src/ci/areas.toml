@@ -18,6 +18,7 @@ match = [
   "test_ccr_types\\.py",
   "test_merge_copy\\.py",
   "test_region_escape\\.py",
+  "test_closure_materialize\\.py",
   "test_graph_compose\\.py",
   "test_generic_constraints\\.py",
   "test_generic_modules\\.py",
@@ -76,6 +77,8 @@ paths = [
 ]
 match = [
   "test_ccr_v11_",
+  "test_ccr_v12_existence\\.py",
+  "test_existence_producers\\.py",
   "test_multibranch_v11\\.py",
   "test_ccr_v7\\.py",
   "test_warm_cache_gate\\.py",
@@ -98,6 +101,8 @@ paths = [
 ]
 match = [
   "test_alloc_",
+  "test_allocat\\.py",
+  "test_pointer_permissions\\.py",
   "test_arena_",
   "test_rt_tls\\.py",
   "test_bigint_boundaries\\.py",
@@ -185,6 +190,8 @@ match = [
   "test_import_graph\\.py",
   "test_string_interp\\.py",
   "test_spec_grammar\\.py",
+  "test_vc_stats\\.py",
+  "test_vc_smt\\.py",
   "test_s1p_",
   "test_toplevel_reject\\.py",
 ]
@@ -202,6 +209,35 @@ match = [
   "test_backend_bootstrap\\.py",
   "test_stub_regalloc\\.py",
   "test_raw_abi_boundary\\.py",
+]
+
+[m4]
+paths = [
+  "tests/m4/",
+  "src/compiler/noncausal.cr",
+]
+match = [
+  "tests/m4/",
+]
+
+[v6]
+paths = [
+  "tests/selfhost/test_v6_",
+  "src/compiler/parser.cr",
+  "src/compiler/checker.cr",
+]
+match = [
+  "test_v6_",
+]
+
+[kernel]
+paths = [
+  "src/kernel/",
+  "tests/kernel/",
+  "src/ci/kernel_tests.sh",
+]
+match = [
+  "kernel_tests",
 ]
 
 [misc]

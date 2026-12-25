@@ -8,11 +8,13 @@ import arena
 // ── Legacy: dispatch table for .so extensions ──
 
 // Legacy dispatch table entry point: allocate n 8-byte cells.
-fn sched_create(n: int) -> string, pub:
+@[!pub]
+fn sched_create(n: int) -> string:
     return alloc(n * 8)
 
 // Store val in entry idx as eight bytes, least significant first.
-fn sched_set(entries: string, idx: int, val: int), pub:
+@[!pub]
+fn sched_set(entries: string, idx: int, val: int):
     p := idx * 8
     v : ., mut = val
     i : ., mut = 0
@@ -24,7 +26,8 @@ fn sched_set(entries: string, idx: int, val: int), pub:
         i = i + 1
 
 // Read entry idx as an unsigned little-endian 8-byte cell.
-fn sched_get(entries: string, idx: int) -> int, pub:
+@[!pub]
+fn sched_get(entries: string, idx: int) -> int:
     p := idx * 8
     r : ., mut = 0
     i : ., mut = 7
@@ -60,7 +63,8 @@ g_runq_cap : int, mut
 g_cur_fiber : int, mut
 
 // Allocate the fiber table and run queue, and clear the current fiber.
-fn fiber_init(), pub:
+@[!pub]
+fn fiber_init():
     g_fiber_cap = 64
     g_fibers = alloc(g_fiber_cap * 32)
     g_fiber_count = 0
@@ -73,7 +77,8 @@ fn fiber_init(), pub:
 
 // Append fi to the run queue. When full, double the ring and linearize the
 // existing entries in order.
-fn runq_push(fi: int), pub:
+@[!pub]
+fn runq_push(fi: int):
     if g_runq_count >= g_runq_cap:
         nc := g_runq_cap * 2
         nb := alloc(nc * 8)
@@ -94,7 +99,8 @@ fn runq_push(fi: int), pub:
     g_runq_count = g_runq_count + 1
 
 // Remove and return the oldest queued fiber index; -1 when the queue is empty.
-fn runq_pop() -> int, pub:
+@[!pub]
+fn runq_pop() -> int:
     if g_runq_count <= 0:
         return -1
     fi := cell_load(g_runq, g_runq_head * 8)
@@ -104,7 +110,8 @@ fn runq_pop() -> int, pub:
 
 // Reuse a free slot or append a new one, give the fiber a fresh arena, and
 // enqueue it as runnable. Returns the fiber index.
-fn fiber_spawn(fn_idx: int) -> int, pub:
+@[!pub]
+fn fiber_spawn(fn_idx: int) -> int:
     i : ., mut = 0
     loop:
         if i >= g_fiber_count:
@@ -139,7 +146,8 @@ fn fiber_spawn(fn_idx: int) -> int, pub:
     return fi
 
 // Re-enqueue the current fiber only while it is still runnable.
-fn fiber_yield(), pub:
+@[!pub]
+fn fiber_yield():
     if g_cur_fiber < 0:
         return
     off := g_cur_fiber * 32
@@ -148,7 +156,8 @@ fn fiber_yield(), pub:
 
 // Mark the current fiber waiting and record its target id; it leaves the run
 // queue until fiber_wake.
-fn fiber_wait(target: int), pub:
+@[!pub]
+fn fiber_wait(target: int):
     if g_cur_fiber < 0:
         return
     off := g_cur_fiber * 32
@@ -156,7 +165,8 @@ fn fiber_wait(target: int), pub:
     cell_store(g_fibers, off + 24, target)
 
 // Move a waiting fiber back to runnable and enqueue it.
-fn fiber_wake(fi: int), pub:
+@[!pub]
+fn fiber_wake(fi: int):
     if fi < 0:
         return
     off := fi * 32
@@ -167,7 +177,8 @@ fn fiber_wake(fi: int), pub:
 
 // Reset the fiber's arena and mark the slot done. The slot is not returned to
 // FIBER_FREE.
-fn fiber_done(fi: int), pub:
+@[!pub]
+fn fiber_done(fi: int):
     if fi < 0 || fi >= g_fiber_count:
         return
     off := fi * 32
@@ -178,7 +189,8 @@ fn fiber_done(fi: int), pub:
 
 // Drain the run queue until empty, skipping entries that are no longer
 // runnable.
-fn sched_run(), pub:
+@[!pub]
+fn sched_run():
     loop:
         fi := runq_pop()
         if fi < 0:
@@ -186,7 +198,7 @@ fn sched_run(), pub:
         g_cur_fiber = fi
         off := fi * 32
         if cell_load(g_fibers, off + 16) != FIBER_RUNNABLE:
-            continue
+            next
         // Placeholder: fibers complete immediately in interpreter mode.
         // Native backend (corearch) will call the actual function pointer
         // stored at g_fibers[fi].fn_idx via the dispatch table.

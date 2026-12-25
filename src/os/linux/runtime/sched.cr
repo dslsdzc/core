@@ -12,14 +12,17 @@ g_sched_inited : int, mut = 0
 g_sched_fail_workers : int, mut = 0
 
 
-fn sched_init(), pub:
+@[!pub]
+fn sched_init():
     sched_init_n(1)
 
-fn sched_init_slots(m: int, slots: int), pub:
+@[!pub]
+fn sched_init_slots(m: int, slots: int):
     conc_sched_set_slots(slots)
     sched_init_n(m)
 
-fn sched_init_n(n: int), pub:
+@[!pub]
+fn sched_init_n(n: int):
     if g_sched_inited != 0:
         return
     if n < 1:
@@ -59,25 +62,29 @@ fn sched_init_n(n: int), pub:
 fn sched_current_m_idx() -> int:
     return rt_m_idx()
 
-fn sched_get_curg() -> int, pub:
+@[!pub]
+fn sched_get_curg() -> int:
     return g_get_curg()
 
 fn sched_worker_run(m_idx: int):
     // CP-5 multi-M: worker threads run the conc scheduler with per-M TLS.
     conc_worker_run(m_idx)
 
-fn sched_go(fn_ptr: int, arg: int) -> string, pub:
+@[!pub]
+fn sched_go(fn_ptr: int, arg: int) -> string:
     // CP-4 default path: go/chan run on the conc activation scheduler.
     conc_sched_init()
     return conc_go(fn_ptr, arg)
 
-fn sched_set_fail_workers(n: int) -> int, pub:
+@[!pub]
+fn sched_set_fail_workers(n: int) -> int:
     if n < 0:
         n = 0
     g_sched_fail_workers = n
     return 0
 
-fn sched_spawn_workers(n: int), pub:
+@[!pub]
+fn sched_spawn_workers(n: int):
     if n <= 1:
         return
     g_num_workers = n - 1

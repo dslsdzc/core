@@ -23,15 +23,17 @@ Task 3 吸收说明（v6 专属断言退役去向）：
 字节真相 = docs/superpowers/specs/2026-10-23-lattice-ccr-v10-design.md
 （Task 4 起 = v10 lattice container；文件名保留「v7」= 段表架构代号）：
   [0]   magic u32 = 0x31524343 ("CCR1")
-  [4]   version u32 = 0x000B0000
+  [4]   version u32 = 0x000C0000
   [8]   seg_count u32 = 9
   [12]  flags u32（仅 bit 0..2；bit 0 现阶段兼作 raw-int 选择）
   [16]  段表 9 × 12B {tag u32, offset u32, size u32}（规范序 tag 1..9）
   [124] 段体（tag 升序连续）：STR(1) / TYPE(2) / IFACE(3) / SYM(4) / NOD(5)
         / ENT(6) / REG(7) / EDG(8) / CASE(9，当前空表 = 4B case_count 0)
-  STR/SYM/NOD/REG/EDG = v7 布局；ENT = 24B
+  STR/SYM/NOD/EDG = v7 布局；ENT = 56B（v12：前 24B 同 v11，后八个槽 = 存在格七字段）
   {var_id i32, version u32, def_nod i32, live_start u32, live_end u32（半开 =
-   +1）, flags u32}（v10 无 home）——corec 写侧按 v6 §4.1 规则
+   +1）, flags u32, identity_kind u32, identity_id i32, recipe u32, authority u32,
+   location_kind u32, location_ref i32, persistence u32, replicability u32}
+  （无 home）——corec 写侧按 v6 §4.1 规则
   （regalloc compute_entries 镜像，Task 0 表二差异①/②实现语义）重建
   NOD(5): nod_count + 40B × nod_count（八个语义字段 + 邻接）
           {op i32, dest i32, s1 i64, s2 i32, s3 i32, type_id i32, flags u32,
@@ -83,7 +85,7 @@ COREC = os.path.join(BASE, 'build/corec')
 COREARCH = os.path.join(BASE, 'build/corearch')
 
 MAGIC = 0x31524343  # "CCR1"
-V11 = 0x000B0000  # v11 lattice container
+V12 = 0x000C0000  # v12 lattice container
 SEG_TAGS = [1, 2, 3, 4, 5, 6, 7, 8]  # STR TYPE IFACE SYM NOD ENT EDG CASE
 SEG_STR = 1
 SEG_TYPE = 2
@@ -94,7 +96,7 @@ SEG_ENT = 6
 SEG_EDG = 7
 SEG_CASE = 8
 NOD_REC = 40
-ENT_REC = 24
+ENT_REC = 56
 EDG_REC = 8
 HEADER_TABLE = 16 + 8 * 12  # 112
 
@@ -138,7 +140,7 @@ class V7File:
         assert len(data) >= HEADER_TABLE, f"file too small for v7 header+table: {len(data)}"
         (magic, ver, seg_count, reserved) = struct.unpack_from('<4I', data, 0)
         assert magic == MAGIC, f"bad magic {magic:#x}"
-        assert ver == V11, f"expected version {V11}, got {ver}"
+        assert ver == V12, f"expected version {V12}, got {ver}"
         assert seg_count == 8, f"expected 8 segments, got {seg_count}"
         assert reserved <= 0x7, f"reserved/reserved-flag bits set: {reserved}"
         # Segment table: canonical order, contiguous layout
@@ -260,12 +262,17 @@ class V7File:
     def ent(self):
         b = self.body(SEG_ENT)
         (n,) = struct.unpack_from('<I', b, 0)
-        assert (len(b) - 4) % ENT_REC == 0, "ENT body size not a multiple of 24"
-        assert n == (len(b) - 4) // ENT_REC, f"ENT count {n} != bytes/24"
+        assert (len(b) - 4) % ENT_REC == 0, "ENT body size not a multiple of 56"
+        assert n == (len(b) - 4) // ENT_REC, f"ENT count {n} != bytes/56"
         pos = 4
         out = []
         for _ in range(n):
-            out.append(struct.unpack_from('<iIiII I'.replace(' ', ''), b, pos))
+            row = struct.unpack_from('<iIiII I'.replace(' ', ''), b, pos)
+            # v12 anonymous entries (var_id = -1, producing-node identity) form
+            # a tail block outside every function range; the entry models below
+            # describe variable entries only.
+            if row[0] >= 0:
+                out.append(row)
             pos += ENT_REC
         return out
 
@@ -871,7 +878,7 @@ def test_v7_loader_rejects_sym_ent_block_mismatch():
 
 
 def test_v7_layout_and_walk():
-    """段表架构：magic/version=0x000B0000/9 段规范序（EDG=tag 8 必落；TYPE=2/IFACE=3
+    """段表架构：magic/version=0x000C0000/8 段规范序（EDG=tag 7 必落；TYPE=2/IFACE=3
     空壳——R2 P4 Task 1）/offset 连续/NOD 40B（P6 T3 起）+ 邻接域/EDG 段完整走查 ==
     文件大小。"""
     src = ("fn add(a: int, b: int) -> int:\n    return a + b\nfn main() -> int:\n    s : ., mut = 0\n    for i in 0..4:\n        s = s + i\n    return s\n")

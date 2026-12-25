@@ -17,7 +17,7 @@ C 风格原始指针表达力强，但没有安全保障。Rust 用借用检查�
 | PointerAnalysis | `ptr_analysis.cr` | 建立 points-to 关系，做约束求解，跟踪 alloc content |
 | RegionCheck | `region_check.cr` | 检查内存是否离开分配区域。过期解引用、返回值离开区域、存储离开区域、参数离开区域、out 参数配对与返回值别名已实现 |
 | BytePermission | `byte_permission.cr` | 检查每字节可读/可写权限；字符串字面量与只读分配不可写，`unsafe` 域跳过 |
-| ProvenanceVerify | `provenance_verify.cr` | 检查 DEREF 和 STORE_PTR 是否越界，静态证明或插入运行时检查 |
+| ProvenanceVerify | `provenance_verify.cr` | 检查 DEREF/STORE_PTR 是否越界，并检查指针形成不越过 one-past；静态证明或插入运行时检查 |
 
 ## 术语
 
@@ -39,13 +39,21 @@ C 风格原始指针表达力强，但没有安全保障。Rust 用借用检查�
 p := &arr[0]          // REF 或 ADDR_INDEX，产生 self-pointer
 p = p + n             // 偏移，不影响 pts；偏移写入 g_offsets
 x := *p               // DEREF，读取 alloc content
-*p = v                // STORE_PTR，把 v 的 pts 写入 alloc content
+*mp = v               // STORE_PTR，需要 *mut 权限；把 v 的 pts 写入 alloc content
 q := p cast *int     // 类型转换，pts 不变，视图变化
+mp: *mut int = addr   // 整数到自由指针：extern asp，解引用仍须 unsafe
+rom := allocat(ROM)   // 平台区域：read_only -> *int，read_write -> *mut int
 
 unsafe:
-    mmio := 0x7fff0000 cast *int   // 图边界输入：整数转指针，asp=1
+    mmio := 2147418112 cast *mut int   // 图边界输入：整数转指针，asp=1
     *mmio = 42
 ```
+
+指针权限是类型层事实：`*T` 只读，`*mut T` 可读可写，只能从 `*mut T` 收窄到
+`*T`，反向赋值/实参/返回/cast 都是编译错误。`unsafe` 只放宽地址来源检查
+（自由指针的解引用），不给只读指针增加写权限。地址空间 asp 与 mut 位共同编码
+在 TYP_PTR 的 extra 中（asp + 2*mut）；asp=0 为 tracked（alloc/allocat 建立
+provenance root），asp=1 为 external（整数构造的自由指针）。
 
 类型双关（例如 `*(dex*)&i`）不需要 `unsafe`。地址语义是条目标识加偏移，经典映射是字节序列加宽度和边界。provenance、offset 和 alloc_size 与类型无关。`cast` 保留值流，provenance 边不断。检查内容是边界和宽度。
 

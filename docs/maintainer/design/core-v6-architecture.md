@@ -16,10 +16,10 @@ Core V6 的编译器按阶段分成前端、图推导、性质分析、执行映
 |---|---|---|---|
 | 语言规范版本 | Core 语言语法与语义的版本 | V6（2026-11-29 稿） | 维护者 2026-11-29 提供的《Core 语言语法（v6）》；T0 前尚未入库 |
 | 编译器语言版本 | 仓库当前实现的语言版本 | v4 | [docs/developer/syntax.md](../../developer/syntax.md)、[grammar/core.ebnf](../../../grammar/core.ebnf) |
-| .ccr 文件版本 | 格形态 IR 的二进制格式版本 | 当前 v11；V6 目标 v12 | `src/compiler/ccr_schema.cr` 的 `CCR_V11_VERSION`、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
+| .ccr 文件版本 | 格形态 IR 的二进制格式版本 | 当前 v12；v11 整类拒收 | `src/compiler/ccr_schema.cr` 的 `CCR_V12_VERSION`、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
 | ADR-0002 的 v6 | 段表架构代号，不是文件版本号 | 代号 | [ADR-0002](../adr/adr-0002-ccr-v6-segment-table.md)、[docs/ir-schema/coreir-schema.md](../../ir-schema/coreir-schema.md) |
 
-决定：文档与提交信息中，语言规范版本写作 V6（大写 V），格形态 IR 当前实现写作 .ccr v11，V6 目标写作 .ccr v12；指语言规范版本时不写裸 v6。ADR-0002 的“v6 段表架构”是历史架构代号，引用时保留该限定写法。本文与 T0 计划执行这一约定。
+决定：文档与提交信息中，语言规范版本写作 V6（大写 V），格形态 IR 当前实现写作 .ccr v12（2026-11-30 起；v11 文件整类拒收），V6 目标写作 .ccr v12；指语言规范版本时不写裸 v6。ADR-0002 的“v6 段表架构”是历史架构代号，引用时保留该限定写法。本文与 T0 计划执行这一约定。
 
 既有设计文档使用三层映射（图、格、编码）。V6 的五层视图在此基础上增加解空间层与验证内核，含义对应如下。
 
@@ -100,10 +100,10 @@ flowchart TD
 | 层 | 回答的问题 | 允许出现的机器名词 | 权威文档 | 当前实现 | 状态 |
 |---|---|---|---|---|---|
 | HDFG 图层 | 程序由哪些节点、边、区域和状态约束构成 | 不允许 CPU、GPU、寄存器、字节地址 | [execution-model.md](execution-model.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/dataflow.cr`、`src/compiler/interp.cr` | 现有执行语义完成；非因果事实未表示 |
-| 解空间层 | 满足图关系的候选解有哪些数学性质 | 不允许运行时容器、枚举结果、机器表示 | V6 规范 §17.7.3；[execution-annotation-space.md](execution-annotation-space.md) | 无独立模块 | 未实现 |
-| 存在格层 | 条目的物化、共存、版本与可恢复性 | 位置域只作为实例字段，层不定义位置代数 | [materialization-space.md](materialization-space.md)、[existence-structure.md](existence-structure.md)、[cache-semantics.md](../../academic/cache-semantics.md) | `src/lattice/ent_kernel.cr`、`src/compiler/ccr_io.cr` | 部分：v11 六字段；V6 目标 v12 七字段 |
-| Encoding 层 | 可执行部分如何映射为目标机器表示 | 唯一允许出现机器名词的层 | [coreir-schema.md](../../ir-schema/coreir-schema.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/ccr_io.cr`、`src/arch/x86_64/`、`src/format/elf/` | x86-64 ELF 完成；多执行域未实现；v12 未实现 |
-| 验证内核 | 候选证书是否满足内核规则 | 仅内核构造子范围内的项 | [kernel-spec.md](../../verifier/kernel-spec.md)、[spec-design.md](spec-design.md) | `src/kernel/`、`coq/CoreGraphRice/` | 骨架：内核可构建，未接 VC 管线 |
+| 解空间层 | 满足图关系的候选解有哪些数学性质 | 不允许运行时容器、枚举结果、机器表示 | V6 规范 §17.7.3；[execution-annotation-space.md](execution-annotation-space.md) | `src/compiler/classify.cr`（M4 分类 dump 骨架） | M4 骨架：S24 对象/七类映射/UNKNOWN 优先已实现；性质仍为 UNKNOWN，真实 FIXPT/MUTUAL 输入未产出 |
+| 存在格层 | 条目的物化、共存、版本与可恢复性 | 位置域只作为实例字段，层不定义位置代数 | [materialization-space.md](materialization-space.md)、[existence-structure.md](existence-structure.md)、[cache-semantics.md](../../academic/cache-semantics.md) | `src/lattice/ent_kernel.cr`、`src/compiler/ccr_io.cr`、`src/compiler/existence_fields.cr` | v12 七字段已落盘并接生产者；驱逐不变量检查/分布式 authority 未实现 |
+| Encoding 层 | 可执行部分如何映射为目标机器表示 | 唯一允许出现机器名词的层 | [coreir-schema.md](../../ir-schema/coreir-schema.md)、[execution-mapping-design.md](execution-mapping-design.md) | `src/compiler/ccr_io.cr`、`src/arch/x86_64/`、`src/format/elf/` | x86-64 ELF 完成；`.ccr v12` 已实现；placement/CSR1 已接入；非 cpu 执行/迁移未实现 |
+| 验证内核 | 候选证书是否满足内核规则 | 仅内核构造子范围内的项 | [kernel-spec.md](../../verifier/kernel-spec.md)、[spec-design.md](spec-design.md) | `src/kernel/`、`coq/CoreGraphRice/` | 内核可构建，CSR1 VC/CERT 已接线；A/B/C claim=none，开放义务未证 |
 
 ### HDFG 图层
 
@@ -173,15 +173,21 @@ S = { x | C(x) }
 | `persistence` | 有类型的持久化义务 | 是 | 直接读取 |
 | `replicability` | 有类型的复制能力 | 是 | 直接读取 |
 
-现状与缺口：ENT 当前只落盘 `var_id`、`version`、`def_nod`、`live_start`、`live_end`、`flags`；`home` 不落盘；`flags` bit0 只有定义、没有写入方。V6 要求 M2 前完成 v12：ENT 扩展七字段，旧 v11 缓存直接重建，不使用侧车。当前代码仍是 v11，不能把上表当作已实现。
+现状与缺口（2026-11-30）：M2 已把 `.ccr` 升到 v12，ENT 扩为 56B 并落盘七字段；
+`location` 存逻辑位置描述（物理 `home` 不落盘，载入后由分配器重建）；v11 及更早
+版本 loader 整类拒收，旧缓存由前端从源码重建，不使用侧车。`recipe` 的写侧生产者
+是条目生成规则（`def_nod = -1` ⇒ `unrecomputable`）；`authority`/`location`/
+`recipe`/`persistence`/`authority`/`location`/`replicability` 已由 M2 生产者按
+图事实/平台区域/外部边界写入 `.ccr v12`（见 existence-structure.md）；
+分布式 `authority=unresolved` 与 mapper 物理位置仍不在图内。
 
 ### Encoding 层
 
-Encoding 层把格对象下降为 `.ccr` 段表，再由 `corearch` 输出 ELF。当前实现是 v11 八段结构（STR、TYPE、IFACE、SYM、NOD、ENT、EDG、CASE），NOD 40 字节，SYM 函数头 28 字节，REG 不落盘；V6 目标是 v12，ENT 扩展七字段。放置信息、执行域信息、映射覆盖层不进入 `.ccr`，它们属于 mapper，可整体摘除。
+Encoding 层把格对象下降为 `.ccr` 段表，再由 `corearch` 输出 ELF。当前实现是 v12 八段结构（STR、TYPE、IFACE、SYM、NOD、ENT、EDG、CASE），NOD 40 字节，ENT 56 字节（七字段），SYM 函数头 28 字节，REG 不落盘。放置信息、执行域信息、映射覆盖层不进入 `.ccr`，它们属于 mapper，可整体摘除。
 
 REG 不落盘后，Region 信息只保留在前端 `g_sgs` 与 `.cir` 缓存中，`.ccr` loader 不再重建 Region。后端如何恢复 Region 语义（是否由 NOD 序、CASE 与边结构承载），以及该缺口是否属于编码正确性义务，需要 T0-12 明确；在明确之前不能假定编码阶段完整保留了 Region 语义。
 
-现状：x86-64 ELF 路径完成，`full-bootstrap` 要求 `corec2` 与 `corec3` 逐字节相同。v12、多目标、异构执行域与映射覆盖层尚未实现，分别属于 M2 与 M4。
+现状：x86-64 ELF 路径完成，`full-bootstrap` 要求 `corec2` 与 `corec3` 逐字节相同。`.ccr v12` 的 ENT 七字段与生产者已实现（M2）；M4 placement/CSR1、Core.toml execution 与 CPU↔CPU 假异构已接入；多目标、非 cpu 执行/迁移与映射覆盖层仍未实现。
 
 ### 验证内核
 
@@ -196,9 +202,9 @@ REG 不落盘后，Region 信息只保留在前端 `g_sgs` 与 `.cir` 缓存中�
 
 “已证明不成立”与“已证明不可计算”不是同一结果。前者属于反驳，通常给出反例；后者属于可计算性结论，需要不可计算性证明；两者都不能写成“未证明”。未证明只表示当前没有完成证明。证明搜索可以无界，交付内核的证书必须可检查。一般问题的不可判定性不构成拒绝对具体实例建立义务的理由。
 
-`.csr` 是 V6 的验证义务 sidecar；`.cir` 保存 HDFG，`.ccr` 保存格形态与执行映射，三者职责分离。VC 含命题、上下文、假设、依赖、来源、图身份与状态；证书含 McTT 项与内核版本。
+`.csr` 是 V6 的验证义务 sidecar；`.cir` 保存 HDFG，`.ccr` 保存格形态与执行映射，三者职责分离。VC 含命题、上下文、假设、依赖、来源、图身份与状态；证书含 McTT 项与内核版本。`.csr` 的唯一格式规范是 [`docs/verifier/csr-format.md`](../../verifier/csr-format.md)（CSR1 / 1.0）。
 
-现状：`src/kernel/` 的 McTT 移植可构建；`build/kernel` 存在；与编译器 VC 管线没有接线；`.csr`、McTT 翻译层与证书通道未实现；Coq 的 CoreGraphRice 完成 T1 到 T4，T5 精化义务未完成。
+现状（2026-12-01，M3 实核）：`src/kernel/` 的 McTT 移植可构建；`build/kernel` 存在；CSR1 二进制 writer/loader 已接入 `corec`（80B header、section 目录、必需 section、身份/摘要校验），`CERT` 中的闭 Nat 等式证明项由 `build/kernel` 检查；`tests/selfhost/test_spec_grammar.py` 230/230、`tests/kernel/test_vc_translate.py` 40/40；`m3_acceptance.py --require-kernel` 输出 **claim=none**（A/B/C 只有证据，不是完成）。开放/不可译 VC 标 `unsupported`，未冒充已验证。SpecTerm 全集、SMT 候选证明/反例、增量失效与一般重写战术仍待后续。Coq 的 CoreGraphRice 完成 T1 到 T4，T5 精化义务未完成。
 
 ## 编译与验证流程
 
@@ -230,7 +236,7 @@ flowchart LR
 | 图推导 | HDFG | 关系、依赖、分类 profile（见“图分类的维度”） | 无法分类的维度保留 UNKNOWN |
 | 性质分析 | 图推导结果 | 解空间性质、存在格字段、可计算性与不动点事实 | 无解、不可物化等状态 |
 | 执行映射 | 图推导、性质、目标配置 | 七类映射结果与证书义务 | 不可执行或 UNKNOWN 诊断；不伪造成功 |
-| 编码 | 映射方案、格对象 | `.ccr v12`（当前 v11，迁移后升级）、ELF | 编码诊断 |
+| 编码 | 映射方案、格对象 | `.ccr v12`（当前实现）、ELF | 编码诊断 |
 | 验证 | 规约、义务、证书 | 验证结果与可计算性结论 | 未证明保留，不冒充通过 |
 | 编码正确性 | 编码结果与映射证书 | Translation Validation 或已验证后端证书 | 未达到 Verified 或 TrustDeclared 的产物不得签发 |
 
@@ -370,12 +376,12 @@ S16 继续负责具体分类算法及其可证明判定条件，不与 S23 的�
 
 | 语义 | 要点 | 权威文档 | 验证方式 | 实现状态 |
 |---|---|---|---|---|
-| Oracle | 节点带任意决策函数，可以不可计算；结果不可重算 | [execution-annotation-space.md](execution-annotation-space.md) | 可表达的性质与映射义务交内核；执行走例外通道 | 未实现 |
-| BSS 精确实数 | 实数语义，无限精度；不是 IEEE 浮点 | 同上 | 精确比较与算术性质、近似误差义务 | 未实现 |
-| FUZZY 格值 | 格值隶属度，t-范数、余范数与蕴涵；不做二值化 | 同上 | 分级蕴涵的定量验证 | 未实现 |
-| ν 与共归纳 | 最大不动点、双相似、保护递归使用 ▷ 算子与 Löb 不动点 | 同上 | 共归纳证明与双相似；保护递归不是例外通道 | 未实现 |
-| 超限循环 | FIXPT 加序数深度，极限阶段 limsup | 同上 | 特殊边界，按例外处理 | 未实现 |
-| 不可重算条目 | `recipe = unrecomputable`，必须保留或转移状态 | [cache-semantics.md](../../academic/cache-semantics.md) 规则 4b 与 2′ | 驱逐不变量检查 | 未实现 |
+| Oracle | 节点带任意决策函数，可以不可计算；结果不可重算 | [execution-annotation-space.md](execution-annotation-space.md) | 可表达的性质与映射义务交内核；执行走例外通道 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| BSS 精确实数 | 实数语义，无限精度；不是 IEEE 浮点 | 同上 | 精确比较与算术性质、近似误差义务 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| FUZZY 格值 | 格值隶属度，t-范数、余范数与蕴涵；不做二值化 | 同上 | 分级蕴涵的定量验证 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| ν 与共归纳 | 最大不动点、双相似、保护递归使用 ▷ 算子与 Löb 不动点 | 同上 | 共归纳证明与双相似；保护递归不是例外通道 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| 超限循环 | FIXPT 加序数深度，极限阶段 limsup | 同上 | 特殊边界，按例外处理 | 能力登记/义务接口已接入（M4 骨架）；执行/证书未实现 |
+| 不可重算条目 | `recipe = unrecomputable`，必须保留或转移状态 | [cache-semantics.md](../../academic/cache-semantics.md) 规则 4b 与 2′ | 驱逐不变量检查 | 字段生产者已实现（M2/v12）；驱逐不变量检查未实现 |
 
 保护递归属于可验证的正常语义，不归入 Unsafe。BSS 不是普通浮点优化。FUZZY 与 FIXPT 可以发生联系，但不能等同。超限循环不能假装成普通有限循环，也不能悄悄展开成普通迭代。
 

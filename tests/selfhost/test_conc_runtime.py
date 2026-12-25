@@ -84,7 +84,7 @@ fn main() -> int:
     x := conc_recv(ch2)
     if conc_is_ok(x) != 0:
         return 6
-    if conc_last_error() != CONC_ERR_NOMEM:
+    if conc_last_error() != concErrNomem():
         return 7
     if conc_channel_len(ch2) != 1:
         return 8
@@ -192,7 +192,7 @@ fn main() -> int:
         return 10
     if conc_recv(ch) != "":
         return 11
-    if conc_last_error() != CONC_ERR_EMPTY:
+    if conc_last_error() != concErrEmpty():
         return 12
     return 0
 """
@@ -206,20 +206,20 @@ fn main() -> int:
     loop:
         if i >= 20:
             break
-        if conc_plan_add_body(p, CONC_BODY_TASK, 0, 0) != i:
+        if conc_plan_add_body(p, concBodyTask(), 0, 0) != i:
             return 1
-        if conc_plan_add_channel(p, 8, 1, CONC_PC_SPSC) != i:
+        if conc_plan_add_channel(p, 8, 1, concPcSpsc()) != i:
             return 2
         i = i + 1
     if conc_plan_body_count(p) != 20:
         return 3
     if conc_plan_channel_count(p) != 20:
         return 4
-    if conc_plan_add_edge(p, 0, 1, CONC_EDGE_SPAWN) != 0:
+    if conc_plan_add_edge(p, 0, 1, concEdgeSpawn()) != 0:
         return 5
-    if conc_plan_add_edge(p, 1, 2, CONC_EDGE_SEND) != 1:
+    if conc_plan_add_edge(p, 1, 2, concEdgeSend()) != 1:
         return 6
-    if conc_plan_add_edge(p, 2, 3, CONC_EDGE_JOIN) != 2:
+    if conc_plan_add_edge(p, 2, 3, concEdgeJoin()) != 2:
         return 7
     if conc_plan_edge_count(p) != 3:
         return 8
@@ -227,18 +227,18 @@ fn main() -> int:
     loop:
         if j >= 12:
             break
-        if conc_plan_add_edge(p, j, j + 1, CONC_EDGE_SPAWN) != j + 3:
+        if conc_plan_add_edge(p, j, j + 1, concEdgeSpawn()) != j + 3:
             return 14
         j = j + 1
     if conc_plan_edge_count(p) != 15:
         return 15
-    if conc_plan_add_edge(p, 0, 20, CONC_EDGE_SPAWN) != -1:
+    if conc_plan_add_edge(p, 0, 20, concEdgeSpawn()) != -1:
         return 9
-    if conc_plan_add_body(p, CONC_BODY_TASK, -1, 0) != -1:
+    if conc_plan_add_body(p, concBodyTask(), -1, 0) != -1:
         return 10
-    if conc_plan_add_body(p, CONC_BODY_TASK, 1, 2) != -1:
+    if conc_plan_add_body(p, concBodyTask(), 1, 2) != -1:
         return 11
-    if conc_plan_add_channel(p, 8, 0, CONC_PC_SPSC) != -1:
+    if conc_plan_add_channel(p, 8, 0, concPcSpsc()) != -1:
         return 12
     if conc_plan_add_channel(p, 8, 1, 3) != -1:
         return 13
@@ -252,8 +252,8 @@ fn main() -> int:
     p := conc_plan_new()
     if p < 0:
         return 1
-    b0 := conc_plan_add_body(p, CONC_BODY_TASK, 0, 1)
-    b1 := conc_plan_add_body(p, CONC_BODY_TASK, 0, 0)
+    b0 := conc_plan_add_body(p, concBodyTask(), 0, 1)
+    b1 := conc_plan_add_body(p, concBodyTask(), 0, 0)
     c := conc_plan_add_channel(p, 8, 1, 1)
     if b0 != 0 || b1 != 1 || c != 0:
         return 2
@@ -281,7 +281,7 @@ fn main() -> int:
     req := conc_channel_new(r, 8, 1)
     g_out = conc_channel_new(r, 8, 1)
     p := conc_plan_new()
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.worker, 1)
+    conc_plan_add_body(p, concBodyTask(), fn.worker, 1)
     v := conc_alloc(r, 8)
     cell_store(v, 0, 41)
     conc_send(req, v)
@@ -307,7 +307,7 @@ fn zero() -> int:
 
 fn main() -> int:
     p := conc_plan_new()
-    conc_plan_add_body(p, CONC_BODY_TASK, fn.zero, 0)
+    conc_plan_add_body(p, concBodyTask(), fn.zero, 0)
     if conc_run_host(p, "") != 0:
         return 1
     if g_hit != 1:
@@ -328,7 +328,7 @@ fn main() -> int:
     r := conc_region_new(65536)
     g_arr = conc_alloc(r, 8 * 16)
     p := conc_plan_new()
-    conc_plan_add_body(p, CONC_BODY_DATA_PARALLEL, fn.par, 16)
+    conc_plan_add_body(p, concBodyDataParallel(), fn.par, 16)
     if conc_run_host(p, "") != 0:
         return 1
     i : ., mut = 0
@@ -443,7 +443,7 @@ fn main() -> int:
         return 1
     if conc_send(ch, b) != 1:
         return 2
-    if conc_last_error() != CONC_ERR_FULL:
+    if conc_last_error() != concErrFull():
         return 7
     x := conc_recv(ch)
     if cell_load(x, 0) != 1:
@@ -451,7 +451,7 @@ fn main() -> int:
     p := conc_plan_new()
     if conc_plan_add_body(p, 99, 0, 0) != -1:
         return 4
-    if conc_plan_add_body(p, CONC_BODY_TASK, fn.task, 1) != 0:
+    if conc_plan_add_body(p, concBodyTask(), fn.task, 1) != 0:
         return 5
     if conc_run_lanes(p, 0, 1) != -1:
         return 6
@@ -459,13 +459,13 @@ fn main() -> int:
         return 8
     if conc_channel_elemsize(bad) != -1:
         return 9
-    if conc_send(bad, a) != CONC_ERR_INVALID:
+    if conc_send(bad, a) != concErrInvalid():
         return 10
-    if conc_last_error() != CONC_ERR_INVALID:
+    if conc_last_error() != concErrInvalid():
         return 11
     if conc_recv(bad) != "":
         return 12
-    if conc_last_error() != CONC_ERR_INVALID:
+    if conc_last_error() != concErrInvalid():
         return 13
     return 0
 """

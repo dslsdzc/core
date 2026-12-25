@@ -134,7 +134,7 @@ fn rpc_find_len(buf: string, blen: int) -> int:
             line_end = line_end + 1
         if line_end - i < 15:
             i = line_end + 2
-            continue
+            next
         if rpc_key_at(buf, i, "content-length") != 0:
             j : ., mut = i + 14
             if j >= line_end:
@@ -387,7 +387,7 @@ fn rpc_loop() -> int:
         // End of input.
         root := json_parse(body)
         if root < 0:
-            continue
+            next
         // Ignore invalid JSON.
         if rpc_dispatch(root) != 0:
             break

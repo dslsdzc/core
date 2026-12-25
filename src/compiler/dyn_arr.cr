@@ -124,24 +124,38 @@ OFF_DFE_NEXT : int = 16
 OFF_DFE_KIND : int = 24 // 0=data (def-use), 1=state (ordering/termination)
 
 // Entry record, filled by compute_entries. It splits variables into versions at
-// definition points. The in-memory record is 24 bytes, six 4-byte fields, read
-// and written little-endian:
-//   mem 0 var, 4 def, 8 live_start, 12 live_end, 16 runtime_home, 20 flags.
-// The v10 wire ENT record is also 24 bytes but has a different slot meaning:
-//   wire 0 var_id, 4 version, 8 def_nod, 12 live_start, 16 live_end, 20 flags.
-// The wire has no home field. In particular, wire offset 16 is live_end while
-// memory offset 16 is the runtime-only allocator home.
-ESZ_ENTRY   : int = 24
+// definition points. The in-memory record is 56 bytes, fourteen 4-byte fields,
+// read and written little-endian:
+//   0 var, 4 def, 8 live_start, 12 live_end, 16 runtime_home, 20 flags,
+//   24 identity_kind, 28 identity_id, 32 recipe, 36 authority,
+//   40 location_kind, 44 location_ref, 48 persistence, 52 replicability.
+// The v12 wire ENT record is also 56 bytes but has a different slot meaning:
+//   wire 0 var_id, 4 version, 8 def_nod, 12 live_start, 16 live_end, 20 flags,
+//   then the same existence slots as memory 24..55.
+// The wire has no home field. In particular, wire slot 16 is live_end while
+// memory slot 16 is the runtime-only allocator home.
+ESZ_ENTRY   : int = 56
 OFF_ENTRY_VAR   : int = 0    // 全局 IR 变量索引
 OFF_ENTRY_DEF   : int = 4    // 定值指令全局索引（-1 = 无定值）
 OFF_ENTRY_LS    : int = 8    // 版本存在区间起点（全局指令序）
 OFF_ENTRY_LE    : int = 12   // 版本存在区间终点（全局指令序）
 // Runtime/instance-only allocator slot (-1 = unassigned). This is never
-// serialized into `.ccr`; v10 ENT has no home field.
+// serialized into `.ccr`; the v12 ENT record has no home field. The loader
+// resets it to -1 and the allocator rebuilds the mapping after load.
 OFF_ENTRY_RUNTIME_HOME : int = 16
-OFF_ENTRY_FLAGS : int = 20   // 见 ENTRY_FLAG_*（v10 spec §5）
-// v10 ENT flags. Bits 4+ are reserved and rejected by the loader.
-//   bit 0 no generating method
+OFF_ENTRY_FLAGS : int = 20   // 见 ENTRY_FLAG_*（v12 spec §5）
+OFF_ENTRY_IDENTITY_KIND : int = 24  // EXIST_IDENTITY_*
+OFF_ENTRY_IDENTITY_ID : int = 28    // 变量 id 或产生节点 id
+OFF_ENTRY_RECIPE : int = 32         // EXIST_RECIPE_*
+OFF_ENTRY_AUTHORITY : int = 36      // EXIST_AUTHORITY_*
+OFF_ENTRY_LOCATION_KIND : int = 40  // EXIST_LOCATION_*
+OFF_ENTRY_LOCATION_REF : int = 44   // 逻辑位置描述子（-1 = 无）
+OFF_ENTRY_PERSISTENCE : int = 48    // EXIST_PERSISTENCE_*
+OFF_ENTRY_REPLICABILITY : int = 52  // EXIST_REPLICABILITY_*
+// v12 ENT flags. Bits 1..3 keep the v11 meaning; bit 0 is retired (recipe is a
+// first-class slot) and bits 4+ are reserved. The loader rejects bit0 and
+// bits 4+.
+//   bit 0 retired (must be zero; use OFF_ENTRY_RECIPE)
 //   bit 1 parameter
 //   bit 2 global
 //   bit 3 removal candidate
@@ -351,6 +365,19 @@ fn get_type_extra(ti: int) -> int:
         return cell_load(g_types, ti * ESZ_TYPE_ROW + OFF_TR_EXTRA)
     return 0
 
+// TYP_PTR extra is a two-field bit pattern: address space + 2 * mutability.
+// Address space: 0 = tracked (the pointer carries a provenance root and a
+// compile-time or runtime bound), 1 = external (a free pointer formed from an
+// integer address; dereference requires an explicit unsafe region).
+// Mutability: 0 = `*T` (read only), 1 = `*mut T` (read and write). Permission
+// may only be narrowed: `*mut T` flows into `*T`, never the reverse.
+fn ptr_extra(asp: int, pmut: int) -> int:
+    return asp + pmut * 2
+fn ptr_asp(extra: int) -> int:
+    return extra % 2
+fn ptr_mut(extra: int) -> int:
+    return extra / 2
+
 fn grow_funcs(needed: int):
     if needed < g_func_cap:
         return
@@ -490,19 +517,6 @@ fn grow_ir_str_consts(needed: int):
     cell_copy(g_ir_str_consts, g_ir_str_const_cap * 8, nb)
     g_ir_str_consts = nb
     g_ir_str_const_cap = nc
-
-fn grow_errors(needed: int):
-    if needed < g_err_cap:
-        return
-    nc : ., mut = g_err_cap * 2
-    if nc < 16:
-        nc = 16
-    if nc < needed:
-        nc = needed + 16
-    nb := alloc(nc * 8)
-    cell_copy(g_errors, g_err_cap * 8, nb)
-    g_errors = nb
-    g_err_cap = nc
 
 fn grow_block_stmts(needed: int):
     if needed < g_block_stmt_cap:
@@ -1396,6 +1410,209 @@ fn grow_global_lets(needed: int):
     cell_copy(g_global_lets, g_global_lets_cap * 8, nb)
     g_global_lets = nb
     g_global_lets_cap = nc
+
+// Top-level `@comptime:` declaration list (M4 batch 2). The parser stores the
+// body node; the checker executes it once after declaration collection.
+fn grow_comptime_decls(needed: int):
+    if needed < g_comptime_decl_cap:
+        return
+    nc : ., mut = g_comptime_decl_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_comptime_decls, g_comptime_decl_cap * 8, nb)
+    g_comptime_decls = nb
+    g_comptime_decl_cap = nc
+
+// Function label rows: (FuncInfo index, V6_LABELS node). Used by the M4
+// execution-domain and syntax-extension registration passes.
+fn grow_fn_labels(needed: int):
+    if needed < g_fn_label_cap:
+        return
+    nc : ., mut = g_fn_label_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 16)
+    cell_copy(g_fn_labels, g_fn_label_cap * 16, nb)
+    g_fn_labels = nb
+    g_fn_label_cap = nc
+
+fn grow_region_labels(needed: int):
+    if needed < g_region_label_cap:
+        return
+    nc : ., mut = g_region_label_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 32)
+    cell_copy(g_region_labels, g_region_label_cap * 32, nb)
+    g_region_labels = nb
+    g_region_label_cap = nc
+
+fn grow_region_stack(needed: int):
+    if needed < g_region_stack_cap:
+        return
+    nc : ., mut = g_region_stack_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_region_stack, g_region_stack_cap * 8, nb)
+    g_region_stack = nb
+    g_region_stack_cap = nc
+
+fn grow_stmt_label_items(needed: int):
+    if needed < g_stmt_label_cap:
+        return
+    nc : ., mut = g_stmt_label_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_stmt_label_items, g_stmt_label_cap * 8, nb)
+    g_stmt_label_items = nb
+    g_stmt_label_cap = nc
+
+fn grow_gen_impl_bits(needed: int):
+    if g_gen_impl_alloc == 0:
+        g_gen_impl_bits = alloc((g_func_count + 64) * 8)
+        i : ., mut = 0
+        loop:
+            if i >= g_func_count + 64:
+                break
+            cell_store(g_gen_impl_bits, i * 8, 0)
+            i = i + 1
+        g_gen_impl_alloc = 1
+
+fn grow_gen_type_rows(needed: int):
+    if needed < g_gen_type_cap:
+        return
+    nc : ., mut = g_gen_type_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 16)
+    cell_copy(g_gen_type_rows, g_gen_type_cap * 16, nb)
+    g_gen_type_rows = nb
+    g_gen_type_cap = nc
+
+fn grow_gen_enum_is(needed: int):
+    if needed < g_gen_enum_cap:
+        return
+    nc : ., mut = g_gen_enum_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_gen_enum_is, g_gen_enum_cap * 8, nb)
+    g_gen_enum_is = nb
+    g_gen_enum_cap = nc
+
+fn grow_import_edges(needed: int):
+    if needed < g_import_edge_cap:
+        return
+    nc : ., mut = g_import_edge_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nf := alloc(nc * 8)
+    nt := alloc(nc * 8)
+    cell_copy(g_import_from_sm, g_import_edge_cap * 8, nf)
+    cell_copy(g_import_to_sm, g_import_edge_cap * 8, nt)
+    g_import_from_sm = nf
+    g_import_to_sm = nt
+    g_import_edge_cap = nc
+
+fn grow_exec_cfg_domains(needed: int):
+    if needed < g_exec_cfg_domain_cap:
+        return
+    nc : ., mut = g_exec_cfg_domain_cap * 2
+    if nc < 8:
+        nc = 8
+    if nc < needed:
+        nc = needed + 8
+    n1 := alloc(nc * 8)
+    cell_copy(g_exec_cfg_domain_name, g_exec_cfg_domain_cap * 8, n1)
+    g_exec_cfg_domain_name = n1
+    n2 := alloc(nc * 8)
+    cell_copy(g_exec_cfg_domain_backend, g_exec_cfg_domain_cap * 8, n2)
+    g_exec_cfg_domain_backend = n2
+    n3 := alloc(nc * 8)
+    cell_copy(g_exec_cfg_domain_device, g_exec_cfg_domain_cap * 8, n3)
+    g_exec_cfg_domain_device = n3
+    n4 := alloc(nc * 8)
+    cell_copy(g_exec_cfg_domain_alias, g_exec_cfg_domain_cap * 8, n4)
+    g_exec_cfg_domain_alias = n4
+    n5 := alloc(nc * 8)
+    cell_copy(g_exec_cfg_domain_avail, g_exec_cfg_domain_cap * 8, n5)
+    g_exec_cfg_domain_avail = n5
+    g_exec_cfg_domain_cap = nc
+
+fn grow_gen_fis(needed: int):
+    if needed < g_gen_fn_cap:
+        return
+    nc : ., mut = g_gen_fn_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_gen_fn_fis, g_gen_fn_cap * 8, nb)
+    g_gen_fn_fis = nb
+    g_gen_fn_cap = nc
+
+fn grow_gen_active(needed: int):
+    if needed < g_gen_fn_active_cap:
+        return
+    nc : ., mut = g_gen_fn_active_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    cell_copy(g_gen_fn_active, g_gen_fn_active_cap * 8, nb)
+    g_gen_fn_active = nb
+    g_gen_fn_active_cap = nc
+
+fn grow_sx_rules(needed: int):
+    if needed < g_sx_rule_cap:
+        return
+    nc : ., mut = g_sx_rule_cap * 2
+    if nc < 8:
+        nc = 8
+    if nc < needed:
+        nc = needed + 8
+    nb := alloc(nc * 9 * 8)
+    cell_copy(g_sx_rules, g_sx_rule_cap * 9 * 8, nb)
+    g_sx_rules = nb
+    g_sx_rule_cap = nc
+
+fn grow_sx_pats(needed: int):
+    if needed < g_sx_pat_cap:
+        return
+    nc : ., mut = g_sx_pat_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nk := alloc(nc * 8)
+    nv := alloc(nc * 8)
+    cell_copy(g_sx_pat_kind, g_sx_pat_cap * 8, nk)
+    cell_copy(g_sx_pat_val, g_sx_pat_cap * 8, nv)
+    g_sx_pat_kind = nk
+    g_sx_pat_val = nv
+    g_sx_pat_cap = nc
+
 fn grow_loop_stack(needed: int):
     if needed < g_loop_stack_cap:
         return
@@ -1531,10 +1748,33 @@ fn grow_spec_side(needed: int):
     n5 := alloc(sz)
     cell_copy(g_spec_col, g_spec_cap*8, n5)
     g_spec_col = n5
+    n8 := alloc(sz)
+    cell_copy(g_spec_site_line, g_spec_cap*8, n8)
+    g_spec_site_line = n8
+    n9 := alloc(sz)
+    cell_copy(g_spec_site_col, g_spec_cap*8, n9)
+    g_spec_site_col = n9
+    n10 := alloc(sz)
+    cell_copy(g_spec_callsite, g_spec_cap*8, n10)
+    g_spec_callsite = n10
+    n11 := alloc(sz)
+    cell_copy(g_spec_path, g_spec_cap*8, n11)
+    g_spec_path = n11
+    n12 := alloc(sz)
+    cell_copy(g_spec_loop_var, g_spec_cap*8, n12)
+    g_spec_loop_var = n12
+    n13 := alloc(sz)
+    cell_copy(g_spec_cases, g_spec_cap*8, n13)
+    g_spec_cases = n13
+    n14 := alloc(sz)
+    cell_copy(g_spec_simp, g_spec_cap*8, n14)
+    g_spec_simp = n14
     g_spec_cap = nc
 
 // Append one annotation record. This is the only write point; records are in source order.
-fn spec_add(fn_ni: int, kind: int, expr: int, line: int, col: int):
+// site_line/site_col identify the enclosing loop for invariant/variant rows and
+// are 0 for function-level #check/#ensure rows.
+fn spec_add(fn_ni: int, kind: int, expr: int, line: int, col: int, site_line: int, site_col: int):
     grow_spec_side(g_spec_count + 1)
     i := g_spec_count
     cell_store(g_spec_fn, i * 8, fn_ni)
@@ -1544,6 +1784,13 @@ fn spec_add(fn_ni: int, kind: int, expr: int, line: int, col: int):
     cell_store(g_spec_expr, i * 8, expr)
     cell_store(g_spec_line, i * 8, line)
     cell_store(g_spec_col, i * 8, col)
+    cell_store(g_spec_site_line, i * 8, site_line)
+    cell_store(g_spec_site_col, i * 8, site_col)
+    cell_store(g_spec_callsite, i * 8, 0)
+    cell_store(g_spec_path, i * 8, 0)
+    cell_store(g_spec_loop_var, i * 8, -1)
+    cell_store(g_spec_cases, i * 8, 0)
+    cell_store(g_spec_simp, i * 8, 0)
     g_spec_count = i + 1
 
 // Guarded read accessors: out-of-range indexes return the sentinel and never read a neighboring record.
@@ -1587,6 +1834,136 @@ fn spec_col(i: int) -> int:
     if i < 0 || i >= g_spec_count:
         return -1
     return cell_load(g_spec_col, i * 8)
+fn spec_site_line(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_site_line, i * 8)
+fn spec_site_col(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_site_col, i * 8)
+fn spec_callsite(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_callsite, i * 8)
+fn spec_set_callsite(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_callsite, i * 8, v)
+fn spec_path(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_path, i * 8)
+fn spec_set_path(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_path, i * 8, v)
+fn spec_loop_var(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return -1
+    return cell_load(g_spec_loop_var, i * 8)
+fn spec_set_loop_var(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_loop_var, i * 8, v)
+fn spec_cases(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_cases, i * 8)
+fn spec_set_cases(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_cases, i * 8, v)
+fn spec_simp(i: int) -> int:
+    if i < 0 || i >= g_spec_count:
+        return 0
+    return cell_load(g_spec_simp, i * 8)
+fn spec_set_simp(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_simp, i * 8, v)
+fn spec_set_expr(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_expr, i * 8, v)
+fn spec_set_line(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_line, i * 8, v)
+fn spec_set_col(i: int, v: int):
+    if i < 0 || i >= g_spec_count:
+        return
+    cell_store(g_spec_col, i * 8, v)
+
+// ── Proof tactic side table ──
+fn grow_tac_side(needed: int):
+    if needed < g_tac_cap:
+        return
+    nc : ., mut = g_tac_cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    sz := nc * 8
+    n1 := alloc(sz)
+    cell_copy(g_tac_fnode, g_tac_cap * 8, n1)
+    g_tac_fnode = n1
+    n2 := alloc(sz)
+    cell_copy(g_tac_kind, g_tac_cap * 8, n2)
+    g_tac_kind = n2
+    n3 := alloc(sz)
+    cell_copy(g_tac_name, g_tac_cap * 8, n3)
+    g_tac_name = n3
+    n4 := alloc(sz)
+    cell_copy(g_tac_arg, g_tac_cap * 8, n4)
+    g_tac_arg = n4
+    n5 := alloc(sz)
+    cell_copy(g_tac_line, g_tac_cap * 8, n5)
+    g_tac_line = n5
+    n6 := alloc(sz)
+    cell_copy(g_tac_col, g_tac_cap * 8, n6)
+    g_tac_col = n6
+    g_tac_cap = nc
+
+fn tac_add(kind: int, name_ni: int, arg_ni: int, line: int, col: int):
+    grow_tac_side(g_tac_count + 1)
+    i := g_tac_count
+    cell_store(g_tac_fnode, i * 8, -1)
+    cell_store(g_tac_kind, i * 8, kind)
+    cell_store(g_tac_name, i * 8, name_ni)
+    cell_store(g_tac_arg, i * 8, arg_ni)
+    cell_store(g_tac_line, i * 8, line)
+    cell_store(g_tac_col, i * 8, col)
+    g_tac_count = i + 1
+
+fn tac_fnode(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return -1
+    return cell_load(g_tac_fnode, i * 8)
+fn tac_set_fnode(i: int, v: int):
+    if i < 0 || i >= g_tac_count:
+        return
+    cell_store(g_tac_fnode, i * 8, v)
+fn tac_kind(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return 0
+    return cell_load(g_tac_kind, i * 8)
+fn tac_name(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return -1
+    return cell_load(g_tac_name, i * 8)
+fn tac_arg(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return -1
+    return cell_load(g_tac_arg, i * 8)
+fn tac_line(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return 0
+    return cell_load(g_tac_line, i * 8)
+fn tac_col(i: int) -> int:
+    if i < 0 || i >= g_tac_count:
+        return 0
+    return cell_load(g_tac_col, i * 8)
 
 fn grow_pending(needed: int):
     if needed < g_pending_cap:
@@ -1907,3 +2284,48 @@ fn grow_offsets(n: int):
         cell_copy(g_offsets, g_offsets_cap * 8, nb)
     g_offsets = nb
     g_offsets_cap = nc
+
+// Explicit lexical/syntax diagnostics handle. The handle is a 3-cell allocation:
+// [0]=error string-index array, [1]=count, [2]=capacity.
+fn parse_diag_new() -> string:
+    h := alloc(24)
+    cell_store(h, 0, alloc(16 * 8))
+    cell_store(h, 8, 0)
+    cell_store(h, 16, 16)
+    return h
+
+fn parse_diag_reset(h: string):
+    if h != "":
+        cell_store(h, 8, 0)
+
+fn parse_diag_count(h: string) -> int:
+    if h == "":
+        return 0
+    return cell_load(h, 8)
+
+fn grow_errors(h: string, needed: int):
+    if h == "":
+        return
+    cap := cell_load(h, 16)
+    if needed < cap:
+        return
+    nc : ., mut = cap * 2
+    if nc < 16:
+        nc = 16
+    if nc < needed:
+        nc = needed + 16
+    nb := alloc(nc * 8)
+    for ci in 0..cap:
+        cell_store(nb, ci * 8, cell_load(cell_load(h, 0), ci * 8))
+    cell_store(h, 0, nb)
+    cell_store(h, 16, nc)
+
+fn add_error(h: string, msg: string):
+    if h == "":
+        return
+    mi := str_intern(msg)
+    cnt := cell_load(h, 8)
+    grow_errors(h, cnt + 1)
+    cell_store(cell_load(h, 0), cnt * 8, mi)
+    cell_store(h, 8, cnt + 1)
+

@@ -1,13 +1,14 @@
 // === ccr_io.cr ===
 // .ccr binary serialization, the interface between corec and corearch.
 //
-// Version 11 only. The loader checks version == CCR_V11_VERSION (0x000B0000)
-// and rejects the historical v10/v9 wire ids and every other version; there is
-// no conversion path. v10/v9 bytes survive only as negative fixtures in tests.
+// Version 12 only. The loader checks version == CCR_V12_VERSION (0x000C0000)
+// and rejects v11 and every older wire id outright; there is no conversion path
+// and no implicit backfill. A stale `.ccr` is rebuilt from source by the
+// frontend. Old bytes survive only as negative fixtures in tests.
 // The format has 8 segments in canonical order:
 // STR, TYPE, IFACE, SYM, NOD, ENT, EDG, CASE (tags 1..8).
 //
-// Header 16B: magic "CCR1", version 0x000B0000, segment count 8, flags.
+// Header 16B: magic "CCR1", version 0x000C0000, segment count 8, flags.
 // Segment table: 8 entries of {tag u32, offset u32, size u32}. Tags are in
 // canonical order, offsets are contiguous and start at the end of the table.
 // The loader consumes the bodies in this same order with a forward-only cursor;
@@ -34,10 +35,14 @@
 // CASE(8): [count][24B {value i64, kind u32, str_index i32, target_nod i32,
 //   flags u32}]. kind is 0=value, 1=enum, 2=string, 3=default. target_nod is
 //   a NOD id whose node is IR_LABEL. str_index is -1 or a STR index, and a
-//   string case needs a real index. flags is reserved and zero in v10. CASE is
+//   string case needs a real index. flags is reserved and zero. CASE is
 //   last so every target and STR reference is already visible when it loads.
-// ENT(6): [count][24B {var_id i32, version u32, def_nod i32, live_start u32,
-//   live_end u32, flags u32}]. home is not part of v11.
+// ENT(6): [count][56B {var_id i32, version u32, def_nod i32, live_start u32,
+//   live_end u32, flags u32, identity_kind u32, identity_id i32, recipe u32,
+//   authority u32, location_kind u32, location_ref i32, persistence u32,
+//   replicability u32}]. The last eight slots are the existence-structure
+//   fields (S26/E2). location is a logical materialization description, never
+//   a machine address; home is not part of the file.
 // TYPE(2): type rows and the type-term DAG.
 //   Layout: [row_count u32]
 //           [row_count * 24B {kind i64, data i64, extra i64}]
@@ -100,10 +105,12 @@
 // - Node ids are file order. Edges are stored per node in a contiguous range;
 //   every to_nod is greater than the owning node.
 // - ENT is the verification and semantic source. version is the 1-based
-//   definition ordinal within a var group; live_end is half-open. flags is 0 in
-//   files produced by the current writer, and v11 has no home field.
+//   definition ordinal within a var group; live_end is half-open. flags bit0
+//   is retired in v12 and must be zero; bits 1..3 keep their v11 meaning. ENT
+//   has no home field. The existence slots are validated against their domain
+//   and the two field relations before they enter the memory table.
 // - SYM owns each function's NOD range (instr_start/instr_count). The ranges
-//   tile [0, nod_count). REG is not part of v11; g_sgs remains frontend-only.
+//   tile [0, nod_count). REG is not part of v12; g_sgs remains frontend-only.
 //   ENT may be absent, treated as an empty table.
 // - TYPE and IFACE are required. The loader rejects missing segments rather
 //   than treating them as empty.
@@ -131,7 +138,7 @@ g_ccr_emit_raw_int : int, mut
 // (CCR_NOD_FLAG_*). Widths, strides, and byte extents are target facts and are
 // reconstructed by corearch, never stored here. first_edge and edge_count locate
 // this node's outgoing edges in EDG. The in-memory object record keeps the same
-// eight semantic fields without the adjacency pair. CCR_V11_NOD_DISK = 40.
+// eight semantic fields without the adjacency pair. CCR_V12_NOD_DISK = 40.
 
 // EDG record: 8 bytes, {to_nod u32, kind u32}. The source node is implicit:
 // node i's outgoing edges are the contiguous range
@@ -147,11 +154,12 @@ ESZ_GLOBAL_DISK : int = 16
 ESZ_FUNC_HEAD_DISK : int = 28
 ESZ_VARDECL_DISK : int = 8
 
-// On-disk ENT record: 6 × 4B = 24 bytes (var_id/version/def_nod/live_start/
-// live_end/flags; version + 半开 live_end 由内存 24B 表转换，见文件头注释).
-// The in-memory entry table is ESZ_ENTRY (24 bytes, no version field，the
+// On-disk ENT record: 14 × 4B = 56 bytes (var_id/version/def_nod/live_start/
+// live_end/flags + identity/recipe/authority/location/persistence/
+// replicability; version + 半开 live_end 由内存 56B 表转换，见文件头注释).
+// The in-memory entry table is ESZ_ENTRY (56 bytes, no version field，the
 // per-var ordinal is derivable from group order); disk record != memory record.
-// CCR_V11_ENT_DISK = 24.
+// CCR_V12_ENT_DISK = 56.
 
 // Local sub-phase timing for save_ccr. ccr_io.cr is also linked into
 // corearch, so this cannot call main.cr's timing_mark. This keeps its own
@@ -326,18 +334,18 @@ fn ccr_sym_seg_size() -> int:
     return sz
 
 fn ccr_nod_seg_size() -> int:
-    return 4 + g_ir_instr_count * CCR_V11_NOD_DISK
+    return 4 + g_ir_instr_count * CCR_V12_NOD_DISK
 
 fn ccr_edg_seg_size(edge_total: int) -> int:
-    return 4 + edge_total * CCR_V11_EDG_DISK
+    return 4 + edge_total * CCR_V12_EDG_DISK
 
 fn ccr_ent_seg_size() -> int:
-    return 4 + g_entry_count * CCR_V11_ENT_DISK
+    return 4 + g_entry_count * CCR_V12_ENT_DISK
 
 fn ccr_case_seg_size() -> int:
     // CASE is 4B case_count plus 24B records. Match lowering fills g_ccr_case;
     // before that the count is zero and the segment is a bare 4B zero.
-    return 4 + g_ccr_case_count * CCR_V11_CASE_DISK
+    return 4 + g_ccr_case_count * CCR_V12_CASE_DISK
 
 // Write-side CASE domain check. The in-memory table is the source of truth, so
 // a malformed row must reject the save instead of producing a file the loader
@@ -350,7 +358,7 @@ fn ccr_validate_cases() -> int:
     loop:
         if ci >= g_ccr_case_count:
             break
-        base := ci * CCR_V11_CASE_DISK
+        base := ci * CCR_V12_CASE_DISK
         kind := cell_load32(g_ccr_case, base + CCR_CASE_KIND)
         sidx := cell_load_i32(g_ccr_case, base + CCR_CASE_STR)
         target := cell_load_i32(g_ccr_case, base + CCR_CASE_TARGET)
@@ -389,7 +397,7 @@ fn ccr_validate_cases() -> int:
             loop:
                 if mj >= mcount:
                     break
-                mk := cell_load32(g_ccr_case, (mstart + mj) * CCR_V11_CASE_DISK + CCR_CASE_KIND)
+                mk := cell_load32(g_ccr_case, (mstart + mj) * CCR_V12_CASE_DISK + CCR_CASE_KIND)
                 if mk == CCR_CASE_KIND_DEFAULT:
                     mdef = mdef + 1
                     if mdef > 1:
@@ -464,7 +472,7 @@ fn ccr_op_is_known(op: int) -> int:
         return 0
     if op == 27:
         return 0
-    if op >= IR_NOP && op <= IR_ARENA_CLEAR:
+    if op >= IR_NOP && op <= IR_CALL_IND:
         return 1
     return 0
 
@@ -542,7 +550,7 @@ fn ccr_validate_nod_operands() -> int:
             return -1
         if op == IR_NOP || op == IR_APPROX || op == IR_FAST || op == IR_NO_BOUNDS_CHECK || op == IR_UNROLL:
             i = i + 1
-            continue
+            next
         if op == IR_CONST:
             if ccr_nod_var_ok(d) == 0:
                 return -1
@@ -559,6 +567,9 @@ fn ccr_validate_nod_operands() -> int:
                 return -1
         else if op == IR_CALL:
             if ccr_nod_var_ok(d) == 0 || ccr_nod_str_ok(s3) == 0 || ccr_nod_args_ok(s1, s2) == 0:
+                return -1
+        else if op == IR_CALL_IND:
+            if ccr_nod_var_ok(d) == 0 || ccr_nod_var_ok(s1) == 0 || ccr_nod_args_ok(s2, s3) == 0:
                 return -1
         else if op == IR_RETURN:
             if ccr_nod_var_ok(s1) == 0:
@@ -673,7 +684,7 @@ fn ccr_validate_nod_operands() -> int:
 // fact. ALLOC_ARRAY/ADDR_INDEX/DEREF/STORE_PTR are handled explicitly because
 // their old src2/src3 facts are the migration's critical cases.
 fn ccr_nod_src3_semantic(op: int) -> int:
-    if op == IR_UNARY || op == IR_BINARY || op == IR_CALL || op == IR_ALLOC_STRUCT || op == IR_LOAD_FIELD || op == IR_STORE_FIELD || op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_LOAD_INDEX_VAR || op == IR_ADDR_INDEX || op == IR_MATCH || op == IR_SLICE || op == IR_HOTPATCH_ROUTE || op == IR_CALL_EXTERN || op == IR_LOAD_INDEX || op == IR_ALLOC_AT:
+    if op == IR_UNARY || op == IR_BINARY || op == IR_CALL || op == IR_CALL_IND || op == IR_ALLOC_STRUCT || op == IR_LOAD_FIELD || op == IR_STORE_FIELD || op == IR_STORE_INDEX || op == IR_STORE_INDEX_VAR || op == IR_LOAD_INDEX_VAR || op == IR_ADDR_INDEX || op == IR_MATCH || op == IR_SLICE || op == IR_HOTPATCH_ROUTE || op == IR_CALL_EXTERN || op == IR_LOAD_INDEX || op == IR_ALLOC_AT:
         return 1
     return 0
 
@@ -749,7 +760,7 @@ fn ccr_iface_seg_size() -> int:
 // edge_total = EDG 记录总数（save_ccr 先行收集，见 ccr_collect_edges）。
 
 fn calc_ccr_size(edge_total: int) -> int:
-    sz : ., mut = 16 + CCR_V11_SEG_COUNT * 12
+    sz : ., mut = 16 + CCR_V12_SEG_COUNT * 12
     sz = sz + ccr_str_seg_size()
     sz = sz + ccr_type_seg_size()
     sz = sz + ccr_iface_seg_size()
@@ -821,7 +832,7 @@ fn ccr_fill_edge_buf(buf: string, edge_offs: string):
 g_v7_edges : string, mut         // EDG 扁平记录（8B/条，文件序 = 节点运记录顺序）
 g_v7_edge_count : int, mut
 
-// Entry table accessors for the in-memory 24B table. These are local aliases for
+// Entry table accessors for the in-memory 56B table. These are local aliases for
 // the writer and loader; ent_kernel.cr has equivalent ent_* accessors.
 // buf_read_i32 sign-extends the same way as the kernel.
 fn ccr_ent_var(e: int) -> int:
@@ -834,6 +845,22 @@ fn ccr_ent_le(e: int) -> int:
     return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_LE)
 fn ccr_ent_flags(e: int) -> int:
     return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_FLAGS)
+fn ccr_ent_identity_kind(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_IDENTITY_KIND)
+fn ccr_ent_identity_id(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_IDENTITY_ID)
+fn ccr_ent_recipe(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_RECIPE)
+fn ccr_ent_authority(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_AUTHORITY)
+fn ccr_ent_location_kind(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_LOCATION_KIND)
+fn ccr_ent_location_ref(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_LOCATION_REF)
+fn ccr_ent_persistence(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_PERSISTENCE)
+fn ccr_ent_replicability(e: int) -> int:
+    return buf_read_i32(g_ir_entries, e * ESZ_ENTRY + OFF_ENTRY_REPLICABILITY)
 
 // Entry table growth. compute_entries_v7 and the ccr_grow_* mirrors are gone.
 // The corec writer calls compute_live_ranges(), which calls compute_entries per
@@ -938,7 +965,10 @@ fn save_ccr(path: string) -> int:
     // builds the same mirror, so ENT bytes match the loader's view.
     populate_nod_objects()
     ccr_timing("nod_mirror")
-    compute_live_ranges()
+    // The corec existence-field producer builds the table (and appends the
+    // anonymous entries) before save_ccr; only rebuild when no producer ran.
+    if g_entries_prepared == 0:
+        compute_live_ranges()
     ccr_timing("live_ranges")
 
     // EDG content is collected first because NOD adjacency and segment sizes
@@ -964,9 +994,9 @@ fn save_ccr(path: string) -> int:
     // Header（16B）
     buf_write_u32(buf, pos, CCR_MAGIC)
     pos = pos + 4
-    buf_write_u32(buf, pos, CCR_V11_VERSION)
+    buf_write_u32(buf, pos, CCR_V12_VERSION)
     pos = pos + 4
-    buf_write_u32(buf, pos, CCR_V11_SEG_COUNT)
+    buf_write_u32(buf, pos, CCR_V12_SEG_COUNT)
     pos = pos + 4
     // Header flags describe the program, not the integer representation.
     // Raw-int build mode is a SYSTEM property and is passed to corearch via
@@ -986,7 +1016,7 @@ fn save_ccr(path: string) -> int:
     ccr_timing("seg_sizes")
 
     // Seg table（8 × 12B；offset = 前段尾，从段表后起；规范序 tag 1..8）
-    o_str : ., mut = 16 + CCR_V11_SEG_COUNT * 12
+    o_str : ., mut = 16 + CCR_V12_SEG_COUNT * 12
     o_type : ., mut = o_str + s_str
     o_iface : ., mut = o_type + s_type
     o_sym : ., mut = o_iface + s_iface
@@ -995,35 +1025,35 @@ fn save_ccr(path: string) -> int:
     o_edg : ., mut = o_ent + s_ent
     o_case : ., mut = o_edg + s_edg
 
-    buf_write_u32(buf, pos, CCR_V11_SEG_STR)
+    buf_write_u32(buf, pos, CCR_V12_SEG_STR)
     buf_write_u32(buf, pos + 4, o_str)
     buf_write_u32(buf, pos + 8, s_str)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_TYPE)
+    buf_write_u32(buf, pos, CCR_V12_SEG_TYPE)
     buf_write_u32(buf, pos + 4, o_type)
     buf_write_u32(buf, pos + 8, s_type)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_IFACE)
+    buf_write_u32(buf, pos, CCR_V12_SEG_IFACE)
     buf_write_u32(buf, pos + 4, o_iface)
     buf_write_u32(buf, pos + 8, s_iface)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_SYM)
+    buf_write_u32(buf, pos, CCR_V12_SEG_SYM)
     buf_write_u32(buf, pos + 4, o_sym)
     buf_write_u32(buf, pos + 8, s_sym)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_NOD)
+    buf_write_u32(buf, pos, CCR_V12_SEG_NOD)
     buf_write_u32(buf, pos + 4, o_nod)
     buf_write_u32(buf, pos + 8, s_nod)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_ENT)
+    buf_write_u32(buf, pos, CCR_V12_SEG_ENT)
     buf_write_u32(buf, pos + 4, o_ent)
     buf_write_u32(buf, pos + 8, s_ent)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_EDG)
+    buf_write_u32(buf, pos, CCR_V12_SEG_EDG)
     buf_write_u32(buf, pos + 4, o_edg)
     buf_write_u32(buf, pos + 8, s_edg)
     pos = pos + 12
-    buf_write_u32(buf, pos, CCR_V11_SEG_CASE)
+    buf_write_u32(buf, pos, CCR_V12_SEG_CASE)
     buf_write_u32(buf, pos + 4, o_case)
     buf_write_u32(buf, pos + 8, s_case)
     pos = pos + 12
@@ -1308,7 +1338,8 @@ fn save_ccr(path: string) -> int:
         ii = ii + 1
 
     ccr_timing("nod")
-    // === ENT: entries（24B each；内存闭区间 -> 盘上：version 组内序数、live_end+1 半开）===
+    // === ENT: entries（56B each；内存闭区间 -> 盘上：version 组内序数、live_end+1 半开，
+    // 后八个槽 = 存在格七字段的载体；home 不落盘）===
     // 版本序数：每 var 一张计数槽（var 全局槽 id 唯一属一个函数，组内序 = 全局序）
     buf_write_u32(buf, pos, g_entry_count)
     pos = pos + 4
@@ -1328,8 +1359,12 @@ fn save_ccr(path: string) -> int:
         els := ccr_ent_ls(ej)
         ele := ccr_ent_le(ej)
         efl := ccr_ent_flags(ej)
-        ord := cell_load(vcnt, ev * 8) + 1
-        cell_store(vcnt, ev * 8, ord)
+        // Anonymous entries (var_id = -1) use producing-node identity; their
+        // version is always 1 and they must not index the per-var counter.
+        ord : ., mut = 1
+        if ev >= 0:
+            ord = cell_load(vcnt, ev * 8) + 1
+            cell_store(vcnt, ev * 8, ord)
         buf_write_i32(buf, pos, ev)
         pos = pos + 4      // var_id
         buf_write_u32(buf, pos, ord)
@@ -1341,7 +1376,23 @@ fn save_ccr(path: string) -> int:
         buf_write_u32(buf, pos, ele + 1)
         pos = pos + 4 // live_end（半开 = 内存闭区间 +1）
         buf_write_u32(buf, pos, efl)
-        pos = pos + 4     // flags（ENT 记录到此结束；home 不在 v10 盘面）
+        pos = pos + 4     // flags（bit0 退役 = 0）
+        buf_write_u32(buf, pos, ccr_ent_identity_kind(ej))
+        pos = pos + 4     // identity_kind
+        buf_write_i32(buf, pos, ccr_ent_identity_id(ej))
+        pos = pos + 4     // identity_id（var id 或产生节点 id）
+        buf_write_u32(buf, pos, ccr_ent_recipe(ej))
+        pos = pos + 4     // recipe
+        buf_write_u32(buf, pos, ccr_ent_authority(ej))
+        pos = pos + 4     // authority
+        buf_write_u32(buf, pos, ccr_ent_location_kind(ej))
+        pos = pos + 4     // location_kind（逻辑位置域）
+        buf_write_i32(buf, pos, ccr_ent_location_ref(ej))
+        pos = pos + 4     // location_ref（逻辑描述子，非机器地址/寄存器号）
+        buf_write_u32(buf, pos, ccr_ent_persistence(ej))
+        pos = pos + 4     // persistence
+        buf_write_u32(buf, pos, ccr_ent_replicability(ej))
+        pos = pos + 4     // replicability
         ej = ej + 1
 
     ccr_timing("ent")
@@ -1372,7 +1423,7 @@ fn save_ccr(path: string) -> int:
     loop:
         if ci3 >= g_ccr_case_count:
             break
-        cbase := ci3 * CCR_V11_CASE_DISK
+        cbase := ci3 * CCR_V12_CASE_DISK
         buf_write_i64(buf, pos, cell_load(g_ccr_case, cbase + CCR_CASE_VALUE))
         pos = pos + 8
         buf_write_u32(buf, pos, cell_load32(g_ccr_case, cbase + CCR_CASE_KIND))
@@ -1420,7 +1471,7 @@ fn inject_var_shift() -> int:
     cell_store(g_ir_func_var_start, 0, vs - 1)
     return 0
 
-// Load: v10 only. Validate the header and canonical segment table, reject
+// Load: v12 only. Validate the header and canonical segment table, reject
 // out-of-range segments, and reject every version other than 0x000A0000 (the
 // historical v9 wire id is rejected outright). The table has 9 segments in
 // canonical order. All nine are required; ENT may carry an empty record table
@@ -1433,7 +1484,7 @@ fn inject_var_shift() -> int:
 // interface tables from STR indices and TYPE/term domains) -> SYM (globals and
 // funcs rebuild the var namespace; fn_meta stays local for ENT/REG) -> NOD (40B;
 // eight semantic fields into g_v7_nod_sem, adjacency into g_v7_nod_meta) -> ENT
-// (24B to the in-memory table; version dropped, half-open live_end closed) -> REG
+// (56B to the in-memory table; version dropped, half-open live_end closed) -> case
 // (derive nstart/ncount and function instruction bounds) -> EDG (contiguous
 // ranges and topology checks into g_v7_edges) -> CASE.
 // The segment table validates boundaries and contiguity only. Every body is
@@ -1454,10 +1505,10 @@ fn load_ccr(data: string, fsize: int) -> int:
     if magic != CCR_MAGIC:
         return -1
 
-    // Version: v10 only, with no compatibility or conversion path.
+    // Version: v12 only, with no compatibility or conversion path.
     ver := buf_read_u32(data, pos)
     pos = pos + 4
-    if ver != CCR_V11_VERSION:
+    if ver != CCR_V12_VERSION:
         return -1
 
     // Seg count + header flags
@@ -1465,7 +1516,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     pos = pos + 4
     rsv := buf_read_u32(data, pos)
     pos = pos + 4
-    if seg_cnt != CCR_V11_SEG_COUNT:
+    if seg_cnt != CCR_V12_SEG_COUNT:
         return -1
     // Only PORTABLE/SYSTEM/CONCURRENT (bits 0..2) are defined; reserved bits
     // must be zero. PORTABLE excludes SYSTEM; CONCURRENT implies SYSTEM.
@@ -1525,7 +1576,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         pos = pos + 4
         ssz := buf_read_u32(data, pos)
         pos = pos + 4
-        if tg < 1 || tg > CCR_V11_SEG_COUNT:
+        if tg < 1 || tg > CCR_V12_SEG_COUNT:
             return -1
         if tg != ri + 1:
             return -1
@@ -1588,7 +1639,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         cursor = soff + ssz
         ri = ri + 1
 
-    // All eight segments are required in v11. TYPE/IFACE are content segments;
+    // All eight segments are required in v12. TYPE/IFACE are content segments;
     // ENT/EDG/CASE are structural. There is no "absent = empty" variant.
     if have1 == 0 || have2 == 0 || have3 == 0 || have4 == 0 || have5 == 0:
         return -1
@@ -2288,7 +2339,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     // EDG (to_nod domain). It stays a local until those segments are consumed.
     instr_cnt := buf_read_u32(data, pos)
     pos = pos + 4
-    if instr_cnt > (seg_end5 - seg_off5) / CCR_V11_NOD_DISK:
+    if instr_cnt > (seg_end5 - seg_off5) / CCR_V12_NOD_DISK:
         return -1
     g_v7_nod_sem = alloc((instr_cnt + 8) * ESZ_NOD_SEM)
     g_v7_nod_meta = alloc((instr_cnt + 8) * ESZ_NOD_META)
@@ -2296,7 +2347,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     loop:
         if ii >= instr_cnt:
             break
-        if !ccr_has_bytes(pos, CCR_V11_NOD_DISK, seg_end5):
+        if !ccr_has_bytes(pos, CCR_V12_NOD_DISK, seg_end5):
             return -1
         opcode := buf_read_u32(data, pos)
         pos = pos + 4
@@ -2364,7 +2415,7 @@ fn load_ccr(data: string, fsize: int) -> int:
     if ccr_validate_header_flags(rsv) != 0:
         return -1
 
-    // SYM owns the function node ranges in v11. The ranges must tile the whole
+    // SYM owns the function node ranges in v12. The ranges must tile the whole
     // NOD space; a gap, overlap, or out-of-range span would make emission read
     // outside the graph. Zero-length functions are allowed and share a start.
     expected : ., mut = 0
@@ -2383,24 +2434,27 @@ fn load_ccr(data: string, fsize: int) -> int:
     if expected != instr_cnt:
         return -1
 
-    // === ENT: entries（24B each -> 内存 24B 表）===
+    // === ENT: entries（56B each -> 内存 56B 表）===
     // 盘上半开 live_end -> 内存闭区间 −1；version 字段不入内存（组内序可推）。
-    // v10 has no home field. OFF_ENTRY_RUNTIME_HOME is an instance-side
-    // allocator slot only: the loader initializes it to -1 and never consumes a
-    // disk byte for it.
+    // The last eight slots are the existence-structure fields (S26/E2): identity,
+    // recipe, authority, location, persistence, replicability. They are loaded
+    // verbatim after domain and relation validation. OFF_ENTRY_RUNTIME_HOME is
+    // an instance-side allocator slot only: the loader initializes it to -1 and
+    // never consumes a disk byte for it. Rebuilding that mapping is the
+    // allocator's job after load.
     if have6 != 0:
         if !ccr_has_bytes(pos, 4, seg_end6):
             return -1
         ent_cnt := buf_read_u32(data, pos)
         pos = pos + 4
-        if ent_cnt > (seg_end6 - seg_off6) / CCR_V11_ENT_DISK:
+        if ent_cnt > (seg_end6 - seg_off6) / CCR_V12_ENT_DISK:
             return -1
         grow_entries(ent_cnt)
         eii : ., mut = 0
         loop:
             if eii >= ent_cnt:
                 break
-            if !ccr_has_bytes(pos, CCR_V11_ENT_DISK, seg_end6):
+            if !ccr_has_bytes(pos, CCR_V12_ENT_DISK, seg_end6):
                 return -1
             ev := buf_read_i32(data, pos)
             pos = pos + 4   // var_id
@@ -2414,13 +2468,36 @@ fn load_ccr(data: string, fsize: int) -> int:
             pos = pos + 4  // live_end（半开）
             efl := buf_read_u32(data, pos)
             pos = pos + 4  // flags
+            eik := buf_read_u32(data, pos)
+            pos = pos + 4  // identity_kind
+            eid := buf_read_i32(data, pos)
+            pos = pos + 4  // identity_id
+            erc := buf_read_u32(data, pos)
+            pos = pos + 4  // recipe
+            eau := buf_read_u32(data, pos)
+            pos = pos + 4  // authority
+            elk := buf_read_u32(data, pos)
+            pos = pos + 4  // location_kind
+            elr := buf_read_i32(data, pos)
+            pos = pos + 4  // location_ref
+            epn := buf_read_u32(data, pos)
+            pos = pos + 4  // persistence
+            erp := buf_read_u32(data, pos)
+            pos = pos + 4  // replicability
             // Semantic validation: reject out-of-range values.
             if evr < 1:
                 return -1
-            if efl > 0xF:
+            if efl > 15:
                 return -1
-            // ENT flags bits 4+ are reserved.
-            if ev < 0 || ev >= g_ir_var_count:
+            // Bit0 is retired in v12 (recipe is a first-class slot); bits 4+
+            // are reserved.
+            if (efl % 2) != 0:
+                return -1
+            // var_id -1 is the anonymous identity path (producing-node
+            // identity, tail block only). Any other negative id is corruption.
+            if ev < -1 || ev >= g_ir_var_count:
+                return -1
+            if ev == -1 && efl != 0:
                 return -1
             // var 命名空间 = SYM 行重建总量
             if els >= ele || ele > instr_cnt:
@@ -2431,6 +2508,10 @@ fn load_ccr(data: string, fsize: int) -> int:
                 if ed != els:
                     return -1
                 // 定值条目 live_start == def
+            // Existence tuple: domain + the two field relations. A stale v11
+            // file cannot reach this point because the version gate rejects it.
+            if ent_existence_ok(ev, ed, eik, eid, erc, eau, elk, elr, epn, erp, instr_cnt) == 0:
+                return -1
             // 内存闭区间表
             mo2 := eii * ESZ_ENTRY
             cell_store32(g_ir_entries, mo2 + OFF_ENTRY_VAR, ev)
@@ -2439,6 +2520,14 @@ fn load_ccr(data: string, fsize: int) -> int:
             cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LE, ele - 1)
             cell_store32(g_ir_entries, mo2 + OFF_ENTRY_RUNTIME_HOME, -1)
             cell_store32(g_ir_entries, mo2 + OFF_ENTRY_FLAGS, efl)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_KIND, eik)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_IDENTITY_ID, eid)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_RECIPE, erc)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_AUTHORITY, eau)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_KIND, elk)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_LOCATION_REF, elr)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_PERSISTENCE, epn)
+            cell_store32(g_ir_entries, mo2 + OFF_ENTRY_REPLICABILITY, erp)
             g_entry_count = eii + 1
             eii = eii + 1
         // The record walk must consume the ENT body exactly (no trailing bytes).
@@ -2458,7 +2547,7 @@ fn load_ccr(data: string, fsize: int) -> int:
             if pe >= g_entry_count:
                 break
             pgv := buf_read_i32(g_ir_entries, pe * ESZ_ENTRY + OFF_ENTRY_VAR)
-            if pgv >= g_ir_global_count:
+            if pgv == -1 || pgv >= g_ir_global_count:
                 break
             if pgv != gg:
                 return -1
@@ -2497,7 +2586,30 @@ fn load_ccr(data: string, fsize: int) -> int:
                     return -1
             pf = pf + 1
         if pe != g_entry_count:
-            return -1
+            // Anonymous entries (var_id = -1, producing-node identity) form a
+            // tail block after every function block. They are existence facts
+            // only and are not part of any function's entry range. kind 1 =
+            // constant node, kind 2 = non-constant expression result node.
+            te : ., mut = pe
+            loop:
+                if te >= g_entry_count:
+                    break
+                if ccr_ent_var(te) != -1:
+                    return -1
+                ek := ccr_ent_identity_kind(te)
+                if ek != EXIST_IDENTITY_NODE && ek != EXIST_IDENTITY_EXPR:
+                    return -1
+                if ccr_ent_identity_id(te) != ccr_ent_def(te):
+                    return -1
+                td := ccr_ent_def(te)
+                if td < 0 || td >= instr_cnt:
+                    return -1
+                // Constant vs expression identity must agree with the node.
+                if ek == EXIST_IDENTITY_NODE && nod_op(td) != IR_CONST:
+                    return -1
+                if ek == EXIST_IDENTITY_EXPR && nod_op(td) == IR_CONST:
+                    return -1
+                te = te + 1
         // ENT is now the loaded existence table. compute_live_ranges must not
         // rebuild it from the NOD mirror; the file is the authority.
         g_ent_loaded = 1
@@ -2517,7 +2629,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     edg_cnt := buf_read_u32(data, pos)
     pos = pos + 4
-    if edg_cnt > (seg_end7 - seg_off7) / CCR_V11_EDG_DISK:
+    if edg_cnt > (seg_end7 - seg_off7) / CCR_V12_EDG_DISK:
         return -1
     v7_buf : string, mut = ""
     if edg_cnt > 0:
@@ -2544,7 +2656,7 @@ fn load_ccr(data: string, fsize: int) -> int:
         loop:
             if rec >= nec:
                 break
-            if !ccr_has_bytes(pos, CCR_V11_EDG_DISK, seg_end7):
+            if !ccr_has_bytes(pos, CCR_V12_EDG_DISK, seg_end7):
                 return -1
             eto := buf_read_u32(data, pos)
             pos = pos + 4
@@ -2578,18 +2690,18 @@ fn load_ccr(data: string, fsize: int) -> int:
         return -1
     case_cnt := buf_read_u32(data, pos)
     pos = pos + 4
-    if case_cnt > (seg_end8 - pos) / CCR_V11_CASE_DISK:
+    if case_cnt > (seg_end8 - pos) / CCR_V12_CASE_DISK:
         return -1
     case_buf : string, mut = ""
     if case_cnt > 0:
-        case_buf = alloc(case_cnt * CCR_V11_CASE_DISK)
+        case_buf = alloc(case_cnt * CCR_V12_CASE_DISK)
     ci4 : ., mut = 0
     loop:
         if ci4 >= case_cnt:
             break
-        if !ccr_has_bytes(pos, CCR_V11_CASE_DISK, seg_end8):
+        if !ccr_has_bytes(pos, CCR_V12_CASE_DISK, seg_end8):
             return -1
-        cbase := ci4 * CCR_V11_CASE_DISK
+        cbase := ci4 * CCR_V12_CASE_DISK
         cval := buf_read_i64(data, pos)
         pos = pos + 8
         ckind := buf_read_u32(data, pos)
@@ -2641,7 +2753,7 @@ fn load_ccr(data: string, fsize: int) -> int:
             loop:
                 if mj4 >= mcount4:
                     break
-                mk4 := cell_load32(case_buf, (mstart4 + mj4) * CCR_V11_CASE_DISK + CCR_CASE_KIND)
+                mk4 := cell_load32(case_buf, (mstart4 + mj4) * CCR_V12_CASE_DISK + CCR_CASE_KIND)
                 if mk4 == CCR_CASE_KIND_DEFAULT:
                     mdef4 = mdef4 + 1
                     if mdef4 > 1:

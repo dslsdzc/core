@@ -7,23 +7,27 @@
 //
 // All functions work with the int type.
 
-fn abs(x: int) -> int, pub:
+@[!pub]
+fn abs(x: int) -> int:
     if x < 0:
         return -x
     return x
 
-fn min(a: int, b: int) -> int, pub:
+@[!pub]
+fn min(a: int, b: int) -> int:
     if a < b:
         return a
     return b
 
-fn max(a: int, b: int) -> int, pub:
+@[!pub]
+fn max(a: int, b: int) -> int:
     if a > b:
         return a
     return b
 
 // Clamp val into [lo, hi]. When lo > hi, the low check returns lo first.
-fn clamp(val: int, lo: int, hi: int) -> int, pub:
+@[!pub]
+fn clamp(val: int, lo: int, hi: int) -> int:
     if val < lo:
         return lo
     if val > hi:
@@ -32,7 +36,8 @@ fn clamp(val: int, lo: int, hi: int) -> int, pub:
 
 // Repeated multiplication. A negative exp returns 1 because the loop body never
 // runs.
-fn pow(base: int, exp: int) -> int, pub:
+@[!pub]
+fn pow(base: int, exp: int) -> int:
     r : ., mut = 1
     i : ., mut = 0
     loop:
@@ -43,7 +48,8 @@ fn pow(base: int, exp: int) -> int, pub:
     return r
 
 // Euclid's algorithm: replace (x, y) with (y, x % y) until y is 0.
-fn gcd(a: int, b: int) -> int, pub:
+@[!pub]
+fn gcd(a: int, b: int) -> int:
     x : ., mut = a
     y : ., mut = b
     loop:
@@ -56,18 +62,22 @@ fn gcd(a: int, b: int) -> int, pub:
 
 // Return 0 when either input is 0. Divide before multiplying to reduce the
 // chance of overflow.
-fn lcm(a: int, b: int) -> int, pub:
+@[!pub]
+fn lcm(a: int, b: int) -> int:
     if a == 0 || b == 0:
         return 0
     return (a / gcd(a, b)) * b
 
-fn is_even(n: int) -> bool, pub:
+@[!pub]
+fn is_even(n: int) -> bool:
     return n % 2 == 0
 
-fn is_odd(n: int) -> bool, pub:
+@[!pub]
+fn is_odd(n: int) -> bool:
     return n % 2 != 0
 
-fn factorial(n: int) -> int, pub:
+@[!pub]
+fn factorial(n: int) -> int:
     if n <= 1:
         return 1
     r : ., mut = 1

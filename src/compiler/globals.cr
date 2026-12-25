@@ -111,9 +111,6 @@ g_ast_cap : int, mut
 g_tokens : string, mut
 g_token_count : int, mut
 g_tok_cap : int, mut
-g_errors : string, mut
-g_error_count : int, mut
-g_err_cap : int, mut
 g_block_stmts : string, mut
 g_block_stmt_count : int, mut
 g_block_stmt_cap : int, mut
@@ -256,6 +253,58 @@ g_dump_params_on : int, mut
 // immediately follows IR_CALL, so a nested call cannot overwrite it; the write
 // happens after the value is evaluated.
 g_optrep_ret_cell : int, mut
+g_m2_on : int, mut
+g_m2_err_flag : int, mut
+g_m2_err_value : int, mut
+g_m2_suppress : int, mut
+g_m2_in_main : int, mut
+g_m2_err_names : string, mut
+g_m2_err_counts : string, mut
+g_m2_err_cap : int, mut
+g_m2_handled : string, mut
+g_m2_handled_counts : string, mut
+g_m2_call_edges : string, mut
+g_m2_call_edge_count : int, mut
+g_m2_errsum_on : int, mut
+g_m2_err_count : int, mut
+g_m2_handled_count : int, mut
+g_m2_scratch : string, mut
+g_m2_scratch_count : int, mut
+g_m2_visited : string, mut
+g_closure_caps : string, mut
+g_closure_cap_count : int, mut
+g_closure_sigs : string, mut
+g_closure_sig_count : int, mut
+g_capture_record : int, mut
+g_lambda_cap_names : string, mut
+g_lambda_cap_tis : string, mut
+g_lambda_cap_muts : string, mut
+g_lambda_cap_count : int, mut
+g_lambda_cap_alloc : int, mut
+g_lambda_outer_sym_count : int, mut
+g_closure_caps_alloc : int, mut
+g_closure_sigs_alloc : int, mut
+g_fn_cell_names : string, mut
+g_fn_cell_vars : string, mut
+g_fn_cell_count : int, mut
+g_fn_cell_alloc : int, mut
+g_fnuse_names : string, mut
+g_fnuse_flags : string, mut
+g_fnuse_count : int, mut
+g_fnval_cand_names : string, mut
+g_fnval_cand_targets : string, mut
+g_fnval_cand_count : int, mut
+g_fnuse_alloc : int, mut
+g_fnval_cand_alloc : int, mut
+// Closure environment materialization decisions (semantic layer only; no ABI
+// change). One record per lambda creation site, in creation order:
+//   fi: hidden function, bound: receiving local name (-1 unknown),
+//   decision: 0 eliminated / 1 local / 2 long.
+g_closure_mat_fi : string, mut
+g_closure_mat_bound : string, mut
+g_closure_mat_decision : string, mut
+g_closure_mat_count : int, mut
+g_closure_mat_cap : int, mut
 // g_optrep_arg_cell0 / g_optrep_arg_count：形参表示信道（每形参位一个 IR 全局 var，
 //   连续分配）。调用点写、被调序言读（先于任何可能改写信道的调用）。
 g_optrep_arg_cell0 : int, mut
@@ -402,6 +451,11 @@ g_func_ret_ti : string, mut
 g_func_ret_count : int, mut
 g_func_ret_cap : int, mut
 g_alloc_at_ptr_ti : int, mut = -1
+// Cached pointer rows for `allocat` results: read_only -> *int, read_write ->
+// *mut int. Both are tracked (address space 0) because allocat establishes a
+// provenance root; only integer-built free pointers are external.
+g_allocat_ptr_ro_ti : int, mut = -1
+g_allocat_ptr_rw_ti : int, mut = -1
 g_infer_ret_active : int, mut
 g_infer_ret_ti : int, mut
 // Globally unique suffix for synthesized `__inferN` / `__retN` names. Function
@@ -465,6 +519,7 @@ g_live_range_cap : int, mut
 // def_instr, and the version is the 1-based position within the group.
 g_ir_entries : string, mut
 g_entry_count : int, mut
+g_entries_prepared : int, mut = 0
 g_entry_cap : int, mut
 // 1 = the entry table came from the v10 ENT segment. compute_live_ranges keeps
 // those entries instead of rebuilding them, so allocation and diagnostics consume
@@ -476,7 +531,7 @@ g_ir_func_entry_count : string, mut
 g_ir_func_entry_cap : int, mut
 
 // Module system arrays (dynamic byte buffers)
-DIAG_REC_SIZE : int = 64   // g_diags 记录字节数：[ec(8) msg(8) line(8) col(8) module_fid(8) sm_file(8) sm_lo(8) sm_hi(8)]
+DIAG_REC_SIZE : int = 72   // g_diags 记录字节数：[ec msg line col module_fid sm_file sm_lo sm_hi severity(8)]
 // 前 40 字节为历史布局，LSP 仍按这些偏移读取。sm_file/lo/hi 是 SourceManager
 // 的归属与范围；sm_file < 0 表示该诊断没有可归属的源文件，渲染时回退到 line/col。
 // Scope labels for the diagnostic exemption table. The hard-decision loop in main.cr
@@ -494,6 +549,13 @@ g_files : string, mut
 g_import_sm : string, mut
 g_import_count : int, mut
 g_import_cap : int, mut
+// Direct source-level import edges (SourceManager ids) and the file currently
+// being import-scanned. Used by syntax-rule visibility.
+g_import_from_sm : string, mut
+g_import_to_sm : string, mut
+g_import_edge_count : int, mut
+g_import_edge_cap : int, mut
+g_import_scan_sm : int, mut
 g_main_sm : int, mut
 g_main_fni : int, mut
 g_source_path : string, mut
@@ -574,8 +636,8 @@ g_so_side_tags : string, mut
 g_so_side_type : string, mut
 g_so_side_count : int, mut
 g_so_side_cap : int, mut
-// Spec annotation side table for #check(expr) and #ensure(expr), appended in source
-// order, 8 bytes per row.
+// Spec annotation side table for #check/#ensure/#invariant/#variant, appended
+// in source order, 8 bytes per row.
 // Annotations do not use EXPR_FN's a/b/c slots. Their expression nodes land in
 // g_ast but are not referenced by the body, so IR generation never reaches them and
 // output is unchanged. The table resets with frontend state because fi and ni
@@ -583,20 +645,75 @@ g_so_side_cap : int, mut
 g_spec_fn : string, mut                // function name index (parse_body fn_ni; used in messages)
 g_spec_fnode : string, mut             // EXPR_FN node index (unique key; same-named
                                         // functions or methods do not collide; parser backfills it)
-g_spec_kind : string, mut              // 0 = #check, 1 = #ensure
+g_spec_kind : string, mut              // 0 = #check, 1 = #ensure, 2 = #invariant, 3 = #variant
 g_spec_expr : string, mut              // AST node index of the annotation expression
 g_spec_line : string, mut              // line of the annotation `#`
 g_spec_col : string, mut               // column of the annotation `#`
+g_spec_site_line : string, mut         // enclosing loop site line for invariant/variant; 0 for fn VCs
+g_spec_site_col : string, mut          // enclosing loop site column for invariant/variant; 0 for fn VCs
+g_spec_callsite : string, mut          // 1 = call-site precondition VC, 0 = declaration-level
+g_spec_path : string, mut              // 1 = per-return-path postcondition VC
+g_spec_loop_var : string, mut          // for-loop binding name ni, -1 = none
+g_spec_cases : string, mut              // 1 = VC produced by #cases(bool) expansion
+g_spec_simp : string, mut               // 1 = VC gated by #simp closed simplification
 g_spec_status : string, mut            // 0 = yellow (unproved, default), 1 = green (constant true),
                                         // 2 = red (hard error). Red is sticky and is not overwritten by green.
 g_spec_count : int, mut
 g_spec_cap : int, mut
+// V6 M3 spec-expression parser state. `==>` is a spec-layer operator, so it is
+// accepted only while g_spec_expr_mode != 0. The other four globals carry the
+// owning function and the enclosing loop site for #invariant/#variant rows.
+g_spec_expr_mode : int, mut
+g_spec_result_active : int, mut         // 1 while checking an #ensure row (result bound)
+// Quantifier instantiation bindings for spec folding. Rows are (name ni, int
+// value); the fold evaluator consults them for bound identifiers.
+g_spec_bind_names : string, mut
+g_spec_bind_vals : string, mut
+g_spec_bind_count : int, mut
+g_spec_bind_cap : int, mut
+// Call nodes already scanned for call-site preconditions (per check run).
+g_callsite_seen : string, mut
+g_callsite_seen_count : int, mut
+g_callsite_seen_cap : int, mut
+g_callsite_enabled : int, mut          // 1 only while checking a function body
+// Return-path collection for #ensure path expansion.
+g_check_return_paths : string, mut
+g_check_return_path_count : int, mut
+g_check_return_path_cap : int, mut
+g_check_return_conds : string, mut      // parallel AST condition per return path, -1 = none
+g_check_return_loopvars : string, mut   // parallel for-loop binding name ni, -1 = none
+// Callee error payloads for propagated `return f()` Err paths.
+g_callee_err_payloads : string, mut
+g_callee_err_count : int, mut
+g_callee_err_cap : int, mut
+g_parse_cur_fn_ni : int, mut
+g_parse_loop_ann_ok : int, mut         // 1 only for the direct body of a loop
+g_parse_loop_line : int, mut
+g_parse_loop_col : int, mut
+g_parse_loop_var_ni : int, mut
+// V6 M3 (.csr sidecar): per-VC HDFG node interval. Allocated on the build path
+// before IR generation and filled after each function's HDFG is built; the
+// check path leaves the buffers empty and reports hdfg=pending.
+g_vc_df_start : string, mut            // HDFG start node per VC id, -1 = no graph
+g_vc_df_count : string, mut            // HDFG node count per VC id
 
 // Optimization levels and metadata (extensible key-value store)
 g_opt_level : int, mut     // 0=none, 1=regalloc, 2=stackshare, 3=cse
 g_cfg_arena_zero_on_reset : int, mut  // V2.4 deployment switch (default off)
 g_cfg_region_plan_max_nodes : int, mut = 200000  // V2 plan two-phase guard; 0 = unlimited
 g_arena_pool_limit_cfg : int, mut = 0
+// Platform regions from Core.toml `[regions.<ID>]` (S13). The config is a
+// compile-time input: no default address, capacity, or access is invented.
+// access: 0 = absent, 1 = read_only, 2 = read_write, 3 = invalid configuration.
+g_plat_region_count : int, mut = 0
+g_plat_region_cap : int, mut = 0
+g_plat_region_name : string, mut        // logical resource id (interned)
+g_plat_region_base : string, mut        // target address space start
+g_plat_region_capacity : string, mut    // region capacity in bytes
+g_plat_region_access : string, mut      // 1 read_only / 2 read_write / 3 invalid
+g_plat_config_found : int, mut = 0
+g_plat_config_error : int, mut = 0
+g_plat_config_hash : int, mut = 0
 g_opt_meta : string, mut   // metadata buffer for .ccr v3+
 g_opt_meta_count : int, mut
 g_opt_meta_cap : int, mut
@@ -848,7 +965,6 @@ fn reset_frontend_state():
     g_source_name = ""
     g_token_count = 0
     g_ast_count = 0
-    g_error_count = 0
     g_diag_count = 0
     g_block_stmt_count = 0
     g_func_count = 0
@@ -857,6 +973,8 @@ fn reset_frontend_state():
     g_sym_count = 0
     g_type_count = 0
     g_alloc_at_ptr_ti = -1
+    g_allocat_ptr_ro_ti = -1
+    g_allocat_ptr_rw_ti = -1
     g_iface_count = 0
     g_impl_for_count = 0
     g_method_count = 0
@@ -877,6 +995,33 @@ fn reset_frontend_state():
     // Spec annotations share the declaration-table lifetime. Function name and AST
     // indexes are reused across compilations, so stale rows must be cleared.
     g_spec_count = 0
+    g_tac_count = 0
+    g_tac_bad_count = 0
+    g_spec_expr_mode = 0
+    g_spec_result_active = 0
+    g_spec_bind_names = ""
+    g_spec_bind_vals = ""
+    g_spec_bind_count = 0
+    g_spec_bind_cap = 0
+    g_callsite_seen = ""
+    g_callsite_seen_count = 0
+    g_callsite_seen_cap = 0
+    g_callsite_enabled = 0
+    g_check_return_paths = ""
+    g_check_return_path_count = 0
+    g_check_return_path_cap = 0
+    g_callee_err_payloads = ""
+    g_callee_err_count = 0
+    g_callee_err_cap = 0
+    g_parse_cur_fn_ni = -1
+    g_parse_loop_ann_ok = 0
+    g_parse_loop_line = 0
+    g_parse_loop_col = 0
+    g_parse_loop_var_ni = -1
+    // The .csr HDFG identity table is allocated only on the build path; the
+    // check path reads it as the valid empty string (hdfg=pending).
+    g_vc_df_start = ""
+    g_vc_df_count = ""
     g_global_let_count = 0
     g_loop_depth = 0
     g_scope_depth = 0
@@ -900,3 +1045,189 @@ fn reset_frontend_state():
     g_pa_alloc_max = 0
     g_pa_alloc_count = 0
     g_checker_current_fi = 0
+
+// ── V6 M0 frontend globals ──────────────────────────────────────────────────
+// g_v6_mode selects the V6 lexer/parser path. It is 0 for every existing v4
+// invocation, so the v4 frontend and the self-host build are unchanged. M0 is
+// syntax only: the v6 path accepts source and builds an AST, and is deliberately
+// NOT wired into name resolution, type checking, IR generation, or the backend.
+g_v6_mode : int, mut
+// Λ0 build path: a `@[!pub]` label group parsed immediately before a top-level
+// function declaration. The legacy parser consumes the label and carries the
+// public bit through this one-shot flag.
+g_v6_pending_pub : int, mut
+// V6 continuous declaration group continuation. The build path reads
+// `type A = ...` / `and B = ...` in one branch, but interfaces and enums
+// return after one declaration; this one-shot flag tells the next
+// parse_declaration call to parse the name after a consumed `and` without a
+// category keyword. kind: 1 = interface, 2 = enum.
+g_v6_cont_pending : int, mut
+g_v6_cont_kind : int, mut
+// Panic flag for the v6 recursive-descent parser. The v6 path has no exception
+// unwinding, so the first syntax error records a diagnostic and raises this flag;
+// every parse function returns -1 immediately afterwards. That gives a clean
+// "reject" verdict without inventing local error recovery.
+g_v6_panic : int, mut
+// Depth counter for a top-level bare `>` that closes a named relation member
+// value (`<a: x > y>` needs parentheses for the comparison). Mirrors the
+// bootstrap parser's _stop_gt counter.
+g_v6_gt_depth : int, mut
+// Indent levels opened by cross-line expression continuation (§1.6).
+g_v6_cont_indents : int, mut
+g_go_thunk_fis : string, mut
+g_go_thunk_origs : string, mut
+g_go_thunk_argcs : string, mut
+g_go_thunk_count : int, mut
+g_go_thunk_alloc : int, mut
+
+// ── M4 first batch: `@comptime` compile-time evaluator state ────────────────
+// The evaluator is synchronous and non-reentrant (it never calls the checker),
+// so one block is reset per `@comptime` site instead of being threaded through
+// every recursive call. All names are compile-time values, not AST slots.
+g_ct_budget : int, mut
+g_ct_depth : int, mut
+g_ct_fail : int, mut
+g_ct_detail : int, mut
+g_ct_value : int, mut
+g_ct_returned : int, mut
+g_ct_env_names : string, mut
+g_ct_env_values : string, mut
+// CORE_COMPTIME_TRACE=1 enables a deterministic evaluator trace on stderr
+// stdout; it is a debugging channel, not part of the language semantics.
+g_ct_trace : int, mut
+// Compile-time value arena (M4 batch 2). A value handle is an index into these
+// parallel cell arrays; -1 means "no value". Records use g_ct_fields, lists use
+// g_ct_elems. Schema records carry a c-tag from the CT_RT_* table.
+g_ct_val_kind : string, mut
+g_ct_val_a : string, mut
+g_ct_val_b : string, mut
+g_ct_val_c : string, mut
+g_ct_val_count : int, mut
+g_ct_val_cap : int, mut
+// `@comptime` resource policy. -2 = derive from the expression (default),
+// -1 = unbounded (explicit opt-in only), >=0 = explicit fuel. Depth <=0 =
+// derive from fuel. Overrides are part of the incremental-cache identity.
+g_ct_fuel_override : int, mut
+g_ct_depth_override : int, mut
+// Budget derivation scratch (reset for each `@comptime` site).
+g_ct_meas_visited : string, mut
+g_ct_meas_alloc : int, mut
+g_ct_meas_vcount : int, mut
+g_ct_meas_nodes : int, mut
+g_ct_meas_stop : int, mut
+g_ct_fields : string, mut
+g_ct_field_count : int, mut
+g_ct_field_cap : int, mut
+g_ct_elems : string, mut
+g_ct_elem_count : int, mut
+g_ct_elem_cap : int, mut
+// Top-level `@comptime:` declarations (M4 batch 2), stored by the parser and
+// executed once by the checker after declaration facts are established.
+g_comptime_decls : string, mut
+g_comptime_decl_count : int, mut
+g_comptime_decl_cap : int, mut
+// M4 batch 3: function label groups waiting for their function declaration.
+// -1 means none. Rows in g_fn_labels are (func info index, V6_LABELS node).
+g_v6_pending_labels : int, mut
+g_fn_labels : string, mut
+g_fn_label_count : int, mut
+g_fn_label_cap : int, mut
+// Proof tactic side table (`#induct/#cases/#simp` and unsupported tactics).
+// Rows are appended in source order and backfilled with the function node.
+g_tac_fnode : string, mut
+g_tac_kind : string, mut                // 1 induct, 2 cases, 3 simp, 4 unsupported
+g_tac_name : string, mut                // tactic name ni
+g_tac_arg : string, mut                 // bound identifier ni, -1 = none
+g_tac_line : string, mut
+g_tac_col : string, mut
+g_tac_count : int, mut
+g_tac_cap : int, mut
+g_tac_bad_fnode : string, mut
+g_tac_bad_count : int, mut
+g_tac_bad_cap : int, mut
+// `corec vc-smt` quantifier binder scope (read-only export; no frontend use).
+g_smt_bound_name : string, mut
+g_smt_bound_text : string, mut
+g_smt_bound_count : int, mut
+g_smt_bound_cap : int, mut
+g_smt_ok : int, mut
+// Execution-domain registry (deployment input). Comma-separated names from
+// CORE_EXECUTION_DOMAINS; "cpu" is always present.
+g_exec_domains : string, mut
+g_exec_domain_count : int, mut
+g_exec_domains_ready : int, mut
+// Core.toml [execution] configuration (task-26).
+g_exec_cfg_found : int, mut
+g_exec_cfg_error : int, mut
+g_exec_cfg_default_ni : int, mut
+g_exec_cfg_domain_name : string, mut
+g_exec_cfg_domain_backend : string, mut
+g_exec_cfg_domain_device : string, mut
+g_exec_cfg_domain_alias : string, mut
+g_exec_cfg_domain_avail : string, mut
+g_exec_cfg_domain_count : int, mut
+g_exec_cfg_domain_cap : int, mut
+// M4 batch 3 minimal syntax rules. Rule rows hold
+// (name ni, category ni, first literal ni, pattern start, pattern count,
+//  expansion node, owner fileid ni, line, col). Pattern rows hold
+// (kind 0 literal / 1 capture, name-or-literal ni).
+g_sx_rules : string, mut
+g_sx_rule_count : int, mut
+g_sx_rule_cap : int, mut
+g_sx_pat_kind : string, mut
+g_sx_pat_val : string, mut
+g_sx_pat_count : int, mut
+g_sx_pat_cap : int, mut
+g_sx_expansions : int, mut
+g_sx_depth : int, mut
+g_sx_rename_names : string, mut
+g_sx_rename_vals : string, mut
+g_sx_rename_count : int, mut
+// Region/statement-level execution-domain labels (M4 batch 3 of task-12).
+// Rows: (region AST node, V6_LABELS node, owning FuncInfo or -1).
+g_region_labels : string, mut
+g_region_label_count : int, mut
+g_region_label_cap : int, mut
+g_pending_stmt_labels : int, mut
+g_stmt_label_items : string, mut
+g_stmt_label_count : int, mut
+g_stmt_label_cap : int, mut
+g_pending_stmt_start : int, mut
+g_region_pending_row : int, mut
+g_region_stack : string, mut
+g_region_stack_count : int, mut
+g_region_stack_cap : int, mut
+// M4 batch 4: declaration generation inside top-level `@comptime:` blocks.
+g_comptime_region_depth : int, mut
+g_gen_fn_fis : string, mut
+g_gen_fn_count : int, mut
+g_gen_fn_cap : int, mut
+g_gen_fn_active : string, mut
+g_gen_fn_active_count : int, mut
+g_gen_fn_active_cap : int, mut
+g_hidden_fis : string, mut
+g_hidden_alloc : int, mut
+g_gen_fn_keep : string, mut
+g_gen_keep_alloc : int, mut
+// Materialized generated impl methods: activated impl markers set these fi
+// bits; ir_gen materializes them as a group, bypassing reference scanning.
+g_gen_impl_bits : string, mut
+g_gen_impl_alloc : int, mut
+g_gen_enum_is : string, mut
+g_gen_enum_count : int, mut
+g_gen_enum_cap : int, mut
+g_hidden_enums : string, mut
+g_hidden_enum_alloc : int, mut
+g_gen_type_rows : string, mut
+g_gen_type_count : int, mut
+g_gen_type_cap : int, mut
+g_hidden_structs : string, mut
+g_hidden_aliases : string, mut
+g_hidden_ifaces : string, mut
+g_hidden_type_alloc : int, mut
+g_legacy_mode : int, mut
+g_chan_local_names : string, mut
+g_chan_local_count : int, mut
+g_chan_local_alloc : int, mut
+
+g_diag_hard_count : int, mut

@@ -26,7 +26,7 @@ fn emit_tls_init(buf: string, pos: int) -> int:
     cp = cp + e2_lrb_reg(buf, cp, 6)        // lea rsi, [rip+disp32]
     e2_w8(buf, cp, 191)                     // mov edi, imm32
     cp = cp + 1
-    cp = cp + e2_w32(buf, cp, 0x1002)       // ARCH_SET_FS
+    cp = cp + e2_w32(buf, cp, 4098)       // ARCH_SET_FS
     e2_w8(buf, cp, 184)                     // mov eax, imm32
     cp = cp + 1
     cp = cp + e2_w32(buf, cp, 158)          // sys_arch_prctl

@@ -5,10 +5,10 @@
 // constructor parameters. The table uses linear probing with tombstones; keys
 // and values live in raw cell buffers, occupancy is a byte per slot.
 //
-import internal::bytes
-import internal::word
+import byte_ops
+import word_ops
 
-struct IntMap, pub:
+type IntMap = <
     keys: string
     values: string
     used: string
@@ -20,6 +20,7 @@ struct IntMap, pub:
     load_den: int
     seed: int
     hash_kind: int
+>
 
 // Smallest power of two greater than or equal to n; n <= 1 returns 1.
 fn intMapNextPow2(n: int) -> int:
@@ -59,12 +60,12 @@ fn intMapGrow(m: IntMap) -> IntMap:
     old_keys := m.keys
     old_values := m.values
     old_used := m.used
-    next : ., mut = 0
+    next_slot : ., mut = 0
     if m.growth_den > 0:
-        next = old_cap * m.growth_num / m.growth_den
-    if next <= old_cap:
-        next = old_cap * 2
-    new_cap := intMapNextPow2(next)
+        next_slot = old_cap * m.growth_num / m.growth_den
+    if next_slot <= old_cap:
+        next_slot = old_cap * 2
+    new_cap := intMapNextPow2(next_slot)
     keys := alloc(new_cap * 8)
     values := alloc(new_cap * 8)
     used := alloc(new_cap + 1)
@@ -75,7 +76,7 @@ fn intMapGrow(m: IntMap) -> IntMap:
         byteStore(used, i, 0)
         i = i + 1
     byteStore(used, new_cap, 0)
-    out := IntMap { keys = keys, values = values, used = used, cap = new_cap, count = 0, growth_num = m.growth_num, growth_den = m.growth_den, load_num = m.load_num, load_den = m.load_den, seed = m.seed, hash_kind = m.hash_kind }
+    out := <keys: keys, values: values, used: used, cap: new_cap, count: 0, growth_num: m.growth_num, growth_den: m.growth_den, load_num: m.load_num, load_den: m.load_den, seed: m.seed, hash_kind: m.hash_kind>
     i = 0
     loop:
         if i >= old_cap:
@@ -95,7 +96,8 @@ fn intMapGrow(m: IntMap) -> IntMap:
 // Allocate a map with at least initial_cap buckets, rounded up to a power of
 // two and clamped to 4. growth_num/growth_den control resizing, and
 // load_num/load_den control the maximum fill ratio before a grow.
-fn intMapWith(initial_cap: int, growth_num: int, growth_den: int, load_num: int, load_den: int, seed: int, hash_kind: int) -> IntMap, pub:
+@[!pub]
+fn intMapWith(initial_cap: int, growth_num: int, growth_den: int, load_num: int, load_den: int, seed: int, hash_kind: int) -> IntMap:
     cap : ., mut = intMapNextPow2(initial_cap)
     if cap < 4:
         cap = 4
@@ -109,43 +111,44 @@ fn intMapWith(initial_cap: int, growth_num: int, growth_den: int, load_num: int,
         byteStore(used, i, 0)
         i = i + 1
     byteStore(used, cap, 0)
-    return IntMap { keys = keys, values = values, used = used, cap = cap, count = 0, growth_num = growth_num, growth_den = growth_den, load_num = load_num, load_den = load_den, seed = seed, hash_kind = hash_kind }
+    return <keys: keys, values: values, used: used, cap: cap, count: 0, growth_num: growth_num, growth_den: growth_den, load_num: load_num, load_den: load_den, seed: seed, hash_kind: hash_kind>
 
 // Default map: 16 buckets, 2x growth, 3/4 load factor, kind 0 hash.
-fn intMap() -> IntMap, pub:
+@[!pub]
+fn intMap() -> IntMap:
     return intMapWith(16, 2, 1, 3, 4, 0, 0)
 
 impl IntMap:
     // Return the slot holding key, or -1. An empty slot ends the probe;
     // tombstones are skipped.
-    fn findKey(&self, key: int) -> int:
-        idx : ., mut = intMapHash(key, self.seed, self.hash_kind) % self.cap
+    fn findKey(&this, key: int) -> int:
+        idx : ., mut = intMapHash(key, this.seed, this.hash_kind) % this.cap
         i : ., mut = 0
         loop:
-            if i >= self.cap:
+            if i >= this.cap:
                 return -1
-            st := byteLoad(self.used, idx)
+            st := byteLoad(this.used, idx)
             if st == 0:
                 return -1
-            if st == 1 && cell_load(self.keys, idx * 8) == key:
+            if st == 1 && cell_load(this.keys, idx * 8) == key:
                 return idx
-            idx = (idx + 1) % self.cap
+            idx = (idx + 1) % this.cap
             i = i + 1
         return -1
 
     // Return a slot for insertion or update. The first tombstone is reused; an
     // empty slot ends the probe. Returns -1 when the table is full and has no
     // tombstone.
-    fn findSlot(&self, key: int) -> int:
-        idx : ., mut = intMapHash(key, self.seed, self.hash_kind) % self.cap
+    fn findSlot(&this, key: int) -> int:
+        idx : ., mut = intMapHash(key, this.seed, this.hash_kind) % this.cap
         tomb : ., mut = -1
         i : ., mut = 0
         loop:
-            if i >= self.cap:
+            if i >= this.cap:
                 if tomb >= 0:
                     return tomb
                 return -1
-            st := byteLoad(self.used, idx)
+            st := byteLoad(this.used, idx)
             if st == 0:
                 if tomb >= 0:
                     return tomb
@@ -154,65 +157,72 @@ impl IntMap:
                 if tomb < 0:
                     tomb = idx
             else:
-                if cell_load(self.keys, idx * 8) == key:
+                if cell_load(this.keys, idx * 8) == key:
                     return idx
-            idx = (idx + 1) % self.cap
+            idx = (idx + 1) % this.cap
             i = i + 1
         return tomb
 
     // Insert or update. Grow before inserting when the next entry would exceed
     // the load factor; a zero load_den is treated as 1.
-    fn put(&mut self, key: int, value: int), pub:
-        if self.load_den <= 0:
-            self.load_den = 1
-        if (self.count + 1) * self.load_den > self.cap * self.load_num:
-            grown := intMapGrow(self)
-            self.keys = grown.keys
-            self.values = grown.values
-            self.used = grown.used
-            self.cap = grown.cap
-            self.count = grown.count
-        slot := self.findSlot(key)
+    @[!pub]
+    fn put(&mut this, key: int, value: int):
+        if this.load_den <= 0:
+            this.load_den = 1
+        if (this.count + 1) * this.load_den > this.cap * this.load_num:
+            grown := intMapGrow(this)
+            this.keys = grown.keys
+            this.values = grown.values
+            this.used = grown.used
+            this.cap = grown.cap
+            this.count = grown.count
+        slot := this.findSlot(key)
         if slot < 0:
             return
-        st := byteLoad(self.used, slot)
-        cell_store(self.values, slot * 8, value)
+        st := byteLoad(this.used, slot)
+        cell_store(this.values, slot * 8, value)
         if st != 1:
-            cell_store(self.keys, slot * 8, key)
-            byteStore(self.used, slot, 1)
-            self.count = self.count + 1
+            cell_store(this.keys, slot * 8, key)
+            byteStore(this.used, slot, 1)
+            this.count = this.count + 1
 
     // Return 0 for a missing key. The map cannot distinguish a missing key from
     // a stored value of 0.
-    fn get(&self, key: int) -> int, pub:
-        slot := self.findKey(key)
+    @[!pub]
+    fn get(&this, key: int) -> int:
+        slot := this.findKey(key)
         if slot < 0:
             return 0
-        return cell_load(self.values, slot * 8)
+        return cell_load(this.values, slot * 8)
 
-    fn has(&self, key: int) -> bool, pub:
-        return self.findKey(key) >= 0
+    @[!pub]
+    fn has(&this, key: int) -> bool:
+        return this.findKey(key) >= 0
 
     // Mark the slot as a tombstone so later probes keep going; decrement count.
-    fn remove(&mut self, key: int), pub:
-        slot := self.findKey(key)
+    @[!pub]
+    fn remove(&mut this, key: int):
+        slot := this.findKey(key)
         if slot >= 0:
-            byteStore(self.used, slot, 2)
-            self.count = self.count - 1
+            byteStore(this.used, slot, 2)
+            this.count = this.count - 1
 
-    fn size(&self) -> int, pub:
-        return self.count
+    @[!pub]
+    fn size(&this) -> int:
+        return this.count
 
-    fn capacity(&self) -> int, pub:
-        return self.cap
+    @[!pub]
+    fn capacity(&this) -> int:
+        return this.cap
 
     // Mark every bucket empty and reset count. Key and value cells are left
     // untouched because occupancy controls lookup.
-    fn clear(&mut self), pub:
+    @[!pub]
+    fn clear(&mut this):
         i : ., mut = 0
         loop:
-            if i >= self.cap:
+            if i >= this.cap:
                 break
-            byteStore(self.used, i, 0)
+            byteStore(this.used, i, 0)
             i = i + 1
-        self.count = 0
+        this.count = 0

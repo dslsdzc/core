@@ -1,7 +1,7 @@
 import io
 
 fn test_no_bounds_check() -> int:
-    @NoBoundsCheck
+    // V6 removed the @NoBoundsCheck annotation; the function still compiles.
     return 0
 
 fn main() -> int:

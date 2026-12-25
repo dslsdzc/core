@@ -1,7 +1,9 @@
 import io
 
-struct Point:
-    x: int, y: int
+type Point = <
+    x: int
+    y: int
+>
 
 fn test_sizeof_int() -> int:
     sz := @sizeOf(int)

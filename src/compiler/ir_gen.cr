@@ -256,8 +256,7 @@ fn arr_len_lit_of(arr_var: int) -> int:
         prod := cell_load(g_df_var_producer, arr_var * 8)
         // 读 派生码（不是 40 槽，单槽化后 40 槽 = 类型项引用）；
         // 常量节点的行是原子基行 -> 派生码逐字节 ≡ 单槽化前该槽的混用码。
-        if prod >= 0 && cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CONST && sh_dfn_code_of_slots(cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_TK),
-            cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_AUX)) == TI_STR:
+        if prod >= 0 && cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_OPCODE) == IR_CONST && sh_dfn_code_of_slots(cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_TK), cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_AUX)) == TI_STR:
             return istr_len(cell_load(g_df_nodes, prod * ESZ_DFNODE + OFF_DF_S1))
     return slice_len_get(arr_var)
 
@@ -894,6 +893,17 @@ fn agg_read_form_is_char(tn: int) -> int:
 // 结构体字段读（`EXPR_FIELD`）。数字元组下标的元素类型行由 checker 写入
 // ast_c：元组槽恒为精确形式，dex 元素必须按 TI_DEX_S 读取，否则 tagged-int
 // 路径会把无 tag 的缩放整数右移一位（7_000_000 -> 3_500_000）。
+// Tuple element read (`p[0]` / `p.0` via EXPR_INDEX). The checker stores the
+// element type row in ast_c; tuple slots are stored exact, so a dex/char
+// element must keep its read form instead of being tagged as TI_INT.
+fn tuple_index_read_form(index_node: int) -> int:
+    et := ast_c(index_node)
+    if et == TI_DEX || et == TI_DEX_S:
+        return TI_DEX_S
+    if et == TI_CHAR:
+        return TI_CHAR
+    return TI_INT
+
 fn agg_field_read_form(field_node: int, fi: int) -> int:
     if field_node < 0 || fi < 0:
         return TI_INT
@@ -1268,15 +1278,15 @@ fn grow_lat_case(needed: int):
         nc = 16
     if nc < needed:
         nc = needed + 16
-    nb := alloc(nc * CCR_V11_CASE_DISK)
-    cell_copy(g_lat_case, g_lat_case_cap * CCR_V11_CASE_DISK, nb)
+    nb := alloc(nc * CCR_V12_CASE_DISK)
+    cell_copy(g_lat_case, g_lat_case_cap * CCR_V12_CASE_DISK, nb)
     g_lat_case = nb
     g_lat_case_cap = nc
 
 fn lat_case_append(value: int, kind: int, str_index: int, target_label: int, flags: int) -> int:
     idx := g_lat_case_count
     grow_lat_case(idx + 1)
-    base := idx * CCR_V11_CASE_DISK
+    base := idx * CCR_V12_CASE_DISK
     cell_store(g_lat_case, base + CCR_CASE_VALUE, value)
     cell_store32(g_lat_case, base + CCR_CASE_KIND, kind)
     cell_store32(g_lat_case, base + CCR_CASE_STR, str_index)
@@ -1288,7 +1298,7 @@ fn lat_case_append(value: int, kind: int, str_index: int, target_label: int, fla
 fn lat_case_set_target(idx: int, label: int):
     if idx < 0 || idx >= g_lat_case_count:
         return
-    cell_store32(g_lat_case, idx * CCR_V11_CASE_DISK + CCR_CASE_TARGET, label)
+    cell_store32(g_lat_case, idx * CCR_V12_CASE_DISK + CCR_CASE_TARGET, label)
 
 // One nonzero-test decision node: false is CASE 0, true is DEFAULT. If the true
 // target is next, the backend emits test/je to false and falls through to true;
@@ -1429,7 +1439,7 @@ fn gen_payload_tests(pat: int, val: int, fall: int, val_ti: int) -> int:
         k := ast_kind(sub)
         if k == EXPR_IDENT || k == EXPR_WILDCARD:
             i = i + 1
-            continue
+            next
         if val_ti < 0:
             return -1
         if gen_pattern_test(sub, val, fall, val_ti) < 0:
@@ -1490,7 +1500,7 @@ fn gen_enum_binds(pat: int, val: int, val_ti: int):
         k := ast_kind(sub)
         if k == EXPR_WILDCARD:
             i = i + 1
-            continue
+            next
         if k == EXPR_IDENT || k == EXPR_STRUCTPAT || k == EXPR_TUPLEPAT || k == EXPR_ENUMPAT:
             tn := ei_variant_type_node(ea, vi, i)
             if tn < 0:
@@ -1548,7 +1558,7 @@ fn gen_enum_pattern_test(pat: int, val: int, fall: int, val_ti: int) -> int:
         k := ast_kind(sub)
         if k == EXPR_IDENT || k == EXPR_WILDCARD:
             i = i + 1
-            continue
+            next
         tn := ei_variant_type_node(ea, vi, i)
         if tn < 0:
             return -1
@@ -2716,8 +2726,7 @@ fn dt_col_first_pat(rows: string, pats: string, row_count: int, col_count: int, 
     return -1
 
     // Keep only rows whose head is a wildcard; drop the head column.
-fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int,
-                   out_rows: string, out_pats: string) -> int:
+fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int, out_rows: string, out_pats: string) -> int:
     n : ., mut = 0
     r : ., mut = 0
     loop:
@@ -2730,8 +2739,7 @@ fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int,
             loop:
                 if c >= col_count:
                     break
-                cell_store(out_pats, (n * (col_count - 1) + c - 1) * 8,
-                    cell_load(pats, (r * col_count + c) * 8))
+                cell_store(out_pats, (n * (col_count - 1) + c - 1) * 8, cell_load(pats, (r * col_count + c) * 8))
                 c = c + 1
             n = n + 1
         r = r + 1
@@ -2740,10 +2748,7 @@ fn dt_default_rows(rows: string, pats: string, row_count: int, col_count: int,
     // Expand one constructor case into (other columns ++ constructor sub-columns).
     // Returns the new row count. `out_*` capacity = row_count and
     // row_count * (col_count - 1 + arity) respectively.
-fn dt_specialize(rows: string, pats: string, cols: string, tis: string,
-                 row_count: int, col_count: int, ck: int, cid: int, arity: int,
-                 ctor_pat: int,
-                 out_rows: string, out_pats: string, out_cols: string, out_tis: string) -> int:
+fn dt_specialize(rows: string, pats: string, cols: string, tis: string, row_count: int, col_count: int, ck: int, cid: int, arity: int, ctor_pat: int, out_rows: string, out_pats: string, out_cols: string, out_tis: string) -> int:
     new_cols := col_count - 1 + arity
     val := cell_load(cols, 0)
     val_ti := cell_load(tis, 0)
@@ -2802,8 +2807,7 @@ fn dt_specialize(rows: string, pats: string, cols: string, tis: string,
             loop:
                 if c >= col_count:
                     break
-                cell_store(out_pats, (n * new_cols + c - 1) * 8,
-                    cell_load(pats, (r * col_count + c) * 8))
+                cell_store(out_pats, (n * new_cols + c - 1) * 8, cell_load(pats, (r * col_count + c) * 8))
                 cell_store(out_cols, (c - 1) * 8, cell_load(cols, c * 8))
                 cell_store(out_tis, (c - 1) * 8, cell_load(tis, c * 8))
                 c = c + 1
@@ -2823,9 +2827,7 @@ fn dt_specialize(rows: string, pats: string, cols: string, tis: string,
     return n
 
 // Reorder `best` to column 0. Column order is the only thing that changes.
-fn dt_move_col(rows: string, pats: string, cols: string, tis: string,
-               row_count: int, col_count: int, best: int,
-               out_pats: string, out_cols: string, out_tis: string):
+fn dt_move_col(rows: string, pats: string, cols: string, tis: string, row_count: int, col_count: int, best: int, out_pats: string, out_cols: string, out_tis: string):
     r : ., mut = 0
     c : ., mut = 0
     loop:
@@ -2840,8 +2842,7 @@ fn dt_move_col(rows: string, pats: string, cols: string, tis: string,
                 src = best
             else if c == best:
                 src = 0
-            cell_store(out_pats, (r * col_count + c) * 8,
-                cell_load(pats, (r * col_count + src) * 8))
+            cell_store(out_pats, (r * col_count + c) * 8, cell_load(pats, (r * col_count + src) * 8))
             c = c + 1
         r = r + 1
     c = 0
@@ -2875,8 +2876,7 @@ fn dt_emit_str_eq(val: int, ni: int, ok: int, miss: int):
 // length; within a length bucket one load8 and one test per distinct first
 // byte; within a first-byte bucket one str_eq per literal. A length bucket
 // with a single literal needs no first-byte test (length already identifies it).
-fn dt_emit_string_switch(val: int, cids: string, cn: int,
-                         case_lbls: string, default_lbl: int):
+fn dt_emit_string_switch(val: int, cids: string, cn: int, case_lbls: string, default_lbl: int):
     if cn <= 0:
         emit(IR_JUMP, -1, default_lbl, 0, 0, 0)
         return
@@ -2945,8 +2945,7 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int,
                 if j >= cn:
                     break
                 if istr_len(cell_load(cids, j * 8)) == L:
-                    dt_emit_str_eq(val, cell_load(cids, j * 8),
-                        cell_load(case_lbls, j * 8), default_lbl)
+                    dt_emit_str_eq(val, cell_load(cids, j * 8), cell_load(case_lbls, j * 8), default_lbl)
                     break
                 j = j + 1
         else:
@@ -3037,8 +3036,7 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int,
                     miss : ., mut = default_lbl
                     if g + 1 < gn:
                         miss = new_label()
-                    dt_emit_str_eq(val, cell_load(cids, idx * 8),
-                        cell_load(case_lbls, idx * 8), miss)
+                    dt_emit_str_eq(val, cell_load(cids, idx * 8), cell_load(case_lbls, idx * 8), miss)
                     if g + 1 < gn:
                         emit(IR_LABEL, -1, miss, 0, 0, 0)
                     g = g + 1
@@ -3047,8 +3045,7 @@ fn dt_emit_string_switch(val: int, cids: string, cn: int,
 
 // Emit one decision node. Returns 0 on success, -1 on an unsupported shape
 // (already emitted a fall edge; callers must not try to rewind IR).
-fn dt_compile(rows: string, pats: string, cols: string, tis: string,
-              row_count: int, col_count: int, fall: int, arm_lbls: string) -> int:
+fn dt_compile(rows: string, pats: string, cols: string, tis: string, row_count: int, col_count: int, fall: int, arm_lbls: string) -> int:
     if row_count <= 0:
         emit(IR_JUMP, -1, fall, 0, 0, 0)
         return 0
@@ -3108,8 +3105,7 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string,
         opats := alloc((row_count + 1) * (new_cols + 1) * 8)
         ocols := alloc((new_cols + 1) * 8)
         otis := alloc((new_cols + 1) * 8)
-        n := dt_specialize(rows, mpats, mcols, mtis, row_count, col_count,
-            ck, cid, arity, p0, orows, opats, ocols, otis)
+        n := dt_specialize(rows, mpats, mcols, mtis, row_count, col_count, ck, cid, arity, p0, orows, opats, ocols, otis)
         return dt_compile(orows, opats, ocols, otis, n, new_cols, fall, arm_lbls)
     // Collect distinct constructors for the switched column.
     ckinds := alloc((row_count + 1) * 8)
@@ -3257,21 +3253,226 @@ fn dt_compile(rows: string, pats: string, cols: string, tis: string,
         ocols := alloc((new_cols + 1) * 8)
         otis := alloc((new_cols + 1) * 8)
         ctor_pat := dt_find_ctor_pat(mpats, row_count, col_count, id2)
-        n := dt_specialize(rows, mpats, mcols, mtis, row_count, col_count,
-            k2, id2, a2, ctor_pat, orows, opats, ocols, otis)
+        n := dt_specialize(rows, mpats, mcols, mtis, row_count, col_count, k2, id2, a2, ctor_pat, orows, opats, ocols, otis)
         dt_compile(orows, opats, ocols, otis, n, new_cols, fall, arm_lbls)
         j = j + 1
     return 0
 
 
+// Relation update `base... { name: value }`: evaluate the base once, evaluate
+// patch values in source order (each once), then build a fresh value of the
+// same named type, copying unpatched fields from the base and storing patched
+// fields over them. Supports named relation fields only; dynamic entries are
+// rejected loudly rather than silently dropped.
+fn struct_field_read_form(si: int, fi: int) -> int:
+    fti := struct_row_field_ti(si, fi)
+    if fti == TI_DEX || fti == TI_DEX_S:
+        return TI_DEX_S
+    if fti == TI_CHAR:
+        return TI_CHAR
+    return TI_INT
+
+fn gen_relation_update(node: int) -> int:
+    base : ., mut = gen_expr(ast_a(node))
+    base = force_if_thunk(base)
+    if base < 0:
+        return -1
+    // A field base such as `o.inner` is lowered as an aggregate field read
+    // whose value slot is word-typed; the checker kept the named row on the
+    // update node, so prefer that over the slot's IR type.
+    ti : ., mut = ast_ti_get(node)
+    if get_type_kind(ti) != TYP_NAMED:
+        ti = irv_type(base)
+    if get_type_kind(ti) != TYP_NAMED:
+        check_error(EC_ICE_UNSUPPORTED, "relation update requires a named relation base", ast_line(node), ast_col(node))
+        return -1
+    name_ni := get_type_data(ti)
+    si := find_struct(name_ni)
+    if si < 0:
+        check_error(EC_N_UNDEFINED, "Undefined type '" + istr_get(name_ni) + "' in relation update", ast_line(node), ast_col(node))
+        return -1
+    fc := si_field_count(si)
+    pvals : string, mut = alloc((fc + 1) * 8)
+    fi0 : ., mut = 0
+    loop:
+        if fi0 >= fc:
+            break
+        cell_store(pvals, fi0 * 8, -1)
+        fi0 = fi0 + 1
+    entries := ast_b(node)
+    n := v6_list_count(entries)
+    i : ., mut = 0
+    fi : ., mut = -1
+    loop:
+        if i >= n:
+            break
+        e := v6_list_at(entries, i)
+        if ast_kind(e) != V6_DYN_NAMED:
+            check_error(EC_ICE_UNSUPPORTED, "relation update supports named relation fields only", ast_line(e), ast_col(e))
+            return -1
+        fni := ast_int_val(e)
+        fi = struct_field_index_by_name(si, fni)
+        if fi < 0:
+            check_error(EC_N_FIELD, "Undefined field '" + istr_get(fni) + "' in relation update", ast_line(e), ast_col(e))
+            i = i + 1
+            next
+        val : ., mut = gen_expr(ast_a(e))
+        val = force_if_thunk(val)
+        val = dex_slot_norm(val)
+        if g_optrep_on != 0:
+            val = box_for_optional_slot(ast_a(e), val, struct_row_field_ti(si, fi))
+        cell_store(pvals, fi * 8, val)
+        i = i + 1
+    s := new_ir_var("struct_update", ti)
+    total := target_introspect_struct_alloc_size(ti)
+    track_alloc_size(total)
+    emit(IR_ALLOC_STRUCT, s, 0, total, name_ni, 0)
+    fi = 0
+    loop:
+        if fi >= fc:
+            break
+        off := target_introspect_field_offset(ti, fi)
+        w := target_introspect_field_width(ti, fi)
+        pv := cell_load(pvals, fi * 8)
+        val : ., mut = pv
+        if pv < 0:
+            if off >= 0 && w > 0:
+                tmp := new_ir_var("upd_field", TI_INT)
+                irv_set_type(tmp, struct_field_read_form(si, fi))
+                emit(IR_LOAD_FIELD, tmp, base, w, off, 0)
+                val = tmp
+            else if off < 0:
+                tmp2 := new_ir_var("upd_field", TI_INT)
+                irv_set_type(tmp2, struct_field_read_form(si, fi))
+                emit(IR_LOAD_FIELD, tmp2, base, 0, fi, 0)
+                val = tmp2
+        if val >= 0:
+            if off >= 0 && w > 0:
+                emit(IR_STORE_FIELD, w, s, val, off, 0)
+            else if off < 0:
+                emit(IR_STORE_FIELD, -1, s, val, fi, 0)
+        fi = fi + 1
+    return s
+
+// Sequence spread `[...xs, item]`: evaluate every element/spread source once
+// in source order, then build a new dynamic-length sequence. This batch supports
+// spread sources with a statically known length (local array literals and
+// literal-length slices); an unknown runtime length fails closed instead of
+// reading past the allocation.
+fn array_has_spread(node: int) -> int:
+    n := ast_b(node)
+    w : ., mut = ast_a(node)
+    i : ., mut = 0
+    loop:
+        if i >= n:
+            return 0
+        if w >= 0 && ast_kind(ast_a(w)) == V6_SPREAD:
+            return 1
+        w = w + 1
+        i = i + 1
+    return 0
+
+fn gen_spread_array(node: int) -> int:
+    ati := ast_ti_get(node)
+    elem_ti : ., mut = TI_INT
+    if get_type_kind(ati) == TYP_ARRAY || get_type_kind(ati) == TYP_SLICE:
+        elem_ti = get_type_data(ati)
+    esz := target_introspect_storage_size(elem_ti)
+    n := ast_b(node)
+    en : ., mut = ast_a(node)
+    vals : string, mut = alloc((n + 1) * 8)
+    lens : string, mut = alloc((n + 1) * 8)
+    datas : string, mut = alloc((n + 1) * 8)
+    total : ., mut = 0
+    i : ., mut = 0
+    loop:
+        if i >= n:
+            break
+        if en < 0:
+            break
+        vnode := ast_a(en)
+        if ast_kind(vnode) == V6_SPREAD:
+            src : ., mut = gen_expr(ast_a(vnode))
+            src = force_if_thunk(src)
+            if src < 0:
+                return -1
+            slen := arr_len_lit_of(src)
+            if slen < 0:
+                check_error(EC_ICE_UNSUPPORTED, "sequence spread requires a statically known source length", ast_line(node), ast_col(node))
+                return -1
+            sdata : ., mut = src
+            if is_slice_hdr(src) != 0:
+                sdata = slice_hdr_data(src)
+            cell_store(vals, i * 8, -1)
+            cell_store(lens, i * 8, slen)
+            cell_store(datas, i * 8, sdata)
+            total = total + slen
+        else:
+            ev : ., mut = gen_expr(vnode)
+            ev = force_if_thunk(ev)
+            if ev < 0:
+                return -1
+            ev = dex_slot_norm(ev)
+            cell_store(vals, i * 8, ev)
+            cell_store(lens, i * 8, 1)
+            cell_store(datas, i * 8, -1)
+            total = total + 1
+        en = en + 1
+        i = i + 1
+    data := new_ir_var("spread_arr", TI_INT)
+    irv_set_type(data, alloc_type(TYP_ARRAY, elem_ti, total))
+    track_alloc_array_t(total, elem_ti)
+    emit(IR_ALLOC_ARRAY, data, total, esz, 0, 0)
+    rtk := agg_elem_read_form(data)
+    cursor : ., mut = 0
+    i = 0
+    loop:
+        if i >= n:
+            break
+        ln := cell_load(lens, i * 8)
+        sv := cell_load(vals, i * 8)
+        if sv >= 0:
+            emit(IR_STORE_INDEX, esz, data, sv, cursor, 0)
+            cursor = cursor + 1
+        else:
+            sdata := cell_load(datas, i * 8)
+            j : ., mut = 0
+            loop:
+                if j >= ln:
+                    break
+                tmp := new_ir_var("spread_elem", TI_INT)
+                irv_set_type(tmp, rtk)
+                emit(IR_LOAD_INDEX, tmp, sdata, esz, j, rtk)
+                emit(IR_STORE_INDEX, esz, data, tmp, cursor, 0)
+                cursor = cursor + 1
+                j = j + 1
+        i = i + 1
+    hdr := make_slice_header(data, total, -1)
+    irv_set_type(hdr, ati)
+    return hdr
+
 fn gen_expr(node: int) -> int:
     if node < 0:
         return -1
+
+    if ast_kind(node) == V6_RELATION_UPDATE:
+        return gen_relation_update(node)
 
     if ast_kind(node) == EXPR_NONE:
         // Wrapper node: forward to inner expression (used in struct literals)
         if ast_a(node) >= 0 && ast_a(node) != node:
             return gen_expr(ast_a(node))
+        return -1
+
+    // `@comptime:` blocks are checker-owned. Reaching IR generation means the
+    // block escaped compile-time execution; fail closed instead of emitting the
+    // body as runtime code.
+    if ast_kind(node) == EXPR_COMPTIME_BLOCK:
+        check_error(EC_ICE_UNSUPPORTED, "@comptime block reached IR generation without compile-time evaluation", ast_line(node), ast_col(node))
+        return -1
+
+    if ast_kind(node) == EXPR_COMPTIME_FN:
+        check_error(EC_ICE_UNSUPPORTED, "generated declaration marker reached IR generation", ast_line(node), ast_col(node))
         return -1
 
     // Literals
@@ -3321,6 +3522,11 @@ fn gen_expr(node: int) -> int:
         name_idx := ast_int_val(node)
         lv := find_local(name_idx)
         if lv >= 0:
+            cell := fn_cell_find(name_idx)
+            if cell >= 0:
+                v := new_ir_var("capread", TI_INT)
+                emit(IR_LOAD_INDEX, v, cell, 0, 0, 0)
+                return v
             return lv
         const_node : ., mut = find_global_const_ctx(name_idx, node)
         // 容量阶段 T2：可选全局槽不得常量折叠，字面量初值（`g : int? = 5`）的读点若被
@@ -3634,6 +3840,11 @@ fn gen_expr(node: int) -> int:
             name_idx := ast_int_val(target)
             lv := find_local(name_idx)
             if lv >= 0:
+                cell := fn_cell_find(name_idx)
+                if cell >= 0:
+                    // Mutable capture write-back to the shared cell.
+                    emit(IR_STORE_INDEX, -1, cell, val_var, 0, TI_INT)
+                    return lv
                 if lazy_memo_defer_store(val_var, lv) != 0:
                     if irv_type(lv) == TI_UNIT && irv_type(val_var) >= 0:
                         irv_set_type(lv, irv_type(val_var))
@@ -3845,6 +4056,46 @@ fn gen_expr(node: int) -> int:
         body := ast_b(node)
         range_node := ast_data(node)  // 0 = single, EXPR_RANGE node = range go
         if range_node <= 0:
+            tfi := ast_int_val(node) - 1
+            if tfi >= 0 && tfi < g_func_count && go_thunk_meta(tfi) >= 0:
+                // Multi-argument go: pack raw 8-byte slots and spawn the thunk.
+                orig : ., mut = go_thunk_meta(tfi)
+                argc0 := go_thunk_argc_of(tfi)
+                packed := new_ir_var("_go_pack", TI_INT)
+                emit(IR_ALLOC_ARRAY, packed, argc0, 0, 0, 0)
+                an0 : ., mut = ast_b(body)
+                ai : ., mut = 0
+                loop:
+                    if an0 < 0 || ai >= argc0:
+                        break
+                    av0 : ., mut = gen_expr(ast_a(an0))
+                    av0 = force_if_thunk(av0)
+                    emit(IR_STORE_INDEX, -1, packed, av0, ai, TI_INT)
+                    ai = ai + 1
+                    an0 = ast_b(an0)
+                fnaddr0 := new_ir_var("_go_thunk", TI_INT)
+                emit(IR_FNADDR, fnaddr0, func_link(tfi), 0, 0, 0)
+                pa0 := new_ir_var("_go_fna", TI_INT)
+                emit(IR_STORE, -1, pa0, fnaddr0, 0, 0)
+                pa1 := new_ir_var("_go_arg", TI_INT)
+                emit(IR_STORE, -1, pa1, packed, 0, 0)
+                ch0 := new_ir_var("_go_ch", TI_INT)
+                emit(IR_CALL, ch0, pa0, 2, str_intern("conc_go"), TI_INT)
+                return ch0
+            go_target : ., mut = "<expr>"
+            go_argc : ., mut = 0
+            if body >= 0 && ast_kind(body) == EXPR_CALL:
+                go_argc = ast_c(body)
+                callee := ast_a(body)
+                if callee >= 0 && ast_kind(callee) == EXPR_IDENT:
+                    go_target = istr_get(ast_int_val(callee))
+            if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
+                println("[go] target=" + go_target + " argc=" + int_str(go_argc) + " mode=spawn")
+            if go_argc > 1:
+                // The CP-4 spawn ABI carries one argument; silently dropping the
+                // remaining arguments would be wrong. Multi-argument spawn is the
+                // next M2 concurrency batch.
+                check_error(EC_TF_ARG_COUNT, "go supports at most one argument in this M2 batch", ast_line(node), ast_col(node))
             // Single go: emit call to conc_go(fn.f, arg)
             // conc_go creates a conc activation on the CP-4 scheduler and returns a channel
             if ast_kind(body) == EXPR_CALL:
@@ -3884,6 +4135,8 @@ fn gen_expr(node: int) -> int:
         // Range go: go var start..end expr -> collect results into array
         iter_ni := ast_c(node)  // loop variable name
         range_count := ast_b(range_node) - ast_a(range_node)
+        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
+            println("[go] range=" + int_str(ast_a(range_node)) + ".." + int_str(ast_b(range_node)) + " count=" + int_str(range_count))
         if range_count <= 0:
             return -1
         // Allocate results array and a temporary channel array.
@@ -4006,6 +4259,8 @@ fn gen_expr(node: int) -> int:
         arg_nodes = alloc(64 * 8)
         arg_nodes_cap = 64
         func_ni : ., mut = -1
+        if call_flags == CALL_FLAG_FNVAL:
+            return gen_fnval_call(node, func_node, first_arg, arg_count)
 
         // @builtin(args) — parser wraps @foo(args) as EXPR_CALL(func=EXPR_AT, ...)
         // so we detect EXPR_AT here and handle it before the normal call dispatch.
@@ -4126,16 +4381,13 @@ fn gen_expr(node: int) -> int:
 
             // @comptime(expr): force compile-time evaluation
             if str_eq(name, "comptime") != 0:
-                inner_expr := ast_a(first_arg)
-                // Generate IR for the inner expression
-                inner_var : ., mut = gen_expr(inner_expr)
-                inner_var = force_if_thunk(inner_var)
-                // If the inner expression is a constant, it's already folded.
-                // For runtime-dependent exprs, we'd need the interpreter.
-                // For now: gen IR and return — the existing constant folding
-                // (inline IR_CONST from @sizeOf etc.) handles pure compile-time exprs.
-                // Future: invoke ir_interpret_expr for true forced evaluation.
-                return inner_var
+                // Checker-owned: `infer_comptime_call` either rewrites the call
+                // node to a literal or reports CT01/CT02/CT03. Reaching this
+                // point means the request escaped evaluation; compiling the
+                // inner expression here would silently be the runtime fallback
+                // that §17.8.2 forbids. Fail closed instead.
+                check_error(EC_ICE_UNSUPPORTED, "@comptime reached IR generation without compile-time evaluation", ast_line(node), ast_col(node))
+                return new_ir_var("_comptime_ice", TI_UNIT)
 
             // @inline(fn): emit IR_INLINE hint
             if str_eq(name, "inline") != 0:
@@ -4253,6 +4505,28 @@ fn gen_expr(node: int) -> int:
             link_ni := ast_data(node)
             if link_ni >= 0:
                 func_ni = link_ni
+
+        // `allocat(ID)`: the argument is a logical resource id, not an
+        // expression. The checker resolved it to a platform region row and
+        // wrote that row index to the call node; the field address and
+        // capacity are compile-time facts from Core.toml. No argument is
+        // generated (an identifier would otherwise be an undefined local).
+        allocat_call : ., mut = 0
+        if ast_kind(func_node) == EXPR_IDENT && str_eq(istr_get(ast_int_val(func_node)), "allocat") != 0:
+            allocat_call = 1
+        if allocat_call != 0:
+            ri := ast_int_val(node) - 1
+            if ri < 0 || ri >= platform_region_count():
+                return new_ir_var("allocat_err", TI_UNIT)
+            acc := platform_region_access(ri)
+            if acc != 1 && acc != 2:
+                return new_ir_var("allocat_err", TI_UNIT)
+            rw : ., mut = 0
+            if acc == 2:
+                rw = 1
+            dest := new_ir_var("allocat", allocat_ptr_ti(rw))
+            emit(IR_ALLOC_AT, dest, platform_region_base(ri), platform_region_capacity(ri), 8, TI_INT)
+            return dest
 
         // Generate remaining args (walk EXPR_ARG chain)
         an : ., mut = first_arg
@@ -4438,14 +4712,10 @@ fn gen_expr(node: int) -> int:
             size := ir_const_int_of_var(av1)
             al := ir_const_int_of_var(av2)
             if addr < 0 || size < 0 || al < 0:
-                check_error(EC_TK_SIZE_TYPE,
-                    "alloc_at requires compile-time integer address, size and align",
-                    0, 0)
+                check_error(EC_TK_SIZE_TYPE, "alloc_at requires compile-time integer address, size and align", 0, 0)
                 return new_ir_var("alloc_at", alloc_at_ptr_ti())
             if size <= 0 || size % 8 != 0:
-                check_error(EC_TK_SIZE_TYPE,
-                    "alloc_at size must be a positive multiple of 8 bytes",
-                    0, 0)
+                check_error(EC_TK_SIZE_TYPE, "alloc_at size must be a positive multiple of 8 bytes", 0, 0)
                 return new_ir_var("alloc_at", alloc_at_ptr_ti())
             dest := new_ir_var("alloc_at", alloc_at_ptr_ti())
             emit(IR_ALLOC_AT, dest, addr, size, al, TI_INT)
@@ -4562,7 +4832,15 @@ fn gen_expr(node: int) -> int:
             arg0 := lazy_pack_args(first_arg_var, ac)
             lazy_def_add(dest, func_ni, call_ti, arg0, ac)
             return dest
+        if str_eq(get_env("CORE_M2_CONC"), "1") != 0 && func_ni >= 0:
+            if str_eq(istr_get(func_ni), "chan_recv") != 0:
+                println("[join] channel_recv argc=" + int_str(ac))
         emit(IR_CALL, dest, first_arg_var, ac, func_ni, call_ti)
+        // Fail fast: a callee that completed with Err leaves the channel set.
+        // Return immediately (the enclosing catch, if any, suppresses this and
+        // dispatches instead).
+        if g_m2_on != 0 && g_m2_suppress == 0:
+            m2_emit_propagate_check()
         // A long syscall cannot be switched inside the kernel. Emit a tick at
         // the return edge so a pending preemption is consumed immediately
         // after the syscall instead of waiting for the next backedge.
@@ -4586,7 +4864,7 @@ fn gen_expr(node: int) -> int:
         if g_optrep_on != 0 && g_optrep_ret_cell >= 0:
             ret_opt = callee_ret_optional(func_ni)
         // Lazy thunk: if calling a pure function with single use, wrap as thunk
-        if func_ni >= 0 && ret_opt == 0:
+        if func_ni >= 0 && ret_opt == 0 && g_m2_on == 0:
             call_fi := find_func(func_ni)
             if call_fi >= 0 && fi_ispure(call_fi) != 0:
                 grow_var_use_count(dest + 1)
@@ -4613,6 +4891,9 @@ fn gen_expr(node: int) -> int:
                 break
             sn := cell_load(g_block_stmts, (stmt_start + i) * 8)
             last = gen_expr(sn)
+            if g_m2_on != 0 && g_m2_suppress == 0:
+                if ast_kind(sn) != EXPR_RETURN:
+                    m2_emit_propagate_check()
             i = i + 1
         pop_ir_scope()
         return last
@@ -4698,6 +4979,7 @@ fn gen_expr(node: int) -> int:
         arena_instr : ., mut = -1
         if child != 0:
             sg_alloc_push(SG_IF)
+            sg_set_ast_node(node)
             if cow_pending != 0:
                 cell_store(g_sg_cow_var, sg_idx * 8, cow_var)
                 cell_store(g_sg_cow_flag, sg_idx * 8, cow_flag)
@@ -4707,6 +4989,7 @@ fn gen_expr(node: int) -> int:
             arena_instr = g_ir_instr_count - 1
         else:
             sg_push(SG_IF)  // conditional region: covers [condition, merge)
+            sg_set_ast_node(node)
         cond := ast_a(node)
         then_node := ast_b(node)
         else_node := ast_c(node)
@@ -4782,9 +5065,7 @@ fn gen_expr(node: int) -> int:
         emit(IR_LABEL, -1, merge_lbl, 0, 0, 0)
         if child != 0:
             if merge != 0 && merge_emitted == 0:
-                check_error(EC_B_LIFETIME,
-                    "merge copy plan could not be materialized",
-                    0, 0)
+                check_error(EC_B_LIFETIME, "merge copy plan could not be materialized", 0, 0)
             peak := sg_alloc_cur_total()
             if g_no_auto_arena == 0 && peak != 0:
                 iri_set_s1(arena_instr, peak)
@@ -4806,6 +5087,7 @@ fn gen_expr(node: int) -> int:
         // SG_LOOP region covers [header, exit) — the back-edge jump to the
         // header lands on the region enter (region iteration in interp.cr).
         sg_alloc_push(SG_LOOP)
+        sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
         cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
         emit(IR_LABEL, -1, header_lbl, 0, 0, 0)
@@ -4845,6 +5127,7 @@ fn gen_expr(node: int) -> int:
         // can add the termination dependency and advance the state chain.
         lazy_memo_emit_for_sg(g_sg_count)
         sg_alloc_push(SG_LOOP)
+        sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
         cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
         emit(IR_LABEL, -1, header_lbl, 0, 0, 0)
@@ -4927,9 +5210,7 @@ fn gen_expr(node: int) -> int:
                         seq_iter_var = slice_hdr_data(iv)
                         end_var = slice_hdr_len(iv)
                         if end_var < 0:
-                            check_error(EC_TK_FOR_ITER,
-                                "cannot determine slice length for iteration",
-                                ast_line(iter), ast_col(iter))
+                            check_error(EC_TK_FOR_ITER, "cannot determine slice length for iteration", ast_line(iter), ast_col(iter))
                             return -1
                 s := new_ir_var("start", TI_INT)
                 emit(IR_CONST, s, 0, 0, 0, TI_INT)
@@ -4970,6 +5251,7 @@ fn gen_expr(node: int) -> int:
         // drive loop iteration from region boundaries (region iteration).
         lazy_memo_emit_for_sg(g_sg_count)
         sg_alloc_push(SG_FOR)
+        sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
         cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
         // Header: check ivar < end, branch to exit if false
@@ -5316,6 +5598,11 @@ fn gen_expr(node: int) -> int:
                 is_ident_bind = 0
             // 可选表示位：臂条件与臂体绑定共用（声明在臂作用域）
             rep_v : ., mut = -1
+            // A binding arm over `T?` after the `none` arm is the value branch.
+            // The slot may still be boxed (representation bit), so the binding
+            // needs the same unbox dispatch as the Some payload path below.
+            if is_ident_bind == 1 && g_optrep_on != 0 && match_val >= 0:
+                rep_v = irv_rep(match_val)
             body_lbl : ., mut = -1
             if dt_mode != 0:
                 body_lbl = cell_load(arm_lbls, arm_idx * 8)
@@ -5448,9 +5735,7 @@ fn gen_expr(node: int) -> int:
                                 // The checker should have rejected this before
                                 // codegen. Never emit a field load with an
                                 // unresolved type: fail closed.
-                                check_error(EC_TS_FIELD_TYPE,
-                                    "Struct pattern field has an unresolved generic type",
-                                    ast_line(sub), ast_col(sub))
+                                check_error(EC_TS_FIELD_TYPE, "Struct pattern field has an unresolved generic type", ast_line(sub), ast_col(sub))
                                 can_match = 0
                                 break
                             fv := new_ir_var("fld", TI_INT)
@@ -5496,7 +5781,7 @@ fn gen_expr(node: int) -> int:
                         sk = ast_kind(sub)
                     if sk == EXPR_IDENT || sk == EXPR_WILDCARD:
                         ti_i = ti_i + 1
-                        continue
+                        next
                     ft := fd - 1
                     if ti_has_generic_param(ft) != 0:
                         can_match = 0
@@ -5531,6 +5816,29 @@ fn gen_expr(node: int) -> int:
                 if has_next == 1:
                     fall_lbl = new_label()
                 emit_cond_match(cmp_var, fall_lbl, body_lbl)
+            else if pat_kind == EXPR_RANGE:
+                // V6 range pattern `a..=b` / `a..b`: two comparisons on the int
+                // scrutinee. a = start literal, b = end literal, int_val = 1 when
+                // the end is inclusive.
+                if has_next == 1:
+                    fall_lbl = new_label()
+                sv := ast_int_val(ast_a(arm_pat))
+                ev := ast_int_val(ast_b(arm_pat))
+                lo := new_ir_var("plo", TI_INT)
+                emit(IR_CONST, lo, sv, 0, 0, TI_INT)
+                ge_cmp := new_ir_var("cmp", TI_BOOL)
+                emit(IR_BINARY, ge_cmp, match_val, lo, OP_GE, 0)
+                in_lbl := new_label()
+                emit_cond_match(ge_cmp, fall_lbl, in_lbl)
+                emit(IR_LABEL, -1, in_lbl, 0, 0, 0)
+                hi := new_ir_var("phi", TI_INT)
+                emit(IR_CONST, hi, ev, 0, 0, TI_INT)
+                le_cmp := new_ir_var("cmp", TI_BOOL)
+                if ast_int_val(arm_pat) != 0:
+                    emit(IR_BINARY, le_cmp, match_val, hi, OP_LE, 0)
+                else:
+                    emit(IR_BINARY, le_cmp, match_val, hi, OP_LT, 0)
+                emit_cond_match(le_cmp, fall_lbl, body_lbl)
             else if pat_kind == EXPR_CHAR:
                 // char 运行期值 = 字符驻留串索引；模式存同一索引（ast_int_val）。
                 // 直接比较当前值，不改 char 语义（不是 Unicode 码点）。
@@ -5657,7 +5965,27 @@ fn gen_expr(node: int) -> int:
                     fi = fi + 1
             if is_ident_bind == 1:
                 // Irrefutable binding arm: the name is the scrutinee itself.
-                bind_local(ident_ni, match_val)
+                if rep_v >= 0 && ast_data(arm_pat) == 1:
+                    fv := new_ir_var("optval", TI_INT)
+                    if dex_opt_slot_ti(irv_decl_ti(match_val)) != 0:
+                        irv_set_type(fv, TI_DEX_S)
+                    bare_lbl := new_label()
+                    boxed_lbl := new_label()
+                    end_lbl := new_label()
+                    zb := new_ir_var("_rz", TI_INT)
+                    emit(IR_CONST, zb, 0, 0, 0, TI_INT)
+                    isb := new_ir_var("rep_isbare", TI_INT)
+                    emit(IR_BINARY, isb, rep_v, zb, OP_EQ, 0)
+                    emit_cond_match(isb, boxed_lbl, bare_lbl)
+                    emit(IR_LABEL, -1, bare_lbl, 0, 0, 0)
+                    emit(IR_STORE, -1, fv, match_val, 0, 0)
+                    emit(IR_JUMP, -1, end_lbl, 0, 0, 0)
+                    emit(IR_LABEL, -1, boxed_lbl, 0, 0, 0)
+                    emit(IR_LOAD_FIELD, fv, match_val, 0, 1, 0)
+                    emit(IR_LABEL, -1, end_lbl, 0, 0, 0)
+                    bind_local(ident_ni, fv)
+                else:
+                    bind_local(ident_ni, match_val)
             body_val : ., mut = gen_expr(arm_body)
             body_val = force_if_thunk(body_val)
             ad := sg_alloc_cur_total() - m_base_t
@@ -5827,7 +6155,12 @@ fn gen_expr(node: int) -> int:
                 // An explicit T? declaration keeps its optional type: the
                 // initializer's enum/Some type must not replace the slot type,
                 // or `?` would treat the boxed payload as an enum pointer.
-                if get_type_kind(declared_ti) != TYP_OPTIONAL:
+                // A free pointer declaration (`p: *T = address`) keeps the
+                // pointer row: the integer only supplies the address bits, and
+                // overwriting the slot with TI_INT would drop provenance and
+                // the external-address-space check.
+                keep_ptr := get_type_kind(declared_ti) == TYP_PTR && irv_type(val_var) == TI_INT
+                if get_type_kind(declared_ti) != TYP_OPTIONAL && keep_ptr == 0:
                     irv_set_type(var, irv_type(val_var))
             // F11：切片长度沿 LET 初始化传播（s := arr[0..2] -> s 带长度 2；
             // 运行时界 slice 同步长度变量，slice_len_copy_to）
@@ -5871,6 +6204,23 @@ fn gen_expr(node: int) -> int:
         name_ni : ., mut = ni
         if fi >= 0:
             name_ni = func_link(fi)
+        // Function-value positions carry the hidden-environment adapter created
+        // by the checker (data = adapter fi + 1). Raw subgraph references for
+        // extern/FFI keep the original code address.
+        if ast_data(node) > 0:
+            ad := ast_data(node) - 1
+            if ad >= 0 && ad < g_func_count:
+                // IR_FNADDR / ELF patching resolves through the function link
+                // name table, not fi_name.
+                name_ni = func_link(ad)
+        if ast_data(node) > 0:
+            // Function-value representation: 2-word object [code, env]. The code
+            // reference stays a raw pointer; the empty environment is 0.
+            code := new_ir_var("_fncode", alloc_type(TYP_PTR, TI_INT, 0))
+            emit(IR_FNADDR, code, name_ni, 0, 0, 0)
+            env := new_ir_var("_fnenv0", TI_INT)
+            emit(IR_CONST, env, 0, 0, 0, TI_INT)
+            return gen_fnval_object(code, env)
         rv := new_ir_var("_fnref", TI_INT)
         emit(IR_FNADDR, rv, name_ni, 0, 0, 0)
         return rv
@@ -5879,46 +6229,117 @@ fn gen_expr(node: int) -> int:
         if fi < 0 || fi >= g_func_count:
             check_error(EC_TF_ARG_TYPE, "Graph expression has no hidden function", ast_line(node), ast_col(node))
             return -1
-        rv := new_ir_var("_graph", TI_INT)
-        emit(IR_FNADDR, rv, fi_name(fi), 0, 0, 0)
-        return rv
+        // Lambda values are [code, env] pairs; a non-capturing lambda uses the
+        // empty environment constant 0.
+        code := new_ir_var("_fncode", alloc_type(TYP_PTR, TI_INT, 0))
+        emit(IR_FNADDR, code, func_link(fi), 0, 0, 0)
+        envobj : ., mut = -1
+        cc := closure_cap_count_of(fi)
+        // The checker's semantic materialization decision: eliminated closures
+        // (zero captures, or a capturing closure that is never used) carry the
+        // empty environment constant; local/long keep the arena environment.
+        md := closure_mat_decision_of(fi)
+        if cc == 0 || md == 0:
+            envobj = new_ir_var("_fnenv0", TI_INT)
+            emit(IR_CONST, envobj, 0, 0, 0, TI_INT)
+        else:
+            envobj = new_ir_var("_env", TI_INT)
+            emit(IR_ALLOC_ARRAY, envobj, cc, 0, 0, 0)
+            ci : ., mut = 0
+            loop:
+                if ci >= cc:
+                    break
+                cap_ni := closure_cap_name_at(fi, ci)
+                cv : ., mut = gen_expr(alloc_node(EXPR_IDENT, 0, 0, 0, cap_ni, 0, 0, ast_lo(node), ast_hi(node)))
+                cv = force_if_thunk(cv)
+                ev : ., mut = cv
+                if closure_cap_mut_at(fi, ci) != 0:
+                    cell := new_ir_var("_capcell", TI_INT)
+                    emit(IR_ALLOC_ARRAY, cell, 1, 0, 0, 0)
+                    emit(IR_STORE_INDEX, -1, cell, cv, 0, TI_INT)
+                    ev = cell
+                emit(IR_STORE_INDEX, -1, envobj, ev, ci, TI_INT)
+                ci = ci + 1
+        return gen_fnval_object(code, envobj)
 
     // Return
     if ast_kind(node) == EXPR_YIELD:
         val_node := ast_a(node)
+        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
+            println("[yield] flow=" + int_str(g_cur_flow))
         val_var : ., mut = -1
         if val_node >= 0:
             val_var = gen_expr(val_node)
             val_var = force_if_thunk(val_var)
-        if g_cur_flow != 0 && g_program_has_conc != 0:
-            // Coroutine flow: publish the yielded value to the driver and
-            // suspend. The fiber preserves arbitrary control flow/locals, so
-            // no AST/CPS splitting is needed.
-            if val_var < 0:
-                val_var = new_ir_var("yield_unit", TI_INT)
-                emit(IR_CONST, val_var, 0, 0, 0, TI_INT)
-            emit(IR_CALL, -1, val_var, 1, str_intern("conc_flow_yield"), TI_UNIT)
-            return -1
+        // Flow/yield annotation is observable via g_cur_flow, but the yield
+        // emission keeps the established IR_YIELD + conc_yield shape. The
+        // dedicated coroutine send path is a separate follow-up task; changing
+        // it here regressed the existing flow suite.
         emit(IR_YIELD, -1, val_var, 0, 0, 0)
-        // On the conc mapping a yield is a real activation switch point. The
-        // value move above stays for the flow/stream reading of yield.
+        // On the conc mapping a yield is a real activation switch point and the
+        // yielded value must reach the activation's yield channel. conc_yield
+        // alone only reschedules; conc_flow_yield(v) sends first, then yields.
         if g_program_has_conc != 0:
-            emit(IR_CALL, -1, -1, 0, str_intern("conc_yield"), TI_UNIT)
+            if val_var >= 0:
+                emit(IR_CALL, -1, val_var, 1, str_intern("conc_flow_yield"), TI_UNIT)
+            else:
+                emit(IR_CALL, -1, -1, 0, str_intern("conc_yield"), TI_UNIT)
         return -1  // yield suspends — no return value for caller
 
     if ast_kind(node) == EXPR_AWAIT:
         val_node := ast_a(node)
+        if str_eq(get_env("CORE_M2_CONC"), "1") != 0:
+            asrc : ., mut = "<expr>"
+            if val_node >= 0 && ast_kind(val_node) == EXPR_IDENT:
+                asrc = istr_get(ast_int_val(val_node))
+            println("[await] source=" + asrc + " kind=" + int_str(ast_kind(val_node)))
+        // Direct `await go f(args)`: spawn then receive the result channel.
+        if val_node >= 0 && ast_kind(val_node) == EXPR_GO && ast_data(val_node) <= 0:
+            ch := gen_expr(val_node)
+            ret_ti : ., mut = TI_INT
+            gbody := ast_b(val_node)
+            if gbody >= 0 && ast_kind(gbody) == EXPR_CALL:
+                gc := ast_a(gbody)
+                if gc >= 0 && ast_kind(gc) == EXPR_IDENT:
+                    gfi := find_func(ast_int_val(gc))
+                    if gfi >= 0:
+                        ret_ti = fi_return_type(gfi)
+            dest := new_ir_var("await", ret_ti)
+            emit(IR_CALL, dest, ch, 1, str_intern("chan_recv"), ret_ti)
+            return dest
         val_var : ., mut = gen_expr(val_node)
         val_var = force_if_thunk(val_var)
-        dest := new_ir_var("await", TI_UNIT)
+        // The awaited value keeps its own type; a unit-typed slot made later
+        // arithmetic see `unit` and emitted wrong big-int operations (139).
+        dest := new_ir_var("await", irv_type(val_var))
         emit(IR_AWAIT, dest, val_var, 0, 0, 0)
         return dest
 
     if ast_kind(node) == EXPR_RETURN:
+        // Propagate a pending error before evaluating this return value.
+        if g_m2_on != 0 && g_m2_suppress == 0:
+            m2_emit_propagate_check()
+        // `return Err payload`: set the error channel and leave the function
+        // (the normal return value is a dummy zero; callers read the channel).
+        if g_m2_on != 0 && ast_a(node) >= 0:
+            rv := ast_a(node)
+            if ast_kind(rv) == EXPR_ENUM_CONSTRUCTOR:
+                if str_eq(istr_get(ast_a(rv)), "Err") != 0:
+                    arg0 := ast_b(rv)
+                    pv : ., mut = -1
+                    if arg0 >= 0:
+                        pv = gen_expr(ast_a(arg0))
+                        pv = force_if_thunk(pv)
+                    m2_set_err(pv)
+                    m2_emit_zero_return()
+                    return -1
         if ast_a(node) >= 0:
             val_node := ast_a(node)
             val_var : ., mut = gen_expr(val_node)
             val_var = force_if_thunk(val_var)
+            // A callee may have failed while evaluating the returned value.
+            if g_m2_on != 0 && g_m2_suppress == 0:
+                m2_emit_propagate_check()
             // char/bool are raw words; an int-declared return needs the tagged
             // form at the ABI boundary (`return s[0]` used to crash at exit).
             if g_cur_ret_ti == TI_INT && (irv_type(val_var) == TI_CHAR || irv_type(val_var) == TI_BOOL):
@@ -5966,9 +6387,7 @@ fn gen_expr(node: int) -> int:
             slv := slice_len_var_get(len_obj)
             if slv >= 0:
                 return slv
-            check_error(EC_TK_FOR_ITER,
-                "cannot determine slice length for property '.len'",
-                ast_line(node), ast_col(node))
+            check_error(EC_TK_FOR_ITER, "cannot determine slice length for property '.len'", ast_line(node), ast_col(node))
             return new_ir_var("len", TI_INT)
         obj_var : ., mut = gen_expr(ast_a(node))
         obj_var = force_if_thunk(obj_var)
@@ -6033,6 +6452,23 @@ fn gen_expr(node: int) -> int:
         arr_var = force_if_thunk(arr_var)
         idx_node := ast_b(node)
         idx_kind := ast_kind(idx_node)
+        // Tuple element access uses the packed-field layout, exactly like the
+        // numeric-field form `p.0`. The checker has already validated the
+        // compile-time index and put the element type row in ast_c.
+        if get_type_kind(irv_type(arr_var)) == TYP_TUPLE && idx_kind == EXPR_INT:
+            ti := irv_type(arr_var)
+            idx := ast_int_val(idx_node)
+            v := new_ir_var("tuple_elem", TI_INT)
+            irv_set_type(v, tuple_index_read_form(node))
+            off := target_introspect_tuple_field_offset(ti, idx)
+            w := target_introspect_tuple_field_width(ti, idx)
+            if off >= 0 && w > 0:
+                emit(IR_LOAD_FIELD, v, arr_var, w, off, 0)
+            else if off >= 0:
+                emit(IR_CONST, v, 0, 0, 0, TI_UNIT)
+            else:
+                emit(IR_LOAD_FIELD, v, arr_var, 0, idx, 0)
+            return v
         arr_len_lit : ., mut = arr_len_lit_of(arr_var)
         arr_data : ., mut = arr_var
         if is_slice_hdr(arr_var) != 0:
@@ -6221,6 +6657,8 @@ fn gen_expr(node: int) -> int:
 
     // Array literal
     if ast_kind(node) == EXPR_ARRAY:
+        if array_has_spread(node) != 0:
+            return gen_spread_array(node)
         // F5 契约（见 parser.cr 下标分支）：a=首 wrapper（连续）、b=元素个数；wrapper.a=元素值
         // 节点（gen_expr 对 EXPR_NONE 前向）。逐 wrapper 解引用，不得按偏移直取相邻节点。
         ati := ast_ti_get(node)
@@ -6306,6 +6744,7 @@ fn gen_expr(node: int) -> int:
         return -1
     if ast_kind(node) == EXPR_UNSAFE:
         sg_alloc_push(SG_UNSAFE)
+        sg_set_ast_node(node)
         arena_var := new_ir_var("_arena", TI_INT)
         cell_store(g_sg_arena_var, (g_sg_count - 1) * 8, arena_var)
         emit(IR_ARENA_NEW, arena_var, 0, 0, 0, 0)
@@ -6323,12 +6762,23 @@ fn gen_expr(node: int) -> int:
         source_ti := irv_type(inner_var)
         if get_type_kind(target_ti) == TYP_PTR:
             source_kind := get_type_kind(source_ti)
+            tgt_mut := ptr_mut(get_type_extra(target_ti))
             asp : ., mut = 1
+            src_mut : ., mut = tgt_mut
             if source_kind == TYP_PTR:
-                asp = get_type_extra(source_ti)
-            else if source_kind == TYP_REF || is_byte_buf_var(inner_var) != 0:
+                asp = ptr_asp(get_type_extra(source_ti))
+                src_mut = ptr_mut(get_type_extra(source_ti))
+            else if source_kind == TYP_REF:
                 asp = 0
-            target_ti = alloc_type(TYP_PTR, get_type_data(target_ti), asp)
+                src_mut = get_type_extra(source_ti)
+            else if is_byte_buf_var(inner_var) != 0:
+                asp = 0
+                src_mut = 1
+            if src_mut < tgt_mut:
+                // The checker already reported the permission upgrade; keep the
+                // IR row well typed so diagnostics do not cascade.
+                src_mut = tgt_mut
+            target_ti = alloc_type(TYP_PTR, get_type_data(target_ti), ptr_extra(asp, src_mut))
         // int -> dex lands in the exact form (scaled by 10^6). A store into an
         // `apx` slot converts it through dex_store_adjust like any other dex
         // value.
@@ -6392,6 +6842,11 @@ fn gen_expr(node: int) -> int:
     if ast_kind(node) == EXPR_STMT:
         gen_expr(ast_a(node))
         return -1
+    // V6 catch post-clause: execute the caught expression/statement with
+    // propagation suppressed, then dispatch the error payload against the
+    // recovery arms when the channel is set.
+    if ast_kind(node) == V6_CATCH_STMT || ast_kind(node) == V6_CATCH_EXPR:
+        return m2_gen_catch(node)
     if ast_kind(node) == EXPR_TUPLE:
         // Tuple: allocate array for N elements, store each
         // F5 契约：a=首 wrapper（g_ast 中连续）、b=元素个数；wrapper.a = 元素值节点
@@ -6885,8 +7340,12 @@ fn ir_gen_func(fi: int):
     if fi_generic_count(fi) > 0:
         return
     g_cir_has_match = 0
+    fn_cell_reset()
     fn_node := fi_ast_node(fi)
     name_idx := ast_a(fn_node)
+    g_m2_in_main = 0
+    if str_eq(istr_get(name_idx), "main") != 0:
+        g_m2_in_main = 1
     g_no_auto_arena = is_arena_infra_name(name_idx)
     g_emit_preempt_ticks = 0
     g_emit_since_tick = 0
@@ -6907,6 +7366,8 @@ fn ir_gen_func(fi: int):
     ret_ti := fi_return_type(fi)
     body := ast_data(fn_node)
     g_cur_flow = scan_for_yield(body)
+    if g_cur_flow != 0 && str_eq(get_env("CORE_M2_CONC"), "1") != 0:
+        println("[flow] fn=" + istr_get(name_idx) + " params=" + int_str(param_count))
 
     // Record function metadata
     func_idx := g_ir_func_count
@@ -6916,6 +7377,13 @@ fn ir_gen_func(fi: int):
     cell_store(g_ir_func_instr_start, func_idx * 8, g_ir_instr_count)
     cell_store(g_ir_func_var_start, func_idx * 8, g_ir_var_count)
     cell_store(g_ir_func_param_count, func_idx * 8, param_count)
+
+    // @[spec] functions are proof-only: keep the function identity but emit no
+    // runtime parameters, variables or instructions.
+    if fn_has_spec_label(fi) != 0:
+        cell_store(g_ir_func_param_count, func_idx * 8, 0)
+        g_ir_func_count = func_idx + 1
+        return
 
     // Create IR vars for params
     pi : ., mut = 0
@@ -7042,6 +7510,23 @@ fn ir_gen_func(fi: int):
         inject_global_inits()
 
     // Generate body（记录返回 TI，EXPR_RETURN 的 dex 边界转换用）
+    cc := closure_cap_count_of(fi)
+    if cc > 0:
+        env_var := find_local(str_intern("__fnval_env"))
+        ci : ., mut = 0
+        loop:
+            if ci >= cc:
+                break
+            cap_ni := closure_cap_name_at(fi, ci)
+            cap_var := new_ir_var("_cap", TI_INT)
+            emit(IR_LOAD_INDEX, cap_var, env_var, 0, ci, 0)
+            if closure_cap_mut_at(fi, ci) != 0:
+                // Mutable capture: slot holds a pointer to the shared cell.
+                bind_local(cap_ni, cap_var)
+                fn_cell_add(cap_ni, cap_var)
+            else:
+                bind_local(cap_ni, cap_var)
+            ci = ci + 1
     g_cur_ret_ti = ret_ti
     // 返回类型节点是否 `dex?`（节点级零 alloc）。`-> dex?` 的
     // `ret_ti`（= `fi_return_type` 裸码）与 `type_val` 均为 0（`unpack_type(EXPR_OPTIONAL)`）
@@ -7060,8 +7545,18 @@ fn ir_gen_func(fi: int):
             rti := res_type_node(rtn)
             if rti >= 0 && rti < g_type_count && get_type_kind(rti) == TYP_OPTIONAL:
                 g_cur_ret_opt = 1
-    if body >= 0:
-        gen_expr(body)
+    bodyn : ., mut = body
+    if bodyn >= 0:
+        go_orig := go_thunk_meta(fi)
+        if go_orig >= 0:
+            gen_go_thunk_body(fi, go_orig, go_thunk_argc_of(fi))
+            bodyn = -1
+    if bodyn >= 0:
+        gen_expr(bodyn)
+    // A callee may have set the error channel on the function's last
+    // expression; leave the function with the channel still set.
+    if g_m2_on != 0 && g_m2_suppress == 0:
+        m2_emit_propagate_check()
     g_cur_flow = 0
     g_cur_ret_ti = -1
     g_cur_ret_opt = 0
@@ -7600,6 +8095,7 @@ fn ir_gen_globals():
     reg_one_global(str_intern("g_arena_free_list"))
     g_cur_lib = saved_lib
     reg_optrep_globals()
+    reg_m2_globals()
 
 // 表示方式初始化（两条 IR 生成入口都必须先调：ir_gen_all 批量路径 + main.cr 文件路径
 // （逐函数 + .cir 缓存），后者不经过本文件的批量入口，漏调即侧表未分配）。位置：
@@ -7615,6 +8111,338 @@ fn optrep_begin():
     g_cur_ret_opt = 0
     optrep_prescan()
     optrep_addr_prescan()
+    m2_begin()
+
+// M2 runtime error channel: an error flag + payload value carried through two
+// hidden globals. The channel is materialized only for programs that use
+// `Err`/`catch`, so unrelated programs (and their `.ccr`/ELF) keep zero
+// footprint. The `.ccr` format itself is unchanged (two ordinary globals).
+fn m2_prescan():
+    g_m2_on = 0
+    i : ., mut = 0
+    loop:
+        if i >= g_ast_count:
+            break
+        k := ast_kind(i)
+        if k == V6_CATCH_STMT || k == V6_CATCH_EXPR:
+            g_m2_on = 1
+            break
+        if k == EXPR_ENUM_CONSTRUCTOR:
+            if str_eq(istr_get(ast_a(i)), "Err") != 0:
+                g_m2_on = 1
+                break
+        i = i + 1
+
+fn m2_begin():
+    g_m2_err_flag = -1
+    g_m2_err_value = -1
+    g_m2_suppress = 0
+    m2_prescan()
+
+fn m2_flag_ne_zero() -> int:
+    fv := m2_load_cell(g_m2_err_flag)
+    z := new_ir_var("_m2z", TI_INT)
+    emit(IR_CONST, z, 0, 0, 0, TI_INT)
+    ne := new_ir_var("_m2ne", TI_BOOL)
+    emit(IR_BINARY, ne, fv, z, OP_NE, 0)
+    return ne
+
+fn m2_load_cell(cell: int) -> int:
+    v := new_ir_var("_m2ld", TI_INT)
+    emit(IR_LOAD, v, cell, 0, 0, TI_INT)
+    return v
+
+fn m2_emit_zero_return():
+    if g_cur_ret_ti == TI_UNIT || g_cur_ret_ti < 0:
+        emit(IR_RETURN, -1, -1, 0, 0, 0)
+        return
+    v := new_ir_var("_m2ret", g_cur_ret_ti)
+    // main's unhandled error completion is observable as a non-zero exit
+    // status; other frames return a dummy zero and keep the channel set.
+    rv : ., mut = 0
+    if g_m2_in_main != 0:
+        rv = 1
+    emit(IR_CONST, v, rv, 0, 0, g_cur_ret_ti)
+    emit(IR_RETURN, -1, v, 0, 0, 0)
+
+// Propagate an already-set error: `if err: return <zero>` (the flag/payload stay
+// set for the caller). Suppressed inside a catch's own inner expression so the
+// catch can observe the flag.
+fn m2_emit_propagate_check():
+    if g_m2_on == 0 || g_m2_suppress != 0:
+        return
+    ne := m2_flag_ne_zero()
+    cont := new_label()
+    ret := new_label()
+    emit_cond_match(ne, cont, ret)
+    emit(IR_LABEL, -1, ret, 0, 0, 0)
+    m2_emit_zero_return()
+    emit(IR_LABEL, -1, cont, 0, 0, 0)
+
+fn m2_set_err(payload_var: int):
+    one := new_ir_var("_m2one", TI_INT)
+    emit(IR_CONST, one, 1, 0, 0, TI_INT)
+    emit(IR_STORE, -1, g_m2_err_flag, one, 0, 0)
+    if payload_var >= 0:
+        emit(IR_STORE, -1, g_m2_err_value, payload_var, 0, 0)
+
+fn m2_clear_err():
+    z := new_ir_var("_m2clr", TI_INT)
+    emit(IR_CONST, z, 0, 0, 0, TI_INT)
+    emit(IR_STORE, -1, g_m2_err_flag, z, 0, 0)
+
+// Handler pattern test against the error payload value. Returns a bool var.
+fn m2_pattern_cond(pat: int, val: int) -> int:
+    if pat < 0:
+        one := new_ir_var("_m2t", TI_BOOL)
+        emit(IR_CONST, one, 1, 0, 0, TI_BOOL)
+        return one
+    k := ast_kind(pat)
+    if k == EXPR_WILDCARD || k == EXPR_IDENT:
+        one := new_ir_var("_m2t", TI_BOOL)
+        emit(IR_CONST, one, 1, 0, 0, TI_BOOL)
+        return one
+    if k == EXPR_ENUMPAT:
+        variant_ni := get_variant_name_idx(ast_a(pat))
+        tag := new_ir_var("_m2tag", TI_INT)
+        emit(IR_LOAD_ENUM_TAG, tag, val, 0, 0, 0)
+        want := new_ir_var("_m2want", TI_INT)
+        emit(IR_CONST, want, variant_ni, 0, 0, TI_INT)
+        cmp := new_ir_var("_m2cmp", TI_BOOL)
+        emit(IR_BINARY, cmp, tag, want, OP_EQ, 0)
+        return cmp
+    if k == EXPR_STRING:
+        idx := ast_int_val(pat)
+        track_str(idx)
+        a0 := new_ir_var("_m2s0", TI_STR)
+        a1 := new_ir_var("_m2s1", TI_STR)
+        emit(IR_STORE, -1, a0, val, 0, 0)
+        emit(IR_CONST, a1, idx, 0, 0, TI_STR)
+        eq := new_ir_var("_m2seq", TI_BOOL)
+        emit(IR_CALL, eq, a0, 2, str_intern("str_eq"), TI_BOOL)
+        return eq
+    if k == EXPR_INT || k == EXPR_BOOL || k == EXPR_CHAR:
+        want := new_ir_var("_m2lit", TI_INT)
+        emit(IR_CONST, want, ast_int_val(pat), 0, 0, TI_INT)
+        cmp := new_ir_var("_m2lcmp", TI_BOOL)
+        emit(IR_BINARY, cmp, val, want, OP_EQ, 0)
+        return cmp
+    one := new_ir_var("_m2t", TI_BOOL)
+    emit(IR_CONST, one, 1, 0, 0, TI_BOOL)
+    return one
+
+fn m2_bind_pattern(pat: int, val: int):
+    if pat < 0:
+        return
+    k := ast_kind(pat)
+    if k == EXPR_IDENT:
+        nn := ast_int_val(pat)
+        if str_eq(istr_get(nn), "_") == 0:
+            bind_local(nn, val)
+        return
+    if k == EXPR_ENUMPAT:
+        c := ast_c(pat)
+        i : ., mut = 0
+        loop:
+            if i >= c:
+                return
+            sub := sh_match_payload_root(pat, i)
+            fv := new_ir_var("_m2pay", TI_INT)
+            emit(IR_LOAD_FIELD, fv, val, 0, i + 1, 0)
+            m2_bind_pattern(sub, fv)
+            i = i + 1
+
+fn m2_gen_catch(node: int) -> int:
+    inner := ast_a(node)
+    arms := ast_b(node)
+    g_m2_suppress = g_m2_suppress + 1
+    iv := gen_expr(inner)
+    g_m2_suppress = g_m2_suppress - 1
+    if g_m2_on == 0:
+        return iv
+    rti : ., mut = TI_INT
+    if iv >= 0:
+        rti = irv_type(iv)
+    res := new_ir_var("_catch", rti)
+    if iv >= 0:
+        emit(IR_STORE, -1, res, iv, 0, 0)
+    else:
+        z0 := new_ir_var("_catch0", rti)
+        emit(IR_CONST, z0, 0, 0, 0, rti)
+        emit(IR_STORE, -1, res, z0, 0, 0)
+    end_lbl := new_label()
+    arms_lbl := new_label()
+    ne := m2_flag_ne_zero()
+    emit_cond_match(ne, end_lbl, arms_lbl)
+    emit(IR_LABEL, -1, arms_lbl, 0, 0, 0)
+    push_ir_scope()
+    errv := m2_load_cell(g_m2_err_value)
+    a : ., mut = arms
+    loop:
+        if a < 0:
+            break
+        pat := ast_a(a)
+        body := ast_b(a)
+        cond := m2_pattern_cond(pat, errv)
+        matched := new_label()
+        nextl := new_label()
+        emit_cond_match(cond, nextl, matched)
+        emit(IR_LABEL, -1, matched, 0, 0, 0)
+        m2_bind_pattern(pat, errv)
+        m2_clear_err()
+        bv := gen_expr(body)
+        if bv >= 0:
+            emit(IR_STORE, -1, res, bv, 0, 0)
+        emit(IR_JUMP, -1, end_lbl, 0, 0, 0)
+        emit(IR_LABEL, -1, nextl, 0, 0, 0)
+        a = ast_c(a)
+    pop_ir_scope()
+    // No recovery arm matched: the flag/payload stay set; the enclosing block
+    // sees the flag and propagates.
+    emit(IR_LABEL, -1, end_lbl, 0, 0, 0)
+    return res
+
+// M2 indirect call through a function value. The value is a code reference; a
+// non-capturing environment is the constant 0. The hidden environment is passed
+// as argument 0, before the explicit arguments (I1 ABI).
+fn gen_fnval_call(node: int, func_node: int, first_arg: int, arg_count: int) -> int:
+    fv : ., mut = gen_expr(func_node)
+    fv = force_if_thunk(fv)
+    if str_eq(get_env("CORE_M2_DYNCALL"), "1") != 0:
+        cname : ., mut = "<expr>"
+        cand : ., mut = "UNKNOWN"
+        if func_node >= 0 && ast_kind(func_node) == EXPR_IDENT:
+            cname = istr_get(ast_int_val(func_node))
+            cand = fnval_cand_display(ast_int_val(func_node))
+        println("[dyncall] callee=" + cname + " candidates=" + cand)
+    code := new_ir_var("_fncode", alloc_type(TYP_PTR, TI_INT, 0))
+    emit(IR_LOAD_INDEX, code, fv, 0, 0, 0)
+    env := new_ir_var("_fnenv", TI_INT)
+    emit(IR_LOAD_INDEX, env, fv, 0, 1, 0)
+    argc2 := arg_count + 1
+    temps := alloc(argc2 * 8)
+    cell_store(temps, 0, env)
+    an : ., mut = first_arg
+    i : ., mut = 1
+    loop:
+        if an < 0 || i >= argc2:
+            break
+        av : ., mut = gen_expr(ast_a(an))
+        av = force_if_thunk(av)
+        cell_store(temps, i * 8, av)
+        i = i + 1
+        an = ast_b(an)
+    base : ., mut = -1
+    i = 0
+    loop:
+        if i >= argc2:
+            break
+        tv := cell_load(temps, i * 8)
+        pv := new_ir_var("_farg", irv_type(tv))
+        if i == 0:
+            base = pv
+        emit(IR_STORE, -1, pv, tv, 0, 0)
+        i = i + 1
+    ret_ti : ., mut = TI_INT
+    sig := ast_data(node)
+    if sig >= 0 && is_fn_ti(sig):
+        ret_ti = fn_sig_ret_ti(sig)
+    dest := new_ir_var("_fncall", ret_ti)
+    emit(IR_CALL_IND, dest, code, base, argc2)
+    return dest
+
+fn gen_fnval_object(code: int, env: int) -> int:
+    if str_eq(get_env("CORE_M2_ESCAPE"), "1") != 0:
+        println("[escape] fnval env=HEAP status=UNKNOWN")
+    obj := new_ir_var("_fnval", TI_INT)
+    emit(IR_ALLOC_ARRAY, obj, 2, 0, 0, 0)
+    emit(IR_STORE_INDEX, -1, obj, code, 0, TI_INT)
+    emit(IR_STORE_INDEX, -1, obj, env, 1, TI_INT)
+    return obj
+
+fn go_thunk_meta(fi: int) -> int:
+    i : ., mut = 0
+    loop:
+        if i >= g_go_thunk_count:
+            return -1
+        if cell_load(g_go_thunk_fis, i * 8) == fi:
+            return cell_load(g_go_thunk_origs, i * 8)
+        i = i + 1
+    return -1
+
+fn go_thunk_argc_of(fi: int) -> int:
+    i : ., mut = 0
+    loop:
+        if i >= g_go_thunk_count:
+            return 0
+        if cell_load(g_go_thunk_fis, i * 8) == fi:
+            return cell_load(g_go_thunk_argcs, i * 8)
+        i = i + 1
+    return 0
+
+// Emit the hidden multi-arg go thunk body: unpack raw 8-byte slots according to
+// the original parameter types, then call the original function.
+fn gen_go_thunk_body(fi: int, orig_fi: int, argc: int):
+    packed := find_local(str_intern("__go_packed"))
+    if packed < 0:
+        return
+    vals := alloc(argc * 8)
+    i : ., mut = 0
+    loop:
+        if i >= argc:
+            break
+        a0 := new_ir_var("_go_a0", TI_INT)
+        emit(IR_STORE, -1, a0, packed, 0, 0)
+        a1 := new_ir_var("_go_a1", TI_INT)
+        emit(IR_CONST, a1, i * 8, 0, 0, TI_INT)
+        v : ., mut = -1
+        if fi_param_type(orig_fi, i) == TY_STRING:
+            v = new_ir_var("_go_str", TI_STR)
+            emit(IR_CALL, v, a0, 2, str_intern("load_str_ptr"), TI_STR)
+        else:
+            v = new_ir_var("_go_int", TI_INT)
+            emit(IR_CALL, v, a0, 2, str_intern("cell_load"), TI_INT)
+        cell_store(vals, i * 8, v)
+        i = i + 1
+    base : ., mut = -1
+    i = 0
+    loop:
+        if i >= argc:
+            break
+        pv := new_ir_var("_go_av", irv_type(cell_load(vals, i * 8)))
+        if i == 0:
+            base = pv
+        emit(IR_STORE, -1, pv, cell_load(vals, i * 8), 0, 0)
+        i = i + 1
+    dest := new_ir_var("_go_ret", fi_return_type(orig_fi))
+    emit(IR_CALL, dest, base, argc, fi_name(orig_fi), fi_return_type(orig_fi))
+    emit(IR_RETURN, -1, dest, 0, 0, 0)
+
+// Function-local mutable-capture cells: the closure body binds the captured
+// name to a shared cell pointer, and reads/writes go through cell[0].
+fn fn_cell_reset():
+    g_fn_cell_count = 0
+    if g_fn_cell_alloc == 0:
+        g_fn_cell_names = alloc(128 * 8)
+        g_fn_cell_vars = alloc(128 * 8)
+        g_fn_cell_alloc = 1
+
+fn fn_cell_add(name_ni: int, cell_var: int):
+    if g_fn_cell_count >= 128:
+        return
+    cell_store(g_fn_cell_names, g_fn_cell_count * 8, name_ni)
+    cell_store(g_fn_cell_vars, g_fn_cell_count * 8, cell_var)
+    g_fn_cell_count = g_fn_cell_count + 1
+
+fn fn_cell_find(name_ni: int) -> int:
+    i : ., mut = 0
+    loop:
+        if i >= g_fn_cell_count:
+            return -1
+        if cell_load(g_fn_cell_names, i * 8) == name_ni:
+            return cell_load(g_fn_cell_vars, i * 8)
+        i = i + 1
+    return -1
 
 // Address-taken prescan, one pass over the AST, collecting the name indexes of all
 // address-taken identifiers. A criterion is `&ident`, where UOP_REF's operand is
@@ -7728,6 +8556,14 @@ fn reg_optrep_globals():
             g_optrep_arg_cell0 = cv
         j = j + 1
     g_optrep_arg_count = maxp
+
+fn reg_m2_globals():
+    g_m2_err_flag = -1
+    g_m2_err_value = -1
+    if g_m2_on == 0:
+        return
+    g_m2_err_flag = reg_hidden_global(str_intern("__m2_err_flag"))
+    g_m2_err_value = reg_hidden_global(str_intern("__m2_err_value"))
 
 // --- AST walk: patch method call names for monomorphization ---
 
@@ -8092,9 +8928,10 @@ fn ir_gen_all():
             break
         if fi_generic_count(i) > 0:
             i = i + 1
-            continue
+            next
         ir_func_idx := g_ir_func_count
         df_begin_func(ir_func_idx)
+        sg_set_ast_node(fi_ast_node(i))
         ir_gen_func(i)
         df_end_func(ir_func_idx)
         i = i + 1

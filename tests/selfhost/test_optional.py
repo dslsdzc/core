@@ -152,6 +152,17 @@ def case_dual_softdiag(name, source, expect_rc, diag="B04"):
             return False
     finally:
         _cleanup(srcc, outc, outc + ".ccr")
+    if diag == "TK01":
+        # TK01 is a hard diagnostic; it must block build and leave no artifact.
+        rb, outb, srcb = _compile(source, cmd="build")
+        try:
+            if rb.returncode == 0 or os.path.exists(outb):
+                print(f"[FAIL] {name}: TK01 硬错误应阻断 build，实得 rc={rb.returncode} artifact={os.path.exists(outb)}")
+                return False
+            print(f"[PASS] {name}: TK01 阻断 build（无产物）")
+            return True
+        finally:
+            _cleanup(srcb, outb, outb + ".ccr")
     r, rr = build_and_run(source)
     if rr is None:
         print(f"[FAIL] {name}: compile rc={r.returncode}: {r.stdout}{r.stderr}")

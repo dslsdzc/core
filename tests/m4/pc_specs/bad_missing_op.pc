@@ -1,0 +1,8 @@
+pc-spec 1
+graph bad-missing-op
+region 10
+kind FIXPT
+carrier 0 1
+leq 0 0
+leq 0 1
+leq 1 1

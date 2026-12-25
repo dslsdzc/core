@@ -354,7 +354,7 @@ fn conc_plan_emit_write(path: string) -> int:
                         // Part of the lowered range-go loop; the range record
                         // already describes it.
                         i = i + 1
-                        continue
+                        next
                     if iri_s2(ii) != 2:
                         return _conc_emit_error("sched_go arity is not 2")
                     if _conc_emit_in_nested(ii) != 0:
@@ -369,7 +369,7 @@ fn conc_plan_emit_write(path: string) -> int:
                     if str_eq(name, "chan_make") != 0:
                         if range_mode != 0:
                             i = i + 1
-                            continue
+                            next
                         if iri_s2(ii) != 2:
                             return _conc_emit_error("chan_make arity is not 2")
                         if _conc_emit_in_nested(ii) != 0:
@@ -459,13 +459,27 @@ fn conc_plan_emit_write(path: string) -> int:
     if target_fi < 0:
         return _conc_emit_error("cannot find go target function")
     go_params := cell_load(g_ir_func_param_count, target_fi * 8)
-    if go_params < 0 || go_params > 1:
-        return _conc_emit_error("go target must take zero or one parameter")
+    tgt_name := istr_get(fi_name(target_fi))
+    tgt_link := istr_get(func_link(target_fi))
+    faddr_name := istr_get(go_fn_ni)
+    multi_go : ., mut = 0
+    if str_len(tgt_name) > 5:
+        if str_eq(str_sub(tgt_name, 0, 5), "__go$") != 0:
+            multi_go = 1
+    if multi_go == 0 && str_len(tgt_link) > 5:
+        if str_eq(str_sub(tgt_link, 0, 5), "__go$") != 0:
+            multi_go = 1
+    if multi_go == 0 && str_len(faddr_name) > 5:
+        if str_eq(str_sub(faddr_name, 0, 5), "__go$") != 0:
+            multi_go = 1
+    if multi_go == 0:
+        if go_params < 0 || go_params > 1:
+            return _conc_emit_error("go target must take zero or one parameter")
     bind_ch : ., mut = -1
-    if go_params == 1:
+    if go_params == 1 && multi_go == 0:
         param_var := cell_load(g_ir_func_var_start, target_fi * 8)
         if irv_type(param_var) != TI_STR:
-            return _conc_emit_error("go target parameter must be a string/channel")
+            return _conc_emit_error("go target parameter must be a string/channel (target=" + tgt_name + ")")
         if go_arg_var >= 0:
             if _conc_emit_const_before(go_arg_var, go_call_ii, start) != CONC_EMIT_UNKNOWN:
                 return _conc_emit_error("literal or missing go argument is not supported")

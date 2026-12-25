@@ -37,8 +37,12 @@ def _no_core_dump():
 
 
 def cc(args, ccbin=None, timeout=180):
+    # This suite pins the historical corpus (v4 cast/struct syntax); the M0
+    # strict default is opted out explicitly, matching the CI test jobs.
+    env = dict(os.environ, CORE_LEGACY="1")
     return subprocess.run([str(ccbin or COREC)] + args, cwd=BASE, capture_output=True,
-                          text=True, timeout=timeout, preexec_fn=_no_core_dump)
+                          text=True, timeout=timeout, preexec_fn=_no_core_dump,
+                          env=env)
 
 
 def clean():
@@ -81,6 +85,34 @@ def build_ok(name, src_path, want_codes=()):
          f"rc={r.returncode} art={out.exists()} codes={[c for c in want_codes]}")
 
 
+def build_blocked(name, src_path, want_codes=()):
+    out = TMP / f"{name}.bin"
+    for f in (out, Path(str(out) + ".ccr")):
+        if f.exists():
+            f.unlink()
+    clean()
+    r = cc(["build", str(src_path), "-o", str(out), "--static"])
+    txt = r.stdout + r.stderr
+    okc = all(f"error[{c}]" in txt for c in want_codes) if want_codes else True
+    t.ok(f"neg_{name}",
+         r.returncode == 1 and not out.exists() and okc,
+         f"rc={r.returncode} art={out.exists()} codes={[c for c in want_codes]}")
+
+
+def build_warn(name, src_path, code):
+    out = TMP / f"{name}.bin"
+    for f in (out, Path(str(out) + ".ccr")):
+        if f.exists():
+            f.unlink()
+    clean()
+    r = cc(["build", str(src_path), "-o", str(out), "--static"])
+    txt = r.stdout + r.stderr
+    t.ok(f"warn_{name}",
+         r.returncode == 0 and out.exists()
+         and f"warning[{code}]" in txt and f"error[{code}]" not in txt,
+         f"rc={r.returncode} art={out.exists()} warning={f'warning[{code}]' in txt}")
+
+
 # ── TF01（A₂ 撤条；2026-09-18）：根因正控 + 负控（「撤条 ≠ 放行」）────────────
 clean()
 _r = cc(["check", "tests/suite/chan_test.cr"])
@@ -97,9 +129,9 @@ build_ok("tf01_build_clean", "tests/suite/chan_test.cr")
 #     两条合起来才是「放宽后指针形态干净通过」这句话；
 #   · **`build` 面**保留 `build_ok`（固定「能过 + 有产物」那一半）。
 # 实测（本次基点）：级联夹具 check rc=1 · TF07×2 · TB01×1；build rc=0 · 产物 通过 · TF07×2 · TB01×1。
-build_ok("tf07_tb01", write("tf07_tb01_cascade",
-                            'fn main() -> int:\n    s := "a"\n    t := "b"\n    return @raw_int(s) - @raw_int(t)\n'),
-         ("TF07", "TB01"))
+build_blocked("tf07_tb01", write("tf07_tb01_cascade",
+                                'fn main() -> int:\n    s := "a"\n    t := "b"\n    return @raw_int(s) - @raw_int(t)\n'),
+              ("TF07", "TB01"))
 clean()
 _r = cc(["check", "tests/suite/ptr_ref_first.cr"])
 t.ok("pos_tf07_tb01_ptr_check_clean",
@@ -150,16 +182,24 @@ clean()
 _r = cc(["check", str(_s2_dex)])
 t.ok("s2_raw_int_dex_ok", _r.returncode == 0, f"check rc={_r.returncode}")
 tm04 = write("tm04", "enum Color:\n    Red, Green, Blue\nfn main() -> int:\n    c := Red()\n    return match c:\n        Red => 1, Red => 2, Green => 3, Blue => 4,\n")
-build_ok("tm04", tm04, ("TM04",))
+build_warn("tm04", tm04, "TM04")
 tk01 = write("tk01", "\nfn main() -> int:\n    x := 5\n    return x[0]\n")
-build_ok("tk01", tk01, ("TK01",))
+build_blocked("tk01", tk01, ("TK01",))
 build_ok("b04", "tests/suite/ptr_arith.cr")
 
 # ── 正控 7-9：scope=check 三条 check 面不变（rc=1） ─────────────────────
 # collections.cr 已在 V4 迁移中修好（不再含 N01），因此 N01 用显式探针。
 _n01_probe = write("scope_n01", "fn main() -> int:\n    return nosuchname\n")
+# fmt.cr 已在 V6 迁移中 check 干净，因此 N11 也用显式探针（重复函数定义在
+# check 面是 N11，rc=1）。
+_n11_probe = write(
+    "scope_n11",
+    "fn dup() -> int:\n    return 1\n\n"
+    "fn dup() -> int:\n    return 2\n\n"
+    "fn main() -> int:\n    return dup()\n",
+)
 for nm, f in (("n01", str(_n01_probe)), ("n06", "src/stdlib/trace.cr"),
-              ("n11", "src/stdlib/fmt.cr")):
+              ("n11", str(_n11_probe))):
     clean()
     r = cc(["check", f])
     t.ok(f"pos_scope_check_{nm}", r.returncode == 1, f"check rc={r.returncode}（不变）")
@@ -187,6 +227,13 @@ neg("type_tk05", write("tk05", "fn main() -> int:\n    arr := [1, 2, 3]\n    s :
 neg("safety_tu03", write("tu03", "fn main() -> int:\n    p := 4096 cast *int\n    return *p\n"), "TU03")
 # TF01 撤条后的**负控**（A₂）：真 TF01（string 值返 int 声明）⇒ 仍阻断（rc=1 + 零产物）——「撤条 ≠ 放行」
 neg("type_tf01", write("tf01", 'fn main() -> int:\n    s := "x"\n    return s\n'), "TF01")
+neg("type_tb01", write("tb01", 'fn main() -> int:\n    return "a" - "b"\n'), "TB01")
+neg("type_tf07_user_arg",
+    write("tf07_user", 'fn take(x: int) -> int:\n    return x\n\nfn main() -> int:\n    return take("a")\n'),
+    "TF07")
+neg("type_tk01",
+    write("tk01_direct", "fn main() -> int:\n    x := 5\n    return x[0]\n"),
+    "TK01")
 
 # ── 零产物 1：前端失败（P21）⇒ 无 ELF / 无 .ccr（并入 neg_syntax_p21 断言）──
 # ── 零产物 2：corearch 失败（stub）⇒ 本次 .ccr 被删 ─────────────────────

@@ -66,6 +66,21 @@ COREC_FILES = [
     'src/compiler/monomorph.cr',
     'src/compiler/pass.cr',
     'src/compiler/dataflow.cr',
+    # V6 M1: HDFG four-dimensional classification over the M1 graph facts
+    # (regions, data/state edges, intra-function control edges). Read-only dump
+    # channel; no backend or .ccr consumer.
+    'src/compiler/classify.cr',
+    # V6 M4 non-causal skeleton: SolutionSpace (S24), nested mapping-plan tree
+    # (S25), special-semantics capability registry (S27). Analysis-only; the
+    # objects are observed through the classification dump, no .ccr consumer.
+    'src/compiler/noncausal.cr',
+    # V6 M4-PC: Proof-Carrying Constraint Input (receipt gate, finite-lattice
+    # self-test, CSR1 inferred_property/fixed_point interface). Corec-only.
+    'src/compiler/proof_carrying.cr',
+    # V6 M4-PC producer: internal `.pc` input + `corec pc-verify`.
+    'src/compiler/pc_spec.cr',
+    # V6 M4-PC source producer: finite bool fixed-point loop recognition.
+    'src/compiler/pc_source.cr',
     'src/compiler/ccr_lower.cr',
     'src/compiler/ccr_io.cr',
     'src/lattice/ent_kernel.cr',
@@ -81,6 +96,9 @@ COREC_FILES = [
     'src/os/linux/runtime/chan.cr',
     'src/os/linux/runtime/sched.cr',
     'src/compiler/project.cr',
+    # M2 existence-structure field producer (v12 ENT). Corec-only: it reads the
+    # pointer/permission/region analyses that corearch does not link.
+    'src/compiler/existence_fields.cr',
     'src/stdlib/os.cr',
     'src/compiler/interp.cr',
     'src/compiler/dump.cr',

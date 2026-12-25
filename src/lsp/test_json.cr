@@ -42,12 +42,10 @@ fn check_bad(text: string):
 
 fn main() -> int:
     // Round-trip: object, array, and literals.
-    check_roundtrip("{\"a\": 1, \"b\": [true, null, \"x\"]}",
-        "{\"a\":1,\"b\":[true,null,\"x\"]}")
+    check_roundtrip("{\"a\": 1, \"b\": [true, null, \"x\"]}", "{\"a\":1,\"b\":[true,null,\"x\"]}")
 
     // Three levels of nested objects and arrays.
-    check_roundtrip("{\"a\": {\"b\": {\"c\": [1, 2, [3, 4]]}}}",
-        "{\"a\":{\"b\":{\"c\":[1,2,[3,4]]}}}")
+    check_roundtrip("{\"a\": {\"b\": {\"c\": [1, 2, [3, 4]]}}}", "{\"a\":{\"b\":{\"c\":[1,2,[3,4]]}}}")
 
     // String escapes: quote, backslash, and newline.
     check_roundtrip("\"a\\\"b\\\\c\\nd\"", "\"a\\\"b\\\\c\\nd\"")
@@ -64,8 +62,7 @@ fn main() -> int:
     pos := json_obj_get(root, "position")
     t_expect(pos >= 0, "obj_get: position found")
     ln := json_obj_get(pos, "line")
-    t_expect(ln >= 0 && json_get(ln, 0) == J_NUM && json_get(ln, 1) == 3,
-        "obj_get: line == 3")
+    t_expect(ln >= 0 && json_get(ln, 0) == J_NUM && json_get(ln, 1) == 3, "obj_get: line == 3")
     t_expect(json_obj_get(root, "nope") < 0, "obj_get: missing key -> -1")
 
     // Invalid inputs.
@@ -77,8 +74,7 @@ fn main() -> int:
 
     // Numbers: negative values and signed 64-bit boundaries.
     n := json_parse("-42")
-    t_expect(n >= 0 && json_get(n, 0) == J_NUM && json_get(n, 1) == -42,
-        "num: -42 -> J_NUM a=-42")
+    t_expect(n >= 0 && json_get(n, 0) == J_NUM && json_get(n, 1) == -42, "num: -42 -> J_NUM a=-42")
     t_expect(str_eq(json_stringify(n), "-42") != 0, "stringify: -42")
 
     // JSON object keys are last-wins, and signed 64-bit boundaries are valid.
@@ -87,10 +83,8 @@ fn main() -> int:
     t_expect(dx >= 0 && json_get(dx, 1) == 2, "obj_get: duplicate key last wins")
     min_i64 := json_parse("-9223372036854775808")
     max_i64 := json_parse("9223372036854775807")
-    t_expect(min_i64 >= 0 && json_get(min_i64, 1) == -9223372036854775808,
-        "num: INT64_MIN accepted")
-    t_expect(max_i64 >= 0 && json_get(max_i64, 1) == 9223372036854775807,
-        "num: INT64_MAX accepted")
+    t_expect(min_i64 >= 0 && json_get(min_i64, 1) == -9223372036854775808, "num: INT64_MIN accepted")
+    t_expect(max_i64 >= 0 && json_get(max_i64, 1) == 9223372036854775807, "num: INT64_MAX accepted")
     check_bad("9223372036854775808")
     check_bad("-9223372036854775809")
     check_bad("01")
@@ -109,8 +103,7 @@ fn main() -> int:
     // json_array_get: indexed access and out-of-bounds rejection.
     a := json_parse("[10, 20]")
     e0 := json_array_get(a, 0)
-    t_expect(e0 >= 0 && json_get(e0, 0) == J_NUM && json_get(e0, 1) == 10,
-        "array_get: [0] == 10")
+    t_expect(e0 >= 0 && json_get(e0, 0) == J_NUM && json_get(e0, 1) == 10, "array_get: [0] == 10")
     e1 := json_array_get(a, 1)
     t_expect(e1 >= 0 && json_get(e1, 1) == 20, "array_get: [1] == 20")
     t_expect(json_array_get(a, 2) < 0, "array_get: out of bounds -> -1")

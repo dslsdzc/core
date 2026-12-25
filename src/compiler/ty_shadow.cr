@@ -327,11 +327,12 @@ fn sh_term_of_ti(ti: int) -> int:
             fl = get_type_extra(ti)
         term = sh_seq_term(d1, fl)
     else if k1 == TYP_PTR:
-        // 同 PTR：元素加入序列（AK_PTR 槽 0 变型 = 不变，见 type_engine.cr 变型表）；
-        // extra（asp 地址空间位）不加入序列，与 legacy 的 PTR 分支（只比 data）同语义
+        // 序列 = [mut 标记, 元素项]：`*T` 与 `*mut T` 是不同身份（与 AK_REF 同式），
+        // ak 槽 0/1 都是不变槽。地址空间位（extra 的低位）不加入身份：tracked 与
+        // external 指针在类型判定上同型，地址来源由 provenance/unsafe 检查承担。
         in1 := sh_term_of_ti(d1)
         if in1 >= 0:
-            term = tt_atom(AK_PTR, -1, tt_cons(in1, tt_nil()))
+            term = tt_atom(AK_PTR, -1, tt_cons(sh_ref_mut_marker(ptr_mut(get_type_extra(ti))), tt_cons(in1, tt_nil())))
     else if k1 == TYP_REF:
         // extra = mut 标记：加入序列（当前约定），序列 = [mut 标记项, 元素项]，标记与元素
         // 各占一槽（槽 0 不变 / 槽 1 只读协变、可写不变，见 type_engine.cr 变型表）
@@ -596,6 +597,16 @@ fn tt_display_at(t: int, depth: int) -> string:
             if rest >= 0 && tt_tag(rest) == TT_CONS:
                 return mut_s + tt_display_at(tt_a(rest), depth + 1)
             return mut_s
+        // AK_PTR slot 0 is the mut marker (same shape as AK_REF).
+        if ak == AK_PTR && tt_c(t) >= 0 && tt_tag(tt_c(t)) == TT_CONS:
+            mp := tt_a(tt_c(t))
+            ptr_s : ., mut = "*"
+            if tt_tag(mp) == TT_ATOM && tt_a(mp) == AK_UNIT && tt_b(mp) == 1:
+                ptr_s = "*mut "
+            prest := tt_b(tt_c(t))
+            if prest >= 0 && tt_tag(prest) == TT_CONS:
+                return ptr_s + tt_display_at(tt_a(prest), depth + 1)
+            return ptr_s
         p : ., mut = tt_c(t)
         if p < 0 || tt_tag(p) != TT_CONS:
             return head
@@ -930,7 +941,7 @@ fn sh_sig_term_of_ti(ti: int) -> int:
         el2 := sh_sig_term_of_ti(get_type_data(ti))
         if el2 < 0:
             return -1
-        return tt_atom(AK_PTR, -1, tt_cons(el2, tt_nil()))
+        return tt_atom(AK_PTR, -1, tt_cons(sh_ref_mut_marker(ptr_mut(get_type_extra(ti))), tt_cons(el2, tt_nil())))
     if k == TYP_REF:
         el3 := sh_sig_term_of_ti(get_type_data(ti))
         if el3 < 0:

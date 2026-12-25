@@ -75,8 +75,8 @@ fn test_free_list_slot_link() -> int:
         return 26
     if nxt != old_slot && nxt != -1:
         return 26
-    next := alloc(56)
-    np := addr(next)
+    next_slot := alloc(56)
+    np := addr(next_slot)
     // The buggy path returns the old slot's freed class chunk, which aliases
     // the 1044480-byte fill allocation.
     if in_range(np, fill, 1044480) != 0:
@@ -85,7 +85,7 @@ fn test_free_list_slot_link() -> int:
         return 23
     if in_range(np, small, 16) != 0:
         return 24
-    if addr(p32) == addr(next):
+    if addr(p32) == addr(next_slot):
         return 27
     arena_reset(a)
     return 0

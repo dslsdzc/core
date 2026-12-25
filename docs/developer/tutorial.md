@@ -149,7 +149,13 @@ fn main() -> int:
 
 ## 形式规约
 
-形式规约尚未实现。本节是设计预览。规约形式在 2026-09 定为 `#check` 和 `#ensure` 标注，与 `#pure`、`#terminating` 标签同族，见 `docs/developer/syntax.md` 第十章和 `docs/maintainer/design/spec-design.md`。独立的 `.corespec` 格式已经退役，见 `docs/maintainer/adr/adr-0001-corespec-crasm-retired.md`。规约语法和验证管线都没有实现，当前编译器不读取规约。
+规约已接入前端与验证管线的最小闭环：`#check`/`#ensure`/`#invariant`/
+`#variant`、量词/蕴含/`old`/`result` 与路径条件进入 VC，CSR1 二进制 sidecar
+保存 VC/证据，闭 Nat/闭 bool 子集可由 `build/kernel` 检查证书（A/B/C 仍
+claim=none，开放/不可译 VC 保持 unproven/unsupported）。规约形式见
+`docs/developer/syntax.md` 第十章、`docs/maintainer/design/spec-design.md` 与
+`docs/verifier/csr-format.md`；独立的 `.corespec` 格式已退役，见
+`docs/maintainer/adr/adr-0001-corespec-crasm-retired.md`。
 
 目标：理解行为约定。程序由实现和保证组成。
 

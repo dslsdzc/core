@@ -1,0 +1,14 @@
+pc-spec 1
+graph chain3-identity
+region 20
+kind FIXPT
+carrier 0 1 2
+leq 0 0
+leq 0 1
+leq 0 2
+leq 1 1
+leq 1 2
+leq 2 2
+op 0 0
+op 1 1
+op 2 2
