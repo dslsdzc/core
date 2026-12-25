@@ -13,7 +13,7 @@ if [ ! -d "$DEST/.git" ]; then
 fi
 
 current="$(git -C "$DEST" rev-parse HEAD 2>/dev/null || true)"
-if [ "$current" != "$EXT_COMMIT" ]; then
+if [ "$current" != "$EXT_COMMIT" ] || [ ! -d "$DEST/theories" ]; then
   git -C "$DEST" fetch --depth 1 origin "$EXT_COMMIT"
   git -C "$DEST" checkout --detach FETCH_HEAD
 fi

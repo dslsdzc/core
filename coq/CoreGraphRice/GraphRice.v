@@ -10,19 +10,11 @@
    graph_computes 的“存在有限步停机”语义就变成 Program 的
    “存在 fuel 返回 Some”语义。
 
-   Rice 证明不需要另造通用图解释器或 wait_then：外部 Rice 定理对
-   所有 Program（不只是可计算的 Program）成立，因此可以用经典选择
-   把“图程序判定器”提升成“Program 判定器”。
-
-   本文件因此依赖：
-   - RiceExternal.H10C_SAT_undec（外部合成不可判定性公理）；
-   - Classical_Prop.classic；
-   - ClassicalDescription.constructive_indefinite_description。
-   这些依赖在 Audit.v 中列出。
+   本文件只保留可复用的 step-indexed 语义及其与图语义的对应。
+   旧的 Rice 结论将任意 Rocq 函数视为判定器，不能用于显式机器路线。
    ===================================================================== *)
 
-From Stdlib Require Import ZArith List Lia Bool PeanoNat.
-From Stdlib Require Import Classical_Prop ClassicalDescription ClassicalEpsilon.
+From Stdlib Require Import ZArith List Lia Bool PeanoNat Classical_Prop.
 From CoreGraphRice Require Import Base TM Graph GraphFacts GraphRewrite
   Encoding Simulation GraphCompleteness RiceExternal.
 Import ListNotations.
@@ -317,144 +309,4 @@ Proof.
                     Some (encode_list y)).
       { rewrite HN; [exact Hqk|lia]. }
       apply (proj2 (graph_computes_iff_run p x y)). exists (fuel + N). exact Hpk.
-Qed.
-
-(* ---------------------------------------------------------------------
-   5. 把图程序语义性质提升到 Program 空间
-   --------------------------------------------------------------------- *)
-
-Definition lift_P (P : graph_program -> Prop)
-    (q : RiceExternal.Program) : Prop :=
-  exists p, RiceExternal.obs_equiv q (run_program p) /\ P p.
-
-Lemma lift_P_extensional : forall P e f,
-  RiceExternal.obs_equiv e f ->
-  (lift_P P e <-> lift_P P f).
-Proof.
-  intros P e f Hef. split; intros [p [Hp HP]].
-  - exists p. split; [|exact HP].
-    exact (RiceExternal.obs_equiv_trans f e (run_program p)
-             (RiceExternal.obs_equiv_sym e f Hef) Hp).
-  - exists p. split; [|exact HP].
-    exact (RiceExternal.obs_equiv_trans e f (run_program p) Hef Hp).
-Qed.
-
-Definition lift_SemanticProperty (P : graph_program -> Prop)
-    : RiceExternal.SemanticProperty :=
-  RiceExternal.Build_SemanticProperty (lift_P P) (lift_P_extensional P).
-
-Definition inhabited_graph_program : inhabited graph_program :=
-  inhabits {| graph_start := 0%nat; graph_rules := [] |}.
-
-Lemma lift_NonTrivial : forall P,
-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
-  (exists p, P p) ->
-  (exists q, ~ P q) ->
-  RiceExternal.NonTrivial (lift_SemanticProperty P).
-Proof.
-  intros P Hext Hpos Hneg.
-  pose (p1 := epsilon inhabited_graph_program (fun p => P p)).
-  pose proof (epsilon_spec inhabited_graph_program (fun p => P p) Hpos)
-    as HP1.
-  pose (p0 := epsilon inhabited_graph_program (fun q => ~ P q)).
-  pose proof (epsilon_spec inhabited_graph_program (fun q => ~ P q) Hneg)
-    as HNP0.
-  refine (RiceExternal.Build_NonTrivial (lift_SemanticProperty P)
-            (run_program p0) (run_program p1) _ _).
-  - intro H. destruct H as [p [Heq HP]].
-    assert (Hsame : same_semantics p0 p).
-    { apply (proj2 (same_semantics_iff_obs_equiv p0 p)). exact Heq. }
-    apply HNP0.
-    exact (proj2 (Hext p0 p Hsame) HP).
-  - exists p1. split; [apply RiceExternal.obs_equiv_refl|exact HP1].
-Qed.
-
-(* ---------------------------------------------------------------------
-   6. 用经典选择把图判定器提升为 Program 判定器
-   --------------------------------------------------------------------- *)
-
-Definition lift_dec (d : graph_program -> bool)
-    : RiceExternal.Program -> Z :=
-  fun q =>
-    match excluded_middle_informative
-            (exists p, RiceExternal.obs_equiv q (run_program p)) with
-    | left H =>
-      let p := epsilon inhabited_graph_program
-                   (fun p => RiceExternal.obs_equiv q (run_program p)) in
-      if d p then 1%Z else 0%Z
-    | right _ => 0%Z
-    end.
-
-Lemma lift_dec_range : forall d q,
-  lift_dec d q = 1%Z \/ lift_dec d q = 0%Z.
-Proof.
-  intros d q. unfold lift_dec.
-  destruct (excluded_middle_informative
-              (exists p, RiceExternal.obs_equiv q (run_program p))) as [H|H].
-  - destruct (d (epsilon inhabited_graph_program
-                     (fun p => RiceExternal.obs_equiv q (run_program p))))
-      eqn:E; simpl; [left|right]; reflexivity.
-  - right. reflexivity.
-Qed.
-
-Lemma lift_dec_correct : forall P (d : graph_program -> bool),
-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
-  (forall p, d p = true <-> P p) ->
-  forall q, lift_dec d q = 1%Z <-> lift_P P q.
-Proof.
-  intros P d Hext Hd q. unfold lift_dec.
-  destruct (excluded_middle_informative
-              (exists p, RiceExternal.obs_equiv q (run_program p))) as [H|H].
-  - set (p := epsilon inhabited_graph_program
-                    (fun p => RiceExternal.obs_equiv q (run_program p))).
-    pose proof (epsilon_spec inhabited_graph_program
-                  (fun p => RiceExternal.obs_equiv q (run_program p)) H)
-      as Hp.
-    destruct (d p) eqn:Ed; simpl.
-    + split.
-      * intros _. exists p. split; [exact Hp|].
-        apply (proj1 (Hd p)). exact Ed.
-      * intros _. reflexivity.
-    + split.
-      * intros H1. discriminate H1.
-      * intros [p' [Hp' HP']].
-        assert (Hsame : same_semantics p' p).
-        { apply (proj2 (same_semantics_iff_obs_equiv p' p)).
-          exact (RiceExternal.obs_equiv_trans (run_program p') q (run_program p)
-                   (RiceExternal.obs_equiv_sym q (run_program p') Hp') Hp). }
-        assert (HPP : P p).
-        { apply (proj1 (Hext p' p Hsame)). exact HP'. }
-        assert (HnP : ~ P p).
-        { intro HP. assert (Htrue : d p = true)
-            by (apply (proj2 (Hd p)); exact HP).
-          rewrite Ed in Htrue. discriminate Htrue. }
-        exfalso. exact (HnP HPP).
-  - split.
-    + intros H1. discriminate H1.
-    + intros [p [Hp HP]]. exfalso. apply H. exists p. exact Hp.
-Qed.
-
-(* ---------------------------------------------------------------------
-   7. Rice 定理（图程序版本）
-   --------------------------------------------------------------------- *)
-
-Theorem rice_no_total_decider : forall (P : graph_program -> Prop),
-  (forall p q, same_semantics p q -> (P p <-> P q)) ->
-  (exists p, P p) ->
-  (exists q, ~ P q) ->
-  forall dec : graph_program -> bool,
-    (forall p, dec p = true <-> P p) ->
-    False.
-Proof.
-  intros P Hext Hpos Hneg dec Hdec.
-  pose (sp := lift_SemanticProperty P).
-  pose (wit := lift_NonTrivial P Hext Hpos Hneg).
-  assert (Hdec' : exists dec' : RiceExternal.Program -> Z,
-    (forall q, dec' q = 1%Z \/ dec' q = 0%Z) /\
-    (forall q, dec' q = 1%Z <-> RiceExternal.P_pred sp q)).
-  { exists (lift_dec dec). split.
-    - apply lift_dec_range.
-    - intros q. apply lift_dec_correct;
-        [exact Hext|exact Hdec]. }
-  exact (RiceExternal.Rice_Theorem RiceExternal.MRDP_from_LW sp wit Hdec').
 Qed.

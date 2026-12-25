@@ -9,8 +9,7 @@
    graph_halting_problem 的合成不可判定性。
 
    这里的 undecidable 是 coq-library-undecidability 的合成概念，
-   不是 GraphHalting.halting_undecidable 的经典“不存在判定器”陈述；
-   后者仍由 Rice 路线给出。
+   不是 TMDecider.v 中显式机器意义的不可判定性陈述。
    ===================================================================== *)
 
 From Undecidability.TM Require Import SBTM SBTM_undec.

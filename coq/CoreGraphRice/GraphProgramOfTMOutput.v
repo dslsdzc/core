@@ -46,3 +46,22 @@ Proof.
   apply decode_output_encode.
   eapply tm_steps_preserves_base_odd; [exact Hvalid|exact Hsteps].
 Qed.
+
+Theorem graph_computes_snapshot_graph_program_of_tm_iff :
+  forall (m : tm) (s : snapshot) (y : Output),
+  valid_tm_config s ->
+  (graph_computes_snapshot (graph_program_of_tm m) s y <->
+   tm_computes_from m s y).
+Proof.
+  intros m s y Valid. split; [|now apply graph_computes_snapshot_graph_program_of_tm].
+  intros [g [Steps [Stop Out]]].
+  destruct (graph_run_complete _ _ _ Steps Stop) as [fuel Run].
+  rewrite graph_run_graph_program_of_tm in Run by exact Valid.
+  destruct (tm_run m s fuel) as [last|] eqn:E; [|discriminate].
+  simpl in Run. injection Run as <-.
+  apply tm_run_sound in E as [MachineSteps MachineStop].
+  exists last. split; [exact MachineSteps|]. split; [exact MachineStop|].
+  rewrite decode_output_encode in Out.
+  - now injection Out.
+  - eapply tm_steps_preserves_base_odd; eassumption.
+Qed.

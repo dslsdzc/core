@@ -12,7 +12,7 @@ From Undecidability.L Require Import L.
 From Undecidability.TM Require Import TM TM_facts UTM.
 From Undecidability.TM.Reductions Require Import HaltTM_1_to_SBTM_HALT.
 From CoreGraphRice Require Import Base TM Graph GraphRewrite Simulation
-  GraphCompleteness GraphRice GraphProgramOfTMOutput UniversalGraphProgramOutput
+  GraphCompleteness GraphHalting GraphRice GraphProgramOfTMOutput UniversalGraphProgramOutput
   UniversalPrefix UniversalPrefixComplete UniversalPrefixUMT UTMInputShape
   SBTMToTM SBTMToTMSim UniversalSBTM SBTMExternal ChainToUTM LToUTMOutput
   TMToUTMDecode.
@@ -108,4 +108,57 @@ Proof.
   exists k, q', t''. split; [exact Hsome|].
   split; [exact Hnone|].
   apply universal_prefix_output. exact Hcomp.
+Qed.
+
+(* Any halt on the prefixed tape is a halt of the same fixed UTM simulation.
+   The only prefix step changes the starting head/base, not the UTM program. *)
+Theorem universal_prefix_output_iff : forall (t : term) y,
+  graph_computes universal_graph_program_prefix (utm_input_code t) y <->
+  graph_computes_snapshot universal_graph_program_utm
+    (snapshot_of_sbtm universal_start (encode_tape (utm_input t))) y.
+Proof.
+  intros t y. split; [|apply universal_prefix_output].
+  intros [g [Steps [Stop Out]]].
+  set (s0 := {| snap_state := fin_to_nat universal_start;
+                snap_left := [0]; snap_head := 1;
+                snap_right := map encode_bool
+                  (sbtm_right (encode_tape (utm_input t)));
+                snap_base := 3 |}).
+  assert (Step : graph_step universal_graph_program_prefix
+    (graph_initial universal_graph_program_prefix (utm_input_code t)) =
+    Some (encode_config s0)).
+  { unfold utm_input_code, s0. apply universal_prefix_step. }
+  assert (Rest : graph_steps universal_graph_program_prefix (encode_config s0) g).
+  { inversion Steps as [g0 | g0 next last First Tail]; subst.
+    - congruence.
+    - rewrite Step in First. injection First as <-. exact Tail. }
+  destruct (graph_run_complete _ _ _ Rest Stop) as [fuel Run].
+  assert (V : valid_tm_config s0) by reflexivity.
+  assert (Lt : snap_state s0 < universal_prefix_start).
+  { unfold s0, universal_prefix_start. simpl.
+    eapply Nat.le_lt_trans; [apply Nat.le_max_r|apply Nat.lt_succ_diag_r]. }
+  rewrite (@graph_run_prefix_eq_utm s0 fuel V Lt) in Run.
+  apply graph_run_sound in Run as [Simulating Stopped].
+  eapply graph_computes_snapshot_same_tape_except_base; [exact V|reflexivity| |].
+  - unfold s0. apply same_tape_except_base_prefix.
+  - exists g. now repeat split.
+Qed.
+
+Theorem universal_prefix_halts_iff_utm : forall (t : term),
+  graph_halts_on universal_graph_program_prefix (utm_input_code t) <->
+  HaltUTM (utm_input t).
+Proof.
+  intro t. rewrite <- universal_tm_halts_iff_HaltUTM.
+  rewrite graph_halts_on_iff_computes.
+  assert (V : valid_tm_config
+    (snapshot_of_sbtm universal_start (encode_tape (utm_input t)))) by reflexivity.
+  split.
+  - intros [y Run]. apply universal_prefix_output_iff in Run.
+    unfold universal_graph_program_utm in Run.
+    destruct (proj1 (@graph_computes_snapshot_graph_program_of_tm_iff
+      universal_tm _ y V) Run) as [s [Steps [Stop _]]]. now exists s.
+  - intros [s [Steps Stop]]. exists (tape_output s).
+    apply universal_prefix_output_iff. unfold universal_graph_program_utm.
+    apply (proj2 (@graph_computes_snapshot_graph_program_of_tm_iff universal_tm _ _ V)).
+    exists s. repeat split; assumption || reflexivity.
 Qed.
